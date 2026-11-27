@@ -861,6 +861,84 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b range-withdrawal RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void SourceChanges(StringView dir)
+	{
+		// The IO thread has finished, but dependency adoption delays activation.
+		// Change the authoritative source in that interval, including equal-size edits.
+		for (int mode < 6)
+		{
+			let scene = scope Scene();
+			scene.Environment.streaming = true; scene.Environment.streamCellSize = 100;
+			scene.Environment.streamLoadRadius = 40; scene.Environment.floatingOrigin = 0;
+			let resident = scene.CreateGameObject("Changed resident");
+			resident.Transform.Position = .(1,2,1); resident.AddComponent<Rigidbody>();
+			let id = resident.Id;
+			let path = scope $"{dir}/source-change-{mode}.tscene";
+			Check(SceneSerializer.SaveToFile(scene, path), "save source-change fixture");
+			let stream = WorldStreaming.Of(scene); let key = WorldStreamer.Key(0,0);
+			let file = stream.CellFile(key, .. scope .());
+			let original = scope String(); File.ReadAllText(file, original).IgnoreError();
+			resident.Transform.Position = .(1,9,1);
+			let units = scope List<GameObject>(); units.Add(resident);
+			let latest = scope String("cell 0 0\n"); SceneSerializer.SaveObjects(units, latest);
+			Check(original.Length == latest.Length && original != latest, "edit changes pose without changing file size");
+			stream.Unload(scene, key, false);
+			let fromHeld = mode == 3 || mode == 5;
+			if (fromHeld) stream.[Friend]mHeld[key] = new String(original);
+			let load = new CellLoad(file, fromHeld ? stream.[Friend]mHeld[key] : null);
+			load.[Friend]mThread?.Join();
+			Check(load.Text == original && !load.Failed, "real request captured original source");
+			// Use the normal Batch readiness gate without scheduling GPU work in headless tests.
+			load.[Friend]mBatch = new .();
+			let dependency = new AssetLoader.Job(); dependency.waiting = 1;
+			load.[Friend]mBatch.AddJob(dependency);
+			stream.[Friend]mLoading[key] = load;
+			let source = scene.CreateGameObject("Change source"); source.Transient = true;
+			source.AddComponent<StreamingSource>();
+			stream.[Friend]mPrimed = true;
+			let added = stream.CellsAdded; let removed = stream.CellsRemoved; let nextId = scene.NextId;
+			stream.Update(scene);
+			Check(stream.Loading && scene.FindById(id) == null, "dependency wait defers activation");
+			switch (mode)
+			{
+			case 0: Write(file, latest);
+			case 1: Check(File.Delete(file) case .Ok, "delete captured source");
+			case 2: Write(file, scope $"{latest}format 2 0\n");
+			case 3: stream.[Friend]mHeld[key].Set(latest);
+			case 4: stream.[Friend]mHeld[key] = new String(latest);
+			case 5:
+				if (stream.[Friend]mHeld.GetAndRemove(key) case .Ok(let held)) delete held.value;
+				Write(file, latest);
+			}
+			dependency.adopted = true;
+			stream.Update(scene);
+			Check(!stream.Loading && !stream.Loaded.Contains(key) && scene.FindById(id) == null &&
+				scene.Components<Rigidbody>(.. scope .()).IsEmpty && scene.NextId == nextId &&
+				stream.CellsAdded == added && stream.CellsRemoved == removed,
+				"changed source refuses stale activation without entities, bodies or bookkeeping changes");
+			if (mode == 1) Check(!File.Exists(file), "rejection does not recreate deleted source");
+			else Bytes(file, mode == 0 || mode == 5 ? latest : mode == 2 ? scope $"{latest}format 2 0\n" : original);
+			if (mode == 3 || mode == 4)
+				Check(stream.IsHeld(key) && stream.[Friend]mHeld[key] == latest, "rejection retains replacement held edits");
+			else Check(!stream.IsHeld(key), "rejection does not manufacture held text");
+			// Restore a readable source; a fresh normal request must get the edited pose.
+			if (mode == 1 || mode == 2) Write(file, latest);
+			for (int attempt < 2000)
+			{
+				stream.Update(scene);
+				if (stream.Loaded.Contains(key)) break;
+				System.Threading.Thread.Sleep(1);
+			}
+			Check(stream.Loaded.Contains(key) && scene.FindById(id)?.Transform.Position == Vector3(1,9,1) &&
+				!stream.IsHeld(key) && scene.Components<Rigidbody>(.. scope .()).Count == 1 && stream.CellsAdded == added + 1,
+				"fresh request activates latest identity, pose and body exactly once");
+			stream.Update(scene);
+			Check(stream.CellsAdded == added + 1 && scene.Components<Rigidbody>(.. scope .()).Count == 1,
+				"source-change retry is idempotent");
+		}
+		Console.WriteLine(scope $"D3b source-changes RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -877,6 +955,7 @@ static class WorldSavePreflightTest
 		OfflineMerges(dir);
 		PartialTransitions(dir);
 		RangeWithdrawal(dir);
+		SourceChanges(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

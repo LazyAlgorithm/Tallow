@@ -757,7 +757,7 @@ class WorldStreamer
 		{
 			let load = pair.value;
 			// Consume held text only after successful activation, just as in LoadNow.
-			if (!load.Failed && Add(scene, ready, load.Text))
+			if (!load.Failed && load.MatchesSource(mHeld.GetValueOrDefault(ready)) && Add(scene, ready, load.Text))
 				if (mHeld.GetAndRemove(ready) case .Ok(let held)) delete held.value;
 			delete load;
 		}
@@ -892,6 +892,7 @@ class CellLoad
 	AssetLoader.Batch mBatch ~ delete _;
 	Thread mThread ~ delete _;
 	volatile bool mRead, mFailed;
+	bool mFromHeld;
 
 	public StringView Text => mText;
 	public bool Failed => mFailed;
@@ -901,6 +902,7 @@ class CellLoad
 		mPath.Set(path);
 		if (held != null)
 		{
+			mFromHeld = true;
 			mText.Set(held);
 			SceneManager.References(mText, mReferences);
 			mRead = true;
@@ -927,6 +929,24 @@ class CellLoad
 		else
 			SceneManager.References(mText, mReferences);
 		mRead = true;
+	}
+
+	/// Check the authoritative document after dependency waits and before creating
+	/// any entities. A changed/deleted source needs a fresh request and asset scan.
+	/// Compare bytes, not timestamps or sizes: editor replacements may retain both.
+	public bool MatchesSource(String held)
+	{
+		bool matches;
+		if (mFromHeld)
+			matches = held != null && held == mText;
+		else
+		{
+			let current = scope String();
+			matches = held == null && AssetPack.ReadAllText(mPath, current) case .Ok && current == mText;
+		}
+		if (!matches)
+			Log.Warning(scope $"Streamed cell source changed or became unreadable before activation: {mPath}. Discarding stale request; current data retained for retry.");
+		return matches;
 	}
 
 	/// True once it is ready to add (or failed).
