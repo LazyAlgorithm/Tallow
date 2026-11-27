@@ -1,0 +1,14 @@
+scene-test.txt: all 14 explicit gates PASS; no FAIL/exception
+packed-scene-test.txt: all 14 explicit gates PASS; no FAIL/exception
+baseline-headless.txt: D1 explicit regression PASS; no FAIL/exception
+packed-baseline.txt: D1 explicit regression PASS; no FAIL/exception
+engine-build.txt: full build PASS; bindings regenerated at unchanged ABI
+engine-build-final.txt: full build PASS; bindings regenerated at unchanged ABI
+native-test.txt: PASS
+native-sanitize.txt: PASS
+Changed Markdown local links PASS
+git diff --check PASS
+All tracked baseline fixture bytes match HEAD PASS
+Reviewed baseline ancestry PASS
+Source dev tracked diff unchanged SHA-256 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d
+No tracked generated binding change; no native/managed public ABI change

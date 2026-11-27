@@ -402,11 +402,8 @@ static class SceneSerializer
 			WorldStreaming.Of(scene).SaveWorld(scene, path, text);
 		else
 			Save(scene, text);
-		if (File.WriteAllText(path, text) case .Err)
-		{
-			Log.Error(scope $"Could not write scene {path}");
-			return false;
-		}
+		if (!SceneDocumentFile.Write(path, text)) return false;
+
 		scene.Path.Set(path);
 		return true;
 	}

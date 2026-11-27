@@ -15,8 +15,9 @@ static class Prefab
 		if (!SceneFormat.CanOverwrite(path)) return false;
 		let text = scope String();
 		SceneSerializer.SaveObjectTree(root, text);
-		sCache.Clear();
-		return File.WriteAllText(path, text) case .Ok;
+		if (!SceneDocumentFile.Write(path, text)) return false;
+		ClearCache();
+		return true;
 	}
 
 	/// Creates a copy of a prefab. The path is relative to the project folder (or absolute).

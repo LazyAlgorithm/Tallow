@@ -135,13 +135,51 @@ static class SceneFormatTest
 		}
 	}
 
+	static void AtomicFiles(StringView dir)
+	{
+		let scene = scope Scene();
+		SceneSerializer.Load(scene, scope $"format 1 0\n{Legacy}");
+		let file = scope $"{dir}/atomic.tscene";
+		Check(SceneSerializer.SaveToFile(scene, file), "atomic create scene");
+		scene.FindById(41).Transform.LocalPosition = .(8,9,10);
+		Check(SceneSerializer.SaveToFile(scene, file), "atomic replace existing scene");
+		let loaded = scope Scene();
+		Check(SceneSerializer.LoadFromFile(loaded, file) && loaded.FindById(41).Transform.LocalPosition == Vector3(8,9,10),
+			"replacement reopens as complete current document");
+		let before = scope String(); SceneSerializer.Save(scene, before);
+		let failed = scope $"{dir}/missing/atomic.tscene";
+		Check(!SceneSerializer.SaveToFile(scene, failed) && scene.Path == file, "failed save retains scene path");
+		let after = scope String(); SceneSerializer.Save(scene, after);
+		Check(before == after && !File.Exists(failed), "failed create retains scene and creates no destination");
+		let prefab = scope $"{dir}/atomic.tprefab";
+		Check(Prefab.Save(scene.FindById(41), prefab), "atomic prefab create");
+		let target = scope Scene();
+		let first = Prefab.Create(target, prefab);
+		Check(first != null && first.Transform.LocalPosition == Vector3(8,9,10), "prime prefab cache");
+		scene.FindById(41).Transform.LocalPosition = .(11,12,13);
+		Check(Prefab.Save(scene.FindById(41), prefab), "atomic prefab replacement");
+		let second = Prefab.Create(target, prefab);
+		Check(second != null && second.Transform.LocalPosition == Vector3(11,12,13), "successful replace invalidates prefab cache");
+		Check(!Prefab.Save(scene.FindById(41), failed), "prefab failed create reported");
+		let third = Prefab.Create(target, prefab);
+		Check(third != null && third.Transform.LocalPosition == Vector3(11,12,13), "failed save leaves existing prefab usable");
+		let empty = scope $"{dir}/empty.tscene";
+		Check(SceneDocumentFile.Write(empty, ""), "empty document saves atomically");
+		let bytes = scope String();
+		Check(File.ReadAllText(empty, bytes) case .Ok && bytes.IsEmpty, "empty save has no BOM or extra bytes");
+		Check(!SceneDocumentFile.Write(scope $"{file}\0suffix", "bad"), "embedded NUL cannot redirect the save");
+		bytes.Clear();
+		Check(File.ReadAllText(file, bytes) case .Ok && bytes == before, "invalid path preserves original file bytes");
+		Console.WriteLine(scope $"D3b atomic-scene-save RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
 		let dir = scope $"{Path.GetTempPath(.. scope .())}tallow-d3b-format-{(uint32)Internal.GetTickCountMicro()}";
 		Check(Directory.CreateDirectory(dir) case .Ok, "create isolated test folder");
 		defer { Prefab.ClearCache(); Directory.DelTree(dir); }
-		Parser(); RoundTrip(dir); Refusal(dir);
+		Parser(); RoundTrip(dir); Refusal(dir); AtomicFiles(dir);
 		Console.WriteLine(scope $"D3b scene-format RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

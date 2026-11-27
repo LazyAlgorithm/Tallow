@@ -292,6 +292,7 @@ add_library(tallow_native STATIC
 	tallow_audio.c
 	tallow_web.c
 	tallow_http.c
+	tallow_atomic_file.c
 	tallow_network.c
 	$<TARGET_OBJECTS:opus>
 )
