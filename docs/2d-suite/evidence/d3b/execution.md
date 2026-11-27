@@ -139,3 +139,7 @@ D1/D3a. Rapier and compiler source worktrees were not written. Launcher's local
 `engine` line was removed from the baseline project file after the runs; all
 tracked baseline fixture bytes match HEAD. Verified changes are committed
 locally as a provider checkpoint; the Desktop roadmap records its commit ID.
+
+The [planar effective-motion reset checkpoint](planar-motion.md) implements the
+remaining planar transition reset prerequisite. Resume its exact remaining-work
+list; the single-writer coordinator and authored surface are still unfinished.

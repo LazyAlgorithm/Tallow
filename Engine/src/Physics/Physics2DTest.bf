@@ -65,6 +65,45 @@ static class Physics2DTest
 		Console.WriteLine("D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).");
 	}
 
+	static void MotionTransitions(PhysicsBackend2D provider)
+	{
+		let w = provider.CreateWorld2D();
+		Check(w != null, "D3b planar motion world");
+		if (w == null) return;
+		defer delete w;
+		Check(w.SetGravity(.Zero), "D3b planar motion gravity");
+		for (int initial < 3)
+		{
+			PhysicsBodyDesc2D d = .(); d.motion = (PhysicsMotion)initial; d.shape = .Circle;
+			d.pose.position = .(initial*10,0);
+			PhysicsBodySettings2D settings = .(); settings.mass = 2;
+			let body = w.CreateConfiguredBody(d,.Zero,settings);
+			PhysicsVelocity2D v = default;
+			PhysicsPose2D p = default;
+			Check(body != 0 && w.SetMotion(body,.Dynamic) &&
+				w.SetVelocity(body,.() { linear = .(3,4), angular = 2 }) &&
+				w.Push(body,0,.(120,60)) && w.Push(body,2,.(12,0)), "D3b planar departing owner setup");
+			Check(w.SetMotion(body,.Kinematic) && w.GetVelocity(body,out v) &&
+				v.linear.Length < 0.001f && Math.Abs(v.angular) < 0.001f, "D3b planar departing owner velocity cleared");
+			Check(w.Step(1.0f/60) && w.GetPose(body,out p) &&
+				(p.position-d.pose.position).Length < 0.001f, "D3b planar transition holds current pose");
+			let target = PhysicsPose2D() { position = .(initial*10+1,2), angle = 0.2f };
+			Check(w.SetKinematicTarget(body,target) && w.Step(1.0f/60) &&
+				w.GetVelocity(body,out v) && v.linear.x > 50, "D3b planar follower derives velocity");
+			Check(w.SetMotion(body,.Dynamic) && w.Step(1.0f/60) && w.GetVelocity(body,out v) &&
+				v.linear.Length < 0.001f && Math.Abs(v.angular) < 0.001f && w.GetPose(body,out p) &&
+				(p.position-target.position).Length < 0.001f, "D3b planar follower velocity and pending force/torque cleared");
+			Check(w.Push(body,1,.(4,0)) && w.GetVelocity(body,out v) && Math.Abs(v.linear.x-2) < 0.001f,
+				"D3b planar transition retains mass");
+			Check(w.SetMotion(body,.Kinematic) && w.SetKinematicTarget(body,d.pose) &&
+				w.SetMotion(body,.Static) && w.SetMotion(body,.Kinematic) && w.Step(1.0f/60) &&
+				w.GetPose(body,out p) && (p.position-target.position).Length < 0.001f,
+				"D3b planar abandoned target cleared");
+			Check(w.DestroyBody(body) && !w.SetMotion(body,.Dynamic), "D3b planar motion stale handle");
+		}
+		Console.WriteLine("D3b planar motion transition ABI checks executed (coordinator not installed).");
+	}
+
 	static void ProviderEvents(PhysicsBackend2D provider)
 	{
 		let w = provider.CreateWorld2D();
@@ -105,6 +144,7 @@ static class Physics2DTest
 		Check(PhysicsPoseTest.Run((PhysicsBackend2D)provider) == 0, "D3b shared pose mathematics");
 		Check(PhysicsMotionTest.Run() == 0, "D3b effective 3D body motion");
 		ProviderSurface((PhysicsBackend2D)provider);
+		MotionTransitions((PhysicsBackend2D)provider);
 		ProviderEvents((PhysicsBackend2D)provider);
 		Check(PhysicsBackends.Find("Rapier2D", .Three) == null, "provider is planar only");
 		ProjectConfig.SetPhysics2DBackend("Rapier2D");

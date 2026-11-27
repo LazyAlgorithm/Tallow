@@ -34,6 +34,7 @@ typedef struct TnContact2D { uint32_t a, b; float x, y, nx, ny, impulse; int32_t
 uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t shape,
     float hx, float hy, float radius, int32_t sensor, float cx, float cy,
     const TnBodySettings2D* settings);
+// Real motion changes clear velocity, forces, torque and pending target; same-type is a no-op.
 int32_t tn_physics2d_motion(void*, uint32_t, int32_t motion);
 /* Bit 0 sleeping, bit 1 CCD enabled, bit 2 dynamic, bit 3 kinematic, bit 4 fixed.
    -1 for an invalid handle. */

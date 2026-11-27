@@ -178,6 +178,73 @@ void bodySurface() {
     assert(tn_physics2d_push(b.p,sleeper,1,1,0)); assert(!tn_physics2d_sleep(b.p,sleeper,2));
     std::puts("PASS body surface: independent gravity, mass/forces, damping, sleep, types, targets, teleports, rotation lock");
 }
+void motionTransitions() {
+    // Retain the same body/collider through every effective follower change.
+    for (int initial=0;initial<3;++initial) {
+        World w, other;
+        assert(tn_physics2d_gravity(w.p,0,0));
+        auto settings = defaults(); settings.mass = 2; settings.membership = 4;
+        settings.mask = 0; settings.continuous = 1;
+        auto id = body(w.p,{3,4,0.3f},initial,1,settings);
+        for (int cycle=0;cycle<3;++cycle) {
+            assert(tn_physics2d_motion(w.p,id,2));
+            setVelocity(w.p,id,3,4,2);
+            // Same-type calls must preserve motion, pending force and sleep.
+            assert(tn_physics2d_push(w.p,id,0,120,0));
+            assert(tn_physics2d_motion(w.p,id,2)); tick(w.p);
+            close(velocity(w.p,id).x,4); close(velocity(w.p,id).angular,2);
+            assert(tn_physics2d_sleep(w.p,id,0));
+            assert(tn_physics2d_motion(w.p,id,2)); assert(tn_physics2d_sleep(w.p,id,2));
+            setVelocity(w.p,id,3,4,2);
+            assert(tn_physics2d_push(w.p,id,0,120,60));
+            assert(tn_physics2d_push(w.p,id,2,12,0));
+            const auto before = pose(w.p,id);
+            assert(tn_physics2d_motion(w.p,id,1));
+            close(velocity(w.p,id).x,0); close(velocity(w.p,id).y,0); close(velocity(w.p,id).angular,0);
+            // Entering follower mode holds current pose, never the old target.
+            tick(w.p); close(pose(w.p,id).x,before.x); close(pose(w.p,id).angle,before.angle);
+            TnPose2D target{before.x+1,before.y+2,before.angle+0.2f};
+            assert(tn_physics2d_target(w.p,id,&target));
+            assert(tn_physics2d_motion(w.p,id,1)); tick(w.p);
+            close(pose(w.p,id).x,target.x); close(pose(w.p,id).angle,target.angle);
+            assert(velocity(w.p,id).x > 50); // actual derived follower velocity
+            assert(tn_physics2d_motion(w.p,id,2));
+            close(velocity(w.p,id).x,0); close(velocity(w.p,id).angular,0);
+            tick(w.p); close(pose(w.p,id).x,target.x); close(pose(w.p,id).angle,target.angle);
+            close(velocity(w.p,id).x,0); close(velocity(w.p,id).angular,0); // no latent force/torque
+            assert(tn_physics2d_push(w.p,id,1,4,0)); close(velocity(w.p,id).x,2); // mass retained
+            assert(tn_physics2d_motion(w.p,id,1));
+            TnPose2D abandoned{100,100,2}; assert(tn_physics2d_target(w.p,id,&abandoned));
+            assert(tn_physics2d_motion(w.p,id,0));
+            assert(tn_physics2d_motion(w.p,id,1)); tick(w.p);
+            close(pose(w.p,id).x,target.x); close(pose(w.p,id).angle,target.angle);
+            // Shape/layer/CCD and original query ID survive transitions.
+            TnQueryHit2D hit{};
+            assert(tn_physics2d_ray_hit(w.p,target.x,target.y+2,0,-1,4,4,0,0,&hit) && hit.body == id);
+            assert(!tn_physics2d_ray_hit(w.p,target.x,target.y+2,0,-1,4,2,0,0,&hit));
+            assert(tn_physics2d_status(w.p,id) & 2);
+            assert(!tn_physics2d_motion(other.p,id,2));
+            assert(!tn_physics2d_motion(w.p,id,-1) && !tn_physics2d_motion(w.p,id,3));
+        }
+        assert(tn_physics2d_destroy(w.p,id) && !tn_physics2d_motion(w.p,id,2));
+    }
+    // A pre-existing hinge keeps its constraint and ID as the carrier changes.
+    World jointWorld;
+    assert(tn_physics2d_gravity(jointWorld.p,0,0));
+    auto carrier = body(jointWorld.p,{0,0,0},0);
+    auto bob = body(jointWorld.p,{1,0,0});
+    auto joint = tn_physics2d_joint(jointWorld.p,carrier,bob,1,1,0,0,0,1,50,5,0); assert(joint);
+    for (int cycle=0;cycle<3;++cycle) {
+        assert(tn_physics2d_motion(jointWorld.p,carrier,1));
+        TnPose2D target{float(cycle+1),0,0};
+        assert(tn_physics2d_target(jointWorld.p,carrier,&target)); tick(jointWorld.p,120);
+        close(pose(jointWorld.p,bob).x,target.x+1,0.02f);
+        assert(tn_physics2d_motion(jointWorld.p,carrier,2)); tick(jointWorld.p);
+        assert(tn_physics2d_motion(jointWorld.p,carrier,0)); tick(jointWorld.p);
+    }
+    assert(tn_physics2d_destroy_joint(jointWorld.p,joint));
+    std::puts("PASS planar motion transitions: all initial types, repeated cycles, mass/handles/layers/CCD, cleared velocity/force/torque/targets, no-op sleep/target/force, stale/foreign IDs");
+}
 void querySurface() {
     World w, other;
     assert(tn_physics2d_gravity(w.p,0,0));
@@ -309,4 +376,4 @@ void invalid() {
     std::puts("PASS invalid settings, operations, stale handles and output initialization");
 }
 }
-int main() { assert(tn_physics2d_available()); bodySurface(); querySurface(); pairEvents(); materialsAndCcd(); joints(); invalid(); std::puts("D3b provider surface PASS (ECS/managed/pose ownership gates separate)"); }
+int main() { assert(tn_physics2d_available()); bodySurface(); motionTransitions(); querySurface(); pairEvents(); materialsAndCcd(); joints(); invalid(); std::puts("D3b provider surface PASS (ECS/managed/pose ownership gates separate)"); }

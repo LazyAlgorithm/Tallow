@@ -237,7 +237,27 @@ extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
     if (!b || motion < 0 || motion > 2) return 0;
     if (b->motion == motion) return 1;
     auto type = motion == 2 ? R2_DYNAMIC : motion == 1 ? R2_KINEMATIC_POSITION_BASED : R2_FIXED;
-    if (r2RigidBody_SetBodyType(b->body,type,1) != R2_OK) return 0;
+    const auto linear = r2RigidBody_Linvel(b->body);
+    const auto angular = r2RigidBody_Angvel(b->body);
+    // Position-based kinematics ignore velocity setters. Clear a departing
+    // dynamic owner's motion before changing type, restoring it on failure.
+    if (b->motion == 2) {
+        r2RigidBody_SetLinvel(b->body,{0,0},0);
+        r2RigidBody_SetAngvel(b->body,0,0);
+    }
+    if (r2RigidBody_SetBodyType(b->body,type,1) != R2_OK) {
+        if (b->motion == 2) {
+            r2RigidBody_SetLinvel(b->body,linear,0);
+            r2RigidBody_SetAngvel(b->body,angular,0);
+        }
+        return 0;
+    }
+    const auto pose = r2RigidBody_Position(b->body);
+    r2RigidBody_SetLinvel(b->body,{0,0},0);
+    r2RigidBody_SetAngvel(b->body,0,0);
+    r2RigidBody_ResetForces(b->body,0);
+    r2RigidBody_ResetTorques(b->body,0);
+    if (motion == 1) r2RigidBody_SetNextKinematicPosition(b->body,pose);
     b->motion = motion; w->pendingInsert = true; return 1;
 }
 extern "C" int32_t tn_physics2d_status(void* ptr, uint32_t id) {

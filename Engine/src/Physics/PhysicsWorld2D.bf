@@ -94,6 +94,9 @@ abstract class PhysicsWorld2D
 	/// Zero is invalid. IDs are not reused during the world's lifetime.
 	public abstract uint32 CreateBody(PhysicsBodyDesc2D desc);
 	public abstract uint32 CreateConfiguredBody(PhysicsBodyDesc2D desc, Vector2 center, PhysicsBodySettings2D settings);
+	/// Effective motion transition retains handles, shape, settings and joints;
+	/// clears velocity, forces, torque and pending target. Same-type is a no-op.
+	/// The coordinator must invalidate interpolation/rollback history separately.
 	public abstract bool SetMotion(uint32 body, PhysicsMotion motion);
 	/// -1 invalid; bits: sleeping=1, CCD=2, dynamic=4, kinematic=8, static=16.
 	public abstract int32 BodyStatus(uint32 body);
