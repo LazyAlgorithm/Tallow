@@ -40,6 +40,7 @@ static class Rapier2DNative
 	[CLink] public static extern uint32 tn_physics2d_create(void* world, PhysicsPose2D* pose, int32 motion, int32 shape,
 		float hx, float hy, float radius, int32 sensor, float cx, float cy, PhysicsBodySettings2D* settings);
 	[CLink] public static extern int32 tn_physics2d_filter(void* world, uint32 body, uint32 membership, uint32 mask);
+	[CLink] public static extern int32 tn_physics2d_sensor(void* world, uint32 body, int32 enabled);
 	[CLink] public static extern int32 tn_physics2d_friction(void* world, uint32 body, float coefficient);
 	[CLink] public static extern int32 tn_physics2d_restitution(void* world, uint32 body, float coefficient);
 	[CLink] public static extern int32 tn_physics2d_friction_combine(void* world, uint32 body, int32 rule);
@@ -93,6 +94,7 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 	}
 	public override bool SetCollisionFilter(uint32 body, uint32 membership, uint32 mask) =>
 		Rapier2DNative.tn_physics2d_filter(mWorld, body, membership, mask) == 1;
+	public override bool SetSensor(uint32 body, bool enabled) => Rapier2DNative.tn_physics2d_sensor(mWorld, body, enabled ? 1 : 0) == 1;
 	public override bool SetFriction(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_friction(mWorld, body, coefficient) == 1;
 	public override bool SetRestitution(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_restitution(mWorld, body, coefficient) == 1;
 	public override bool SetFrictionCombine(uint32 body, PhysicsMaterialCombine rule) => Rapier2DNative.tn_physics2d_friction_combine(mWorld, body, (int32)rule) == 1;

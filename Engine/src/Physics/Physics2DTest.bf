@@ -20,6 +20,60 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void LiveSensor(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D(), peer = provider.CreateWorld2D();
+		Check(w != null && peer != null, "D3b sensor worlds");
+		defer { delete w; delete peer; }
+		if (w == null || peer == null) return;
+		let ecs = scope World();
+		let contacts = scope PhysicsContacts2D(ecs);
+		Check(w.SetGravity(.Zero), "D3b sensor gravity");
+		PhysicsBodyDesc2D d = .();
+		let a = w.CreateBody(d);
+		d.motion = .Kinematic;
+		let b = w.CreateBody(d), foreign = peer.CreateBody(d);
+		Check(w.SetCollisionFilter(b,2,uint32.MaxValue) && w.Step(1.0f/60) &&
+			contacts.Capture(w) && contacts.PairCount == 1 && contacts.TransitionCount == 1,
+			"D3b sensor initial solid ECS pair");
+		PhysicsPairEvent2D[16] events = default;
+		PhysicsQueryHit2D hit = default;
+		PhysicsQueryHit2D[4] hits = default;
+		for (int i < 4)
+		{
+			let sensor = i % 2 == 0;
+			let count = w.PairEvents(events);
+			Check(w.SetSensor(a,sensor) && w.PairEvents(events) == count,
+				"D3b sensor edit preserves published events");
+			Check(w.RaycastHit(.(0,4),.(0,-1),8,1,0,false,out hit) == !sensor &&
+				w.RaycastHit(.(0,4),.(0,-1),8,1,0,true,out hit) && hit.body == a &&
+				w.QueryShape(d,.Zero,0,1,0,false,hits) == (sensor ? 0 : 1),
+				"D3b sensor immediate dimension-local query filtering");
+			Check(w.PrepareQueries() && w.RefreshContacts() && w.PairTouching(a,b,sensor) &&
+				!w.PairTouching(a,b,!sensor) && contacts.Capture(w) &&
+				contacts.PairCount == 1 && contacts.TransitionCount == 2,
+				"D3b sensor refresh reclassifies ECS pair");
+			if (contacts.TransitionCount == 2)
+			{
+				let exit = ecs.Get<PhysicsContactTransition2D>(contacts.TransitionAt(0));
+				let enter = ecs.Get<PhysicsContactTransition2D>(contacts.TransitionAt(1));
+				Check(exit.phase == .Exit && exit.contact.sensor == (sensor ? 0 : 1) &&
+					enter.phase == .Enter && enter.contact.sensor == (sensor ? 1 : 0) &&
+					!exit.removed && !enter.removed, "D3b sensor ordered ECS Exit/Enter");
+			}
+			Check(w.Step(1.0f/60) && contacts.Capture(w) && contacts.PairCount == 1 &&
+				contacts.TransitionCount == 1 &&
+				ecs.Get<PhysicsContactTransition2D>(contacts.TransitionAt(0)).phase == .Stay,
+				"D3b sensor following tick emits one Stay");
+		}
+		Check(!w.SetSensor(foreign,true) && !w.SetSensor(0,true) && peer.PairEvents(events) == 0,
+			"D3b sensor invalid handles and world isolation");
+		Check(w.DestroyBody(a) && !w.SetSensor(a,true) && w.Step(1.0f/60) &&
+			contacts.Capture(w) && contacts.PairCount == 0, "D3b sensor teardown");
+		Console.WriteLine(sFailed == before ? "D3b live-sensor RESULT PASS" : "D3b live-sensor RESULT FAIL");
+	}
+
 	static void CombineRules(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -734,6 +788,7 @@ static class Physics2DTest
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
+		LiveSensor((PhysicsBackend2D)provider);
 		CombineRules((PhysicsBackend2D)provider);
 		LiveMaterials((PhysicsBackend2D)provider);
 		LiveContinuous((PhysicsBackend2D)provider);

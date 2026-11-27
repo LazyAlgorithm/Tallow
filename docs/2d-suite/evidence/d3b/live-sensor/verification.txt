@@ -1,0 +1,170 @@
+PASS scene-test.txt no failed gates
+PASS scene-test.txt live-sensor gate
+PASS scene-test.txt D3b project minimum-engine RESULT PASS
+PASS scene-test.txt D3b minimum-engine RESULT PASS
+PASS scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS scene-test.txt D3b scene-format RESULT PASS
+PASS scene-test.txt D3b world-save-io RESULT PASS
+PASS scene-test.txt D3b held-standins RESULT PASS
+PASS scene-test.txt D3b floating-origin-save RESULT PASS
+PASS scene-test.txt D3b held-folders RESULT PASS
+PASS scene-test.txt D3b unloaded-standins RESULT PASS
+PASS scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS scene-test.txt D3b offline-merges RESULT PASS
+PASS scene-test.txt D3b partial-transitions RESULT PASS
+PASS scene-test.txt D3b range-withdrawal RESULT PASS
+PASS scene-test.txt D3b source-changes RESULT PASS
+PASS scene-test.txt D3b world-save-preflight RESULT PASS
+PASS scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS scene-test.txt D3b destroyed-transient RESULT PASS
+PASS scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS scene-test.txt D3b joint-controls RESULT PASS
+PASS scene-test.txt D3b slider-axes RESULT PASS
+PASS scene-test.txt D3b combine-rules RESULT PASS
+PASS scene-test.txt D3b live-materials RESULT PASS
+PASS scene-test.txt D3b live-continuous RESULT PASS
+PASS scene-test.txt D3b live-sleep-policy RESULT PASS
+PASS scene-test.txt D3b live-mass RESULT PASS
+PASS scene-test.txt D3b live-rotation-lock RESULT PASS
+PASS scene-test.txt D3b live-damping RESULT PASS
+PASS scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS scene-test.txt D3b live-filters RESULT PASS
+PASS scene-test.txt D3b contact-state RESULT PASS
+PASS scene-test.txt D3a RESULT PASS
+PASS scene-test.txt Rapier3D limitation retained
+PASS packed-scene-test.txt no failed gates
+PASS packed-scene-test.txt live-sensor gate
+PASS packed-scene-test.txt D3b minimum-engine RESULT PASS
+PASS packed-scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS packed-scene-test.txt D3b scene-format RESULT PASS
+PASS packed-scene-test.txt D3b world-save-io RESULT PASS
+PASS packed-scene-test.txt D3b held-standins RESULT PASS
+PASS packed-scene-test.txt D3b floating-origin-save RESULT PASS
+PASS packed-scene-test.txt D3b held-folders RESULT PASS
+PASS packed-scene-test.txt D3b unloaded-standins RESULT PASS
+PASS packed-scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS packed-scene-test.txt D3b offline-merges RESULT PASS
+PASS packed-scene-test.txt D3b partial-transitions RESULT PASS
+PASS packed-scene-test.txt D3b range-withdrawal RESULT PASS
+PASS packed-scene-test.txt D3b source-changes RESULT PASS
+PASS packed-scene-test.txt D3b world-save-preflight RESULT PASS
+PASS packed-scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS packed-scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS packed-scene-test.txt D3b destroyed-transient RESULT PASS
+PASS packed-scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS packed-scene-test.txt D3b joint-controls RESULT PASS
+PASS packed-scene-test.txt D3b slider-axes RESULT PASS
+PASS packed-scene-test.txt D3b combine-rules RESULT PASS
+PASS packed-scene-test.txt D3b live-materials RESULT PASS
+PASS packed-scene-test.txt D3b live-continuous RESULT PASS
+PASS packed-scene-test.txt D3b live-sleep-policy RESULT PASS
+PASS packed-scene-test.txt D3b live-mass RESULT PASS
+PASS packed-scene-test.txt D3b live-rotation-lock RESULT PASS
+PASS packed-scene-test.txt D3b live-damping RESULT PASS
+PASS packed-scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS packed-scene-test.txt D3b live-filters RESULT PASS
+PASS packed-scene-test.txt D3b contact-state RESULT PASS
+PASS packed-scene-test.txt D3a RESULT PASS
+PASS packed-scene-test.txt Rapier3D limitation retained
+PASS baseline-headless.txt unchanged D1 fixture
+PASS baseline-headless.txt destroy
+PASS packed-baseline.txt unchanged D1 fixture
+PASS packed-baseline.txt destroy
+PASS native-test.txt new fixture
+PASS native-test.txt D3a native PASS: 100 independent world pairs, fixed-step contacts/triggers, follower refresh, stale handles, validation, disposal
+PASS native-test.txt PASS body surface: independent gravity, mass/forces, damping, sleep, types, targets, teleports, rotation lock
+PASS native-test.txt PASS planar motion transitions: all initial types, repeated cycles, mass/handles/layers/CCD, cleared velocity/force/torque/targets, no-op sleep/target/force, stale/foreign IDs
+PASS native-test.txt PASS queries/contacts/debug lines: masks, offsets, ray normals, sensor opt-in, exclude, overlap/cast, buffer sizing, dimension-local handles
+PASS native-test.txt PASS pair events: swept sensor enter/exit, refresh preservation, follower transitions, no duplicate refresh events, removal/slot reuse, solid pairs, independent worlds, buffer/errors
+PASS native-test.txt PASS materials/CCD: friction slows slide, restitution rebounds, fast circle stops at thin wall, capsule construction
+PASS native-test.txt PASS joints: fixed/hinge/slider/rope/spring, local anchors, cross-world rejection, late insertion, remove and body teardown
+PASS native-test.txt PASS joint controls: hinge/slider limits, velocity/position motors, live disable, transactional validation, wake, world isolation and teardown
+PASS native-test.txt PASS slider axes: rotated local frames/anchors, signed travel, diagonal/reversed axes, motors/limits, extreme magnitudes, validation, contact policy and teardown
+PASS native-test.txt PASS invalid settings, operations, stale handles and output initialization
+PASS native-test.txt D3b provider surface PASS (ECS/managed/pose ownership gates separate)
+PASS native-test.txt D3b live-filters PASS: solid/sensor transitions, queries, sleep, retained state/joints, invalid handles and world isolation
+PASS native-test.txt D3b live-materials PASS: friction replacement, rebounds 0.000/8.106, state/joints/sleep/events, isolation/errors/teardown
+PASS native-test.txt D3b combine-rules PASS: all 16 priorities, live friction/rebound, cached sleepers, state/joints/events, isolation/errors/teardown
+PASS native-test.txt D3b live-gravity-scale PASS: acceleration, sleep, state, contacts, worlds, validation, teardown
+PASS native-test.txt D3b live-damping PASS: integration, independent channels, retained state, sleep, targets, contacts, worlds, validation, teardown
+PASS native-test.txt D3b live-continuous PASS: real sweeps, creation equivalence, retained state, sleep, targets, contacts, worlds, validation, teardown
+PASS native-test.txt D3b live-rotation-lock PASS: integration, creation equivalence, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
+PASS native-test.txt D3b live-mass PASS: integration, creation equivalence, immediate impulses, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
+PASS native-test.txt D3b live-sleep-policy native RESULT PASS
+PASS native-test.txt D3b stub PASS: unavailable provider, all ABI entrypoints link and fail safely
+PASS native-test.txt no diagnostics
+PASS native-sanitize.txt new fixture
+PASS native-sanitize.txt D3a native PASS: 100 independent world pairs, fixed-step contacts/triggers, follower refresh, stale handles, validation, disposal
+PASS native-sanitize.txt PASS body surface: independent gravity, mass/forces, damping, sleep, types, targets, teleports, rotation lock
+PASS native-sanitize.txt PASS planar motion transitions: all initial types, repeated cycles, mass/handles/layers/CCD, cleared velocity/force/torque/targets, no-op sleep/target/force, stale/foreign IDs
+PASS native-sanitize.txt PASS queries/contacts/debug lines: masks, offsets, ray normals, sensor opt-in, exclude, overlap/cast, buffer sizing, dimension-local handles
+PASS native-sanitize.txt PASS pair events: swept sensor enter/exit, refresh preservation, follower transitions, no duplicate refresh events, removal/slot reuse, solid pairs, independent worlds, buffer/errors
+PASS native-sanitize.txt PASS materials/CCD: friction slows slide, restitution rebounds, fast circle stops at thin wall, capsule construction
+PASS native-sanitize.txt PASS joints: fixed/hinge/slider/rope/spring, local anchors, cross-world rejection, late insertion, remove and body teardown
+PASS native-sanitize.txt PASS joint controls: hinge/slider limits, velocity/position motors, live disable, transactional validation, wake, world isolation and teardown
+PASS native-sanitize.txt PASS slider axes: rotated local frames/anchors, signed travel, diagonal/reversed axes, motors/limits, extreme magnitudes, validation, contact policy and teardown
+PASS native-sanitize.txt PASS invalid settings, operations, stale handles and output initialization
+PASS native-sanitize.txt D3b provider surface PASS (ECS/managed/pose ownership gates separate)
+PASS native-sanitize.txt D3b live-filters PASS: solid/sensor transitions, queries, sleep, retained state/joints, invalid handles and world isolation
+PASS native-sanitize.txt D3b live-materials PASS: friction replacement, rebounds 0.000/8.106, state/joints/sleep/events, isolation/errors/teardown
+PASS native-sanitize.txt D3b combine-rules PASS: all 16 priorities, live friction/rebound, cached sleepers, state/joints/events, isolation/errors/teardown
+PASS native-sanitize.txt D3b live-gravity-scale PASS: acceleration, sleep, state, contacts, worlds, validation, teardown
+PASS native-sanitize.txt D3b live-damping PASS: integration, independent channels, retained state, sleep, targets, contacts, worlds, validation, teardown
+PASS native-sanitize.txt D3b live-continuous PASS: real sweeps, creation equivalence, retained state, sleep, targets, contacts, worlds, validation, teardown
+PASS native-sanitize.txt D3b live-rotation-lock PASS: integration, creation equivalence, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
+PASS native-sanitize.txt D3b live-mass PASS: integration, creation equivalence, immediate impulses, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
+PASS native-sanitize.txt D3b live-sleep-policy native RESULT PASS
+PASS native-sanitize.txt D3b stub PASS: unavailable provider, all ABI entrypoints link and fail safely
+PASS native-sanitize.txt no diagnostics
+PASS regenerated unchanged binding ABI
+PASS full engine build complete
+PASS exporter build
+PASS packed export
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/.gitignore
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/project.tallow
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs
+PASS source tallow-dev tracked binary diff unchanged
+PASS reviewed baseline ancestry
+PASS roadmap append only
+PASS all checklist lines identical
+PASS new D3b blocked entry
+PASS evidence link combine-rules.md
+PASS evidence link source-changes.md
+PASS evidence link live-sensor/
+PASS evidence link live-sensor/native-test.txt
+PASS evidence link live-sensor/native-sanitize.txt
+PASS evidence link live-sensor/engine-build.txt
+PASS evidence link live-sensor/scene-test.txt
+PASS evidence link live-sensor/baseline-headless.txt
+PASS evidence link live-sensor/player-build.txt
+PASS evidence link live-sensor/exporter-build.txt
+PASS evidence link live-sensor/export-packed.txt
+PASS evidence link live-sensor/export-command.txt
+PASS evidence link live-sensor/export-output.txt
+PASS evidence link live-sensor/packed-scene-test.txt
+PASS evidence link live-sensor/packed-baseline.txt
+PASS evidence link live-sensor/c-header.txt
+PASS evidence link live-sensor/verification.txt
+PASS evidence link live-sensor/verification.txt
+PASS evidence link live-sensor/native-initial.txt
+PASS evidence link source-changes.md
+PASS no generated API diff
+PASS Python syntax
+PASS C11 header syntax
+PASS working diff whitespace
+169 checks passed.

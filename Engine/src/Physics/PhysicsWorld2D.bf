@@ -117,6 +117,11 @@ abstract class PhysicsWorld2D
 	/// a solve replaces the event buffer, whereas refresh appends to it.
 	/// Same-value calls preserve sleep. Main thread between solves only.
 	public abstract bool SetCollisionFilter(uint32 body, uint32 membership, uint32 mask);
+	/// Live solid/trigger switch retaining identity, motion, settings, queued forces/
+	/// targets, joints and existing events. No-op preserves sleep. Query sensor
+	/// filtering changes immediately; contacts change at the next solve/refresh.
+	/// Main thread between solves; false for invalid handle/provider failure.
+	public abstract bool SetSensor(uint32 body, bool enabled);
 	/// Live coefficients, matching creation: finite friction >=0, restitution in
 	/// [0,1]. Independent edits retain the other coefficient and configured combine
 	/// rules, bodies/joints/state and events. Next solve wakes existing contact peers

@@ -236,6 +236,13 @@ extern "C" int32_t tn_physics2d_filter(void* ptr, uint32_t id, uint32_t membersh
     auto b = find(static_cast<World*>(ptr),id);
     return b && r2Collider_SetCollisionGroups(b->collider, {membership,mask,0}) == R2_OK;
 }
+extern "C" int32_t tn_physics2d_sensor(void* ptr, uint32_t id, int32_t enabled) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || (enabled != 0 && enabled != 1)) return 0;
+    const auto old = r2Collider_IsSensor(b->collider);
+    if (r2LastStatus() != R2_OK) return 0;
+    return (old != 0) == (enabled != 0) || r2Collider_SetSensor(b->collider,enabled) == R2_OK;
+}
 extern "C" int32_t tn_physics2d_friction(void* ptr, uint32_t id, float coefficient) {
     auto b = find(static_cast<World*>(ptr),id);
     if (!b || !std::isfinite(coefficient) || coefficient < 0) return 0;
@@ -565,6 +572,7 @@ extern "C" int32_t tn_physics2d_pair(void*,uint32_t,uint32_t,int32_t) { return 0
 extern "C" uint32_t tn_physics2d_ray(void*,float,float,float,float,float,float* d) { if (d) *d = 0; return 0; }
 extern "C" uint32_t tn_physics2d_create(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*) { return 0; }
 extern "C" int32_t tn_physics2d_filter(void*,uint32_t,uint32_t,uint32_t) { return 0; }
+extern "C" int32_t tn_physics2d_sensor(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_friction(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_restitution(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_friction_combine(void*,uint32_t,int32_t) { return 0; }

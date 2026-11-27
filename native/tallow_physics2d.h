@@ -42,6 +42,12 @@ uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t sha
    Same-value calls do not wake sleepers. Main thread, between solves only.
    Returns 1 on success, 0 for invalid/stale/foreign body or provider failure. */
 int32_t tn_physics2d_filter(void*, uint32_t body, uint32_t membership, uint32_t mask);
+/* Live solid/trigger switch, enabled must be 0/1. Retains body/collider/joint
+   identity, pose, motion, settings, pending forces/targets and existing events.
+   No-op preserves sleep. Query sensor filtering changes immediately; contact
+   classification changes at the next solve/refresh, without another integration.
+   Main thread between solves; 0 for invalid input/handle/provider failure. */
+int32_t tn_physics2d_sensor(void*, uint32_t body, int32_t enabled);
 /* Live material coefficients. Friction is finite >=0; restitution is finite
    in [0,1], matching creation. Each call changes one coefficient, retaining the
    other and the configured combine rules. No body/joint rebuild,

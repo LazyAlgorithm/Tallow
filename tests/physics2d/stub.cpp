@@ -14,6 +14,7 @@ int main() {
     assert(!tn_physics2d_create(nullptr,&p,2,0,1,1,1,0,0,0,&settings));
     assert(!tn_physics2d_motion(nullptr,1,2)); assert(tn_physics2d_status(nullptr,1) == -1);
     assert(!tn_physics2d_filter(nullptr,1,UINT32_MAX,UINT32_MAX));
+    assert(!tn_physics2d_sensor(nullptr,1,1));
     assert(!tn_physics2d_friction(nullptr,1,0.5f));
     assert(!tn_physics2d_restitution(nullptr,1,0.5f));
     assert(!tn_physics2d_friction_combine(nullptr,1,0));
