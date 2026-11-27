@@ -27,6 +27,8 @@ class Project
 	public String StartScene = new .("Scenes/Main.tscene") ~ delete _;
 	/// 0 when the game does not use Steam.
 	public int32 SteamAppId;
+	/// Minimum data compatibility revision; preserved through project settings saves.
+	public uint32 MinimumEngineDataVersion;
 	/// A project remembers where the engine is. When that folder is gone (the project or the engine was moved, or
 	/// came from another machine), find the engine again: the one this program belongs to, or the one the project
 	/// sits inside, as the bundled samples do. The project file is updated so that builds use the right engine.
@@ -136,6 +138,12 @@ class Project
 		let text = scope String();
 		if (File.ReadAllText(scope $"{Path}/project.tallow" , text) case .Err)
 			return false;
+		let compatibilityError = scope String();
+		if (!EngineDataVersion.Accept(text, out MinimumEngineDataVersion, compatibilityError))
+		{
+			Log.Error(compatibilityError);
+			return false;
+		}
 		for (let line in text.Split('\n'))
 		{
 			let eq = line.IndexOf('=');
@@ -186,7 +194,26 @@ class Project
 
 	public void Save()
 	{
+		let compatibilityError = scope String();
+		let previous = scope String();
+		uint32 previousMinimum = 0;
+		let file = scope $"{Path}/project.tallow";
+		if (MinimumEngineDataVersion > EngineDataVersion.Current)
+		{
+			Log.Error("Project save refused: requested data revision exceeds this engine.");
+			return;
+		}
+		if (File.Exists(file) && ((File.ReadAllText(file, previous) case .Err) ||
+			!EngineDataVersion.Accept(previous, out previousMinimum, compatibilityError)))
+		{
+			Log.Error(scope $"Project save refused; could not accept existing metadata: {compatibilityError}");
+			return;
+		}
+		// A settings save must never lower a requirement already published on disk.
+		MinimumEngineDataVersion = Math.Max(MinimumEngineDataVersion, previousMinimum);
 		let text = scope String();
+		if (MinimumEngineDataVersion > 0)
+			text.AppendF("minimumEngineDataVersion = {}\n", MinimumEngineDataVersion);
 		text.AppendF("name = {}\nstartScene = {}\nengine = {}\n", Name, StartScene, EngineRoot);
 		if (SteamAppId > 0)
 			text.AppendF("steamAppId = {}\n", SteamAppId);

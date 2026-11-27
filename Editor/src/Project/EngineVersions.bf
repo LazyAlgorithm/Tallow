@@ -221,6 +221,7 @@ static class EngineVersions
 	/// Pins a newly created project to this engine; an existing pin must already match.
 	public static bool PinNew(StringView project, StringView engineRoot, String error)
 	{
+		if (!EngineDataVersion.CheckProject(project, error)) return false;
 		let lock = scope $"{project}/{Lock}";
 		if (File.Exists(lock))
 		{
@@ -312,6 +313,7 @@ static class EngineVersions
 	/// Mirrors engine_versions.upgrade.
 	public static bool Upgrade(StringView projectIn, StringView engineRoot, String error)
 	{
+		if (!EngineDataVersion.CheckProject(projectIn, error)) return false;
 		let project = scope String(projectIn);
 		while (project.EndsWith('/') || project.EndsWith('\\'))
 			project.RemoveFromEnd(1);

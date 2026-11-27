@@ -68,11 +68,22 @@ static class EditorMain
 
 		if (projectPath.IsEmpty)
 			FindProjectFromExecutable(projectPath);
+		let compatibilityError = scope String();
+		if (!EngineDataVersion.CheckProject(projectPath, compatibilityError))
+		{
+			Console.WriteLine(compatibilityError);
+			return 1;
+		}
 		let project = new Project();
 		if (!project.Load(projectPath))
 		{
 			delete project;
 			Console.WriteLine("No project.tallow found. Pass --project <folder>.");
+			return 1;
+		}
+		if (args.Contains("--physics2d-test") && ProjectDataVersionTest.Run() != 0)
+		{
+			delete project;
 			return 1;
 		}
 		Project.Current = project;

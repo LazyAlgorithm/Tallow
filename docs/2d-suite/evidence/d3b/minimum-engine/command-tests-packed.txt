@@ -1,0 +1,18 @@
+case 1/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 2/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 3/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 4/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 5/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 6/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 7/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 8/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 9/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 10/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 11/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 12/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 13/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 14/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 15/16: launcher/build/export/Python/player refusal preserves all files PASS
+case 16/16: launcher/build/export/Python/player refusal preserves all files PASS
+Packed manifest future/duplicate refusal before game startup PASS
+D3b minimum-engine command refusal RESULT PASS

@@ -16,6 +16,35 @@ VERSION = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9.+-]*$')
 LEGACY_NAME = re.compile(r'\bTessera(?=\.[A-Z]|;|::)')
 
 
+# Mirrors Engine/src/Core/EngineDataVersion.bf and Managed/Tallow.Build/EngineDataVersion.cs.
+ENGINE_DATA_VERSION = 1
+MINIMUM_DATA_KEY = 'minimumEngineDataVersion'
+
+
+def check_project_data(project):
+    path = Path(project) / 'project.tallow'
+    if not path.exists():
+        return 0
+    minimum, found = 0, False
+    for raw in path.read_text(encoding='utf-8').split('\n'):
+        line = raw.strip().removeprefix('\ufeff')
+        if not line or line.startswith('#'):
+            continue
+        key, eq, value = line.partition('=')
+        if key.strip() != MINIMUM_DATA_KEY:
+            if not eq and line.startswith((MINIMUM_DATA_KEY + ' ', MINIMUM_DATA_KEY + '\t')):
+                raise ValueError('Invalid or duplicate minimumEngineDataVersion; expected one unsigned decimal integer.')
+            continue
+        value = value.strip()
+        if found or not re.fullmatch(r'[0-9]+', value) or len(value.lstrip('0')) > 10 or int(value) > 0xffffffff:
+            raise ValueError('Invalid or duplicate minimumEngineDataVersion; expected one unsigned decimal integer.')
+        minimum, found = int(value), True
+    if minimum > ENGINE_DATA_VERSION:
+        raise ValueError(f'This content requires minimumEngineDataVersion {minimum}; this engine supports {ENGINE_DATA_VERSION}. '
+                         'Use a compatible engine; content was not opened or changed.')
+    return minimum
+
+
 def identity(path):
     data = json.loads(Path(path).read_text(encoding='utf-8'))
     if (data.get('engine') != 'Tallow'
@@ -50,6 +79,7 @@ def pin(project, manifest):
     project = Path(project)
     if not project.is_dir():
         raise ValueError('Project directory does not exist')
+    check_project_data(project)
     new = identity(manifest)
     lock = project / LOCK
     if lock.exists() and identity(lock) != new:
@@ -61,6 +91,7 @@ def pin(project, manifest):
 
 def verify(project, engine):
     """Check that the selected engine exactly matches the project's lock."""
+    check_project_data(project)
     lock = Path(project) / LOCK
     if not lock.exists():
         return False  # Legacy projects are not silently pinned.
@@ -97,6 +128,7 @@ def check(project, engine):
     same: open it as it is. upgrade: it needs moving to this engine first. newer: this engine cannot read it.
     """
     project, engine = Path(project), Path(engine)
+    check_project_data(project)
     current = identity(engine / MANIFEST)
     if not (project / 'project.tallow').exists():
         return f"upgrade\tTessera\t{current['version']}"

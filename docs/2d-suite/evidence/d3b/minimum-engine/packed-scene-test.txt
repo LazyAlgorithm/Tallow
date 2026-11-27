@@ -1,0 +1,31 @@
+D3b minimum-engine RESULT PASS
+[warning] Scene uses component Missing.FormatProbe, which this build does not have. It is kept as saved and shown as missing in the Inspector.
+[error] Scene/prefab format rejected (UnsupportedMajor). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Scene/prefab format rejected (UnsupportedMinor). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Scene/prefab format rejected (InvalidHeader). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-format-4168498724/missing/atomic.tscene; the destination was not replaced.
+[error] Scene/prefab save refused: the path contains an embedded NUL.
+D3b atomic-scene-save RESULT PASS
+D3b scene-format RESULT PASS
+D3b pose-math RESULT PASS (coordinator not installed)
+D3b Rapier3D motion runtime SKIP (archive not linked).
+D3b body-motion RESULT PASS (coordinator not installed)
+D3b Rapier3D split facade runtime SKIP (archive not linked).
+D3b step-phases RESULT PASS (coordinator not installed)
+D3b follower-wake RESULT PASS (coordinator not installed)
+D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b native-rigid-membership RESULT PASS
+D3b destroyed-transient RESULT PASS
+D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+D3b joint-controls RESULT PASS
+D3b slider-axes RESULT PASS
+D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).
+D3b planar motion transition ABI checks executed (coordinator not installed).
+D3b swept pair-event ABI checks executed.
+D3b contact-state RESULT PASS
+[error] 2D physics backend 'Missing2D' is unavailable; this scene has no 2D world. The project setting is retained.
+D3a tick30 y=1.763532
+D3a tick240 y=0.249930 enter=1 exit=1 peerY=7.000000
+D3a RESULT PASS
