@@ -16,7 +16,7 @@ static class WorldSavePreflightTest
 	static void Bytes(StringView file, StringView expected)
 	{
 		let actual = scope String();
-		Check(File.ReadAllText(file, actual) case .Ok && actual == expected, "file bytes retained");
+		Check(File.ReadAllText(file, actual) case .Ok && actual == expected, scope $"file bytes retained: {file}");
 	}
 
 	static void Refused(Scene scene, StringView destination)
@@ -373,6 +373,104 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b floating-origin-save RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void FolderMesh(StringView file, StringView expected)
+	{
+		let text = scope String();
+		Check(File.ReadAllText(file, text) case .Ok, "read folder stand-in");
+		let actualMesh = scope EditMesh(); let expectedMesh = scope EditMesh();
+		Check(actualMesh.Read(text) && expectedMesh.Read(expected) &&
+			actualMesh.positions.Count == expectedMesh.positions.Count, "folder stand-in vertex count");
+		if (actualMesh.positions.Count != expectedMesh.positions.Count) return;
+		float delta = 0;
+		for (int i < actualMesh.positions.Count)
+		{
+			delta = Math.Max(delta, (actualMesh.positions[i] - expectedMesh.positions[i]).Length);
+			actualMesh.positions[i] = .Zero; expectedMesh.positions[i] = .Zero;
+		}
+		Check(delta < 0.0001f, "folder stand-in geometry matches within floating-point tolerance");
+		let actualRest = scope String(); let expectedRest = scope String();
+		actualMesh.Write(actualRest); expectedMesh.Write(expectedRest);
+		Check(actualRest == expectedRest, "folder stand-in topology, colors and material settings match exactly");
+		Console.WriteLine(scope $"D3b held-folders max vertex delta {delta}");
+	}
+
+	static void HeldFolders(StringView dir)
+	{
+		let scene = scope Scene();
+		scene.Environment.streaming = true;
+		scene.Environment.streamCellSize = 100;
+		let folder = scene.CreateGameObject("External folder"); folder.IsFolder = true;
+		folder.Transform.Position = .(10,2,10);
+		folder.Transform.LocalScale = .(2,1,3);
+		folder.Transform.LocalRotation = Quaternion.Euler(.(0,90,0));
+		let nested = scene.CreateGameObject("Nested folder", folder.Transform); nested.IsFolder = true;
+		nested.Transform.LocalPosition = .(1,2,1);
+		let root = scene.CreateGameObject("Parented cell root", nested.Transform);
+		root.Transform.LocalPosition = .(1,3,1);
+		let child = scene.CreateGameObject("Parented mesh", root.Transform);
+		child.Transform.LocalPosition = .(1,1,1);
+		child.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
+		let peer = scene.CreateGameObject("Other cell", folder.Transform);
+		peer.Transform.Position = .(220,0,20);
+		peer.AddComponent<MeshRenderer>().mesh.Set("builtin:sphere");
+		let rootId = root.Id; let childId = child.Id; let nestedId = nested.Id;
+		let position = root.Transform.Position;
+		let path = scope $"{dir}/folders.tscene";
+		Check(SceneSerializer.SaveToFile(scene, path), "save loaded folder reference");
+		let streamer = WorldStreaming.Of(scene);
+		let key = streamer.CellOf(scene, position);
+		let cell = scope String(); File.ReadAllText(streamer.CellFile(key, .. scope .()), cell).IgnoreError();
+		let mesh = scope String(); File.ReadAllText(streamer.StandInFile(key, .. scope .()), mesh).IgnoreError();
+		Check(!mesh.IsEmpty, "folder reference has geometry");
+		streamer.ShiftOrigin(scene, .(100,20,-200));
+		streamer.Unload(scene, key, true);
+		let held = streamer.SaveState(); defer delete held;
+		Check(held.held[key] == cell, "held folder child retains local pose and external parent id");
+		streamer.ShiftOrigin(scene, .(-300,5,400));
+		let copy = scope $"{dir}/folders-copy.tscene";
+		Check(SceneSerializer.SaveToFile(scene, copy), "held folder Save As across origin shifts");
+		Bytes(streamer.CellFile(key, .. scope .()), cell);
+		FolderMesh(streamer.StandInFile(key, .. scope .()), mesh);
+		Check(scene.FindById(rootId) == null && !streamer.Loaded.Contains(key) &&
+			folder.Transform.Position == Vector3(210,-23,-190), "folder projection never activates cell or mutates live folder");
+		let reopened = scope Scene();
+		Check(SceneSerializer.LoadFromFile(reopened, copy) && WorldStreaming.Of(reopened).LoadNow(reopened, key),
+			"reopen folder world and activate original cell");
+		Check(reopened.FindById(rootId)?.Transform.Parent?.GameObject.Id == nestedId &&
+			(reopened.FindById(rootId).Transform.Position - position).Length < 0.001f &&
+			reopened.FindById(childId)?.Transform.LocalPosition == Vector3(1,1,1),
+			"folder reopen retains parent references, absolute and local poses");
+
+		// A held child follows edits to its still-loaded folder on activation. Its
+		// freshly baked stand-in must use exactly that same pose and visibility.
+		Check(streamer.LoadNow(scene, key), "load folder cell for edit coverage");
+		streamer.Unload(scene, key, true);
+		folder.Transform.LocalPosition += .(3,4,5);
+		nested.Transform.LocalScale = .(1,2,1);
+		nested.Transform.LocalRotation = Quaternion.Euler(.(0,0,90));
+		Check(SceneSerializer.SaveToFile(scene, copy), "save held cell after external folder edits");
+		let movedMesh = scope String(); File.ReadAllText(streamer.StandInFile(key, .. scope .()), movedMesh).IgnoreError();
+		Check(!movedMesh.IsEmpty && movedMesh != mesh, "folder edits change held geometry");
+		Check(streamer.LoadNow(scene, key) && SceneSerializer.SaveToFile(scene, copy), "save activated edited folder cell");
+		FolderMesh(streamer.StandInFile(key, .. scope .()), movedMesh);
+		Bytes(streamer.CellFile(key, .. scope .()), cell);
+		Check(scene.FindById(rootId)?.Transform.Parent == nested.Transform &&
+			scene.FindById(rootId)?.Transform.LocalPosition == Vector3(1,3,1), "activation retains external parent and local pose after edits");
+
+		folder.SetActive(false);
+		Check(SceneSerializer.SaveToFile(scene, copy) && !File.Exists(streamer.StandInFile(key, .. scope .())),
+			"loaded stand-in respects inactive external ancestor");
+		streamer.Unload(scene, key, true);
+		Check(SceneSerializer.SaveToFile(scene, copy) && !File.Exists(streamer.StandInFile(key, .. scope .())),
+			"held stand-in respects inactive external ancestor");
+		Check(streamer.LoadNow(scene, key), "load hidden folder cell");
+		streamer.Unload(scene, key, true);
+		folder.SetActive(true);
+		Check(SceneSerializer.SaveToFile(scene, copy), "held stand-in follows ancestor reactivation");
+		FolderMesh(streamer.StandInFile(key, .. scope .()), movedMesh);
+		Console.WriteLine(scope $"D3b held-folders RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -383,6 +481,7 @@ static class WorldSavePreflightTest
 		IOFailures(dir);
 		HeldStandIns(dir);
 		FloatingOrigin(dir);
+		HeldFolders(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

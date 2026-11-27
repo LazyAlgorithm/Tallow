@@ -323,6 +323,7 @@ class WorldStreamer
 			// the live scene would consume held state and run unrelated validation.
 			// Held scene roots are already in absolute coordinates, independent of Origin.
 			let snapshot = scope Scene();
+			CopyStandInFolders(scene, snapshot);
 			if (!SceneSerializer.LoadStandInObjects(snapshot, held)) return false;
 			let roots = scope List<GameObject>();
 			for (let root in snapshot.Roots) roots.Add(root);
@@ -377,6 +378,25 @@ class WorldStreamer
 		mCells.Clear();
 		for (let key in cells) mCells.Add(key);
 		return true;
+	}
+
+	// Cell roots can keep parents in the always-loaded folder hierarchy. Project
+	// only that hierarchy, with canonical root coordinates, before linking held
+	// objects. No live component or unrelated mesh is needed for their world pose.
+	void CopyStandInFolders(Scene scene, Scene snapshot)
+	{
+		void Walk(GameObject source, Transform parent)
+		{
+			if (!source.IsFolder || source.Transient || source.IsDestroyed) return;
+			let copy = snapshot.CreateGameObjectWithId(source.Name, source.Id, parent);
+			copy.IsFolder = true;
+			copy.SetActive(source.ActiveSelf);
+			copy.Transform.LocalPosition = source.Transform.LocalPosition + (parent == null ? Origin : Vector3.Zero);
+			copy.Transform.LocalRotation = source.Transform.LocalRotation;
+			copy.Transform.LocalScale = source.Transform.LocalScale;
+			for (let child in source.Transform.Children) Walk(child.GameObject, copy.Transform);
+		}
+		for (let root in scene.Roots) Walk(root, null);
 	}
 
 	static bool CopyDocument(StringView source, StringView destination)
@@ -454,7 +474,7 @@ class WorldStreamer
 				Walk(child.GameObject);
 		}
 		for (let unit in units)
-			Walk(unit);
+			if (unit.ActiveInHierarchy) Walk(unit);
 		if (edit.faces.IsEmpty) return DeleteDocument(file);
 		let triangles = MeshOps.TriangleCount(edit);
 		if (triangles > StandInTriangles)

@@ -1,0 +1,11 @@
+scene-test.txt: new/prior corresponding runtime gates PASS; no FAIL/exception; max vertex delta 1.9073486e-06 m
+packed-scene-test.txt: new/prior corresponding runtime gates PASS; no FAIL/exception; max vertex delta 1.9073486e-06 m
+baseline-headless.txt: unchanged D1 baseline PASS
+packed-baseline.txt: unchanged D1 baseline PASS
+All full engine builds and regenerated bindings PASS; no compiler failures
+Player/exporter/fresh packed export commands exit 0 PASS
+Every tracked baseline fixture byte matches HEAD PASS
+Source tracked binary-diff SHA256 unchanged 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d PASS
+Reviewed baseline ancestry PASS
+Checkpoint/architecture evidence links PASS
+git diff --check PASS
