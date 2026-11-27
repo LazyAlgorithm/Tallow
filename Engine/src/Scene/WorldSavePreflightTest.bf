@@ -739,6 +739,67 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b offline-merges RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void PartialTransitions(StringView dir)
+	{
+		for (let hold in bool[](false, true))
+		{
+			let scene = scope Scene();
+			scene.Environment.streaming = true; scene.Environment.streamCellSize = 100;
+			let resident = scene.CreateGameObject("Transition resident");
+			resident.Transform.Position = .(1,2,1); resident.AddComponent<Rigidbody>();
+			let residentId = resident.Id;
+			let mover = scene.CreateGameObject("Transition newcomer");
+			mover.Transform.Position = .(201,3,1); mover.AddComponent<Rigidbody>();
+			let moverId = mover.Id;
+			let path = scope $"{dir}/transitions-{hold}.tscene";
+			Check(SceneSerializer.SaveToFile(scene, path), "save transition fixture");
+			let stream = WorldStreaming.Of(scene); let key = WorldStreamer.Key(0,0);
+			stream.Unload(scene, key, false);
+			mover.Transform.Position = .(2,3,1);
+			Check(SceneSerializer.SaveToFile(scene, path) && stream.IsHeld(key), "prepare partial transition cell");
+			let state = stream.SaveState(); defer delete state;
+			// Model an in-flight request that has captured only the offline resident.
+			stream.[Friend]mLoading[key] = new CellLoad(stream.CellFile(key, .. scope .()), state.held[key]);
+			mover.Transform.Position = .(3,7,1);
+			stream.Unload(scene, key, hold);
+			Check(!stream.[Friend]mLoading.ContainsKey(key), "unload cancels superseded partial-cell request");
+			Check(scene.FindById(moverId) == null && scene.FindById(residentId) == null && stream.IsHeld(key),
+				"unload retains both partial fragments without activating bodies");
+			let source = scene.CreateGameObject("Transition source"); source.Transient = true;
+			source.AddComponent<StreamingSource>();
+			stream.[Friend]mPrimed = true;
+			let added = stream.CellsAdded;
+			stream.Update(scene);
+			Check(stream.Loaded.Contains(key) && !stream.IsHeld(key) && stream.CellsAdded == added + 1 &&
+				scene.FindById(residentId) != null && scene.FindById(moverId)?.Transform.Position == Vector3(3,7,1) &&
+				scene.Components<Rigidbody>(.. scope .()).Count == 2,
+				"background activation loads both fragments and latest runtime pose exactly once");
+			stream.Update(scene);
+			Check(stream.CellsAdded == added + 1 && scene.Components<Rigidbody>(.. scope .()).Count == 2,
+				"background completion is idempotent");
+			// A fully loaded runtime cell discards transient edits on ordinary eviction.
+			scene.FindById(moverId)?.Transform.Position = .(4,9,1);
+			stream.Unload(scene, key, false);
+			Check(!stream.IsHeld(key) && stream.LoadNow(scene, key) &&
+				scene.FindById(moverId)?.Transform.Position == Vector3(2,3,1),
+				"fully loaded runtime eviction restores last saved pose");
+			// Saving a new partial composition cancels a captured earlier fragment.
+			stream.Unload(scene, key, true);
+			let newcomer = scene.CreateGameObject("Third transition resident"); newcomer.Transform.Position = .(5,6,1);
+			let heldState = stream.SaveState(); defer delete heldState;
+			stream.[Friend]mLoading[key] = new CellLoad(stream.CellFile(key, .. scope .()), heldState.held[key]);
+			Check(SceneSerializer.SaveToFile(scene, path) && !stream.[Friend]mLoading.ContainsKey(key),
+				"save cancels old partial-cell request after publication");
+			stream.[Friend]mPrimed = true;
+			stream.Update(scene);
+			Check(stream.Loaded.Contains(key) && !stream.IsHeld(key) && scene.FindById(newcomer.Id) == newcomer &&
+				scene.FindById(residentId) != null && scene.FindById(moverId) != null &&
+				scene.Components<Rigidbody>(.. scope .()).Count == 2,
+				"background partial activation preserves already-live newcomer");
+		}
+		Console.WriteLine(scope $"D3b partial-transitions RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -753,6 +814,7 @@ static class WorldSavePreflightTest
 		UnloadedStandIns(dir);
 		CellHierarchy(dir);
 		OfflineMerges(dir);
+		PartialTransitions(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

@@ -621,6 +621,10 @@ class WorldStreamer
 			mHeld[key] = text;
 			mCells.Add(key);
 		}
+		// A request may have captured the old offline fragment before this unload
+		// merged live residents into mHeld. Never consume the new fragment after
+		// activating that stale copy (or reactivate an explicitly evicted cell).
+		if (mLoading.GetAndRemove(key) case .Ok(let pending)) delete pending.value;
 		scene.DestroyImmediate(units);
 		mLoaded.Remove(key);
 		CellsRemoved++;
