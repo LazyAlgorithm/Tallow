@@ -102,6 +102,23 @@ class PhysicsJointOwnership2D
 		return ReleaseOwned(owned);
 	}
 
+	/// Endpoint ownership must not depend on native automatic joint removal.
+	/// Include private rollback entries and retain failed releases for retry.
+	PhysicsJointOwnershipError2D ReleaseEndpoint(PhysicsBodyReference2D reference)
+	{
+		if (mScene.World.IsDeferred) return .DeferredWorld;
+		let pending = scope List<Owned>();
+		for (let (id, owned) in mOwned)
+			if (owned.a == reference || owned.b == reference) pending.Add(owned);
+		var error = PhysicsJointOwnershipError2D.None;
+		for (let owned in pending)
+		{
+			let result = ReleaseOwned(owned);
+			if (error == .None) error = result;
+		}
+		return error;
+	}
+
 	// Match in body-local coordinates, independent of rigid world movement.
 	// Float TRS composition introduces roundoff; compare against the original
 	// creation snapshot so repeated sub-tolerance edits cannot accumulate drift.

@@ -24,6 +24,7 @@ class PhysicsBodyOwnership2D
 	{
 		public Entity entity;
 		public PhysicsBodyReference2D reference;
+		public PhysicsPreparedBody2D prepared;
 		public bool recovery, releasePending;
 	}
 	Scene mScene;
@@ -60,7 +61,7 @@ class PhysicsBodyOwnership2D
 		uint32 recovery = 0;
 		LastCreationError = PhysicsBodyCreation2D.Create(mScene,obj,prepared,effectiveMotion,out reference,out recovery);
 		if (LastCreationError != .None && recovery == 0) return .CreationFailed;
-		Owned owned = .() { entity = obj.Entity, reference = reference, recovery = recovery != 0 };
+		Owned owned = .() { entity = obj.Entity, reference = reference, prepared = prepared, recovery = recovery != 0 };
 		if (owned.recovery)
 			owned.reference = .() { worldGeneration = mGeneration, body = recovery };
 		mOwned[owned.reference.body] = owned;
@@ -82,12 +83,15 @@ class PhysicsBodyOwnership2D
 	PhysicsBodyOwnershipError2D ReleaseOwned(Owned owned)
 	{
 		if (!Current || !mScene.Bodies2D.[Friend]Owns(owned.reference)) return .WorldChanged;
+		// Retire owned constraints first, including direct endpoint release. Native
+		// auto-removal alone would leave their published assignments stale.
+		var retry = owned; retry.releasePending = true;
+		mOwned[owned.reference.body] = retry;
+		if (mScene.OwnedJoints2D.[Friend]ReleaseEndpoint(owned.reference) != .None) return .ProviderFailure;
 		// A missing provider body is already released. A provider refusal retains
 		// ownership, reservation and ECS state for retry; never report success.
 		if (mProvider.BodyStatus(owned.reference.body) >= 0 && !mProvider.DestroyBody(owned.reference.body))
 		{
-			var retry = owned; retry.releasePending = true;
-			mOwned[owned.reference.body] = retry;
 			return .ProviderFailure;
 		}
 		mScene.Bodies2D.Unbind(owned.entity,owned.reference);
@@ -104,9 +108,34 @@ class PhysicsBodyOwnership2D
 		return ReleaseOwned(owned);
 	}
 
-	/// Called before solve, after script edits: removed/disabled components and
-	/// destroyed/inactive objects cannot leave an owned collider in the solver.
-	/// Does not create bodies on reenable or synchronize settings/pose edits.
+	static bool Near(float a, float b) => a.IsFinite && b.IsFinite &&
+		Math.Abs((double)a-b) <= 1.0e-5 * Math.Max(1.0,Math.Max(Math.Abs((double)a),Math.Abs((double)b)));
+	static bool Near(Vector2 a, Vector2 b) => Near(a.x,b.x) && Near(a.y,b.y);
+	static bool SameGeometry(PhysicsPreparedBody2D a, PhysicsPreparedBody2D b)
+	{
+		if (a.body.shape != b.body.shape || !Near(a.center,b.center)) return false;
+		if (a.body.shape == .Box && !Near(a.body.halfExtents,b.body.halfExtents)) return false;
+		if (a.body.shape != .Box && !Near(a.body.radius,b.body.radius)) return false;
+		if (a.body.shape == .Capsule && !Near(a.body.halfExtents.y,b.body.halfExtents.y)) return false;
+		if (a.body.shape == .Circle) return true;
+		let axisA = Vector2(Math.Cos(a.localAngle),Math.Sin(a.localAngle));
+		let axisB = Vector2(Math.Cos(b.localAngle),Math.Sin(b.localAngle));
+		// Centered boxes/capsules are invariant under a half turn. The signed
+		// offset was compared separately; circles consume no local angle.
+		return Near(axisA,axisB) || Near(axisA,axisB * -1.0f);
+	}
+
+	bool GeometryCurrent(Owned owned)
+	{
+		let obj = mScene.World.Get<ObjectLink>(owned.entity).gameObject;
+		PhysicsPreparedBody2D current = default;
+		return PhysicsBodyPreparation2D.Prepare(obj.Transform,obj.GetComponent<Rigidbody2D>().Data,
+			obj.GetComponent<Collider2D>().Data,out current) == .None && SameGeometry(owned.prepared,current);
+	}
+
+	/// Retire removed/disabled bodies and stale prepared geometry before solve.
+	/// Compare to creation, so float roundoff cannot accumulate unbounded drift.
+	/// Does not recreate bodies or synchronize valid settings/pose edits.
 	public PhysicsBodyOwnershipError2D Sweep(bool all = false)
 	{
 		if (mScene.World.IsDeferred) return .DeferredWorld;
@@ -117,7 +146,7 @@ class PhysicsBodyOwnership2D
 		{
 			let data = mScene.World.IsAlive(owned.entity) ? mScene.World.Get<PhysicsOwnedBody2D>(owned.entity) : null;
 			if (all || owned.recovery || owned.releasePending || !Enabled(owned.entity) || data == null || !Same(data.reference,owned.reference) ||
-				!mScene.Bodies2D.TryResolve(owned.reference,?)) pending.Add(owned);
+				!mScene.Bodies2D.TryResolve(owned.reference,?) || !GeometryCurrent(owned)) pending.Add(owned);
 		}
 		for (let owned in pending)
 		{

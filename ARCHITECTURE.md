@@ -128,6 +128,14 @@ the partial body; rollback failure retains its unbound ID for caller recovery.
 The caller owns successful assignments and teardown. Automatic authored
 synchronization, enabled/owner policy and shared pose writes remain pending.
 See [body creation](docs/2d-suite/evidence/d3b/body-creation.md).
+Owned bodies now compare consumed primitive geometry against their prepared
+creation snapshot before solve; changed dimensions, signed offsets, local shape
+orientation or invalid preparation retire the assignment. Rigid movement and
+float roundoff retain it. Endpoint release first retires owned joints, including
+private rollback entries; failed joint/body release retains pending ownership and
+withholds the planar step. Recreation and live settings/pose synchronization remain
+pending. See [body geometry](docs/2d-suite/evidence/d3b/body-geometry.md).
+
 
 `PhysicsJointPreparation2D.bf` similarly prepares independent joint endpoint
 anchors, fixed frames and slider axes through the validated signed world bases.
