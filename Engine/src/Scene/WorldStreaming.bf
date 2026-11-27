@@ -232,7 +232,7 @@ class WorldStreamer
 		for (let key in mLoaded) keys.Add(key);
 		for (let (key, held) in mHeld)
 		{
-			if (!SceneFormat.Accept(held, var major)) return false;
+			if (!SceneSerializer.CanLoadCell(scene, held)) return false;
 			keys.Add(key);
 		}
 		let units = scope List<GameObject>();
@@ -251,7 +251,7 @@ class WorldStreamer
 					Log.Error(scope $"Streamed world save refused: could not read required cell {source}.");
 					return false;
 				}
-				if (!SceneFormat.Accept(text, var major)) return false;
+				if (!SceneSerializer.CanLoadCell(scene, text)) return false;
 			}
 			// Protect loaded/held replacements, copies and deletions of emptied cells.
 			let destination = scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell";
@@ -398,7 +398,7 @@ class WorldStreamer
 		// Cell roots use canonical absolute coordinates, independent of Origin.
 		let snapshot = scope Scene();
 		CopyStandInFolders(scene, snapshot);
-		if (!SceneSerializer.LoadStandInObjects(snapshot, text)) return false;
+		if (!SceneSerializer.CanLoadCell(snapshot, text) || !SceneSerializer.LoadStandInObjects(snapshot, text)) return false;
 		let roots = scope List<GameObject>();
 		for (let root in snapshot.Roots) roots.Add(root);
 		return WriteStandIn(file, roots, .Zero);
@@ -502,7 +502,7 @@ class WorldStreamer
 	{
 		// The objects keep their ids: references to them (and theirs to what is always loaded) still work.
 		let created = scope List<GameObject>();
-		if (!SceneSerializer.LoadObjects(scene, text, created)) return false;
+		if (!SceneSerializer.CanLoadCell(scene, text) || !SceneSerializer.LoadObjects(scene, text, created)) return false;
 		// A world moved by the floating origin: the cell's objects come in where the world now is. Those in folders
 		// already are, as the folders were moved with the rest.
 		if (Origin != .Zero)

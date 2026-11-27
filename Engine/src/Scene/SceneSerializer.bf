@@ -469,6 +469,78 @@ static class SceneSerializer
 		return true;
 	}
 
+	/// Validate streamed hierarchy before creating any entities or waking components.
+	/// External parents must remain in the always-loaded folder tree used by baking.
+	public static bool CanLoadCell(Scene scene, StringView text)
+	{
+		if (!SceneFormat.Accept(text, var major)) return false;
+		let parents = scope Dictionary<uint32, uint32>();
+		let tokens = scope List<StringView>();
+		let storage = scope List<String>();
+		defer { for (let value in storage) delete value; }
+		for (let line in text.Split('\n'))
+		{
+			tokens.Clear();
+			Tokenize(line, tokens, storage);
+			if (tokens.IsEmpty || tokens[0] != "object") continue;
+			if (tokens.Count < 8 || tokens[2] != "parent")
+			{
+				Log.Error("Streamed cell refused: malformed object header.");
+				return false;
+			}
+			uint32 id = 0, parent = 0;
+			if (uint32.Parse(tokens[1]) case .Ok(let value)) id = value;
+			if (id == 0)
+			{
+				Log.Error("Streamed cell refused: invalid object identity.");
+				return false;
+			}
+			if (uint32.Parse(tokens[3]) case .Ok(let parentId)) parent = parentId;
+			else
+			{
+				Log.Error("Streamed cell refused: invalid parent identity.");
+				return false;
+			}
+			if (parents.ContainsKey(id) || scene.FindById(id) != null)
+			{
+				Log.Error(scope $"Streamed cell refused: duplicate or live object id {id}.");
+				return false;
+			}
+			parents[id] = parent;
+		}
+		for (let id in parents.Keys)
+		{
+			var cursor = id;
+			let visited = scope HashSet<uint32>();
+			while (cursor != 0)
+			{
+				if (!visited.Add(cursor))
+				{
+					Log.Error(scope $"Streamed cell refused: parent cycle at object {cursor}.");
+					return false;
+				}
+				if (parents.TryGetValue(cursor, let parent)) { cursor = parent; continue; }
+				let external = scene.FindById(cursor);
+				if (external == null)
+				{
+					Log.Error(scope $"Streamed cell refused: missing external parent {cursor} for object {id}.");
+					return false;
+				}
+				for (var ancestor = external.Transform; ancestor != null; ancestor = ancestor.Parent)
+				{
+					let folder = ancestor.GameObject;
+					if (!folder.IsFolder || folder.Transient || folder.IsDestroyed)
+					{
+						Log.Error(scope $"Streamed cell refused: external parent {cursor} is outside the persistent folder hierarchy.");
+						return false;
+					}
+				}
+				break;
+			}
+		}
+		return true;
+	}
+
 	/// Stand-in baking needs only hierarchy, pose and saved mesh settings. Never
 	/// instantiate scripts, physics or other components just to save held content.
 	public static bool LoadStandInObjects(Scene scene, StringView text)
@@ -605,14 +677,14 @@ static class SceneSerializer
 			}
 			else if (key == "object" && tokens.Count >= 8)
 			{
-				let id = (uint32)ParseInt(tokens[1]);
+				let id = ParseId(tokens[1]);
 				current = scene.CreateGameObjectWithId(tokens[7], remap ? 0 : id);
 				created[id] = current;
 				made?.Add(current);
 				if (first == null)
 					first = current;
 				current.SetActive(tokens[5] == "1");
-				parents.Add((current, (uint32)ParseInt(tokens[3])));
+				parents.Add((current, ParseId(tokens[3])));
 				component = null;
 				readingData = false;
 			}

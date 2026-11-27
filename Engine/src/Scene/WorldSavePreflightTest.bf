@@ -536,6 +536,99 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b unloaded-standins RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void CellHierarchy(StringView dir)
+	{
+		let path = scope $"{dir}/hierarchy.tscene";
+		let copy = scope $"{dir}/hierarchy-copy.tscene";
+		let key = WorldStreamer.Key(0,0);
+		let scene = scope Scene();
+		scene.Environment.streaming = true; scene.Environment.streamCellSize = 100;
+		let folder = scene.CreateGameObject("Required ancestor"); folder.IsFolder = true;
+		folder.Transform.LocalPosition = .(10,2,10);
+		let folderId = folder.Id;
+		let root = scene.CreateGameObject("Required child", folder.Transform);
+		root.Transform.LocalPosition = .(2,3,2);
+		root.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
+		root.AddComponent<Rigidbody>();
+		let rootId = root.Id;
+		Check(SceneSerializer.SaveToFile(scene, path), "create hierarchy reference");
+		let stream = WorldStreaming.Of(scene);
+		let cell = stream.CellFile(key, .. scope .());
+		let valid = scope String(); File.ReadAllText(cell, valid).IgnoreError();
+		let main = scope String(); File.ReadAllText(path, main).IgnoreError();
+		let mesh = scope String(); File.ReadAllText(stream.StandInFile(key, .. scope .()), mesh).IgnoreError();
+		stream.Unload(scene, key, false);
+		// Even valid-version input must be checked completely before entity creation.
+		void Invalid(StringView text)
+		{
+			Write(cell, text);
+			Refused(scene, path); Refused(scene, copy);
+			let nextId = scene.NextId;
+			Check(!stream.LoadNow(scene, key) && scene.FindById(rootId) == null &&
+				scene.NextId == nextId && stream.Loaded.Count == 0 && scene.Components<Rigidbody>(.. scope .()).Count == 0,
+				"invalid cell never creates entities, bodies or changes membership");
+			Bytes(path, main); Bytes(cell, text);
+			Bytes(stream.StandInFile(key, .. scope .()), mesh);
+			Check(!File.Exists(copy), "hierarchy preflight never publishes Save As");
+		}
+		Invalid(scope $"object {rootId} parent 999999 active 1 name \"Missing\"\n");
+		Invalid(scope $"object {rootId} parent {rootId} active 1 name \"Self\"\n");
+		Invalid(scope $"object {rootId} parent 900 active 1 name \"A\"\nobject 900 parent {rootId} active 1 name \"B\"\n");
+		Invalid(scope $"{valid}object {rootId} parent 0 active 1 name \"Duplicate\"\n");
+		Invalid(scope $"{valid}object {folderId} parent 0 active 1 name \"Live collision\"\n");
+		Invalid("object invalid parent 0 active 1 name \"Bad ID\"\n");
+		Invalid("object 901 parent invalid active 1 name \"Bad parent\"\n");
+		Invalid("object 0 parent 0 active 1 name \"Zero\"\n");
+		Write(cell, valid);
+		// Forward internal references and current external-folder reparenting remain valid.
+		Check(SceneSerializer.CanLoadCell(scene,
+			scope $"object 902 parent 901 active 1 name \"Child\"\nobject 901 parent {folderId} active 1 name \"Parent\"\n"),
+			"forward internal parent references accepted");
+		let ancestor = scene.CreateGameObject("New folder"); ancestor.IsFolder = true;
+		ancestor.Transform.Position = .(3,4,5);
+		folder.Transform.SetParent(ancestor.Transform, false);
+		Check(SceneSerializer.SaveToFile(scene, path) && stream.Loaded.Count == 0 && scene.FindById(rootId) == null,
+			"current folder reparenting accepted without activating disk cell");
+		Check(stream.LoadNow(scene, key) && scene.FindById(rootId)?.Transform.Parent?.GameObject.Id == folderId,
+			"activation follows reparented external folder");
+		stream.Unload(scene, key, true);
+		// Removing a folder while its child is held cannot silently root that child.
+		scene.DestroyImmediate(folder);
+		let retained = stream.SaveState(); defer delete retained;
+		Refused(scene, path); Refused(scene, copy);
+		Check(!stream.LoadNow(scene, key) && stream.IsHeld(key) && scene.FindById(rootId) == null,
+			"deleted external parent refuses activation and retains held text");
+		let after = stream.SaveState(); defer delete after;
+		Check(after.held[key] == retained.held[key], "missing-parent failure preserves exact held bytes");
+		// The background completion path uses the same preflight and retains held edits.
+		let source = scene.CreateGameObject("Hierarchy source"); source.AddComponent<StreamingSource>();
+		stream.[Friend]mPrimed = true;
+		for (int i = 0; i < 8; i++) stream.Update(scene);
+		Check(!stream.Loading && stream.IsHeld(key) && !stream.Loaded.Contains(key) && scene.FindById(rootId) == null,
+			"background rejection completes and retains held edits without partial activation");
+		scene.DestroyImmediate(source);
+		let restored = scene.CreateGameObjectWithId("Restored ancestor", folderId, ancestor.Transform);
+		restored.IsFolder = true; restored.Transform.LocalPosition = .(10,2,10);
+		// A nonfolder ancestor cannot be reproduced by the render-only projection.
+		ancestor.IsFolder = false;
+		Refused(scene, copy);
+		Check(!stream.LoadNow(scene, key) && stream.IsHeld(key), "nonfolder external ancestry refuses activation");
+		ancestor.IsFolder = true;
+		Check(SceneSerializer.SaveToFile(scene, copy) && stream.LoadNow(scene, key) && !stream.IsHeld(key),
+			"restoring persistent folder ancestry permits save and activation retry");
+		Check(scene.FindById(rootId)?.Transform.Parent?.GameObject.Id == folderId &&
+			scene.Components<Rigidbody>(.. scope .()).Count == 1, "retry restores parent and one body");
+		// Cell identities use the full unsigned range, matching reference fields.
+		let high = scope Scene();
+		let highParent = high.CreateGameObjectWithId("High folder", 3000000000);
+		highParent.IsFolder = true;
+		let highText = "object 3000000001 parent 3000000000 active 1 name \"High child\"\ntransform 2 3 4 0 0 0 1 1 1 1\n";
+		Check(SceneSerializer.CanLoadCell(high, highText) && SceneSerializer.LoadObjects(high, highText) &&
+			high.FindById(3000000001)?.Transform.Parent?.GameObject.Id == 3000000000,
+			"unsigned cell object and parent ids survive activation");
+		Console.WriteLine(scope $"D3b cell-hierarchy RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -548,6 +641,7 @@ static class WorldSavePreflightTest
 		FloatingOrigin(dir);
 		HeldFolders(dir);
 		UnloadedStandIns(dir);
+		CellHierarchy(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}
