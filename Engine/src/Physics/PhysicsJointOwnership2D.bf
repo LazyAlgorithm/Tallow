@@ -33,7 +33,7 @@ class PhysicsJointOwnership2D
 		public PhysicsBodyReference2D a, b;
 		public Joint2DData authored;
 		public PhysicsPreparedJoint2D prepared;
-		public bool recovery, releasePending;
+		public bool recovery, releasePending, controlsPending;
 	}
 	Scene mScene;
 	PhysicsWorld2D mProvider;
@@ -133,34 +133,69 @@ class PhysicsJointOwnership2D
 		return (a.kind != .Fixed && a.kind != .Slider) || (Near(a.axisA,b.axisA) && Near(a.axisB,b.axisB));
 	}
 
-	bool StillValid(Owned owned)
+	static bool SameDefinition(Joint2DData a, Joint2DData b)
 	{
+		// Only hinge/slider controls can change in place. Endpoint, kind,
+		// collision exclusion and construction settings still require retirement.
+		if (a.kind != .Hinge && a.kind != .Slider) return a == b;
+		var b;
+		b.limitEnabled = a.limitEnabled; b.motorEnabled = a.motorEnabled;
+		b.minimum = a.minimum; b.maximum = a.maximum;
+		b.targetPosition = a.targetPosition; b.targetVelocity = a.targetVelocity;
+		b.motorStiffness = a.motorStiffness; b.motorDamping = a.motorDamping; b.maxForce = a.maxForce;
+		return a == b;
+	}
+
+	bool StillValid(Owned owned, out PhysicsResolvedJoint2D resolved)
+	{
+		resolved = default;
 		if (!mScene.World.IsAlive(owned.entity)) return false;
 		let state = mScene.World.Get<PhysicsOwnedJoint2D>(owned.entity);
 		if (state == null || state.reference != owned.reference || state.a != owned.a || state.b != owned.b) return false;
 		let link = mScene.World.Get<ObjectLink>(owned.entity);
 		let obj = link != null ? link.gameObject : null;
-		PhysicsResolvedJoint2D resolved = default; PhysicsAuthoringError2D detail = .None;
+		PhysicsAuthoringError2D detail = .None;
 		return PhysicsJointResolution2D.Resolve(mScene,obj,out resolved,out detail) == .None &&
-			resolved.a == owned.a && resolved.b == owned.b && obj.GetComponent<Joint2D>().Data == owned.authored &&
+			resolved.a == owned.a && resolved.b == owned.b && SameDefinition(owned.authored,obj.GetComponent<Joint2D>().Data) &&
 			SameGeometry(owned.prepared,resolved.prepared) &&
 			PhysicsJointCreation2D.ValidateEndpoints(mScene,owned.a,owned.b) == .None;
 	}
 
-	/// Retire invalid links, changed prepared geometry or effective motion before solve. Edits cause release,
-	/// never implicit recreation. Cleanup failure withholds the planar world step.
+	/// Validate retained links/geometry/motion and synchronize live hinge/slider
+	/// controls before solve. Failed configuration retains its assignment and
+	/// withholds the planar step until current authored controls are confirmed.
 	public PhysicsJointOwnershipError2D Sweep(bool all = false)
 	{
 		if (mScene.World.IsDeferred) return .DeferredWorld;
 		if (mOwned.Count != 0 && !Current) return .WorldChanged;
 		var error = PhysicsJointOwnershipError2D.None;
+		// Configuration and release update the ledger; iterate a stable snapshot.
 		let pending = scope List<Owned>();
-		for (let (id, owned) in mOwned)
-			if (all || owned.recovery || owned.releasePending || !StillValid(owned) || mProvider.JointStatus(id) != 1) pending.Add(owned);
-		for (let owned in pending)
+		for (let (id, owned) in mOwned) pending.Add(owned);
+		for (var owned in pending)
 		{
-			let result = ReleaseOwned(owned);
-			if (error == .None) error = result;
+			PhysicsResolvedJoint2D resolved = default;
+			if (all || owned.recovery || owned.releasePending || !StillValid(owned,out resolved) ||
+				mProvider.JointStatus(owned.reference.joint) != 1)
+			{
+				let result = ReleaseOwned(owned);
+				if (error == .None) error = result;
+				continue;
+			}
+			let data = mScene.World.Get<Joint2DData>(owned.entity);
+			if (owned.controlsPending || *data != owned.authored)
+			{
+				// Remember uncertainty before calling the provider. Even an edit
+				// reversal must retry after a failure that may have changed native state.
+				owned.controlsPending = true; mOwned[owned.reference.joint] = owned;
+				if (mProvider.ConfigureJoint(owned.reference.joint,resolved.prepared.controls) != .None)
+				{
+					if (error == .None) error = .ProviderFailure;
+					continue;
+				}
+				owned.authored = *data; owned.controlsPending = false;
+				mOwned[owned.reference.joint] = owned;
+			}
 		}
 		return error;
 	}

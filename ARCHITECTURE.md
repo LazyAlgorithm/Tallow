@@ -167,7 +167,12 @@ Retained joints also compare current prepared body-local anchors and consumed
 orientations with their creation snapshot; endpoint or ancestor geometry edits
 retire stale constraints through the same release recovery before solve. Rigid
 motion and float roundoff retain them. See [joint geometry](docs/2d-suite/evidence/d3b/joint-geometry.md).
-Automatic synchronization and pose policy remain pending. See
+Retained hinge/slider limit and motor edits now configure the existing assignment
+before planar solving. Unchanged controls do not reconfigure/wake. Provider failure
+retains a controls retry even after edit reversal and withholds the 2D step/contact
+capture; removal or invalid authoring retires through ordinary release recovery.
+See [live joint controls](docs/2d-suite/evidence/d3b/joint-live-controls.md).
+Automatic creation/replacement, body synchronization and pose policy remain pending. See
 [joint resolution](docs/2d-suite/evidence/d3b/joint-resolution.md).
 
 `Engine/src/Physics/PhysicsColliderTransform2D.bf` prepares local box, circle and

@@ -1636,7 +1636,7 @@ class Scene
 		CharacterController.SyncAll(this);
 		Contacts2D.Clear();
 		let jointOwnershipError = OwnedJoints2D.Sweep(true);
-		if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint teardown failed ({jointOwnershipError}); retiring world.");
+		if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); retiring world.");
 		let ownershipError = OwnedBodies2D.Sweep(true);
 		if (ownershipError != .None) Log.Error(scope $"2D physics body teardown failed ({ownershipError}); retiring world.");
 		OwnedJoints2D.Retire();
@@ -1833,7 +1833,7 @@ class Scene
 				{
 					Water.Simulate(this, Time.FixedDeltaTime);
 					let jointOwnershipError = OwnedJoints2D.Sweep();
-					if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint teardown failed ({jointOwnershipError}); world step withheld, ownership retained for retry.");
+					if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); world step withheld, ownership retained for retry.");
 					let ownershipError = jointOwnershipError == .None ? OwnedBodies2D.Sweep() : PhysicsBodyOwnershipError2D.None;
 					if (ownershipError != .None) Log.Error(scope $"2D physics body teardown failed ({ownershipError}); world step withheld, ownership retained for retry.");
 					Physics.Step(Time.FixedDeltaTime);

@@ -29,16 +29,18 @@ static class PhysicsJointOwnership2DTest
 
 	class FaultWorld : Rapier2DPhysicsWorld
 	{
-		public bool refuseDestroy, refuseConfigure, refuseStatus;
-		public int steps, destroys;
+		public bool refuseDestroy, refuseConfigure, refuseStatus, failAfterConfigure;
+		public int steps, destroys, configurations;
 		public uint32 configuredJoint;
 		public this() : base(null,Rapier2DNative.tn_physics2d_new()) { }
 		public override bool DestroyJoint(uint32 joint) { destroys++; return !refuseDestroy && base.DestroyJoint(joint); }
 		public override int JointStatus(uint32 joint) => refuseStatus ? -1 : base.JointStatus(joint);
 		public override PhysicsJointError2D ConfigureJoint(uint32 joint, PhysicsJointControls2D controls)
 		{
-			configuredJoint = joint;
-			return refuseConfigure ? .ProviderFailure : base.ConfigureJoint(joint,controls);
+			configuredJoint = joint; configurations++;
+			if (refuseConfigure) return .ProviderFailure;
+			let result = base.ConfigureJoint(joint,controls);
+			return failAfterConfigure ? .ProviderFailure : result;
 		}
 		public override bool Step(float dt) { steps++; return base.Step(dt); }
 	}
@@ -322,9 +324,117 @@ static class PhysicsJointOwnership2DTest
 		Console.WriteLine(sFailed == beforeFailures ? "D3b joint-geometry RESULT PASS" : "D3b joint-geometry RESULT FAIL");
 	}
 
+	static void LiveControls()
+	{
+		let before = sFailed;
+		let scene = scope Scene(); let a = Actor(scene), b = Actor(scene);
+		let joint = a.AddComponent<Joint2D>(); joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
+		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
+		scene.StartPlay(); spatial.EnsureBody(); delete scene.Physics2D;
+		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
+		let ra = Body(scene,a), rb = Body(scene,b); let owner = scene.OwnedJoints2D;
+		Check(world.SetMotion(rb.body,.Static),"live controls static endpoint");
+		let versionA = a.Transform.Version, versionB = b.Transform.Version;
+		for (int kind = 1; kind <= 2; kind++)
+		{
+			joint.kind = (.)kind;
+			joint.limitEnabled = false; joint.motorEnabled = false;
+			joint.minimum = 0; joint.maximum = 0; joint.targetPosition = 0; joint.targetVelocity = 0;
+			joint.motorStiffness = 0; joint.motorDamping = 0; joint.maxForce = 0;
+			world.SetPose(ra.body,.() { position = .(2,3) }); world.SetVelocity(ra.body,.());
+			PhysicsJointReference2D reference = default;
+			Check(owner.Create(a,out reference) == .None,"live controls creation");
+			var calls = world.configurations; let destroys = world.destroys;
+			Check(owner.Sweep() == .None && owner.Sweep() == .None && world.configurations == calls,
+				"unchanged controls do not reconfigure or wake");
+			joint.limitEnabled = true; joint.motorEnabled = true;
+			let unit = kind == 1 ? Mathf.Rad2Deg : 1.0f;
+			joint.minimum = -0.3f*unit; joint.maximum = 0.4f*unit;
+			joint.targetVelocity = 2*unit; joint.motorDamping = 20; joint.maxForce = 100;
+			let saved = joint.Data;
+			Check(owner.Sweep() == .None && owner.Count == 1 && world.configurations == calls+1 &&
+				scene.World.Get<PhysicsOwnedJoint2D>(a.Entity).reference == reference && world.destroys == destroys &&
+				joint.Data == saved,"live controls preserve assignment and authored units");
+			// The new controls must affect the retained native constraint, not just its ledger.
+			if (owner.Count == 1)
+			{
+				for (int i < 120) Check(owner.Sweep() == .None && world.Step(1.0f/60),"live upper-limit solve");
+				PhysicsPose2D pose = default;
+				// A is the moving endpoint, so its relative joint coordinate is negated.
+				Check(world.GetPose(ra.body,out pose) && Math.Abs((kind == 1 ? -pose.angle : 2-pose.position.x)-0.4f) < 0.02f,
+					"retained authored motor reaches upper limit");
+				joint.targetVelocity = -2*unit;
+				Check(owner.Sweep() == .None,"live motor reversal");
+				for (int i < 120) Check(world.Step(1.0f/60),"live lower-limit solve");
+				Check(world.GetPose(ra.body,out pose) && Math.Abs((kind == 1 ? -pose.angle : 2-pose.position.x)+0.3f) < 0.02f,
+					"retained authored motor reaches lower limit");
+				joint.targetPosition = 0.1f*unit; joint.targetVelocity = 0;
+				joint.motorStiffness = 50; joint.motorDamping = 10;
+				Check(world.SleepOperation(ra.body,0) && owner.Sweep() == .None && world.Step(1.0f/60) &&
+					!world.SleepOperation(ra.body,2),"changed controls wake sleeping retained endpoint");
+				for (int i < 239) Check(world.Step(1.0f/60),"live position-motor solve");
+				Check(world.GetPose(ra.body,out pose) && Math.Abs((kind == 1 ? -pose.angle : 2-pose.position.x)-0.1f) < 0.02f,
+					"retained authored position motor uses correct units");
+				joint.motorEnabled = false; joint.limitEnabled = false;
+				Check(owner.Sweep() == .None,"live disable controls");
+				calls = world.configurations;
+				Check(world.SleepOperation(ra.body,0) && owner.Sweep() == .None && world.configurations == calls &&
+					world.SleepOperation(ra.body,2),"unchanged disabled controls preserve sleep");
+				Check(owner.Release(reference) == .None,"live trial cleanup");
+			}
+		}
+		Check(a.Transform.Version == versionA && b.Transform.Version == versionB && spatial.HasBody &&
+			scene.Bodies2D.TryResolve(ra,?) && scene.Bodies2D.TryResolve(rb,?),"live controls preserve shared poses and both bodies");
+		// Provider failures may occur after mutation: a reversal must still configure
+		// the current authored snapshot before any planar solve is permitted.
+		joint.kind = .Hinge; PhysicsJointReference2D first = default;
+		Check(owner.Create(a,out first) == .None,"live recovery setup");
+		joint.motorEnabled = true; joint.targetVelocity = 90;
+		world.failAfterConfigure = true; let tick = scene.Contacts2D.Tick; let failedSteps = world.steps;
+		scene.FixedUpdate();
+		Check(owner.Count == 1 && world.steps == failedSteps && world.JointStatus(first.joint) == 1 && scene.Contacts2D.Tick == tick,
+			"failed live configure retains assignment and withholds contact capture");
+		let steps = world.steps; let retryCalls = world.configurations;
+		joint.motorEnabled = false; joint.targetVelocity = 0;
+		scene.FixedUpdate();
+		Check(world.steps == steps && world.configurations == retryCalls+1 && owner.Count == 1,
+			"edit reversal still retries uncertain provider controls and withholds solve");
+		world.failAfterConfigure = false; scene.FixedUpdate();
+		Check(world.steps == steps+1 && scene.Contacts2D.Tick == tick+1 && owner.Count == 1 &&
+			scene.World.Get<PhysicsOwnedJoint2D>(a.Entity).reference == first,
+			"successful retry resumes exactly one planar solve with same assignment");
+		joint.targetVelocity = 15;
+		let deferredCalls = world.configurations;
+		scene.World.DeferBegin();
+		Check(owner.Sweep() == .DeferredWorld && world.configurations == deferredCalls,"deferred sweep cannot apply live controls");
+		scene.World.DeferEnd();
+		world.refuseConfigure = true;
+		Check(owner.Sweep() == .ProviderFailure && owner.Count == 1,"pre-mutation failure also retains controls retry");
+		joint.enabled = false; world.refuseDestroy = true;
+		Check(owner.Sweep() == .ProviderFailure && owner.Count == 1,"removal during configure recovery retains failed release");
+		world.refuseDestroy = false; world.refuseConfigure = false;
+		Check(owner.Sweep() == .None && owner.Count == 0 && world.JointStatus(first.joint) == 0,"removal supersedes configure recovery");
+		joint.enabled = true;
+		Check(owner.Create(a,out first) == .None,"latest controls retry setup");
+		joint.motorEnabled = true; joint.targetVelocity = 30; world.refuseConfigure = true;
+		Check(owner.Sweep() == .ProviderFailure,"latest controls retry failure");
+		joint.targetVelocity = -45; world.refuseConfigure = false;
+		let latestCalls = world.configurations;
+		Check(owner.Sweep() == .None && owner.Count == 1 && world.configurations == latestCalls+1 &&
+			owner.Sweep() == .None && world.configurations == latestCalls+1,
+			"recovery acknowledges latest authored controls once");
+		Check(owner.Release(first) == .None,"latest controls cleanup");
+		Check(owner.Create(a,out first) == .None,"invalid controls setup");
+		joint.maximum = float.NaN;
+		let invalidCalls = world.configurations;
+		Check(owner.Sweep() == .None && owner.Count == 0 && world.configurations == invalidCalls,
+			"invalid controls retire without passing malformed data to provider");
+		Console.WriteLine(sFailed == before ? "D3b joint-live-controls RESULT PASS" : "D3b joint-live-controls RESULT FAIL");
+	}
+
 	public static int Run()
 	{
-		sFailed = 0; Lifecycle(); Recovery(); EffectiveMotion(); Geometry();
+		sFailed = 0; Lifecycle(); Recovery(); EffectiveMotion(); Geometry(); LiveControls();
 		Console.WriteLine(scope $"D3b joint-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic synchronization/pose coordinator pending)");
 		return sFailed;
 	}
