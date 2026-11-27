@@ -104,6 +104,27 @@ abstract class PhysicsBackendWorld
 	/// Geometric only: does not evaluate contact listener validation/overrides.
 	/// Not a replacement for swept-event/contact-state reconciliation.
 	public virtual int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into) => -1;
+	/// Complete geometric endpoint snapshot involving this facade's tracked rigid
+	/// bodies. Main thread between solves, without structural mutations. Reads
+	/// finish before replacing into; an unsupported/failed probe leaves it intact.
+	/// Native-only bodies (for example a ragdoll with no tracked peer) are outside
+	/// this set. Listener validation/material overrides are not evaluated.
+	public bool ProbeTrackedContacts(List<PhysicsBodyContact> into)
+	{
+		let snapshot = scope List<PhysicsBodyContact>();
+		let buffer = scope List<PhysicsBodyContact>();
+		for (let tracked in mTrackedBodies)
+		{
+			let count = ProbeBodyContacts(tracked.id, .());
+			if (count < 0) return false;
+			buffer.Resize(count);
+			if (ProbeBodyContacts(tracked.id, .(buffer.Ptr,buffer.Count)) != count) return false;
+			for (let contact in buffer) snapshot.Add(contact);
+		}
+		into.Clear();
+		for (let contact in snapshot) into.Add(contact);
+		return true;
+	}
 	/// Invalidates cached solver contacts involving a post-solve follower for
 	/// the next integration. Main thread, between steps only. No integration,
 	/// activation, event dispatch or endpoint reconciliation. Sleepers remain

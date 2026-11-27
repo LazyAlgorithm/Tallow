@@ -146,6 +146,7 @@ static class Physics2DTest
 		Check(PhysicsStepTest.Run() == 0, "D3b split 3D fixed-step facade");
 		Check(PhysicsContactProbeTest.Run() == 0, "D3b Jolt endpoint contact probe");
 		Check(PhysicsContactStreamTest.Run() == 0, "D3b Jolt ordered rigid pair stream");
+		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
 		ProviderSurface((PhysicsBackend2D)provider);
 		MotionTransitions((PhysicsBackend2D)provider);
 		ProviderEvents((PhysicsBackend2D)provider);
