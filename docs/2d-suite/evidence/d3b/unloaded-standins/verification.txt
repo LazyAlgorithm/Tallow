@@ -1,0 +1,10 @@
+scene-test.txt: new and all prior corresponding RESULT PASS gates; no FAIL/exception PASS
+packed-scene-test.txt: new and all prior corresponding RESULT PASS gates; no FAIL/exception PASS
+baseline-headless.txt: unchanged complete D1 baseline/no FAIL/exception PASS
+packed-baseline.txt: unchanged complete D1 baseline/no FAIL/exception PASS
+Every tracked baseline fixture byte matches HEAD PASS
+Source tracked binary-diff SHA256 unchanged 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d PASS
+Reviewed baseline ancestry PASS
+Full engine build/bindings, Player/exporter/fresh export commands exit 0; no generated API diff PASS
+Checkpoint/architecture evidence links, source diff review and git diff --check PASS
+Initial verification used a nonexistent generated path without git path separator; corrected to git diff --name-only -- <paths> and reran all assertions PASS

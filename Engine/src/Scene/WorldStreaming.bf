@@ -266,7 +266,8 @@ class WorldStreamer
 
 	/// Writes the world: into text the scene's settings, what is always loaded and the list of cells; and each cell
 	/// whose objects are loaded (or held) into its own file, with its stand-in. Cells not loaded are left as they are
-	/// on disk (copied, if the world is saved under a new name). Publishes bookkeeping only after the main file.
+	/// on disk (copied, if the world is saved under a new name); their stand-ins are regenerated.
+	/// Publishes bookkeeping only after the main file.
 	/// Individual replacements are atomic; this is not a multi-file transaction or merge rollback.
 	public bool SaveWorld(Scene scene, StringView path, String text)
 	{
@@ -319,37 +320,28 @@ class WorldStreamer
 		}
 		for (let (key, held) in mHeld)
 		{
-			// Bake from an isolated render-only projection. Loading the fragment into
-			// the live scene would consume held state and run unrelated validation.
-			// Held scene roots are already in absolute coordinates, independent of Origin.
-			let snapshot = scope Scene();
-			CopyStandInFolders(scene, snapshot);
-			if (!SceneSerializer.LoadStandInObjects(snapshot, held)) return false;
-			let roots = scope List<GameObject>();
-			for (let root in snapshot.Roots) roots.Add(root);
 			if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", held) ||
-				!WriteStandIn(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh", roots, .Zero)) return false;
+				!WriteProjectedStandIn(scene, scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh", held)) return false;
 			cells.Add(key);
 		}
 		for (let key in mCells)
 		{
 			if (cells.Contains(key) || mLoaded.Contains(key))
 				continue;
-			// Not loaded: as it is on disk (a world saved under another name takes a copy).
-			if (oldFolder != folder && !oldFolder.IsEmpty)
+			// Disk cells retain their authored bytes, but cached geometry cannot be
+			// copied: always-loaded ancestors may have changed since the last bake.
+			let source = CellFile(key, .. scope .());
+			let bytes = scope List<uint8>();
+			if (AssetPack.ReadAll(source, bytes) case .Err)
 			{
-				let from = scope $"{oldFolder}/{KeyX(key)}_{KeyZ(key)}";
-				let to = scope $"{folder}/{KeyX(key)}_{KeyZ(key)}";
-				if (!CopyDocument(scope $"{from}.tcell", scope $"{to}.tcell")) return false;
-				let standIn = scope $"{from}.standin.tmesh";
-				let target = scope $"{to}.standin.tmesh";
-				// Stand-ins are optional. A missing source must remove any stale destination.
-				if (File.Exists(standIn) || Directory.Exists(standIn))
-				{
-					if (!CopyDocument(standIn, target)) return false;
-				}
-				else if (!DeleteDocument(target)) return false;
+				Log.Error(scope $"Streamed world save failed: could not read {source} for projection.");
+				return false;
 			}
+			let cellText = StringView((char8*)bytes.Ptr, bytes.Count);
+			if (!SceneFormat.Accept(cellText, var major)) return false;
+			if (oldFolder != folder && !oldFolder.IsEmpty)
+				if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", cellText)) return false;
+			if (!WriteProjectedStandIn(scene, scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh", cellText)) return false;
 			cells.Add(key);
 		}
 		// Loaded cells left empty: their files go.
@@ -370,6 +362,7 @@ class WorldStreamer
 
 		// No fallible IO after publishing the main document. Failed writes retain held
 		// text and the old source folder so a retry can still locate unloaded cells.
+		for (let key in mCells) HideStandIn(scene, key);
 		mFolder.Set(folder);
 		for (let key in groups.Keys) mLoaded.Add(key);
 		for (let key in emptied) mLoaded.Remove(key);
@@ -399,15 +392,16 @@ class WorldStreamer
 		for (let root in scene.Roots) Walk(root, null);
 	}
 
-	static bool CopyDocument(StringView source, StringView destination)
+	bool WriteProjectedStandIn(Scene scene, StringView file, StringView text)
 	{
-		let bytes = scope List<uint8>();
-		if (File.ReadAll(source, bytes) case .Err)
-		{
-			Log.Error(scope $"Streamed world save failed: could not read {source} for copy.");
-			return false;
-		}
-		return SceneDocumentFile.Write(destination, StringView((char8*)bytes.Ptr, bytes.Count));
+		// Isolated render-only projection: no live activation, scripts or physics.
+		// Cell roots use canonical absolute coordinates, independent of Origin.
+		let snapshot = scope Scene();
+		CopyStandInFolders(scene, snapshot);
+		if (!SceneSerializer.LoadStandInObjects(snapshot, text)) return false;
+		let roots = scope List<GameObject>();
+		for (let root in snapshot.Roots) roots.Add(root);
+		return WriteStandIn(file, roots, .Zero);
 	}
 
 	static bool DeleteDocument(StringView path)

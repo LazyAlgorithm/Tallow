@@ -204,20 +204,15 @@ static class WorldSavePreflightTest
 		Bytes(path, main);
 		Directory.Delete(destination).IgnoreError();
 
-		// A present but unreadable optional stand-in is an error, not an absent asset.
+		// Source stand-ins are disposable caches. Even an unreadable/stale source
+		// must not prevent rebuilding a mesh-free cell from its authoritative text.
 		let sourceStandIn = streamer.StandInFile(other, .. scope .());
-		Check(Directory.CreateDirectory(sourceStandIn) case .Ok, "block stand-in source copy");
-		Refused(scene, destination);
-		Check(!File.Exists(destination), "copy read failure never publishes main");
+		Check(Directory.CreateDirectory(sourceStandIn) case .Ok, "block obsolete source stand-in");
+		Write(scope $"{folder}/2_0.standin.tmesh", "obsolete destination cache");
+		Check(SceneSerializer.SaveToFile(scene, destination), "retry rebuilds from retained held and unloaded inputs");
+		Check(!File.Exists(scope $"{folder}/2_0.standin.tmesh") && Directory.Exists(sourceStandIn),
+			"mesh-free unloaded cell removes destination cache without reading obsolete source");
 		Directory.Delete(sourceStandIn).IgnoreError();
-		// Preserve exact copy bytes, including BOM, CRLF and NUL.
-		Write(sourceStandIn, "\xEF\xBB\xBFstand-in\r\n\0tail");
-		Check(SceneSerializer.SaveToFile(scene, destination), "retry succeeds from retained held and unloaded inputs");
-		let copied = scope List<uint8>(); let source = scope List<uint8>();
-		Check(File.ReadAll(sourceStandIn, source) case .Ok &&
-			File.ReadAll(scope $"{folder}/2_0.standin.tmesh", copied) case .Ok && source.Count == copied.Count,
-			"copy retains raw byte count");
-		for (int i < Math.Min(source.Count, copied.Count)) Check(source[i] == copied[i], "copy retains raw bytes");
 		Check(!streamer.IsHeld(key) && streamer.Folder == folder, "successful main publication commits bookkeeping");
 		let reopened = scope Scene();
 		Check(SceneSerializer.LoadFromFile(reopened, destination) &&
@@ -471,6 +466,76 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b held-folders RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void UnloadedStandIns(StringView dir)
+	{
+		let path = scope $"{dir}/unloaded.tscene";
+		uint32 rootId; uint32 folderId;
+		let key = WorldStreamer.Key(0,0);
+		let cell = scope String(); let originalMesh = scope String();
+		{
+			let source = scope Scene();
+			source.Environment.streaming = true; source.Environment.streamCellSize = 100;
+			let folder = source.CreateGameObject("Disk ancestor"); folder.IsFolder = true;
+			folder.Transform.Position = .(10,2,10); folderId = folder.Id;
+			let root = source.CreateGameObject("Disk mesh", folder.Transform); rootId = root.Id;
+			root.Transform.LocalPosition = .(2,3,2);
+			root.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
+			root.AddComponent<Rigidbody>();
+			Check(SceneSerializer.SaveToFile(source, path), "create unloaded mesh reference");
+			let stream = WorldStreaming.Of(source);
+			File.ReadAllText(stream.CellFile(key, .. scope .()), cell).IgnoreError();
+			File.ReadAllText(stream.StandInFile(key, .. scope .()), originalMesh).IgnoreError();
+		}
+		let scene = scope Scene();
+		Check(SceneSerializer.LoadFromFile(scene, path), "open disk-only world");
+		let stream = WorldStreaming.Of(scene);
+		let folder = scene.FindById(folderId);
+		Check(folder != null && scene.FindById(rootId) == null && stream.Loaded.Count == 0 && !stream.IsHeld(key),
+			"cell begins disk-only with live external folder");
+		stream.ShowAllStandIns(scene);
+		Check(stream.HasStandIn(scene, key), "original cached stand-in visible");
+		stream.ShiftOrigin(scene, .(100,20,-200));
+		folder.Transform.LocalPosition += .(3,4,5);
+		folder.Transform.LocalScale = .(2,1,3);
+		folder.Transform.LocalRotation = Quaternion.Euler(.(0,0,90));
+		let nextId = scene.NextId;
+		Check(SceneSerializer.SaveToFile(scene, path), "same-path unloaded save after folder pose edit");
+		Check(!stream.HasStandIn(scene, key), "successful save retires stale live stand-in");
+		let movedMesh = scope String(); File.ReadAllText(stream.StandInFile(key, .. scope .()), movedMesh).IgnoreError();
+		Check(!movedMesh.IsEmpty && movedMesh != originalMesh, "unloaded geometry follows current ancestor");
+		Bytes(stream.CellFile(key, .. scope .()), cell);
+		Check(scene.FindById(rootId) == null && stream.Loaded.Count == 0 && !stream.IsHeld(key) &&
+			scene.NextId == nextId && scene.Components<Rigidbody>(.. scope .()).Count == 0,
+			"projection never activates body, consumes ids or changes membership");
+		stream.ShowAllStandIns(scene);
+		Check(stream.HasStandIn(scene, key), "updated stand-in can be shown");
+		let copy = scope $"{dir}/unloaded-copy.tscene";
+		folder.SetActive(false);
+		Check(SceneSerializer.SaveToFile(scene, copy) && !File.Exists(stream.StandInFile(key, .. scope .())),
+			"unloaded Save As removes geometry hidden by external ancestor");
+		Bytes(stream.CellFile(key, .. scope .()), cell);
+		folder.SetActive(true);
+		Check(SceneSerializer.SaveToFile(scene, copy), "unloaded reactivation rebuilds missing cache");
+		FolderMesh(stream.StandInFile(key, .. scope .()), movedMesh);
+		// Failure cannot publish a new source path or change disk-only membership.
+		let failed = scope $"{dir}/unloaded-failed.tscene";
+		let blocked = scope $"{dir}/unloaded-failed.cells/0_0.standin.tmesh";
+		Check(Directory.CreateDirectory(blocked) case .Ok, "block unloaded destination stand-in");
+		Refused(scene, failed);
+		Check(!File.Exists(failed), "unloaded stand-in error prevents main publication");
+		Directory.Delete(blocked).IgnoreError();
+		Check(SceneSerializer.SaveToFile(scene, failed), "unloaded projection retries after IO correction");
+		FolderMesh(stream.StandInFile(key, .. scope .()), movedMesh);
+		let reopened = scope Scene();
+		Check(SceneSerializer.LoadFromFile(reopened, failed), "reopen projected disk-only Save As");
+		let reloaded = WorldStreaming.Of(reopened);
+		Check(reloaded.LoadNow(reopened, key) && reopened.FindById(rootId)?.Transform.Parent?.GameObject.Id == folderId,
+			"disk-only save retains activation and external parent identity");
+		Check(SceneSerializer.SaveToFile(reopened, failed), "save activated disk-only reference");
+		FolderMesh(reloaded.StandInFile(key, .. scope .()), movedMesh);
+		Console.WriteLine(scope $"D3b unloaded-standins RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -482,6 +547,7 @@ static class WorldSavePreflightTest
 		HeldStandIns(dir);
 		FloatingOrigin(dir);
 		HeldFolders(dir);
+		UnloadedStandIns(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}
