@@ -1,0 +1,46 @@
+ .gitignore                                     |  15 ++
+ ARCHITECTURE.md                                |  10 +-
+ Editor/src/App/EditorApp.bf                    |   3 +
+ Editor/src/App/EditorBuild.bf                  |  84 ++++++-
+ Editor/src/App/EditorLayout.bf                 |   1 +
+ Editor/src/Panels/InspectorPanel.bf            |   5 +-
+ Editor/src/Panels/ProjectPanel.bf              |   6 +-
+ Editor/src/Project/BuildWindow.bf              |  12 +-
+ Editor/src/Project/Project.bf                  |  12 +-
+ Editor/src/Project/SceneTemplates.bf           |  28 ++-
+ Editor/src/Scripts/ScriptReloadEditor.bf       |   5 +-
+ Engine/assets/shaders/essl/cs_vfog_inject.bin  | Bin 21249 -> 21412 bytes
+ Engine/assets/shaders/essl/fs_ssgi.bin         | Bin 16972 -> 17655 bytes
+ Engine/assets/shaders/essl/fs_ssgi_apply.bin   | Bin 5725 -> 7123 bytes
+ Engine/assets/shaders/glsl/cs_vfog_inject.bin  | Bin 21219 -> 21382 bytes
+ Engine/assets/shaders/glsl/fs_ssgi.bin         | Bin 16414 -> 17121 bytes
+ Engine/assets/shaders/glsl/fs_ssgi_apply.bin   | Bin 5391 -> 6771 bytes
+ Engine/assets/shaders/metal/cs_vfog_inject.bin | Bin 19921 -> 20010 bytes
+ Engine/assets/shaders/metal/fs_ssgi.bin        | Bin 14712 -> 14881 bytes
+ Engine/assets/shaders/metal/fs_ssgi_apply.bin  | Bin 6494 -> 6997 bytes
+ Engine/assets/shaders/spirv/cs_vfog_inject.bin | Bin 23218 -> 23238 bytes
+ Engine/assets/shaders/spirv/fs_ssgi.bin        | Bin 14651 -> 14816 bytes
+ Engine/assets/shaders/spirv/fs_ssgi_apply.bin  | Bin 7784 -> 7960 bytes
+ Engine/assets/shaders/webgl/fs_ssgi.bin        | Bin 17120 -> 17803 bytes
+ Engine/assets/shaders/webgl/fs_ssgi_apply.bin  | Bin 5821 -> 7219 bytes
+ Engine/shaders/cs_vfog_inject.sc               |  18 +-
+ Engine/shaders/fs_ssgi.sc                      |  78 +++----
+ Engine/shaders/fs_ssgi_apply.sc                |  27 +--
+ Engine/src/Assets/PackFile.bf                  |   4 +-
+ Engine/src/Core/Application.bf                 |  21 ++
+ Engine/src/Lighting/DynamicGI.bf               |  67 ++++--
+ Engine/src/Render/GpuDriven.bf                 |  10 +-
+ Engine/src/Render/GpuDrivenView.bf             |   4 +-
+ Engine/src/Render/RenderResources.bf           |   7 +-
+ Engine/src/Render/RenderView.bf                |   4 +-
+ Engine/src/Render/RenderViewEffects.bf         |  27 +--
+ Engine/src/Render/RenderViewVolumetric.bf      |   4 +-
+ Engine/src/Voxel/VoxelTerrain.bf               |   5 +
+ Engine/src/Voxel/VoxelTerrainMeshing.bf        |  95 +++++---
+ Engine/src/Voxel/VoxelTerrainStreaming.bf      |  42 +++-
+ Managed/Tallow.Build/Export/AssetCommands.cs   |   4 +-
+ Managed/Tallow.Build/Export/AssetPack.cs       |  57 ++++-
+ Managed/Tallow.Build/Export/ExportUtil.cs      |  58 +++++
+ Managed/Tallow.Build/Export/Exporter.cs        | 310 ++++++++++++++++++++-----
+ Managed/Tallow.Build/Export/Textures.cs        |  41 +++-
+ 45 files changed, 812 insertions(+), 252 deletions(-)

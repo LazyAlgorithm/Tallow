@@ -1,0 +1,124 @@
+$ uname -a
+Linux nobara-pc 7.3.4-202.nobara.fc44.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Nov 16 07:20:23 UTC 2026 x86_64 GNU/Linux
+
+exit 0
+
+$ python3 --version
+Python 3.14.10
+
+exit 0
+
+$ cmake --version
+cmake version 4.3.0
+
+CMake suite maintained and supported by Kitware (kitware.com/cmake).
+
+exit 0
+
+$ ninja --version
+1.13.2
+
+exit 0
+
+$ clang --version
+clang version 22.1.8 (Fedora 22.1.8-4.fc44)
+Target: x86_64-redhat-linux-gnu
+Thread model: posix
+InstalledDir: /usr/bin
+Configuration file: /etc/clang/x86_64-redhat-linux-gnu-clang.cfg
+
+exit 0
+
+$ gcc --version
+gcc (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)
+Copyright (C) 2026 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+exit 0
+
+$ rustc --version
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+exit 0
+
+$ cargo --version
+cargo 1.100.0 (3acc79c0c 2026-11-05)
+
+exit 0
+
+$ /home/zerker24/.local/share/Tallow/dotnet/11.0.100/dotnet --info
+.NET SDK:
+ Version:           11.0.100
+ Commit:            297acf930f
+ Workload version:  11.0.100-manifests.08e30c08
+ MSBuild version:   18.12.2-1.26529.118+297acf930
+
+Runtime Environment:
+ OS Name:     nobara
+ OS Version:  44
+ OS Platform: Linux
+ RID:         linux-x64
+ Base Path:   /home/zerker24/.local/share/Tallow/dotnet/11.0.100/sdk/11.0.100
+
+.NET workloads installed:
+There are no installed workloads to display.
+Configured to use workload sets when installing new manifests.
+No workload sets are installed. Run "dotnet workload restore" to install a workload set.
+
+Host:
+  Version:      11.0.0
+  Architecture: x64
+  Commit:       297acf930f
+
+.NET SDKs installed:
+  11.0.100 [/home/zerker24/.local/share/Tallow/dotnet/11.0.100/sdk]
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 11.0.0 [/home/zerker24/.local/share/Tallow/dotnet/11.0.100/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 11.0.0 [/home/zerker24/.local/share/Tallow/dotnet/11.0.100/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  Not set
+
+global.json file:
+  /home/zerker24/GitWorktrees/tallow-2d-suite/global.json
+
+Learn more:
+  https://aka.ms/dotnet/info
+
+Download .NET:
+  https://aka.ms/dotnet/download
+
+exit 0
+
+$ git -C /home/zerker24/Beef rev-parse HEAD
+e9e412433f002c03071c134d49cc107d565182ad
+
+exit 0
+
+$ git -C /home/zerker24/Beef status --short
+M BeefLibs/corlib/src/Linux.bf
+ M IDE/src/IDEApp.bf
+ M IDE/src/ui/ProjectPanel.bf
+?? build_error.log
+
+exit 0
+
+$ nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
+NVIDIA GeForce RTX 3070, 620.70.06
+
+exit 0
+
+BeefBuild: /home/zerker24/Beef/IDE/dist/BeefBuild
+clang-cl: /usr/bin/clang-cl
+wine: /usr/bin/wine
+adb: None
+emcc: None
+xcrun: None
+zig: None
+BeefBuild SHA-256: e2dfc8c7662674c125914d28448caa74f14334376138b7d020feed99349176e3
+Beef checkout is dirty: revision alone is insufficient to reproduce the compiler binary. No compiler source changed during D1.

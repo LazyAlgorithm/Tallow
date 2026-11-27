@@ -1,0 +1,5 @@
+Low: gpuDriven=False pixelError=2.5 occlusion=True streamGeometry=True budgets MB geo/tex/vt=256/512/256 fog on=False tile=16 slices=32 temporal=False lights=0
+Medium: gpuDriven=True pixelError=2 occlusion=True streamGeometry=True budgets MB geo/tex/vt=512/1024/512 fog on=True tile=16 slices=48 temporal=True lights=16
+High: gpuDriven=True pixelError=1 occlusion=True streamGeometry=True budgets MB geo/tex/vt=512/1024/512 fog on=True tile=12 slices=64 temporal=True lights=64
+Ultra: gpuDriven=True pixelError=0.75 occlusion=True streamGeometry=True budgets MB geo/tex/vt=1024/2048/1024 fog on=True tile=8 slices=128 temporal=True lights=128
+quality-test: passed

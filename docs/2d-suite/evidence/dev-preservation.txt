@@ -1,0 +1,2 @@
+Tracked diff SHA-256 at inventory and final verification: 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d
+Exact status --short --branch unchanged. No source checkout writes performed.

@@ -1,0 +1,5 @@
+name = SuiteBaseline3D
+startScene = Scenes/Baseline3D.tscene
+windowWidth = 960
+windowHeight = 540
+csharpRuntime = jit
