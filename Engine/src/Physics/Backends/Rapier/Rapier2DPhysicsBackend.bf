@@ -56,6 +56,7 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_pair_events(void* world, PhysicsPairEvent2D* events, int32 capacity);
 	[CLink] public static extern uint32 tn_physics2d_joint(void* world, uint32 a, uint32 b, int32 kind,
 		float ax, float ay, float bx, float by, float length, float stiffness, float damping, int32 collide);
+	[CLink] public static extern PhysicsJointError2D tn_physics2d_joint_controls(void* world, uint32 joint, PhysicsJointControls2D* controls);
 	[CLink] public static extern int32 tn_physics2d_destroy_joint(void* world, uint32 joint);
 
 }
@@ -104,6 +105,10 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 	public override uint32 CreateJoint(uint32 a, uint32 b, PhysicsJointKind2D kind, Vector2 anchorA,
 		Vector2 anchorB, float length, float stiffness, float damping, bool collide) =>
 		Rapier2DNative.tn_physics2d_joint(mWorld, a, b, (int32)kind, anchorA.x, anchorA.y, anchorB.x, anchorB.y, length, stiffness, damping, collide ? 1 : 0);
+	public override PhysicsJointError2D ConfigureJoint(uint32 joint, PhysicsJointControls2D controls)
+	{
+		var c = controls; return Rapier2DNative.tn_physics2d_joint_controls(mWorld, joint, &c);
+	}
 	public override bool DestroyJoint(uint32 joint) => Rapier2DNative.tn_physics2d_destroy_joint(mWorld, joint) == 1;
 
 	public override bool DestroyBody(uint32 body) => Rapier2DNative.tn_physics2d_destroy(mWorld, body) == 1;

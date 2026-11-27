@@ -75,6 +75,19 @@ struct PhysicsDebugLine2D
 	public Vector2 a, b;
 }
 
+/// Internal provider errors; public component diagnostics are added with authoring.
+enum PhysicsJointError2D : int32 { None, InvalidJoint, UnsupportedKind, InvalidSettings, ProviderFailure, ProviderUnavailable }
+
+/// Hinge uses radians/radians per second; slider uses metres/metres per second.
+/// Force-based stiffness/damping, capped force (N) or torque (Nm). All floats
+/// must be finite, coefficients nonnegative and minimum <= maximum, even disabled.
+[CRepr]
+struct PhysicsJointControls2D
+{
+	public int32 limitEnabled, motorEnabled;
+	public float minimum, maximum, targetPosition, targetVelocity, stiffness, damping, maxForce;
+}
+
 enum PhysicsJointKind2D : int32 { Fixed, Hinge, Slider, Rope, Spring }
 
 /// Only the planar world can be made by a planar provider. The inherited 3D factory is unavailable.
@@ -118,6 +131,9 @@ abstract class PhysicsWorld2D
 	public abstract int32 PairEvents(Span<PhysicsPairEvent2D> events);
 	public abstract uint32 CreateJoint(uint32 a, uint32 b, PhysicsJointKind2D kind, Vector2 anchorA,
 		Vector2 anchorB, float length, float stiffness, float damping, bool collide);
+	/// Atomically replace hinge/slider limits and motor, retain anchors and contact
+	/// policy, clear cached impulses and queue bodies to wake at the next solve. Rejection preserves state.
+	public abstract PhysicsJointError2D ConfigureJoint(uint32 joint, PhysicsJointControls2D controls);
 	public abstract bool DestroyJoint(uint32 joint);
 
 	public abstract bool DestroyBody(uint32 body);

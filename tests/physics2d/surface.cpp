@@ -353,6 +353,86 @@ void joints() {
     }
     std::puts("PASS joints: fixed/hinge/slider/rope/spring, local anchors, cross-world rejection, late insertion, remove and body teardown");
 }
+void jointControls() {
+    static_assert(sizeof(TnJointControls2D) == 36);
+    for (int kind : {1,2}) {
+        World w, other;
+        assert(tn_physics2d_gravity(w.p,0,0));
+        auto fixed = body(w.p,{0,0,0},0);
+        auto moving = body(w.p,{0,0,0});
+        auto joint = tn_physics2d_joint(w.p,fixed,moving,kind,0,0,0,0,0,0,0,0); assert(joint);
+        TnJointControls2D c{1,1,-0.3f,0.4f,0,2,0,20,100};
+        assert(tn_physics2d_joint_controls(w.p,joint,&c) == 0);
+        auto coordinate = [&]() { auto p=pose(w.p,moving); return kind==1 ? p.angle : p.x; };
+        tick(w.p,120); close(coordinate(),0.4f,0.02f);
+        auto p=pose(w.p,moving);
+        close(p.y,0); if (kind==1) close(p.x,0); else close(p.angle,0);
+        c.targetVelocity=-2;
+        assert(tn_physics2d_joint_controls(w.p,joint,&c) == 0);
+        tick(w.p,120); close(coordinate(),-0.3f,0.02f);
+        // Invalid changes must preserve the running motor, including sleep state.
+        assert(tn_physics2d_sleep(w.p,moving,0));
+        assert(tn_physics2d_joint_controls(w.p,joint,nullptr) == 3);
+        for (int field=0; field<7; ++field) {
+            auto bad=c;
+            float* values[] = {&bad.min,&bad.max,&bad.targetPosition,&bad.targetVelocity,&bad.stiffness,&bad.damping,&bad.maxForce};
+            *values[field]=std::numeric_limits<float>::quiet_NaN();
+            assert(tn_physics2d_joint_controls(w.p,joint,&bad) == 3);
+            *values[field]=std::numeric_limits<float>::infinity();
+            assert(tn_physics2d_joint_controls(w.p,joint,&bad) == 3);
+        }
+        for (int field=0; field<5; ++field) {
+            auto bad=c;
+            if (field==0) bad.min=bad.max+1;
+            if (field==1) bad.stiffness=-1;
+            if (field==2) bad.damping=-1;
+            if (field==3) bad.maxForce=-1;
+            if (field==4) bad.limitEnabled=2;
+            assert(tn_physics2d_joint_controls(w.p,joint,&bad) == 3);
+        }
+        auto bad=c; bad.motorEnabled=-1;
+        assert(tn_physics2d_joint_controls(w.p,joint,&bad) == 3);
+        assert(tn_physics2d_joint_controls(other.p,joint,&c) == 1);
+        assert(tn_physics2d_joint_controls(nullptr,joint,&c) == 1);
+        auto partial=c; partial.min=0.2f; partial.max=0.8f; partial.targetVelocity=2; partial.damping=-1;
+        assert(tn_physics2d_joint_controls(w.p,joint,&partial) == 3);
+        assert(tn_physics2d_sleep(w.p,moving,2)); // invalid calls never wake
+        assert(tn_physics2d_sleep(w.p,moving,1)); tick(w.p,120);
+        close(coordinate(),-0.3f,0.02f); // no partial limit/motor publication
+        assert(!tn_physics2d_pair(w.p,fixed,moving,0)); // retain contact exclusion
+        assert(tn_physics2d_sleep(w.p,moving,0));
+        // A valid edit wakes a sleeper and replaces velocity with a position motor.
+        c.targetPosition=0.1f; c.targetVelocity=0; c.stiffness=50; c.damping=10;
+        c.maxForce=0;
+        assert(tn_physics2d_joint_controls(w.p,joint,&c) == 0);
+        tick(w.p,120); close(coordinate(),-0.3f,0.02f); // zero cap prevents driving
+        assert(tn_physics2d_sleep(w.p,moving,0));
+        c.maxForce=100;
+        assert(tn_physics2d_joint_controls(w.p,joint,&c) == 0);
+        tick(w.p); assert(!tn_physics2d_sleep(w.p,moving,2));
+        tick(w.p,239); close(coordinate(),0.1f,0.02f);
+        // Disable limits and drive through the former bound, then disable motor.
+        c.limitEnabled=0; c.stiffness=0; c.targetVelocity=2;
+        assert(tn_physics2d_joint_controls(w.p,joint,&c) == 0);
+        tick(w.p,30); assert(coordinate()>0.6f);
+        c.motorEnabled=0;
+        assert(tn_physics2d_joint_controls(w.p,joint,&c) == 0);
+        setVelocity(w.p,moving,0,0,0); tick(w.p,30);
+        close(velocity(w.p,moving).x,0); close(velocity(w.p,moving).angular,0);
+        assert(tn_physics2d_destroy(w.p,moving));
+        assert(tn_physics2d_joint_controls(w.p,joint,&c) == 1);
+    }
+    for (int kind : {0,3,4}) {
+        World w;
+        auto a=body(w.p,{0,0,0},0), b=body(w.p,{1,0,0});
+        auto j=tn_physics2d_joint(w.p,a,b,kind,0,0,0,0,1,50,5,0); assert(j);
+        TnJointControls2D c{};
+        assert(tn_physics2d_joint_controls(w.p,j,&c) == 2);
+        assert(tn_physics2d_destroy_joint(w.p,j));
+        assert(tn_physics2d_joint_controls(w.p,j,&c) == 1);
+    }
+    std::puts("PASS joint controls: hinge/slider limits, velocity/position motors, live disable, transactional validation, wake, world isolation and teardown");
+}
 void invalid() {
     World w;
     auto settings = defaults(); TnPose2D p{}; const float nan = std::numeric_limits<float>::quiet_NaN();
@@ -376,4 +456,4 @@ void invalid() {
     std::puts("PASS invalid settings, operations, stale handles and output initialization");
 }
 }
-int main() { assert(tn_physics2d_available()); bodySurface(); motionTransitions(); querySurface(); pairEvents(); materialsAndCcd(); joints(); invalid(); std::puts("D3b provider surface PASS (ECS/managed/pose ownership gates separate)"); }
+int main() { assert(tn_physics2d_available()); bodySurface(); motionTransitions(); querySurface(); pairEvents(); materialsAndCcd(); joints(); jointControls(); invalid(); std::puts("D3b provider surface PASS (ECS/managed/pose ownership gates separate)"); }

@@ -65,6 +65,49 @@ static class Physics2DTest
 		Console.WriteLine("D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).");
 	}
 
+	static void JointControls(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D();
+		Check(w != null, "D3b joint control world");
+		if (w == null) return;
+		defer delete w;
+		Check(w.SetGravity(.Zero), "D3b joint control gravity");
+		for (int kind = 1; kind <= 2; kind++)
+		{
+			PhysicsBodyDesc2D d = .();
+			let anchor = w.CreateBody(d);
+			d.motion = .Dynamic;
+			let moving = w.CreateBody(d);
+			let joint = w.CreateJoint(anchor, moving, (PhysicsJointKind2D)kind, .Zero, .Zero, 0, 0, 0, false);
+			PhysicsJointControls2D c = .() { limitEnabled = 1, motorEnabled = 1, minimum = -0.3f,
+				maximum = 0.4f, targetVelocity = 2, damping = 20, maxForce = 100 };
+			Check(joint != 0 && w.ConfigureJoint(joint, c) == .None, "D3b live joint control descriptor ABI");
+			for (int i < 120) Check(w.Step(1.0f/60), "D3b joint control step");
+			PhysicsPose2D p = default;
+			Check(w.GetPose(moving, out p) && Math.Abs((kind == 1 ? p.angle : p.position.x)-0.4f) < 0.02f,
+				"D3b hinge/slider upper limit and velocity motor");
+			Check(!w.PairTouching(anchor, moving, false), "D3b joint controls preserve contact exclusion");
+			c.targetVelocity = -2;
+			Check(w.ConfigureJoint(joint, c) == .None, "D3b reverse joint motor");
+			for (int i < 120) Check(w.Step(1.0f/60), "D3b reverse joint step");
+			Check(w.GetPose(moving, out p) && Math.Abs((kind == 1 ? p.angle : p.position.x)+0.3f) < 0.02f,
+				"D3b hinge/slider lower limit");
+			c.targetPosition = 0.1f; c.targetVelocity = 0; c.stiffness = 50; c.damping = 10;
+			Check(w.SleepOperation(moving, 0) && w.ConfigureJoint(joint, c) == .None, "D3b edit sleeping joint motor");
+			Check(w.Step(1.0f/60) && !w.SleepOperation(moving, 2), "D3b joint edit wakes at next solve");
+			for (int i < 239) Check(w.Step(1.0f/60), "D3b position motor step");
+			Check(w.GetPose(moving, out p) && Math.Abs((kind == 1 ? p.angle : p.position.x)-0.1f) < 0.02f,
+				"D3b hinge/slider position motor");
+			c.motorEnabled = 2;
+			Check(w.ConfigureJoint(joint, c) == .InvalidSettings, "D3b typed invalid joint settings");
+			Check(w.DestroyBody(moving) && w.ConfigureJoint(joint, c) == .InvalidJoint,
+				"D3b typed stale joint error after body teardown");
+			Check(w.DestroyBody(anchor), "D3b joint anchor teardown");
+		}
+		Console.WriteLine(sFailed == before ? "D3b joint-controls RESULT PASS" : "D3b joint-controls RESULT FAIL");
+	}
+
 	static void MotionTransitions(PhysicsBackend2D provider)
 	{
 		let w = provider.CreateWorld2D();
@@ -149,6 +192,7 @@ static class Physics2DTest
 		Check(PhysicsContactProbeTest.Run() == 0, "D3b Jolt endpoint contact probe");
 		Check(PhysicsContactStreamTest.Run() == 0, "D3b Jolt ordered rigid pair stream");
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
+		JointControls((PhysicsBackend2D)provider);
 		ProviderSurface((PhysicsBackend2D)provider);
 		MotionTransitions((PhysicsBackend2D)provider);
 		ProviderEvents((PhysicsBackend2D)provider);

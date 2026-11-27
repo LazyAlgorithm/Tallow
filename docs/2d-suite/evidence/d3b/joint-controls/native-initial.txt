@@ -1,0 +1,21 @@
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/native.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-test
+D3a native PASS: 100 independent world pairs, fixed-step contacts/triggers, follower refresh, stale handles, validation, disposal
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/surface.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/surface-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/surface-test
+CCD discrete=-0.0699999 continuous=-0.0699999
+surface-test: tests/physics2d/surface.cpp:401: void {anonymous}::jointControls(): Assertion `!tn_physics2d_sleep(w.p,moving,2)' failed.
+Traceback (most recent call last):
+  File "/home/zerker24/GitWorktrees/tallow-2d-suite/tools/test_physics2d_surface.py", line 56, in <module>
+    main()
+    ~~~~^^
+  File "/home/zerker24/GitWorktrees/tallow-2d-suite/tools/test_physics2d_surface.py", line 52, in main
+    run([binary], environment)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/zerker24/GitWorktrees/tallow-2d-suite/tools/test_physics2d_surface.py", line 19, in run
+    subprocess.run(list(map(str, command)), cwd=ROOT, env=env, check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['/home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/surface-test']' died with <Signals.SIGABRT: 6>.

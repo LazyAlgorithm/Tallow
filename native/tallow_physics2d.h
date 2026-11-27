@@ -70,6 +70,18 @@ int32_t tn_physics2d_pair_events(void*, TnPairEvent2D*, int32_t capacity);
 uint32_t tn_physics2d_joint(void*, uint32_t a, uint32_t b, int32_t kind,
     float ax, float ay, float bx, float by, float length, float stiffness, float damping,
     int32_t collide);
+/* Live hinge/slider controls. Hinge coordinates are radians; slider coordinates
+   are metres along local X. Motors use force-based coefficients and capped N/Nm.
+   Boolean fields must be 0/1; all floats finite, min<=max, coefficients >=0.
+   Replaces both enabled flags, preserves anchors/contact policy, resets cached
+   limit/motor impulses and queues attached bodies to wake at the next solve. Rejection makes no mutation.
+   Result: 0 success, 1 invalid joint/world, 2 unsupported kind, 3 invalid
+   settings, 4 provider failure, 5 unavailable provider. */
+typedef struct TnJointControls2D {
+    int32_t limitEnabled, motorEnabled;
+    float min, max, targetPosition, targetVelocity, stiffness, damping, maxForce;
+} TnJointControls2D;
+int32_t tn_physics2d_joint_controls(void*, uint32_t, const TnJointControls2D*);
 int32_t tn_physics2d_destroy_joint(void*, uint32_t);
 #ifdef __cplusplus
 }

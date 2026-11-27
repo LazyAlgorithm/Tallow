@@ -10,7 +10,7 @@
 
 namespace {
 struct Body { R2RigidBodyHandle body; R2ColliderHandle collider; int32_t motion; };
-struct Joint { R2ImpulseJointHandle handle; uint32_t a, b; };
+struct Joint { R2ImpulseJointHandle handle; uint32_t a, b; int32_t kind; };
 struct World {
     R2World* raw;
     R2EventCollector* collector;
@@ -396,8 +396,30 @@ extern "C" uint32_t tn_physics2d_joint(void* ptr, uint32_t a, uint32_t b, int32_
     desc.localFrame1.translation = {ax,ay}; desc.localFrame2.translation = {bx,by}; desc.contactsEnabled = collide != 0;
     auto id = nextId.fetch_add(1); if (id > UINT32_MAX) return 0;
     auto h = r2InsertImpulseJoint(ba->body,bb->body,&desc); if (r2LastStatus() != R2_OK) return 0;
-    w->joints.emplace(static_cast<uint32_t>(id),Joint{h,a,b}); w->pendingInsert = true;
+    w->joints.emplace(static_cast<uint32_t>(id),Joint{h,a,b,kind}); w->pendingInsert = true;
     return static_cast<uint32_t>(id);
+}
+extern "C" int32_t tn_physics2d_joint_controls(void* ptr, uint32_t id, const TnJointControls2D* c) {
+    auto w = static_cast<World*>(ptr);
+    if (!w) return 1;
+    auto it = w->joints.find(id);
+    if (it == w->joints.end()) return 1;
+    if (it->second.kind != 1 && it->second.kind != 2) return 2;
+    if (!c || (c->limitEnabled != 0 && c->limitEnabled != 1) ||
+        (c->motorEnabled != 0 && c->motorEnabled != 1) || !finite(c->min,c->max) ||
+        !finite(c->targetPosition,c->targetVelocity) || !finite(c->stiffness,c->damping) ||
+        !std::isfinite(c->maxForce) || c->min > c->max || c->stiffness < 0 || c->damping < 0 || c->maxForce < 0) return 3;
+    // Edit a value copy, then publish once. Never partially apply valid limits
+    // followed by a rejected motor, nor wake a body on invalid input.
+    auto desc = r2ImpulseJoint_Desc(it->second.handle);
+    if (r2LastStatus() != R2_OK) return 4;
+    const uint32_t axis = it->second.kind == 1 ? R2_AXIS_ANG_X : R2_AXIS_LIN_X;
+    const uint8_t bit = static_cast<uint8_t>(1u << axis);
+    desc.limitAxes = c->limitEnabled ? bit : 0;
+    desc.motorAxes = c->motorEnabled ? bit : 0;
+    desc.limits[axis] = {c->min,c->max};
+    desc.motors[axis] = {c->targetVelocity,c->targetPosition,c->stiffness,c->damping,c->maxForce,R2_MOTOR_FORCE_BASED};
+    return r2ImpulseJoint_SetDesc(it->second.handle,&desc,1) == R2_OK ? 0 : 4;
 }
 extern "C" int32_t tn_physics2d_destroy_joint(void* ptr, uint32_t id) {
     auto w = static_cast<World*>(ptr); if (!w) return 0;
@@ -433,5 +455,6 @@ extern "C" int32_t tn_physics2d_debug_lines(void*,uint32_t,TnDebugLine2D*,int32_
 extern "C" int32_t tn_physics2d_contacts(void*,TnContact2D*,int32_t) { return -1; }
 extern "C" int32_t tn_physics2d_pair_events(void*,TnPairEvent2D*,int32_t) { return -1; }
 extern "C" uint32_t tn_physics2d_joint(void*,uint32_t,uint32_t,int32_t,float,float,float,float,float,float,float,int32_t) { return 0; }
+extern "C" int32_t tn_physics2d_joint_controls(void*,uint32_t,const TnJointControls2D*) { return 5; }
 extern "C" int32_t tn_physics2d_destroy_joint(void*,uint32_t) { return 0; }
 #endif
