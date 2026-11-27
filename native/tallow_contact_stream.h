@@ -3,7 +3,9 @@
 #include <stdbool.h>
 
 // Internal rigid solver transitions, separate from legacy gameplay collection.
-// Canonical full body IDs; object IDs survive removal. Geometry is obtained
+// Canonical full body IDs and copied object IDs survive removal of BOTH bodies.
+// These are self-contained world-local lifecycle records, not live-body handles.
+// Geometry is obtained
 // separately from endpoint probes. Sequence in the buffer is callback order;
 // unrelated pairs have no deterministic ordering across job threads.
 typedef struct TnRigidPairEvent {

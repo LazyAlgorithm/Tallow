@@ -110,9 +110,17 @@ static class PhysicsRigidContactsTest
 		}
 		public override int32 RigidPairEvents(Span<PhysicsRigidPairEvent> into)
 		{
-			if (mode == 4)
+			if (mode == 4 || mode >= 7)
 			{
-				if (!into.IsEmpty) into[0] = Event(900,901,true);
+				if (!into.IsEmpty)
+				{
+					var event = Event(900,901,true);
+					if (mode == 4) event.bodyB = uint32.MaxValue;
+					if (mode == 7) event.bodyB = event.bodyA;
+					if (mode == 8) event.started = 2;
+					if (mode == 9) event.sensor = 2;
+					into[0] = event;
+				}
 				return 1;
 			}
 			let count = base.RigidPairEvents(into);
@@ -197,15 +205,15 @@ static class PhysicsRigidContactsTest
 		let contacts = scope List<PhysicsBodyContact>();
 		contacts.Add(Endpoint(88,99));
 		let ids = scope List<uint32>(); ids.Add(77);
-		for (int mode = 1; mode <= 6; mode++)
+		for (int mode = 1; mode <= 9; mode++)
 		{
 			world.mode = mode;
-			let expected = mode == 4 ? PhysicsRigidContactError.UntrackedPair : PhysicsRigidContactError.ReadFailed;
+			let expected = (mode == 4 || mode >= 7) ? PhysicsRigidContactError.InvalidEvent : PhysicsRigidContactError.ReadFailed;
 			Check(state.Capture(2) == expected && state.Tick == 1 && state.PairCount == 1 &&
 				state.RecordCount == 1 && state.RecordAt(0).contact.kind == 0,"probe/stream count failure preserves publication");
 			if (mode <= 2) Check(!world.ProbeTrackedContacts(contacts) && contacts.Count == 1 && contacts[0].bodyA == 88,
 				"aggregate failure preserves caller output");
-			if (mode != 3 && mode != 4)
+			if (mode == 1 || mode == 2 || mode == 5 || mode == 6)
 				Check(!world.ProbeRigidContacts(contacts,ids) && contacts.Count == 1 && contacts[0].bodyA == 88 &&
 					ids.Count == 1 && ids[0] == 77,"complete snapshot failure preserves both outputs");
 		}
@@ -262,6 +270,59 @@ static class PhysicsRigidContactsTest
 		Console.WriteLine(scope $"D3b native-rigid-membership RESULT {(sFailed == failures ? "PASS" : "FAIL")}");
 	}
 
+	/// A raw transition is provenance even if neither body survives until Capture.
+	/// Exercise both facade and native-extension creation with legacy collection
+	/// enabled/disabled. No extra integration is allowed to "repair" the snapshot.
+	static void DestroyedTransient(bool nativeOnly, bool legacy)
+	{
+		let failures = sFailed;
+		let world = scope JoltPhysicsBackendWorld(Settings(legacy));
+		let peer = scope JoltPhysicsBackendWorld(Settings(legacy));
+		let state = scope PhysicsRigidContacts(world);
+		let peerState = scope PhysicsRigidContacts(peer);
+		world.EnableRigidPairEvents(true); peer.EnableRigidPairEvents(true);
+		let shape = ShapeDesc() { kind = .Sphere, radius = 0.5f };
+		let objectA = (uint64)0x1234567800000001;
+		let objectB = (uint64)0x8765432100000002;
+		let a = nativeOnly ? NativeBody(world,false,objectA) : world.CreateBody(Desc(.Dynamic,false,0,objectA),shape);
+		let b = nativeOnly ? NativeBody(world,true,objectB) : world.CreateBody(Desc(.Static,true,0,objectB),shape);
+		Step(world);
+		Check(world.RigidPairEvents(.()) == 1,"new transient solver Enter exists before removal");
+		// Native teardown bypasses facade bookkeeping for native-created bodies.
+		if (nativeOnly)
+		{
+			Jolt.JPH_BodyInterface_RemoveAndDestroyBody(world.[Friend]mBodyInterface,a);
+			Jolt.JPH_BodyInterface_RemoveAndDestroyBody(world.[Friend]mBodyInterface,b);
+		}
+		else { world.DestroyBody(a); world.DestroyBody(b); }
+		Check(world.RigidBodyIds(.()) == 0,"both transient endpoints gone before first Capture");
+		Check(state.Capture(1) == .None,"destroyed transient capture succeeds without current membership/history");
+		Kinds(state,"01","destroyed transient retains Enter then Exit");
+		for (int i < state.RecordCount)
+		{
+			let record = state.RecordAt(i);
+			Check(!record.hasEndpoint && record.contact.objectA == objectA && record.contact.objectB == objectB &&
+				record.contact.bodyA == Math.Min(a,b) && record.contact.bodyB == Math.Max(a,b),
+				"destroyed transient has original full identities and no fabricated manifold");
+		}
+		Check(state.PairCount == 0 && state.Tick == 1 && state.Capture(1) == .InvalidTick,
+			"transient closes once and repeated tick is rejected");
+		Step(peer); Check(peerState.Capture(1) == .None && peerState.RecordCount == 0,"destroyed stream remains world-local");
+		// Reuse freed slots before the next solve. Old deferred Removed callbacks
+		// must not close the replacement's pair or duplicate the old Exit.
+		let c = world.CreateBody(Desc(.Kinematic,false,0,3),shape);
+		let d = world.CreateBody(Desc(.Static,true,0,4),shape);
+		Check(c != a && c != b && d != a && d != b,"replacement IDs have fresh generations");
+		Step(world); Check(state.Capture(2) == .None,"replacement captures after deferred removals");
+		Kinds(state,"0","old removal cannot duplicate Exit or close replacement");
+		Check(state.RecordCount == 1 && state.RecordAt(0).hasEndpoint && state.RecordAt(0).contact.objectA == (c < d ? 3 : 4) &&
+			state.RecordAt(0).contact.objectB == (c < d ? 4 : 3),"replacement owns its endpoint and object identities");
+		Step(world); Check(state.Capture(3) == .None,"replacement second capture"); Kinds(state,"2","replacement stays normally");
+		world.Clear(); state.Clear(); Step(world);
+		Check(state.Capture(1) == .None && state.RecordCount == 0,"Clear abandons lifecycle provenance and permits reuse");
+		Check(sFailed == failures,"destroyed-transient variant passes");
+	}
+
 	static void Continuous()
 	{
 		let provider = PhysicsBackends.Find("Jolt",.Three);
@@ -293,6 +354,10 @@ static class PhysicsRigidContactsTest
 	public static int Run()
 	{
 		sFailed = 0; Snapshots(); Native(true); Native(false); Failures(); NativeMembership(); Continuous();
+		let failures = sFailed;
+		DestroyedTransient(false,false); DestroyedTransient(false,true);
+		DestroyedTransient(true,false); DestroyedTransient(true,true);
+		Console.WriteLine(scope $"D3b destroyed-transient RESULT {(sFailed == failures ? "PASS" : "FAIL")}");
 		Console.WriteLine(scope $"D3b rigid-reconciliation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (geometric; coordinator not installed)");
 		return sFailed == 0 ? 0 : 1;
 	}

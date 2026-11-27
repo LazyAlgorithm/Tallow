@@ -96,6 +96,10 @@ abstract class PhysicsBackendWorld
 	/// first solve. Not a gameplay event API; reset after rollback/rebuild.
 	public virtual bool EnableRigidPairEvents(bool enabled) => false;
 	/// Nonconsuming; BeginContactStep replaces events, retaining membership.
+	/// Trusted world-local lifecycle records with full identities copied at contact
+	/// time, surviving removal of BOTH bodies. Current body membership is not
+	/// evidence for/against a historical event. Body IDs must be distinct and valid;
+	/// started/sensor are 0 or 1. Clear/restore/rebuild must reset abandoned events.
 	/// Total may exceed capacity; -1 means unsupported, disabled or invalid.
 	public virtual int32 RigidPairEvents(Span<PhysicsRigidPairEvent> into) => -1;
 	/// Endpoint geometry after follower pose updates; no integration or listener

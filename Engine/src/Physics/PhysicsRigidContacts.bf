@@ -3,7 +3,7 @@ using System.Collections;
 
 namespace Tallow;
 
-enum PhysicsRigidContactError { None, InvalidTick, ReadFailed, UntrackedPair }
+enum PhysicsRigidContactError { None, InvalidTick, ReadFailed, InvalidEvent }
 
 /// Existing 3D event payload plus explicit geometry provenance. A transient CCD
 /// event or an Exit has no endpoint manifold; zero values are not measured hits.
@@ -15,8 +15,10 @@ struct PhysicsRigidContactRecord
 
 /// Internal geometric reconciliation for all 3D rigid bodies. Construct one
 /// per backend world and enable its ordered stream before the first solve.
-/// Capture once after the final follower move, with no intervening structural
-/// mutations. This class neither steps/wakes bodies nor dispatches callbacks.
+/// Capture once after the final follower move, excluding structural mutations
+/// throughout the reads. Bodies may have been destroyed since the solve:
+/// the provider stream retains their full identities. This class neither
+/// steps/wakes bodies nor dispatches callbacks.
 ///
 /// Boundary policy: a pair present at both tick boundaries emits one Stay.
 /// Jolt's cache eviction/rebuild callbacks cannot distinguish a true intra-tick
@@ -75,8 +77,9 @@ class PhysicsRigidContacts
 
 	/// A failed read or repeated/out-of-order tick preserves all published state.
 	/// Only call after a successful solve. Clear after backend Clear/restore/rebuild;
-	/// tick zero is reserved for reset. Events outside world membership/history
-	/// reject the capture rather than fabricating transient gameplay contacts.
+	/// tick zero is reserved for reset. Provider events are world-local lifecycle
+	/// records, not references to currently live bodies. Validate their shape,
+	/// but never discard a transient merely because both endpoints were removed.
 	public PhysicsRigidContactError Capture(uint64 tick)
 	{
 		if (tick == 0 || tick <= mTick) return .InvalidTick;
@@ -86,11 +89,10 @@ class PhysicsRigidContacts
 		mEvents.Resize(count);
 		if (mPhysics.RigidPairEvents(.(mEvents.Ptr,mEvents.Count)) != count ||
 			!mPhysics.ProbeRigidContacts(mContacts,mBodies)) return .ReadFailed;
-		let members = scope HashSet<uint32>();
-		for (let id in mBodies) members.Add(id);
 		for (let event in mEvents)
-			if (!members.Contains(event.bodyA) && !members.Contains(event.bodyB) && !mPairs.ContainsKey(Pair(event)))
-				return .UntrackedPair;
+			if (event.bodyA == uint32.MaxValue || event.bodyB == uint32.MaxValue || event.bodyA == event.bodyB ||
+				(event.started != 0 && event.started != 1) || (event.sensor != 0 && event.sensor != 1))
+				return .InvalidEvent;
 		Publish(tick,.(mContacts.Ptr,mContacts.Count),.(mEvents.Ptr,mEvents.Count));
 		return .None;
 	}
