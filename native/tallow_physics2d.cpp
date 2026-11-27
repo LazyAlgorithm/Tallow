@@ -385,8 +385,9 @@ extern "C" int32_t tn_physics2d_pair_events(void* ptr, TnPairEvent2D* out, int32
     if (capacity) std::copy_n(w->events.begin(),std::min(count,capacity),out);
     return count;
 }
-extern "C" uint32_t tn_physics2d_joint(void* ptr, uint32_t a, uint32_t b, int32_t kind,
-    float ax, float ay, float bx, float by, float length, float stiffness, float damping, int32_t collide) {
+static uint32_t createJoint(void* ptr, uint32_t a, uint32_t b, int32_t kind,
+    float ax, float ay, float bx, float by, float length, float stiffness, float damping, int32_t collide,
+    float frameA, float frameB) {
     auto w = static_cast<World*>(ptr); auto ba = find(w,a); auto bb = find(w,b);
     if (!ba || !bb || a == b || kind < 0 || kind > 4 || !finite(ax,ay) || !finite(bx,by) ||
         !finite(length,stiffness) || !std::isfinite(damping) || length < 0 || stiffness < 0 || damping < 0 ||
@@ -394,10 +395,24 @@ extern "C" uint32_t tn_physics2d_joint(void* ptr, uint32_t a, uint32_t b, int32_
     auto desc = kind == 0 ? r2FixedJointDesc() : kind == 1 ? r2RevoluteJointDesc() :
                 kind == 2 ? r2PrismaticJointDesc({1,0}) : kind == 3 ? r2RopeJointDesc(length) : r2SpringJointDesc(length,stiffness,damping);
     desc.localFrame1.translation = {ax,ay}; desc.localFrame2.translation = {bx,by}; desc.contactsEnabled = collide != 0;
+    desc.localFrame1.rotation.angle = frameA; desc.localFrame2.rotation.angle = frameB;
     auto id = nextId.fetch_add(1); if (id > UINT32_MAX) return 0;
     auto h = r2InsertImpulseJoint(ba->body,bb->body,&desc); if (r2LastStatus() != R2_OK) return 0;
     w->joints.emplace(static_cast<uint32_t>(id),Joint{h,a,b,kind}); w->pendingInsert = true;
     return static_cast<uint32_t>(id);
+}
+extern "C" uint32_t tn_physics2d_joint(void* ptr, uint32_t a, uint32_t b, int32_t kind,
+    float ax, float ay, float bx, float by, float length, float stiffness, float damping, int32_t collide) {
+    return createJoint(ptr,a,b,kind,ax,ay,bx,by,length,stiffness,damping,collide,0,0);
+}
+extern "C" uint32_t tn_physics2d_slider(void* ptr, uint32_t a, uint32_t b,
+    float ax, float ay, float bx, float by, float axisAx, float axisAy, float axisBx, float axisBy, int32_t collide) {
+    // atan2 avoids overflow/underflow from normalizing finite, nonzero vectors.
+    if (!finite(axisAx,axisAy) || !finite(axisBx,axisBy) ||
+        (axisAx == 0 && axisAy == 0) || (axisBx == 0 && axisBy == 0) ||
+        (collide != 0 && collide != 1)) return 0;
+    return createJoint(ptr,a,b,2,ax,ay,bx,by,0,0,0,collide,
+        std::atan2(axisAy,axisAx),std::atan2(axisBy,axisBx));
 }
 extern "C" int32_t tn_physics2d_joint_controls(void* ptr, uint32_t id, const TnJointControls2D* c) {
     auto w = static_cast<World*>(ptr);
@@ -455,6 +470,7 @@ extern "C" int32_t tn_physics2d_debug_lines(void*,uint32_t,TnDebugLine2D*,int32_
 extern "C" int32_t tn_physics2d_contacts(void*,TnContact2D*,int32_t) { return -1; }
 extern "C" int32_t tn_physics2d_pair_events(void*,TnPairEvent2D*,int32_t) { return -1; }
 extern "C" uint32_t tn_physics2d_joint(void*,uint32_t,uint32_t,int32_t,float,float,float,float,float,float,float,int32_t) { return 0; }
+extern "C" uint32_t tn_physics2d_slider(void*,uint32_t,uint32_t,float,float,float,float,float,float,float,float,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_joint_controls(void*,uint32_t,const TnJointControls2D*) { return 5; }
 extern "C" int32_t tn_physics2d_destroy_joint(void*,uint32_t) { return 0; }
 #endif

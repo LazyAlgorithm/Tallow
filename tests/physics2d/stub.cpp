@@ -25,6 +25,7 @@ int main() {
     assert(tn_physics2d_pair_events(nullptr,nullptr,0) == -1);
     assert(tn_physics2d_debug_lines(nullptr,1,nullptr,0) == -1);
     assert(!tn_physics2d_joint(nullptr,1,2,0,0,0,0,0,1,1,1,0));
+    assert(!tn_physics2d_slider(nullptr,1,2,0,0,0,0,0,1,0,1,0));
     assert(tn_physics2d_joint_controls(nullptr,1,nullptr) == 5);
     assert(!tn_physics2d_destroy_joint(nullptr,1));
     tn_physics2d_free(nullptr);

@@ -433,6 +433,68 @@ void jointControls() {
     }
     std::puts("PASS joint controls: hinge/slider limits, velocity/position motors, live disable, transactional validation, wake, world isolation and teardown");
 }
+void sliderAxes() {
+    // Independent local frames must agree in world space despite body rotation.
+    for (float angle : {0.0f, 1.57079633f, 0.78539816f, -2.35619449f}) {
+        World w, other; assert(tn_physics2d_gravity(w.p,0,0));
+        constexpr float rotA=0.3f, rotB=-0.7f;
+        const float ux=std::cos(angle), uy=std::sin(angle);
+        const float bx=2+0.2f*std::cos(rotA)+0.1f*std::sin(rotB);
+        const float by=3+0.2f*std::sin(rotA)-0.1f*std::cos(rotB);
+        auto a=body(w.p,{2,3,rotA},0), b=body(w.p,{bx,by,rotB});
+        auto j=tn_physics2d_slider(w.p,a,b,0.2f,0,0,0.1f,
+            3*std::cos(angle-rotA),3*std::sin(angle-rotA),
+            7*std::cos(angle-rotB),7*std::sin(angle-rotB),0); assert(j);
+        TnJointControls2D c{1,1,-0.3f,0.4f,0,2,0,20,100};
+        assert(tn_physics2d_joint_controls(w.p,j,&c)==0); tick(w.p,120);
+        auto check=[&](float coordinate) {
+            auto p=pose(w.p,b); float dx=p.x-bx, dy=p.y-by;
+            close(dx*ux+dy*uy,coordinate,0.02f);
+            close(-dx*uy+dy*ux,0,0.002f); close(p.angle,rotB,0.002f);
+        };
+        check(0.4f);
+        c.targetVelocity=-2; assert(tn_physics2d_joint_controls(w.p,j,&c)==0);
+        tick(w.p,120); check(-0.3f);
+        c.targetVelocity=0; c.targetPosition=0.1f; c.stiffness=50; c.damping=10;
+        assert(tn_physics2d_joint_controls(w.p,j,&c)==0); tick(w.p,240); check(0.1f);
+        assert(!tn_physics2d_destroy_joint(other.p,j));
+        assert(tn_physics2d_destroy(w.p,b)); assert(!tn_physics2d_destroy_joint(w.p,j));
+    }
+    // atan2 must accept extreme finite magnitudes without normalization overflow.
+    for (float scale : {std::numeric_limits<float>::max(),std::numeric_limits<float>::min(),
+                        std::numeric_limits<float>::denorm_min()}) {
+        World w; assert(tn_physics2d_gravity(w.p,0,0));
+        auto a=body(w.p,{0,0,0},0), b=body(w.p,{0,0,0});
+        auto j=tn_physics2d_slider(w.p,a,b,0,0,0,0,0,scale,0,scale,0); assert(j);
+        TnJointControls2D c{1,1,-0.3f,0.4f,0,2,0,20,100};
+        assert(tn_physics2d_joint_controls(w.p,j,&c)==0); tick(w.p,120);
+        close(pose(w.p,b).y,0.4f,0.02f); close(pose(w.p,b).x,0);
+        assert(!tn_physics2d_pair(w.p,a,b,0)); // excluded even at overlapping limits
+    }
+    World w, other; assert(tn_physics2d_gravity(w.p,0,0));
+    auto a=body(w.p,{0,0,0},0), b=body(w.p,{0,0,0}), foreign=body(other.p,{0,0,0});
+    auto make=[&](float ax,float ay,float bx,float by,int collide=0) {
+        return tn_physics2d_slider(w.p,a,b,0,0,0,0,ax,ay,bx,by,collide);
+    };
+    assert(tn_physics2d_sleep(w.p,b,0));
+    assert(!make(0,0,1,0)); assert(!make(1,0,-0.0f,0)); assert(!make(1,0,1,0,2));
+    for (float bad : {std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity()}) {
+        assert(!make(bad,1,1,0)); assert(!make(1,bad,1,0));
+        assert(!make(1,0,bad,1)); assert(!make(1,0,1,bad));
+        assert(!tn_physics2d_slider(w.p,a,b,bad,0,0,0,1,0,1,0,0));
+        assert(!tn_physics2d_slider(w.p,a,b,0,0,0,bad,1,0,1,0,0));
+    }
+    assert(!tn_physics2d_slider(nullptr,a,b,0,0,0,0,1,0,1,0,0));
+    assert(!tn_physics2d_slider(w.p,a,foreign,0,0,0,0,1,0,1,0,0));
+    assert(!tn_physics2d_slider(w.p,a,a,0,0,0,0,1,0,1,0,0));
+    assert(tn_physics2d_sleep(w.p,b,2));
+    assert(tn_physics2d_debug_lines(w.p,8,nullptr,0)==0); // no partially inserted joint
+    auto j=make(0,1,0,1,1); assert(j); tick(w.p);
+    assert(tn_physics2d_pair(w.p,a,b,0)); // explicit collision-enabled slider
+    assert(tn_physics2d_destroy_joint(w.p,j));
+    assert(tn_physics2d_destroy(w.p,b)); assert(!make(0,1,0,1));
+    std::puts("PASS slider axes: rotated local frames/anchors, signed travel, diagonal/reversed axes, motors/limits, extreme magnitudes, validation, contact policy and teardown");
+}
 void invalid() {
     World w;
     auto settings = defaults(); TnPose2D p{}; const float nan = std::numeric_limits<float>::quiet_NaN();
@@ -456,4 +518,4 @@ void invalid() {
     std::puts("PASS invalid settings, operations, stale handles and output initialization");
 }
 }
-int main() { assert(tn_physics2d_available()); bodySurface(); motionTransitions(); querySurface(); pairEvents(); materialsAndCcd(); joints(); jointControls(); invalid(); std::puts("D3b provider surface PASS (ECS/managed/pose ownership gates separate)"); }
+int main() { assert(tn_physics2d_available()); bodySurface(); motionTransitions(); querySurface(); pairEvents(); materialsAndCcd(); joints(); jointControls(); sliderAxes(); invalid(); std::puts("D3b provider surface PASS (ECS/managed/pose ownership gates separate)"); }

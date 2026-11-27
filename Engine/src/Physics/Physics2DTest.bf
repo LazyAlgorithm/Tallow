@@ -108,6 +108,41 @@ static class Physics2DTest
 		Console.WriteLine(sFailed == before ? "D3b joint-controls RESULT PASS" : "D3b joint-controls RESULT FAIL");
 	}
 
+	static void SliderAxes(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D();
+		Check(w != null, "D3b slider axis world");
+		if (w == null) return;
+		defer delete w;
+		Check(w.SetGravity(.Zero), "D3b slider axis gravity");
+		PhysicsBodyDesc2D d = .();
+		let anchor = w.CreateBody(d);
+		d.motion = .Dynamic; d.pose.angle = Math.PI_f/2;
+		let moving = w.CreateBody(d);
+		// A's local Y and rotated B's local X both point toward world +Y.
+		let joint = w.CreateSliderJoint(anchor, moving, .Zero, .Zero, .(0,3), .(7,0), false);
+		PhysicsJointControls2D c = .() { limitEnabled = 1, motorEnabled = 1, minimum = -0.3f,
+			maximum = 0.4f, targetVelocity = 2, damping = 20, maxForce = 100 };
+		Check(joint != 0 && w.ConfigureJoint(joint, c) == .None, "D3b slider axis ABI");
+		for (int i < 120) Check(w.Step(1.0f/60), "D3b slider axis upper step");
+		PhysicsPose2D p = default;
+		Check(w.GetPose(moving, out p) && Math.Abs(p.position.y-0.4f) < 0.02f &&
+			Math.Abs(p.position.x) < 0.002f && Math.Abs(p.angle-Math.PI_f/2) < 0.002f,
+			"D3b independent local frames retain rotation and constrain world axis");
+		c.targetVelocity = -2;
+		Check(w.ConfigureJoint(joint, c) == .None, "D3b slider axis reverse motor");
+		for (int i < 120) Check(w.Step(1.0f/60), "D3b slider axis lower step");
+		Check(w.GetPose(moving, out p) && Math.Abs(p.position.y+0.3f) < 0.02f,
+			"D3b slider axis signed lower limit");
+		Check(w.CreateSliderJoint(anchor, moving, .Zero, .Zero, .Zero, .(1,0), false) == 0,
+			"D3b slider axis zero direction refusal");
+		Check(!w.PairTouching(anchor, moving, false), "D3b slider axis contact exclusion");
+		Check(w.DestroyBody(moving) && !w.DestroyJoint(joint) && w.DestroyBody(anchor),
+			"D3b slider axis teardown");
+		Console.WriteLine(sFailed == before ? "D3b slider-axes RESULT PASS" : "D3b slider-axes RESULT FAIL");
+	}
+
 	static void MotionTransitions(PhysicsBackend2D provider)
 	{
 		let w = provider.CreateWorld2D();
@@ -193,6 +228,7 @@ static class Physics2DTest
 		Check(PhysicsContactStreamTest.Run() == 0, "D3b Jolt ordered rigid pair stream");
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
 		JointControls((PhysicsBackend2D)provider);
+		SliderAxes((PhysicsBackend2D)provider);
 		ProviderSurface((PhysicsBackend2D)provider);
 		MotionTransitions((PhysicsBackend2D)provider);
 		ProviderEvents((PhysicsBackend2D)provider);

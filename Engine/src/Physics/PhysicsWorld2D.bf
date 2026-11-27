@@ -131,6 +131,11 @@ abstract class PhysicsWorld2D
 	public abstract int32 PairEvents(Span<PhysicsPairEvent2D> events);
 	public abstract uint32 CreateJoint(uint32 a, uint32 b, PhysicsJointKind2D kind, Vector2 anchorA,
 		Vector2 anchorB, float length, float stiffness, float damping, bool collide);
+	/// Independent body-local anchors and finite nonzero axis directions (any length).
+	/// Travel is anchor separation along A's world axis; aligned joint frames lock
+	/// relative rotation. Zero on invalid settings/handles/provider failure.
+	public abstract uint32 CreateSliderJoint(uint32 a, uint32 b, Vector2 anchorA, Vector2 anchorB,
+		Vector2 axisA, Vector2 axisB, bool collide);
 	/// Atomically replace hinge/slider limits and motor, retain anchors and contact
 	/// policy, clear cached impulses and queue bodies to wake at the next solve. Rejection preserves state.
 	public abstract PhysicsJointError2D ConfigureJoint(uint32 joint, PhysicsJointControls2D controls);

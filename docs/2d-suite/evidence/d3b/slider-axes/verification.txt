@@ -1,0 +1,13 @@
+scene-test.txt: explicit new/prior PASS, no FAIL/exception PASS
+packed-scene-test.txt: explicit new/prior PASS, no FAIL/exception PASS
+baseline-headless.txt: unchanged D1 result/Destroy PASS
+packed-baseline.txt: unchanged D1 result/Destroy PASS
+native-test.txt: native/new axes/stub PASS; no sanitizer errors
+native-sanitize.txt: native/new axes/stub PASS; no sanitizer errors
+731 regenerated bindings; ABI 7d53a43cda9c2060 PASS
+Every tracked baseline fixture byte matches HEAD PASS
+C11 public native header syntax PASS
+Reviewed baseline ancestry PASS
+Source tallow-dev tracked binary diff SHA-256 unchanged: 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d PASS
+Every checkpoint Markdown link resolves PASS
+git diff --check PASS

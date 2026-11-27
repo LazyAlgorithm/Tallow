@@ -70,8 +70,16 @@ int32_t tn_physics2d_pair_events(void*, TnPairEvent2D*, int32_t capacity);
 uint32_t tn_physics2d_joint(void*, uint32_t a, uint32_t b, int32_t kind,
     float ax, float ay, float bx, float by, float length, float stiffness, float damping,
     int32_t collide);
+/* Slider with independent body-local anchors and axes. Finite nonzero axes
+   need not be unit length; their directions define each local frame's +X.
+   Travel is the world anchor separation projected onto body A's world axis;
+   aligned frames lock relative rotation. collide must be 0/1. Returns zero
+   on invalid bodies/settings/provider failure, without inserting a joint. */
+uint32_t tn_physics2d_slider(void*, uint32_t a, uint32_t b,
+    float ax, float ay, float bx, float by, float axisAx, float axisAy,
+    float axisBx, float axisBy, int32_t collide);
 /* Live hinge/slider controls. Hinge coordinates are radians; slider coordinates
-   are metres along local X. Motors use force-based coefficients and capped N/Nm.
+   are metres along the joint frame's local X. Motors use force-based coefficients and capped N/Nm.
    Boolean fields must be 0/1; all floats finite, min<=max, coefficients >=0.
    Replaces both enabled flags, preserves anchors/contact policy, resets cached
    limit/motor impulses and queues attached bodies to wake at the next solve. Rejection makes no mutation.
