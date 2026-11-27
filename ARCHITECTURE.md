@@ -110,6 +110,15 @@ not create bodies/joints, integrate, commit Transform or offer simulation action
 The authored synchronizer, managed API and transactional revision activation are
 still pending. See [authored data](docs/2d-suite/evidence/d3b/authored-data.md).
 
+`PhysicsBodyPreparation2D.bf` validates authored body/collider settings and adapts
+them through the full collider Transform helper into transient provider inputs,
+including collider-local angle, filters and material combine rules. It clears
+all output on failure and preserves the saved motion and shared pose. The pending
+synchronizer must resolve enabled/effective follower state, create the body,
+apply both combine rules before publication, and retain assignment references
+for teardown. Preparation itself installs no runtime membership or pose writer.
+See [body preparation](docs/2d-suite/evidence/d3b/body-preparation.md).
+
 `Engine/src/Physics/PhysicsColliderTransform2D.bf` prepares local box, circle and
 capsule geometry against the shared Transform without writing it. It validates
 the full world basis, scales primitive dimensions and signed offsets, and returns

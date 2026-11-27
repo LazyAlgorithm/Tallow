@@ -8,7 +8,8 @@ enum PhysicsAuthoringError2D
 {
 	None, UnsupportedSchema, InvalidMotion, InvalidMass, InvalidGravity,
 	InvalidDamping, InvalidShape, InvalidGeometry, InvalidMaterial, InvalidJoint,
-	InvalidAnchor, InvalidAxis, InvalidDistance, InvalidControls, SynchronizationPending
+	InvalidAnchor, InvalidAxis, InvalidDistance, InvalidControls, SynchronizationPending,
+	InvalidTransform, InvalidParent, UnsupportedFrame, UnsupportedScale
 }
 
 /// Persistent planar settings on the same entity as RigidbodyData, if present.
