@@ -143,3 +143,8 @@ locally as a provider checkpoint; the Desktop roadmap records its commit ID.
 The [planar effective-motion reset checkpoint](planar-motion.md) implements the
 remaining planar transition reset prerequisite. Resume its exact remaining-work
 list; the single-writer coordinator and authored surface are still unfinished.
+
+The [3D step-phase checkpoint](step-phases.md) separates facade preparation,
+solve, readback and optional legacy publication. Resume that checkpoint for the
+latest remaining work; Jolt follower contact refresh and the coordinator remain
+unimplemented.

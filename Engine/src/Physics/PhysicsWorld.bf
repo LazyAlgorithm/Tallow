@@ -130,6 +130,12 @@ class PhysicsWorld
 	public PhysicsBackend BackendProvider { get; private set; }
 	PhysicsBackendWorld mBackend;
 
+	// Internal fixed-tick phases. Only Step currently schedules these; D3b
+	// will use them from the shared pose coordinator once follower refresh exists.
+	enum StepPhase { Idle, Prepared, Solved }
+	StepPhase mStepPhase;
+	float mStepDeltaTime;
+
 	/// What this world's backend supports. Before the backend is made this is the provider's declared set.
 	public PhysicsFeatures Features => mBackend != null ? mBackend.Features : (BackendProvider != null ? BackendProvider.Features : .None);
 	public bool Supports(PhysicsFeature feature) => Features.Has(feature);
@@ -407,6 +413,8 @@ class PhysicsWorld
 	/// Removes every body, joint and character.
 	public void Clear()
 	{
+		mStepPhase = .Idle;
+		mStepDeltaTime = 0;
 		// Characters go first: each owns an inner body that is listed below as an external entry.
 		for (let character in mCharacters)
 		{
@@ -757,7 +765,7 @@ class PhysicsWorld
 	/// bodies changed since, or it is damaged), having changed nothing that matters.
 	public bool RestoreExact(void* state)
 	{
-		if (mBackend == null || state == null || !mBackend.RestoreState(state))
+		if (mStepPhase != .Idle || mBackend == null || state == null || !mBackend.RestoreState(state))
 			return false;
 		for (let entry in mEntries)
 		{
@@ -1059,13 +1067,26 @@ class PhysicsWorld
 		return mBackend.SetCharacterShape(character, CharacterLayer(character), desc, maxPenetration, soft);
 	}
 
-	/// Advances the simulation by one fixed tick and writes the results to the transforms.
+	/// Advances one fixed tick using the legacy 3D publication path. The split
+	/// phases below never change the Scene schedule or select a pose owner.
 	public void Step(float deltaTime)
 	{
+		if (!PrepareStep(deltaTime)) return;
+		SolvePreparedStep();
+		CompleteStep(true);
+	}
+
+	/// Captures gameplay/network edits and prepares soft bodies, without solving
+	/// or writing Transform. Internal: no structural edits between phases yet.
+	/// Invalid/repeated preparation leaves an in-flight tick and its metrics intact.
+	bool PrepareStep(float deltaTime)
+	{
+		if (mStepPhase != .Idle || !deltaTime.IsFinite || deltaTime <= 0) return false;
 		LastStepError = 0;
+		LastStepMilliseconds = 0;
 		EnsureBackend();
 		if (mBackend == null || (mEntries.Count == 0 && mSoftBodies.Count == 0 && mRopes.Count == 0))
-			return;
+			return false;
 		EnsureQueryPrepared();
 		mBackend.SetGravity(Gravity);
 
@@ -1095,6 +1116,17 @@ class PhysicsWorld
 			rope.[Friend]BeforeStep(deltaTime);
 		SoftBody.[Friend]UpdateProxies(this, mSoftBodies, mRopes);
 
+		mStepDeltaTime = deltaTime;
+		mStepPhase = .Prepared;
+		return true;
+	}
+
+	/// Begins contact recording and integrates exactly once. In particular this
+	/// phase does not publish poses; the other world can still solve before commit.
+	bool SolvePreparedStep()
+	{
+		if (mStepPhase != .Prepared) return false;
+		let deltaTime = mStepDeltaTime;
 		mBackend.BeginContactStep();
 		using (sStepTimer.Sample())
 		{
@@ -1108,6 +1140,43 @@ class PhysicsWorld
 			mReportedStepErrors |= LastStepError;
 		}
 
+		mStepPhase = .Solved;
+		return true;
+	}
+
+	/// Readback without GetState's Flush: reading a solver candidate must never
+	/// push a Transform edit back into the solver. Repeated reads are side-effect
+	/// free, and invalid/out-of-world handles never reach the provider.
+	bool TryReadStepState(uint32 bodyId, out BodyState state)
+	{
+		state = default;
+		state.rotation = .Identity;
+		if (mStepPhase != .Solved) return false;
+		if (!mByBody.TryGetValue(bodyId, let entry)) return false;
+		if (entry.outOfWorld) return false;
+		mBackend.GetBodyPose(bodyId, let position, let rotation);
+		state.position = position;
+		state.rotation = rotation;
+		state.linearVelocity = mBackend.GetLinearVelocity(bodyId);
+		state.angularVelocity = mBackend.GetAngularVelocity(bodyId);
+		return true;
+	}
+
+	/// End the tick, optionally using the existing 3D-only Transform writer.
+	/// false releases readback without publication or acknowledging Transform
+	/// versions. A future coordinator must commit/acknowledge its own pose once.
+	/// This is not a contact refresh or a rollback of the completed integration.
+	bool CompleteStep(bool publishTransforms)
+	{
+		if (mStepPhase != .Solved) return false;
+		if (publishTransforms) PublishStepTransforms();
+		mStepPhase = .Idle;
+		mStepDeltaTime = 0;
+		return true;
+	}
+
+	void PublishStepTransforms()
+	{
 		for (let entry in mMoving)
 		{
 			if (!entry.outOfWorld)
