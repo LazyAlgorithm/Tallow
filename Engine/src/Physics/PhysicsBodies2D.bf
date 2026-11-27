@@ -5,9 +5,11 @@ namespace Tallow;
 
 /// Runtime-only identity. Scope changes when a scene's planar world is retired;
 /// provider IDs alone can repeat after play restarts and in other scenes.
+/// Binding generation also retires references after unbind/rebind in one run.
 struct PhysicsBodyReference2D
 {
 	public uint64 worldGeneration;
+	public uint64 bindingGeneration;
 	public uint32 body;
 }
 
@@ -25,10 +27,17 @@ enum PhysicsBodyBindingError2D { None, DeferredWorld, InvalidObject, InvalidBody
 /// physics world, Transform, enabled state or authored component settings.
 class PhysicsBodies2D
 {
+	struct Binding
+	{
+		public Entity entity;
+		public uint64 generation;
+	}
+
 	static uint64 sScope;
+	uint64 mNextBinding;
 	Scene mScene;
 	uint64 mScope;
-	Dictionary<uint32, Entity> mBodies = new .() ~ delete _;
+	Dictionary<uint32, Binding> mBodies = new .() ~ delete _;
 
 	public this(Scene scene) { mScene = scene; mScope = ++sScope; }
 	public ~this() { Clear(); }
@@ -36,9 +45,11 @@ class PhysicsBodies2D
 
 	bool Matches(Entity entity, uint32 body)
 	{
+		if (!mBodies.TryGetValue(body, let binding) || binding.entity.id != entity.id) return false;
 		if (!mScene.World.IsAlive(entity)) return false;
 		let data = mScene.World.Get<PhysicsBodyBinding2D>(entity);
-		return data != null && data.reference.worldGeneration == mScope && data.reference.body == body;
+		return data != null && data.reference.worldGeneration == mScope && data.reference.body == body &&
+			data.reference.bindingGeneration == binding.generation;
 	}
 
 	bool LiveObject(Entity entity)
@@ -58,14 +69,14 @@ class PhysicsBodies2D
 		let entity = gameObject.Entity;
 		if (mBodies.TryGetValue(body, let bound))
 		{
-			if (bound.id != entity.id || !Matches(entity,body)) return .BodyAlreadyBound;
-			reference = .() { worldGeneration = mScope, body = body };
+			if (bound.entity.id != entity.id || !Matches(entity,body)) return .BodyAlreadyBound;
+			reference = .() { worldGeneration = mScope, bindingGeneration = bound.generation, body = body };
 			return .None;
 		}
 		if (mScene.World.Has<PhysicsBodyBinding2D>(entity)) return .ObjectAlreadyBound;
-		reference = .() { worldGeneration = mScope, body = body };
+		reference = .() { worldGeneration = mScope, bindingGeneration = ++mNextBinding, body = body };
 		mScene.World.Set<PhysicsBodyBinding2D>(entity,.() { reference = reference });
-		mBodies[body] = entity;
+		mBodies[body] = .() { entity = entity, generation = reference.bindingGeneration };
 		return .None;
 	}
 
@@ -75,15 +86,17 @@ class PhysicsBodies2D
 	{
 		entity = .Null;
 		if (mScene.Physics2D == null || mScene.Physics2D.BodyStatus(body) < 0) return false;
-		if (!mBodies.TryGetValue(body, let found) || !Matches(found,body) || !LiveObject(found)) return false;
-		entity = found;
+		if (!mBodies.TryGetValue(body, let found) || !Matches(found.entity,body) || !LiveObject(found.entity)) return false;
+		entity = found.entity;
 		return true;
 	}
 
 	public bool TryResolve(PhysicsBodyReference2D reference, out Entity entity)
 	{
 		entity = .Null;
-		return reference.worldGeneration == mScope && TryResolve(reference.body,out entity);
+		if (reference.worldGeneration != mScope) return false;
+		if (!mBodies.TryGetValue(reference.body, let binding) || reference.bindingGeneration != binding.generation) return false;
+		return TryResolve(reference.body,out entity);
 	}
 
 	public GameObject ResolveGameObject(PhysicsBodyReference2D reference)
@@ -93,13 +106,15 @@ class PhysicsBodies2D
 	}
 
 	/// Exact reference and entity required: delayed teardown cannot remove a new
-	/// run's binding, or another object's binding. Does not destroy the provider body.
+	/// run's binding, a later assignment of the same body, or another object's
+	/// binding. Does not destroy the provider body.
 	public bool Unbind(Entity entity, PhysicsBodyReference2D reference)
 	{
 		if (mScene.World.IsDeferred || reference.worldGeneration != mScope) return false;
-		if (!mBodies.TryGetValue(reference.body, let found) || found.id != entity.id) return false;
-		mBodies.Remove(reference.body);
+		if (!mBodies.TryGetValue(reference.body, let found) || found.entity.id != entity.id ||
+			found.generation != reference.bindingGeneration) return false;
 		if (Matches(entity,reference.body)) mScene.World.Remove<PhysicsBodyBinding2D>(entity);
+		mBodies.Remove(reference.body);
 		return true;
 	}
 
@@ -109,18 +124,18 @@ class PhysicsBodies2D
 	{
 		Runtime.Assert(!mScene.World.IsDeferred, "Body binding cleanup requires immediate ECS writes.");
 		let dead = scope List<uint32>();
-		for (let (body, entity) in mBodies)
-			if (!Matches(entity,body) || !LiveObject(entity) || mScene.Physics2D == null || mScene.Physics2D.BodyStatus(body) < 0)
+		for (let (body, binding) in mBodies)
+			if (!Matches(binding.entity,body) || !LiveObject(binding.entity) || mScene.Physics2D == null || mScene.Physics2D.BodyStatus(body) < 0)
 				dead.Add(body);
 		for (let body in dead)
-			Unbind(mBodies[body],.() { worldGeneration = mScope, body = body });
+			Unbind(mBodies[body].entity,.() { worldGeneration = mScope, bindingGeneration = mBodies[body].generation, body = body });
 	}
 
 	public void Clear()
 	{
 		Runtime.Assert(!mScene.World.IsDeferred, "Body binding cleanup requires immediate ECS writes.");
-		for (let (body, entity) in mBodies)
-			if (Matches(entity,body)) mScene.World.Remove<PhysicsBodyBinding2D>(entity);
+		for (let (body, binding) in mBodies)
+			if (Matches(binding.entity,body)) mScene.World.Remove<PhysicsBodyBinding2D>(binding.entity);
 		mBodies.Clear();
 		mScope = ++sScope;
 	}

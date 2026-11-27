@@ -161,9 +161,61 @@ static class PhysicsBodies2DTest
 		Check(scene.Bodies2D.Count == 0 && scene.World.Count<PhysicsBodyBinding2D>() == 0,"stop cleans surviving bindings");
 	}
 
+	static void BindingLifetime()
+	{
+		let scene = scope Scene(); scene.StartPlay();
+		let w = scene.Physics2D;
+		if (w == null) { Check(false,"binding generation provider"); return; }
+		let actor = scene.CreateGameObject("rebound"), other = scene.CreateGameObject("reassigned");
+		let body = w.CreateBody(.());
+		PhysicsBodyReference2D first = .(), current = .(), repeated = .();
+		Check(scene.Bodies2D.Bind(actor,body,out first) == .None && first.bindingGeneration != 0,
+			"first assignment has nonzero generation");
+		Check(scene.Bodies2D.Unbind(actor.Entity,first) && scene.Bodies2D.Bind(actor,body,out current) == .None &&
+			current.bindingGeneration != first.bindingGeneration && current.worldGeneration == first.worldGeneration,
+			"same body/object rebind retires assignment within one world");
+		Entity resolved = actor.Entity;
+		Check(!scene.Bodies2D.TryResolve(first,out resolved) && resolved.IsNull &&
+			scene.Bodies2D.ResolveGameObject(first) == null && !scene.Bodies2D.Unbind(actor.Entity,first),
+			"delayed lookup and teardown reject prior assignment");
+		Check(scene.Bodies2D.Bind(actor,body,out repeated) == .None &&
+			repeated.bindingGeneration == current.bindingGeneration && scene.Bodies2D.TryResolve(current,?) &&
+			scene.Bodies2D.Count == 1 && w.BodyStatus(body) >= 0,
+			"idempotence and failed stale teardown retain live assignment");
+		var missingGeneration = current; missingGeneration.bindingGeneration = 0;
+		Check(!scene.Bodies2D.TryResolve(missingGeneration,?) && !scene.Bodies2D.Unbind(actor.Entity,missingGeneration),
+			"world and body alone do not authorize retained references");
+		Check(scene.Bodies2D.Unbind(actor.Entity,current) && scene.Bodies2D.Bind(other,body,out repeated) == .None,
+			"same native body can be explicitly reassigned");
+		Check(!scene.Bodies2D.Unbind(other.Entity,current) && !scene.Bodies2D.TryResolve(current,?) &&
+			scene.Bodies2D.TryResolve(body,out resolved) && resolved == other.Entity &&
+			scene.Bodies2D.ResolveGameObject(repeated) == other,
+			"old reference cannot release new object even with its correct entity");
+		Check(scene.Bodies2D.Unbind(other.Entity,repeated) && scene.Bodies2D.Bind(actor,body,out current) == .None,
+			"return assignment to original object");
+		// Replacing ECS bytes with a retired assignment must not resurrect its
+		// reference or make the registry accept a mismatched live assignment.
+		scene.World.Set<PhysicsBodyBinding2D>(actor.Entity,.() { reference = first });
+		Check(!scene.Bodies2D.TryResolve(first,?) && !scene.Bodies2D.TryResolve(current,?) &&
+			!scene.Bodies2D.TryResolve(body,?),"stale ECS replacement cannot resurrect any lookup");
+		scene.Bodies2D.Prune();
+		Check(scene.Bodies2D.Count == 0 && w.BodyStatus(body) >= 0 &&
+			scene.World.Get<PhysicsBodyBinding2D>(actor.Entity).reference.bindingGeneration == first.bindingGeneration,
+			"prune removes registry assignment without deleting unrelated ECS bytes or borrowed body");
+		actor.RemoveComponent<PhysicsBodyBinding2D>();
+		Check(scene.Bodies2D.Bind(actor,body,out current) == .None && current.bindingGeneration != first.bindingGeneration,
+			"explicit ECS repair permits fresh binding");
+		scene.Bodies2D.Clear();
+		Check(!actor.HasComponent<PhysicsBodyBinding2D>() && !scene.Bodies2D.TryResolve(current,?) &&
+			scene.Bodies2D.Bind(actor,body,out repeated) == .None && repeated.worldGeneration != current.worldGeneration &&
+			!scene.Bodies2D.Unbind(actor.Entity,current),"clear retires scope and preserves borrowed body");
+		scene.StopPlay();
+		Console.WriteLine(scope $"D3b binding-generation RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
-		sFailed = 0; Identity(); ContactsAndRemoval();
+		sFailed = 0; Identity(); ContactsAndRemoval(); BindingLifetime();
 		Console.WriteLine(scope $"D3b body-identity RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (authored synchronizer not installed)");
 		return sFailed;
 	}
