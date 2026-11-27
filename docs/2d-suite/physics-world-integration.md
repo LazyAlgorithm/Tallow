@@ -138,3 +138,21 @@ The new primitive and its coverage are recorded in
 Full contact refresh is also guarded while motion changes or inserted joints
 await integration. The accepted D2 follower/pose policy is not implemented by
 this checkpoint. See [D3b evidence and remaining gates](evidence/d3b/execution.md).
+
+## All-hit planar rays (D3b checkpoint)
+
+`PhysicsWorld2D.RaycastAll` and `tn_physics2d_ray_all` return all intersected
+colliders sorted by distance, then body ID for exact ties. A short buffer receives
+the nearest prefix; the return value is the full count. An empty buffer counts
+hits, a miss returns zero, and invalid inputs/provider errors return -1 without
+writing the buffer. Origins inside a solid collider hit at distance zero. The
+query requires a unit direction, finite positive range and finite endpoint.
+Membership masks, sensor inclusion and world-local body exclusion follow the
+existing detailed ray pattern, independently of physical pair masks. Query
+refresh observes insertions, teleports, filter/sensor changes and removals without
+integrating or consuming pair events. Current native implementation collects and
+sorts all hits with temporary allocations, including for count-only queries; it
+is not an allocation-free managed NonAlloc API. One collider per body remains
+the provider limitation. See [coverage and remaining work](evidence/d3b/ray-all.md).
+Managed Physics2D queries, authored colliders, persistence and ownership remain
+unfinished.

@@ -835,6 +835,7 @@ static class Physics2DTest
 		Check(PhysicsContactStreamTest.Run() == 0, "D3b Jolt ordered rigid pair stream");
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
 		Check(PhysicsPointForce2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b world-space point actions");
+		Check(PhysicsRayAll2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b all-hit planar rays");
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
 		FixedFrames((PhysicsBackend2D)provider);

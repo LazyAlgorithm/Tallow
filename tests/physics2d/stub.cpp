@@ -35,6 +35,8 @@ int main() {
     assert(!tn_physics2d_target(nullptr,1,&p));
     TnQueryHit2D hit{1,2,3,4,5,6};
     assert(!tn_physics2d_ray_hit(nullptr,0,0,0,-1,10,UINT32_MAX,0,1,&hit) && hit.body == 0);
+    hit.body = 123;
+    assert(tn_physics2d_ray_all(nullptr,0,0,0,-1,10,UINT32_MAX,0,1,&hit,1) == -1 && hit.body == 123);
     assert(tn_physics2d_query_shape(nullptr,&p,0,1,1,1,0,0,0,UINT32_MAX,0,1,&hit,1) == -1);
     assert(tn_physics2d_contacts(nullptr,nullptr,0) == -1);
     assert(tn_physics2d_pair_events(nullptr,nullptr,0) == -1);

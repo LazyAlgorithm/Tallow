@@ -448,6 +448,35 @@ extern "C" int32_t tn_physics2d_ray_hit(void* ptr, float x, float y, float dx, f
     *out = {bodyId(w,h.collider),h.time_of_impact,x+dx*h.time_of_impact,y+dy*h.time_of_impact,h.normal.x,h.normal.y};
     return out->body != 0;
 }
+extern "C" int32_t tn_physics2d_ray_all(void* ptr, float x, float y, float dx, float dy, float distance,
+    uint32_t mask, uint32_t exclude, int32_t sensors, TnQueryHit2D* out, int32_t capacity) {
+    auto w = static_cast<World*>(ptr);
+    if (!w || capacity < 0 || (capacity && !out) || !finite(x,y) || !finite(dx,dy) ||
+        !std::isfinite(distance) || distance <= 0 || std::abs(dx*dx+dy*dy-1) > 0.001f ||
+        !finite(x+dx*distance,y+dy*distance) || (sensors != 0 && sensors != 1) ||
+        (exclude && !find(w,exclude)) || !tn_physics2d_refresh(ptr,0)) return -1;
+    auto options = queryOptions(w,&mask,exclude,sensors);
+    auto n = r2IntersectRay(w->raw,&options,{x,y},{dx,dy},distance,1,nullptr,0);
+    if (r2LastStatus() != R2_OK || n > INT32_MAX) return -1;
+    // Collect all before truncation: provider traversal order is unspecified.
+    std::vector<R2RayHit> found(n);
+    auto copied = r2IntersectRay(w->raw,&options,{x,y},{dx,dy},distance,1,found.data(),n);
+    if (r2LastStatus() != R2_OK || copied != n) return -1;
+    std::vector<TnQueryHit2D> hits;
+    hits.reserve(n);
+    for (const auto& h : found) {
+        const auto id = bodyId(w,h.collider);
+        const float px = x+dx*h.time_of_impact, py = y+dy*h.time_of_impact;
+        if (!id || !std::isfinite(h.time_of_impact) || h.time_of_impact < 0 || h.time_of_impact > distance ||
+            !finite(px,py) || !finite(h.normal.x,h.normal.y)) return -1;
+        hits.push_back({id,h.time_of_impact,px,py,h.normal.x,h.normal.y});
+    }
+    std::sort(hits.begin(),hits.end(),[](const auto& a, const auto& b) {
+        return a.distance < b.distance || (a.distance == b.distance && a.body < b.body);
+    });
+    std::copy_n(hits.begin(),std::min(n,static_cast<size_t>(capacity)),out);
+    return static_cast<int32_t>(n);
+}
 extern "C" int32_t tn_physics2d_query_shape(void* ptr, const TnPose2D* p, int32_t shape, float hx, float hy,
     float radius, float dx, float dy, float distance, uint32_t mask, uint32_t exclude, int32_t sensors,
     TnQueryHit2D* hits, int32_t capacity) {
@@ -624,6 +653,7 @@ extern "C" int32_t tn_physics2d_push_at_point(void*,uint32_t,int32_t,float,float
 extern "C" int32_t tn_physics2d_sleep(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_target(void*,uint32_t,const TnPose2D*) { return 0; }
 extern "C" int32_t tn_physics2d_ray_hit(void*,float,float,float,float,float,uint32_t,uint32_t,int32_t,TnQueryHit2D* h) { if(h) *h = {}; return 0; }
+extern "C" int32_t tn_physics2d_ray_all(void*,float,float,float,float,float,uint32_t,uint32_t,int32_t,TnQueryHit2D*,int32_t) { return -1; }
 extern "C" int32_t tn_physics2d_query_shape(void*,const TnPose2D*,int32_t,float,float,float,float,float,float,uint32_t,uint32_t,int32_t,TnQueryHit2D*,int32_t) { return -1; }
 extern "C" int32_t tn_physics2d_debug_lines(void*,uint32_t,TnDebugLine2D*,int32_t) { return -1; }
 extern "C" int32_t tn_physics2d_contacts(void*,TnContact2D*,int32_t) { return -1; }

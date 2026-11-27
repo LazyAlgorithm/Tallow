@@ -63,6 +63,8 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_target(void* world, uint32 body, PhysicsPose2D* pose);
 	[CLink] public static extern int32 tn_physics2d_ray_hit(void* world, float x, float y, float dx, float dy,
 		float distance, uint32 mask, uint32 exclude, int32 sensors, out PhysicsQueryHit2D hit);
+	[CLink] public static extern int32 tn_physics2d_ray_all(void* world, float x, float y, float dx, float dy,
+		float distance, uint32 mask, uint32 exclude, int32 sensors, PhysicsQueryHit2D* hits, int32 capacity);
 	[CLink] public static extern int32 tn_physics2d_query_shape(void* world, PhysicsPose2D* pose, int32 shape,
 		float hx, float hy, float radius, float dx, float dy, float distance, uint32 mask, uint32 exclude,
 		int32 sensors, PhysicsQueryHit2D* hits, int32 capacity);
@@ -127,6 +129,9 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 	}
 	public override bool RaycastHit(Vector2 o, Vector2 d, float distance, uint32 mask, uint32 exclude, bool sensors,
 		out PhysicsQueryHit2D hit) => Rapier2DNative.tn_physics2d_ray_hit(mWorld, o.x, o.y, d.x, d.y, distance, mask, exclude, sensors ? 1 : 0, out hit) == 1;
+	public override int32 RaycastAll(Vector2 o, Vector2 d, float distance, uint32 mask,
+		uint32 exclude, bool sensors, Span<PhysicsQueryHit2D> hits) =>
+		Rapier2DNative.tn_physics2d_ray_all(mWorld,o.x,o.y,d.x,d.y,distance,mask,exclude,sensors ? 1 : 0,hits.Ptr,(int32)hits.Length);
 	public override int32 QueryShape(PhysicsBodyDesc2D d, Vector2 direction, float distance, uint32 mask,
 		uint32 exclude, bool sensors, Span<PhysicsQueryHit2D> hits)
 	{

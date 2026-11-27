@@ -201,6 +201,15 @@ abstract class PhysicsWorld2D
 	public abstract bool SetKinematicTarget(uint32 body, PhysicsPose2D pose);
 	public abstract bool RaycastHit(Vector2 origin, Vector2 direction, float distance, uint32 mask,
 		uint32 exclude, bool sensors, out PhysicsQueryHit2D hit);
+	/// All intersected colliders sorted by distance, then body ID. Returns total
+	/// count even when the buffer only fits the nearest prefix. Empty span counts
+	/// hits. Solid interior origins hit at zero. Unit direction, finite positive
+	/// distance/endpoint and zero or world-local live exclusion required. Mask
+	/// selects membership independently of physical pair masks. Invalid input or
+	/// provider failure returns -1 with output untouched. Refreshes queries without
+	/// integration, waking sleepers or consuming pair events. Main thread only.
+	public abstract int32 RaycastAll(Vector2 origin, Vector2 direction, float distance, uint32 mask,
+		uint32 exclude, bool sensors, Span<PhysicsQueryHit2D> hits);
 	/// Returns total count, possibly greater than the supplied buffer; -1 for an invalid query.
 	public abstract int32 QueryShape(PhysicsBodyDesc2D shape, Vector2 direction, float distance, uint32 mask,
 		uint32 exclude, bool sensors, Span<PhysicsQueryHit2D> hits);

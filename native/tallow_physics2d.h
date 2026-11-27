@@ -140,6 +140,17 @@ int32_t tn_physics2d_sleep(void*, uint32_t, int32_t operation);
 int32_t tn_physics2d_target(void*, uint32_t, const TnPose2D*);
 int32_t tn_physics2d_ray_hit(void*, float x, float y, float dx, float dy, float distance,
     uint32_t mask, uint32_t exclude, int32_t sensors, TnQueryHit2D*);
+/* All intersected colliders, sorted by increasing distance then body ID. Solid
+   interior origins hit at distance zero. Unit direction and finite positive
+   distance/finite endpoint required; sensors must be 0/1. Layer mask selects
+   membership independently of physical pair masks. exclude is zero or a live
+   body in this world. Returns total count, writing only the nearest capacity
+   entries; capacity zero permits a null buffer. Returns -1 on invalid input or
+   provider failure, leaving output untouched. Query refreshes geometry without
+   integrating, waking sleepers or consuming/replacing pair events. Main thread
+   between solves. One hit per collider (currently one collider per body). */
+int32_t tn_physics2d_ray_all(void*, float x, float y, float dx, float dy, float distance,
+    uint32_t mask, uint32_t exclude, int32_t sensors, TnQueryHit2D* hits, int32_t capacity);
 /* Circle/box/capsule overlap (distance=0) or cast; returned count can exceed capacity. */
 int32_t tn_physics2d_query_shape(void*, const TnPose2D*, int32_t shape, float hx, float hy,
     float radius, float dx, float dy, float distance, uint32_t mask, uint32_t exclude,
