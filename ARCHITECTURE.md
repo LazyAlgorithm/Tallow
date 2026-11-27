@@ -119,6 +119,14 @@ apply both combine rules before publication, and retain assignment references
 for teardown. Preparation itself installs no runtime membership or pose writer.
 See [body preparation](docs/2d-suite/evidence/d3b/body-preparation.md).
 
+`PhysicsJointPreparation2D.bf` similarly prepares independent joint endpoint
+anchors, fixed frames and slider axes through the validated signed world bases.
+Hinge coordinates convert degrees to radians; distance/slider coordinates stay
+in world metres. Preparation clears all output on failure and performs no
+endpoint lookup, body/joint creation, binding or pose writes. Runtime endpoint
+validation, effective-motion/follower diagnostics and transactional joint
+publication remain pending. See [joint preparation](docs/2d-suite/evidence/d3b/joint-preparation.md).
+
 `Engine/src/Physics/PhysicsColliderTransform2D.bf` prepares local box, circle and
 capsule geometry against the shared Transform without writing it. It validates
 the full world basis, scales primitive dimensions and signed offsets, and returns
