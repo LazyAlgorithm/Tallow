@@ -144,6 +144,14 @@ Authored reference resolution, enabled/owner policy, ECS publication, owned
 teardown and automatic synchronization remain pending. See
 [joint creation](docs/2d-suite/evidence/d3b/joint-creation.md).
 
+`PhysicsJointResolution2D.bf` resolves an enabled authored Joint2D's ObjectRef in
+its owning scene, checks both active Rigidbody2D/Collider2D endpoints and their
+current scoped assignments, and prepares joint settings without mutations. Its
+snapshot composes with the creation transaction, which revalidates assignments
+and effective dynamic motion. Automatic synchronization, retained joint ownership
+and pose policy remain pending. See
+[joint resolution](docs/2d-suite/evidence/d3b/joint-resolution.md).
+
 `Engine/src/Physics/PhysicsColliderTransform2D.bf` prepares local box, circle and
 capsule geometry against the shared Transform without writing it. It validates
 the full world basis, scales primitive dimensions and signed offsets, and returns
