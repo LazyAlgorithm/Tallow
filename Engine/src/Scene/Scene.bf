@@ -1822,7 +1822,7 @@ class Scene
 						if (!Physics2D.Step(Time.FixedDeltaTime))
 							Log.Error("2D physics fixed step failed.");
 						else if (!Contacts2D.Capture(Physics2D))
-							Log.Error("2D physics contact capture failed; previous tick retained.");
+							Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
 						Bodies2D.Prune();
 					}
 					// Replayed steps (NetworkManager.ReplayPhysics) never report: only the real tick does.

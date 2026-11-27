@@ -4,6 +4,7 @@ using System.Collections;
 namespace Tallow;
 
 enum PhysicsContactPhase2D : int32 { Enter, Stay, Exit }
+enum PhysicsContactError2D { None, ProviderUnavailable, ReadFailed, InvalidContact, InvalidEvent, ImpulseOverflow }
 
 /// Entity and body-assignment generations captured with a contact. Null entity
 /// and zero reference mean an unbound endpoint. Rebinding starts a new lifetime.
@@ -65,6 +66,9 @@ class PhysicsContacts2D
 	/// A borrowed entity, valid until the next successful Publish or Clear.
 	public Entity TransitionAt(int index) => mTransitions[index];
 	public uint64 Tick => mTick;
+	public PhysicsContactError2D LastError { get; private set; }
+
+	bool Fail(PhysicsContactError2D error) { LastError = error; return false; }
 
 	static Key Pair(uint32 a, uint32 b, bool sensor) => .() { a = Math.Min(a,b), b = Math.Max(a,b), sensor = sensor };
 	static PhysicsContact2D Canonical(PhysicsContact2D c)
@@ -82,15 +86,14 @@ class PhysicsContacts2D
 	/// provider error preserves the previous tick; callers must report the failure.
 	public bool Capture(PhysicsWorld2D physics)
 	{
-		if (physics == null) return false;
+		if (physics == null) return Fail(.ProviderUnavailable);
 		let contacts = physics.Contacts(.());
 		let events = physics.PairEvents(.());
-		if (contacts < 0 || events < 0) return false;
+		if (contacts < 0 || events < 0) return Fail(.ReadFailed);
 		mContacts.Resize(contacts); mEvents.Resize(events);
 		if (physics.Contacts(.(mContacts.Ptr,mContacts.Count)) != contacts ||
-			physics.PairEvents(.(mEvents.Ptr,mEvents.Count)) != events) return false;
-		Publish(.(mContacts.Ptr,mContacts.Count), .(mEvents.Ptr,mEvents.Count));
-		return true;
+			physics.PairEvents(.(mEvents.Ptr,mEvents.Count)) != events) return Fail(.ReadFailed);
+		return Publish(.(mContacts.Ptr,mContacts.Count), .(mEvents.Ptr,mEvents.Count));
 	}
 
 	PhysicsContactEntities2D Resolve(Key key)
@@ -159,14 +162,22 @@ class PhysicsContacts2D
 
 	/// Internal snapshot seam for conformance tests. The provider supplies stable,
 	/// world-scoped body IDs; this class never looks up a 3D body or emits callbacks.
-	void Publish(Span<PhysicsContact2D> contacts, Span<PhysicsPairEvent2D> events)
+	bool Publish(Span<PhysicsContact2D> contacts, Span<PhysicsPairEvent2D> events)
 	{
 		Runtime.Assert(!mWorld.IsDeferred, "Contact reconciliation requires immediate ECS writes.");
-		for (let entity in mTransitions) mWorld.Delete(entity);
-		mTransitions.Clear(); mTick++;
+		// Validate the entire batch before touching published ECS entities. Events
+		// retain removed body IDs: validation must never require live membership.
+		for (let e in events)
+			if (e.bodyA == 0 || e.bodyB == 0 || e.bodyA == e.bodyB ||
+				(e.sensor != 0 && e.sensor != 1) || (e.started != 0 && e.started != 1) ||
+				(e.removed != 0 && e.removed != 1) || (e.started != 0 && e.removed != 0))
+				return Fail(.InvalidEvent);
 		let endpoints = scope Dictionary<Key, PhysicsContact2D>();
 		for (let c in contacts)
 		{
+			if (c.bodyA == 0 || c.bodyB == 0 || c.bodyA == c.bodyB || (c.sensor != 0 && c.sensor != 1) ||
+				!c.point.x.IsFinite || !c.point.y.IsFinite || !c.normal.x.IsFinite || !c.normal.y.IsFinite ||
+				!c.impulse.IsFinite || c.impulse < 0) return Fail(.InvalidContact);
 			let key = Pair(c.bodyA,c.bodyB,c.sensor != 0);
 			var contact = Canonical(c);
 			// Multiple manifold points form one pair; retain the first geometry and
@@ -174,9 +185,12 @@ class PhysicsContacts2D
 			if (endpoints.TryGetValue(key, let first))
 			{
 				contact = first; contact.impulse += c.impulse;
+				if (!contact.impulse.IsFinite) return Fail(.ImpulseOverflow);
 			}
 			endpoints[key] = contact;
 		}
+		for (let entity in mTransitions) mWorld.Delete(entity);
+		mTransitions.Clear(); mTick++;
 		for (let e in events)
 		{
 			let key = Pair(e.bodyA,e.bodyB,e.sensor != 0);
@@ -204,6 +218,8 @@ class PhysicsContacts2D
 		keys.Clear(); SortedKeys(mPairs,keys);
 		for (let key in keys)
 			if (!endpoints.ContainsKey(key)) Exit(key,false,endpoints);
+		LastError = .None;
+		return true;
 	}
 
 	/// Stop/unload drops transient state without manufacturing gameplay exits.
@@ -213,5 +229,6 @@ class PhysicsContacts2D
 		for (let (key, entity) in mPairs) mWorld.Delete(entity);
 		mTransitions.Clear(); mPairs.Clear();
 		mContacts.Clear(); mEvents.Clear(); mTick = 0;
+		LastError = .None;
 	}
 }

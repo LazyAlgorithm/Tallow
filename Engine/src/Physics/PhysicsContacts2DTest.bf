@@ -19,6 +19,127 @@ static class PhysicsContacts2DTest
 		return data;
 	}
 
+	// Fault injection uses the real adapter's lifetime, overriding only buffer
+	// reads. No malformed data is passed to the native solver.
+	class FaultWorld : Rapier2DPhysicsWorld
+	{
+		public int mode;
+		public this() : base(null, null) { }
+		public override int32 Contacts(Span<PhysicsContact2D> contacts)
+		{
+			if (mode == 0) return -1;
+			if (contacts.Length == 0) return 1;
+			contacts[0] = .() { bodyA = 7, bodyB = 8 };
+			if (mode == 2) return 2;
+			if (mode == 4) contacts[0].point.x = float.NaN;
+			return 1;
+		}
+		public override int32 PairEvents(Span<PhysicsPairEvent2D> events)
+		{
+			if (mode == 1) return -1;
+			if (events.Length == 0) return 1;
+			events[0] = .() { bodyA = 7, bodyB = 8, started = 1 };
+			if (mode == 3) return 0;
+			if (mode == 5) events[0].sensor = 2;
+			return 1;
+		}
+	}
+
+	static void InvalidBuffers()
+	{
+		let world = scope World();
+		let state = scope PhysicsContacts2D(world);
+		PhysicsContact2D seed = .() { bodyA = 7, bodyB = 8, point = .(2,3), normal = .(0,1), impulse = 4 };
+		PhysicsContact2D[1] initial = .(seed);
+		Check(state.[Friend]Publish(initial,.()), "seed validation fixture");
+		let transition = state.TransitionAt(0);
+		Entity pair = .Null;
+		for (var chunk in world.EntitiesWith<PhysicsContactPair2D>()) pair = chunk.Entities[0];
+		for (int i < 17)
+		{
+			var bad = seed;
+			switch (i)
+			{
+			case 0: bad.bodyA = 0;
+			case 1: bad.bodyB = 0;
+			case 2: bad.bodyB = bad.bodyA;
+			case 3: bad.sensor = -1;
+			case 4: bad.sensor = 2;
+			case 5: bad.point.x = float.NaN;
+			case 6: bad.point.y = float.PositiveInfinity;
+			case 7: bad.normal.x = float.NegativeInfinity;
+			case 8: bad.normal.y = float.NaN;
+			case 9: bad.impulse = -1;
+			case 10: bad.impulse = float.PositiveInfinity;
+			case 11: bad.impulse = float.NaN;
+			case 12: bad.point.x = float.NegativeInfinity;
+			case 13: bad.point.y = float.NaN;
+			case 14: bad.normal.x = float.NaN;
+			case 15: bad.normal.y = float.PositiveInfinity;
+			case 16: bad.impulse = float.NegativeInfinity;
+			}
+			PhysicsContact2D[2] batch = .(seed,bad);
+			Check(!state.[Friend]Publish(batch,.()) && state.LastError == .InvalidContact,
+				"invalid contact after valid prefix rejected");
+			Check(state.Tick == 1 && state.TransitionAt(0) == transition && world.IsAlive(transition) &&
+				world.IsAlive(pair) && state.PairCount == 1 && state.TransitionCount == 1 &&
+				world.Get<PhysicsContactPair2D>(pair).contact.impulse == 4,
+				"invalid contact preserves publication and entity generations");
+		}
+		for (int i < 10)
+		{
+			PhysicsPairEvent2D bad = .() { bodyA = 7, bodyB = 8, started = 1 };
+			switch (i)
+			{
+			case 0: bad.bodyA = 0;
+			case 1: bad.bodyB = 0;
+			case 2: bad.bodyB = bad.bodyA;
+			case 3: bad.sensor = -1;
+			case 4: bad.sensor = 2;
+			case 5: bad.started = -1;
+			case 6: bad.started = 2;
+			case 7: bad.removed = -1;
+			case 8: bad.removed = 2;
+			case 9: bad.removed = 1;
+			}
+			PhysicsPairEvent2D[2] batch = .(.() { bodyA = 7, bodyB = 8 },bad);
+			Check(!state.[Friend]Publish(.(),batch) && state.LastError == .InvalidEvent &&
+				state.Tick == 1 && state.TransitionAt(0) == transition && world.IsAlive(pair) &&
+				world.Get<PhysicsContactPair2D>(pair).enteredTick == 1,
+				"invalid event after valid stop cannot delete pair or transitions");
+		}
+		PhysicsContact2D[2] overflow = .(seed,seed);
+		overflow[0].impulse = float.MaxValue; overflow[1].impulse = float.MaxValue;
+		Check(!state.[Friend]Publish(overflow,.()) && state.LastError == .ImpulseOverflow && state.Tick == 1 &&
+			world.IsAlive(transition) && world.Get<PhysicsContactPair2D>(pair).contact.impulse == 4,
+			"finite manifold impulses cannot overflow published sum");
+		Check(!state.Capture(null) && state.LastError == .ProviderUnavailable && state.Tick == 1,
+			"missing provider has typed diagnostic");
+		let fault = scope FaultWorld();
+		for (int i < 6)
+		{
+			fault.mode = i;
+			let expected = i < 4 ? PhysicsContactError2D.ReadFailed :
+				(i == 4 ? PhysicsContactError2D.InvalidContact : PhysicsContactError2D.InvalidEvent);
+			Check(!state.Capture(fault) && state.LastError == expected && state.Tick == 1 &&
+				state.PairCount == 1 && state.TransitionCount == 1 && state.TransitionAt(0) == transition &&
+				world.IsAlive(pair) && world.IsAlive(transition), "failed provider read retains exact publication");
+		}
+		fault.mode = 6;
+		Check(state.Capture(fault) && state.LastError == .None && state.Tick == 2 &&
+			world.IsAlive(pair) && !world.IsAlive(transition) && Transition(world,state,0).phase == .Stay,
+			"valid retry clears diagnostic and continues original lifetime");
+		PhysicsPairEvent2D[2] destroyed = .(
+			.() { bodyA = 400, bodyB = 500, started = 1, sensor = 1 },
+			.() { bodyA = 400, bodyB = 500, removed = 1, sensor = 1 });
+		Check(state.[Friend]Publish(.(),destroyed) && state.TransitionCount == 3 &&
+			Transition(world,state,1).removed, "removed historical IDs need no live membership");
+		state.[Friend]Publish(overflow,.()); state.Clear();
+		Check(state.LastError == .None && state.Tick == 0 && state.PairCount == 0 && state.TransitionCount == 0,
+			"Clear resets diagnostics and retained state");
+		Console.WriteLine(scope $"D3b contact-validation RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	static void Snapshots()
 	{
 		let world = scope World();
@@ -193,7 +314,7 @@ static class PhysicsContacts2DTest
 
 	public static int Run()
 	{
-		sFailed = 0; Snapshots(); FollowerRefresh(); SceneIntegration();
+		sFailed = 0; Snapshots(); InvalidBuffers(); FollowerRefresh(); SceneIntegration();
 		Console.WriteLine(sFailed == 0 ? "D3b contact-state RESULT PASS" : scope $"D3b contact-state RESULT FAIL ({sFailed})");
 		return sFailed;
 	}
