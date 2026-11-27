@@ -1,0 +1,1 @@
+dotnet Managed/Tallow.Build/bin/Debug/net11.0/Tallow.Build.dll export /tmp/tallow-d3b-live-damping-0tc0x8iy/project --output /tmp/tallow-d3b-live-damping-0tc0x8iy/export --platform linux --config Debug --csharp-runtime jit --engine-root /home/zerker24/GitWorktrees/tallow-2d-suite

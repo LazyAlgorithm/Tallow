@@ -59,6 +59,14 @@ int32_t tn_physics2d_restitution(void*, uint32_t body, float coefficient);
    value for a later dynamic transition. Main thread, between solves only.
    Returns 0 for invalid value/handle or provider failure. */
 int32_t tn_physics2d_gravity_scale(void*, uint32_t body, float scale);
+/* Independent live damping coefficients, finite >=0, matching creation. Each
+   setter retains the other coefficient, pose/velocity, pending force/target,
+   body/collider/joint identity, CCD and events. Changed values wake dynamic
+   bodies; equal values preserve sleep. Static/kinematic bodies store the value
+   for a later dynamic transition. No integration or contact publication.
+   Main thread, between solves. Returns 0 for invalid value/handle/provider failure. */
+int32_t tn_physics2d_linear_damping(void*, uint32_t body, float coefficient);
+int32_t tn_physics2d_angular_damping(void*, uint32_t body, float coefficient);
 // Real motion changes clear velocity, forces, torque and pending target; same-type is a no-op.
 int32_t tn_physics2d_motion(void*, uint32_t, int32_t motion);
 /* Bit 0 sleeping, bit 1 CCD enabled, bit 2 dynamic, bit 3 kinematic, bit 4 fixed.

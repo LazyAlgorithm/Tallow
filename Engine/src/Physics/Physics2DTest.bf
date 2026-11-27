@@ -20,6 +20,61 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void LiveDamping(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D();
+		let reference = provider.CreateWorld2D();
+		Check(w != null && reference != null, "D3b damping worlds");
+		defer { delete w; delete reference; }
+		if (w == null || reference == null) return;
+		Check(w.SetGravity(.Zero) && reference.SetGravity(.Zero), "D3b damping gravity");
+		PhysicsBodyDesc2D d = .(); d.motion = .Dynamic; d.pose.position = .(0,10);
+		PhysicsBodySettings2D settings = .(); settings.linearDamping = 3; settings.angularDamping = 5;
+		let b = w.CreateBody(d), other = reference.CreateConfiguredBody(d,.Zero,settings);
+		PhysicsVelocity2D initial = .() { linear = .(6,-3), angular = 4 };
+		PhysicsPose2D pose = default, after = default;
+		PhysicsVelocity2D v = default, expected = default;
+		Check(w.SetVelocity(b,initial) && reference.SetVelocity(other,initial) && w.GetPose(b,out pose) &&
+			w.SetLinearDamping(b,3) && w.SetAngularDamping(b,5) && w.GetPose(b,out after) &&
+			after.position == pose.position && w.GetVelocity(b,out v) && v.linear == initial.linear && v.angular == initial.angular,
+			"D3b damping edit retains motion");
+		for (int i < 6)
+		{
+			Check(w.PrepareQueries() && w.Step(1.0f/60) && reference.Step(1.0f/60) &&
+				w.GetVelocity(b,out v) && reference.GetVelocity(other,out expected) &&
+				(v.linear-expected.linear).Length < 0.0001f && Math.Abs(v.angular-expected.angular) < 0.0001f,
+				"D3b live damping matches creation integration");
+		}
+		Check(v.linear.x < 6 && v.angular < 4 && !w.SetLinearDamping(other,1) && !reference.SetAngularDamping(b,1),
+			"D3b damping decay/world isolation");
+		Check(w.SetLinearDamping(b,0) && w.SetVelocity(b,initial) && w.Step(1.0f/60) &&
+			w.GetVelocity(b,out v) && Math.Abs(v.linear.x-6) < 0.0001f && v.angular < 4,
+			"D3b linear edit retains angular damping");
+		Check(w.SetLinearDamping(b,3) && w.SetAngularDamping(b,0) && w.SetVelocity(b,initial) && w.Step(1.0f/60) &&
+			w.GetVelocity(b,out v) && v.linear.x < 6 && Math.Abs(v.angular-4) < 0.0001f,
+			"D3b angular edit retains linear damping");
+		Check(w.SleepOperation(b,0) && !w.SetLinearDamping(b,-1) && !w.SetAngularDamping(b,float.NaN) &&
+			!w.SetLinearDamping(b,float.PositiveInfinity) && !w.SetAngularDamping(b,float.NegativeInfinity) &&
+			!w.SetLinearDamping(0,1) && !w.SetAngularDamping(0,1) && w.SleepOperation(b,2),
+			"D3b damping validation preserves sleep");
+		for (int i < 3)
+			Check(w.SetLinearDamping(b,3) && w.SetAngularDamping(b,0) && w.Step(1.0f/60) && w.SleepOperation(b,2),
+				"D3b unchanged damping preserves sleep");
+		Check(w.SetLinearDamping(b,2) && !w.SleepOperation(b,2) && w.SleepOperation(b,0) &&
+			w.SetAngularDamping(b,5) && !w.SleepOperation(b,2), "D3b changed damping wakes");
+		Check(w.SetMotion(b,.Kinematic) && w.SetKinematicTarget(b,.() { position = .(5,7), angle = 0.4f }) &&
+			w.SetLinearDamping(b,3) && w.SetAngularDamping(b,5) && w.Step(1.0f/60) && w.GetPose(b,out after) &&
+			after.position == Vector2(5,7) && Math.Abs(after.angle-0.4f) < 0.0001f, "D3b damping pending target");
+		Check(w.SetMotion(b,.Dynamic) && w.SetVelocity(b,initial) && reference.SetVelocity(other,initial) &&
+			w.Step(1.0f/60) && reference.Step(1.0f/60) && w.GetVelocity(b,out v) && reference.GetVelocity(other,out expected) &&
+			(v.linear-expected.linear).Length < 0.0001f && Math.Abs(v.angular-expected.angular) < 0.0001f,
+			"D3b damping survives motion transition");
+		Check(w.DestroyBody(b) && !w.SetLinearDamping(b,1) && !w.SetAngularDamping(b,1) && reference.DestroyBody(other),
+			"D3b damping teardown");
+		Console.WriteLine(sFailed == before ? "D3b live-damping RESULT PASS" : "D3b live-damping RESULT FAIL");
+	}
+
 	static void LiveGravityScale(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -390,6 +445,7 @@ static class Physics2DTest
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
 		LiveMaterials((PhysicsBackend2D)provider);
+		LiveDamping((PhysicsBackend2D)provider);
 		LiveGravityScale((PhysicsBackend2D)provider);
 		LiveFilters((PhysicsBackend2D)provider);
 		ProviderSurface((PhysicsBackend2D)provider);

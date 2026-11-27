@@ -1,0 +1,7 @@
+./SuiteBaseline3D --headless --frames 9000
+D1 START y=3.0000
+D1 TRIGGER ENTER Trigger
+D1 TRIGGER EXIT Trigger
+D1 COLLISION Ground
+D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+D1 DESTROY

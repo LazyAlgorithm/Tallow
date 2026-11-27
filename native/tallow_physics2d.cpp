@@ -257,6 +257,24 @@ extern "C" int32_t tn_physics2d_gravity_scale(void* ptr, uint32_t id, float scal
     if (r2LastStatus() != R2_OK) return 0;
     return old == scale || r2RigidBody_SetGravityScale(b->body,scale,b->motion == 2) == R2_OK;
 }
+namespace {
+int32_t setDamping(void* ptr, uint32_t id, float coefficient, bool angular) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || !std::isfinite(coefficient) || coefficient < 0) return 0;
+    const auto old = angular ? r2RigidBody_AngularDamping(b->body) : r2RigidBody_LinearDamping(b->body);
+    if (r2LastStatus() != R2_OK) return 0;
+    if (old == coefficient) return 1;
+    const auto result = angular ? r2RigidBody_SetAngularDamping(b->body,coefficient) :
+                                 r2RigidBody_SetLinearDamping(b->body,coefficient);
+    return result == R2_OK && (b->motion != 2 || r2RigidBody_WakeUp(b->body,1) == R2_OK);
+}
+}
+extern "C" int32_t tn_physics2d_linear_damping(void* ptr, uint32_t id, float coefficient) {
+    return setDamping(ptr,id,coefficient,false);
+}
+extern "C" int32_t tn_physics2d_angular_damping(void* ptr, uint32_t id, float coefficient) {
+    return setDamping(ptr,id,coefficient,true);
+}
 extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || motion < 0 || motion > 2) return 0;
@@ -486,6 +504,8 @@ extern "C" int32_t tn_physics2d_filter(void*,uint32_t,uint32_t,uint32_t) { retur
 extern "C" int32_t tn_physics2d_friction(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_restitution(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_gravity_scale(void*,uint32_t,float) { return 0; }
+extern "C" int32_t tn_physics2d_linear_damping(void*,uint32_t,float) { return 0; }
+extern "C" int32_t tn_physics2d_angular_damping(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_motion(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_status(void*,uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_velocity(void*,uint32_t,TnVelocity2D* v) { if(v) *v = {}; return 0; }
