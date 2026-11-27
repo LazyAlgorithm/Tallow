@@ -77,12 +77,58 @@ static class PhysicsContactStreamTest
 		Check(world.EnableRigidPairEvents(false) && world.RigidPairEvents(events) == -1, "disable explicitly rejects reads");
 	}
 
+	static void Invalidate(PhysicsBackend provider, bool legacy)
+	{
+		PhysicsWorldSettings settings = .() { bodyCapacity = 64, bodyPairCapacity = 256, contactCapacity = 128,
+			gravity = .Zero, lengthScale = 1, minimumShapeExtent = 0.001f, contactEvents = legacy };
+		let world = provider.CreateWorld(settings);
+		Check(world != null, "create invalidation world");
+		if (world == null) return;
+		defer delete world;
+		world.EnableRigidPairEvents(true);
+		let shape = ShapeDesc() { kind = .Sphere, radius = 0.5f };
+		let a = world.CreateBody(Desc(.Kinematic,false,1),shape);
+		let b = world.CreateBody(Desc(.Static,true,2),shape);
+		Check(!world.InvalidateBodyContacts(uint32.MaxValue), "invalid body rejected");
+		world.BeginContactStep(); world.Step(1.0f/60,var error,var ms);
+		PhysicsRigidPairEvent[4] events = .();
+		PhysicsBodyContact[2] endpoint = .();
+		let old = scope List<PhysicsContactEvent>();
+		Check(error == 0 && world.RigidPairEvents(events) == 1 && events[0].started == 1, "initial invalidation pair");
+		world.GetBodyPose(a,var before,var rotation);
+		for (int i < 20) Check(world.InvalidateBodyContacts(a) && world.InvalidateBodyContacts(b), "tracked rigid bodies accepted");
+		world.GetBodyPose(a,var after,var afterRotation);
+		Check(before == after && rotation == afterRotation && world.GetLinearVelocity(a) == Vector3.Zero &&
+			world.RigidPairEvents(events) == 1 && events[0].started == 1 && world.ProbeBodyContacts(a,endpoint) == 1,
+			"invalidation neither integrates nor publishes/consumes events");
+		Check(world.CollectContacts(old) == (legacy ? 1 : 0) && (!legacy || old[0].kind == 0), "pending legacy enter retained");
+		world.BeginContactStep(); world.Step(1.0f/60,out error,out ms);
+		Check(error == 0 && world.ProbeBodyContacts(a,endpoint) == 1, "next solve retains real endpoint");
+		Check(world.CollectContacts(old) == (legacy ? 1 : 0) && (!legacy || old[0].kind == 2), "legacy stay survives cache rebuild");
+		world.SetBodyPose(a,.(5,0,0),.Identity,false);
+		Check(world.InvalidateBodyContacts(a) && world.ProbeBodyContacts(a,endpoint) == 0, "post-solve follower endpoint immediately current");
+		world.BeginContactStep(); world.Step(1.0f/60,out error,out ms);
+		Check(error == 0 && world.RigidPairEvents(events) == 1 && events[0].started == 0, "next solve removes stale cache pair");
+		Check(world.CollectContacts(old) == (legacy ? 1 : 0) && (!legacy || old[0].kind == 1), "legacy exit remains dimension local");
+		world.SetSleeping(a,true);
+		Check(world.InvalidateBodyContacts(a) && world.IsSleeping(a), "invalidation does not wake sleepers");
+		world.DestroyBody(b);
+		Check(!world.InvalidateBodyContacts(b), "destroyed generation rejected");
+		let replacement = world.CreateBody(Desc(.Static,true,3),shape);
+		Check(replacement != b && !world.InvalidateBodyContacts(b) && world.InvalidateBodyContacts(replacement), "reused slot requires current generation");
+		world.Clear();
+		Check(!world.InvalidateBodyContacts(a) && !world.InvalidateBodyContacts(replacement), "Clear rejects abandoned bodies");
+		let fresh = world.CreateBody(Desc(.Dynamic,false,4),shape);
+		Check(world.InvalidateBodyContacts(fresh), "Clear supports reuse");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
 		let provider = PhysicsBackends.Find("Jolt",.Three);
 		Check(provider != null, "Jolt available");
-		if (provider != null) { Probe(provider,true); Probe(provider,false); }
+		if (provider != null) { Probe(provider,true); Probe(provider,false); Invalidate(provider,true); Invalidate(provider,false); }
+		Console.WriteLine(scope $"D3b contact-invalidation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (endpoint reconciliation/coordinator pending)");
 		Console.WriteLine(scope $"D3b contact-stream RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (endpoint reconciliation/coordinator pending)");
 		return sFailed == 0 ? 0 : 1;
 	}

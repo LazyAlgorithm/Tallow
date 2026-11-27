@@ -104,6 +104,12 @@ abstract class PhysicsBackendWorld
 	/// Geometric only: does not evaluate contact listener validation/overrides.
 	/// Not a replacement for swept-event/contact-state reconciliation.
 	public virtual int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into) => -1;
+	/// Invalidates cached solver contacts involving a post-solve follower for
+	/// the next integration. Main thread, between steps only. No integration,
+	/// activation, event dispatch or endpoint reconciliation. Sleepers remain
+	/// asleep; the coordinator must separately choose activation for new overlaps.
+	/// False means unsupported or an untracked body (including stale IDs).
+	public virtual bool InvalidateBodyContacts(uint32 bodyId) => false;
 
 	/// Destroys everything. The bodies it made are forgotten, so a snapshot after it has none.
 	public void Clear()

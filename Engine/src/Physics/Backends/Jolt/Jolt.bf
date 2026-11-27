@@ -229,6 +229,7 @@ static class Jolt
 	[CLink] public static extern void JPH_BodyInterface_RemoveAndDestroyBody(void* bodyInterface, uint32 bodyId);
 	[CLink] public static extern void JPH_BodyInterface_GetPosition(void* bodyInterface, uint32 bodyId, Vector3* result);
 	[CLink] public static extern void JPH_BodyInterface_GetRotation(void* bodyInterface, uint32 bodyId, Quaternion* result);
+	[CLink] public static extern void JPH_BodyInterface_InvalidateContactCache(void* bodyInterface, uint32 bodyId);
 	[CLink] public static extern void JPH_BodyInterface_SetPositionAndRotation(void* bodyInterface, uint32 bodyId, Vector3* position, Quaternion* rotation, int32 activation);
 	[CLink] public static extern void JPH_BodyInterface_SetPositionRotationAndVelocity(void* bodyInterface, uint32 bodyId, Vector3* position, Quaternion* rotation, Vector3* linear, Vector3* angular);
 	[CLink] public static extern void JPH_BodyInterface_GetLinearVelocity(void* bodyInterface, uint32 bodyId, Vector3* velocity);

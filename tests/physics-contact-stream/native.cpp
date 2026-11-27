@@ -204,6 +204,87 @@ static void CompoundShapesAndSleep(const JPH_Shape* sphere,JPH_JobSystem* jobs) 
         REQUIRE(w.stream.Read(events,8)==1 && events[0].started);
     }
 }
+// Observe the real solver cache path, not just the cache-invalid bit. A cached
+// pair bypasses validation; invalidation must force validation next update.
+class ValidationListener final : public JPH::ContactListener {
+public:
+    TnRigidContactStream& stream;
+    int validations = 0;
+    bool reject = false;
+    explicit ValidationListener(TnRigidContactStream& value) : stream(value) {}
+    JPH::ValidateResult OnContactValidate(const JPH::Body&, const JPH::Body&,
+        JPH::RVec3Arg, const JPH::CollideShapeResult&) override {
+        ++validations;
+        return reject ? JPH::ValidateResult::RejectAllContactsForThisBodyPair :
+            JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+    }
+    void OnContactAdded(const JPH::Body& a, const JPH::Body& b,
+        const JPH::ContactManifold& m, JPH::ContactSettings& c) override { stream.OnContactAdded(a,b,m,c); }
+    void OnContactPersisted(const JPH::Body& a, const JPH::Body& b,
+        const JPH::ContactManifold& m, JPH::ContactSettings& c) override { stream.OnContactPersisted(a,b,m,c); }
+    void OnContactRemoved(const JPH::SubShapeIDPair& p) override { stream.OnContactRemoved(p); }
+};
+static bool CacheInvalid(World& world, uint32_t id) {
+    JPH::BodyLockRead lock(world.system->GetBodyLockInterface(),JPH::BodyID(id));
+    REQUIRE(lock.Succeeded()); return lock.GetBody().IsCollisionCacheInvalid();
+}
+static void Invalidation(const JPH_Shape* sphere,JPH_JobSystem* jobs) {
+    World w, independent;
+    auto a=w.Add(sphere,0,JPH_MotionType_Kinematic);
+    w.Add(sphere,0,JPH_MotionType_Static,true);
+    auto peer=independent.Add(sphere,0,JPH_MotionType_Kinematic);
+    independent.Add(sphere,0,JPH_MotionType_Static,true);
+    ValidationListener listener(w.stream);
+    w.system->SetContactListener(&listener);
+    w.Step(jobs); independent.Step(jobs);
+    REQUIRE(listener.validations>0 && !CacheInvalid(w,a) && !CacheInvalid(independent,peer));
+    const int validated=listener.validations;
+    w.Step(jobs); REQUIRE(listener.validations==validated); // actual cache reuse
+    // A below-threshold post-solve move leaves the cache valid by itself.
+    w.Move(a,0.00001f); REQUIRE(!CacheInvalid(w,a));
+    JPH_Vec3 velocity{1,2,3}, torque{2,3,4};
+    JPH_BodyInterface_SetLinearVelocity(w.bodies,a,&velocity);
+    JPH_BodyInterface_AddTorque(w.bodies,a,&torque); // does not advance simulation
+    JPH_RVec3 before{}; JPH_Vec3 speed{};
+    JPH_BodyInterface_GetPosition(w.bodies,a,&before);
+    const bool active=JPH_BodyInterface_IsActive(w.bodies,a);
+    const auto otherState=independent.State();
+    const int events=w.stream.Read(nullptr,0);
+    for (int i=0;i<20;++i) JPH_BodyInterface_InvalidateContactCache(w.bodies,a);
+    REQUIRE(CacheInvalid(w,a) && !CacheInvalid(independent,peer));
+    const auto invalidated=w.State(); // repeat invalidation is idempotent
+    JPH_BodyInterface_InvalidateContactCache(w.bodies,a);
+    REQUIRE(w.State()==invalidated && independent.State()==otherState);
+    JPH_RVec3 after{}; JPH_BodyInterface_GetPosition(w.bodies,a,&after);
+    JPH_BodyInterface_GetLinearVelocity(w.bodies,a,&speed);
+    REQUIRE(std::memcmp(&before,&after,sizeof(before))==0 && std::memcmp(&velocity,&speed,sizeof(speed))==0);
+    REQUIRE(JPH_BodyInterface_IsActive(w.bodies,a)==active && w.stream.Read(nullptr,0)==events && listener.validations==validated);
+    TnBodyContact endpoint{}; REQUIRE(tn_physics_probe_body_contacts(w.world,a,&endpoint,1)==1);
+    listener.reject=true;
+    w.Step(jobs);
+    REQUIRE(listener.validations>validated && !CacheInvalid(w,a));
+    TnRigidPairEvent event{}; REQUIRE(w.stream.Read(&event,1)==1 && !event.started);
+    // Geometric probes deliberately do not run listener validation.
+    REQUIRE(tn_physics_probe_body_contacts(w.world,a,&endpoint,1)==1);
+    listener.reject=false;
+    JPH_BodyInterface_InvalidateContactCache(w.bodies,a);
+    w.Step(jobs); REQUIRE(w.stream.Read(&event,1)==1 && event.started);
+    // Explicit invalidation alone must not wake a sleeping body.
+    JPH_BodyInterface_DeactivateBody(w.bodies,a);
+    JPH_BodyInterface_InvalidateContactCache(w.bodies,a);
+    REQUIRE(CacheInvalid(w,a) && !JPH_BodyInterface_IsActive(w.bodies,a));
+    REQUIRE(tn_physics_probe_body_contacts(w.world,a,&endpoint,1)==1);
+    // With no active bodies Jolt skips the solve and retains invalid flags.
+    w.Step(jobs); REQUIRE(CacheInvalid(w,a) && !JPH_BodyInterface_IsActive(w.bodies,a));
+    JPH_BodyInterface_ActivateBody(w.bodies,a);
+    w.Step(jobs); REQUIRE(!CacheInvalid(w,a));
+    // Jolt's pending-invalid list must tolerate removal and body-slot reuse.
+    JPH_BodyInterface_InvalidateContactCache(w.bodies,a);
+    JPH_BodyInterface_RemoveAndDestroyBody(w.bodies,a); w.ids.erase(w.ids.begin());
+    auto replacement=w.Add(sphere,5,JPH_MotionType_Kinematic);
+    REQUIRE(replacement!=a); w.Step(jobs); REQUIRE(!CacheInvalid(w,replacement));
+    w.system->SetContactListener(&w.stream); // listener is stack owned
+}
 int main() {
     REQUIRE(JPH_Init());
     JobSystemThreadPoolConfig config{}; config.maxJobs=2048; config.maxBarriers=8; config.numThreads=4;
@@ -211,6 +292,8 @@ int main() {
     auto* shape=JPH_SphereShape_Create(0.5f); auto* sphere=reinterpret_cast<JPH_Shape*>(shape);
     for (int i=0;i<8;++i) { RealSteps(sphere,jobs); CompoundAndTransient(sphere); }
     CCDAndWorlds(sphere,jobs); CompoundShapesAndSleep(sphere,jobs);
+    Invalidation(sphere,jobs);
     JPH_Shape_Destroy(sphere); JPH_JobSystem_Destroy(jobs); JPH_Shutdown();
+    std::puts("D3b Jolt follower cache invalidation PASS (endpoint reconciliation/coordinator pending)");
     std::puts("D3b Jolt ordered rigid pair stream PASS (endpoint reconciliation/coordinator pending)");
 }

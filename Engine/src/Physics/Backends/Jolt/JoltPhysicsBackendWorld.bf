@@ -269,6 +269,14 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 		return Jolt.tn_physics_probe_body_contacts(mSystem, bodyId, into.Ptr, (int32)into.Length);
 	}
 
+	public override bool InvalidateBodyContacts(uint32 bodyId)
+	{
+		PhysicsMotion motion;
+		if (mBodyInterface == null || !GetBodyMotion(bodyId, out motion)) return false;
+		Jolt.JPH_BodyInterface_InvalidateContactCache(mBodyInterface, bodyId);
+		return true;
+	}
+
 	public override int CollectContacts(List<PhysicsContactEvent> into)
 	{
 		into.Clear();

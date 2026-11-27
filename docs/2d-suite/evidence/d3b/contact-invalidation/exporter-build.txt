@@ -1,0 +1,7 @@
++ dotnet build Managed/Tallow.Build/Tallow.Build.csproj --no-restore --verbosity quiet
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.37

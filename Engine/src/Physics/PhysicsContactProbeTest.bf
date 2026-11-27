@@ -19,7 +19,7 @@ static class PhysicsContactProbeTest
 	static void Probe(PhysicsBackend provider, float scale)
 	{
 		PhysicsWorldSettings settings = .() { bodyCapacity = 64, bodyPairCapacity = 256, contactCapacity = 128,
-			gravity = .Zero, lengthScale = scale, minimumShapeExtent = 0.001f, contactEvents = true, separateWorldStates = 1 };
+			gravity = .Zero, lengthScale = scale, minimumShapeExtent = 0.001f, contactEvents = true, separateWorldStates = 2 };
 		let world = provider.CreateWorld(settings);
 		Check(world != null, "create actual Jolt world");
 		if (world == null) return;
