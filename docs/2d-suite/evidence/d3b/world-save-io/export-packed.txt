@@ -1,0 +1,28 @@
+['dotnet', 'Managed/Tallow.Build/bin/Debug/net11.0/Tallow.Build.dll', 'export', '/tmp/tallow-d3b-world-io-atasc6rn/project', '--output', '/tmp/tallow-d3b-world-io-atasc6rn/export', '--platform', 'linux', '--config', 'Debug', '--csharp-runtime', 'jit', '--engine-root', '/home/zerker24/GitWorktrees/tallow-2d-suite']
+Generated 1 C# assemblies; game: /tmp/tallow-d3b-world-io-atasc6rn/project/.tallow-csharp/generated/Tallow.Game/Tallow.Game.csproj
+  Determining projects to restore...
+  Restored /tmp/tallow-d3b-world-io-atasc6rn/project/.tallow-csharp/generated/Tallow.Game/Tallow.Game.csproj (in 43 ms).
+  1 of 2 projects are up-to-date for restore.
+  Tallow.API -> /home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.API/bin/Debug/net11.0/Tallow.API.dll
+  Tallow.Game -> /tmp/tallow-d3b-world-io-atasc6rn/project/build/csharp/Debug/Tallow.Game/Tallow.Game.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.20
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Tallow.API -> /home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.API/bin/Debug/net11.0/Tallow.API.dll
+  Tallow.ManagedRuntime -> /home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.ManagedRuntime/bin/Debug/net11.0/Tallow.ManagedRuntime.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.24
+.NET 11.0.0 bundled (80 MB)
+Textures: 0 compressed, 0 left as they are
+Streaming: 0 .tmips, 0 .tvt, 0 cluster meshes, 0 failed
+DLSS: copied libnvidia-ngx-dlss.so.310.9.16
+Linux player packaged at /tmp/tallow-d3b-world-io-atasc6rn/export; TallowEditor excluded.

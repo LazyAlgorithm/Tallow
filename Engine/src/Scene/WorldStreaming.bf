@@ -266,7 +266,8 @@ class WorldStreamer
 
 	/// Writes the world: into text the scene's settings, what is always loaded and the list of cells; and each cell
 	/// whose objects are loaded (or held) into its own file, with its stand-in. Cells not loaded are left as they are
-	/// on disk (copied, if the world is saved under a new name).
+	/// on disk (copied, if the world is saved under a new name). Publishes bookkeeping only after the main file.
+	/// Individual replacements are atomic; this is not a multi-file transaction or merge rollback.
 	public bool SaveWorld(Scene scene, StringView path, String text)
 	{
 		if (!CanSave(scene, path)) return false;
@@ -301,22 +302,24 @@ class WorldStreamer
 
 		SceneSerializer.SaveExcept(scene, skip, text);
 		text.AppendF("nextid {}\n", scene.NextId);
-		mFolder.Set(folder);
-		Directory.CreateDirectory(folder).IgnoreError();
+		if (File.Exists(folder) || Directory.CreateDirectory(folder) case .Err)
+		{
+			Log.Error(scope $"Streamed world save failed: could not create cell folder {folder}.");
+			return false;
+		}
 		let cells = scope HashSet<int64>();
 		for (let (key, list) in groups)
 		{
 			let cellText = scope String();
 			cellText.AppendF("cell {} {}\n", KeyX(key), KeyZ(key));
 			SceneSerializer.SaveObjects(list, cellText);
-			File.WriteAllText(CellFile(key, .. scope .()), cellText).IgnoreError();
-			WriteStandIn(key, list);
+			if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", cellText) ||
+				!WriteStandIn(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh", list)) return false;
 			cells.Add(key);
-			mLoaded.Add(key);
 		}
 		for (let (key, held) in mHeld)
 		{
-			File.WriteAllText(CellFile(key, .. scope .()), held).IgnoreError();
+			if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", held)) return false;
 			cells.Add(key);
 		}
 		for (let key in mCells)
@@ -328,8 +331,15 @@ class WorldStreamer
 			{
 				let from = scope $"{oldFolder}/{KeyX(key)}_{KeyZ(key)}";
 				let to = scope $"{folder}/{KeyX(key)}_{KeyZ(key)}";
-				File.Copy(scope $"{from}.tcell" , scope $"{to}.tcell" , true).IgnoreError();
-				File.Copy(scope $"{from}.standin.tmesh" , scope $"{to}.standin.tmesh" , true).IgnoreError();
+				if (!CopyDocument(scope $"{from}.tcell", scope $"{to}.tcell")) return false;
+				let standIn = scope $"{from}.standin.tmesh";
+				let target = scope $"{to}.standin.tmesh";
+				// Stand-ins are optional. A missing source must remove any stale destination.
+				if (File.Exists(standIn) || Directory.Exists(standIn))
+				{
+					if (!CopyDocument(standIn, target)) return false;
+				}
+				else if (!DeleteDocument(target)) return false;
 			}
 			cells.Add(key);
 		}
@@ -342,25 +352,51 @@ class WorldStreamer
 		}
 		for (let key in emptied)
 		{
-			File.Delete(CellFile(key, .. scope .())).IgnoreError();
-			File.Delete(StandInFile(key, .. scope .())).IgnoreError();
-			mLoaded.Remove(key);
+			if (!DeleteDocument(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell") ||
+				!DeleteDocument(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh")) return false;
 		}
-		for (let held in mHeld.Values)
-			delete held;
+		for (let key in cells)
+			text.AppendF("streamcell {} {}\n", KeyX(key), KeyZ(key));
+		if (!SceneDocumentFile.Write(path, text)) return false;
+
+		// No fallible IO after publishing the main document. Failed writes retain held
+		// text and the old source folder so a retry can still locate unloaded cells.
+		mFolder.Set(folder);
+		for (let key in groups.Keys) mLoaded.Add(key);
+		for (let key in emptied) mLoaded.Remove(key);
+		for (let held in mHeld.Values) delete held;
 		mHeld.Clear();
 		mCells.Clear();
-		for (let key in cells)
+		for (let key in cells) mCells.Add(key);
+		return true;
+	}
+
+	static bool CopyDocument(StringView source, StringView destination)
+	{
+		let bytes = scope List<uint8>();
+		if (File.ReadAll(source, bytes) case .Err)
 		{
-			mCells.Add(key);
-			text.AppendF("streamcell {} {}\n", KeyX(key), KeyZ(key));
+			Log.Error(scope $"Streamed world save failed: could not read {source} for copy.");
+			return false;
 		}
+		return SceneDocumentFile.Write(destination, StringView((char8*)bytes.Ptr, bytes.Count));
+	}
+
+	static bool DeleteDocument(StringView path)
+	{
+		if (!File.Exists(path) && !Directory.Exists(path)) return true;
+		if (Directory.Exists(path) || File.Delete(path) case .Err)
+		{
+			Log.Error(scope $"Streamed world save failed: could not delete {path}.");
+			return false;
+		}
+		Assets.Forget(Assets.MakeRelative(path, .. scope .()));
 		return true;
 	}
 
 	/// A cell's stand-in: its Mesh Renderers merged (in their colours), cut down, and written as a .tmesh drawn in
 	/// its place while it is not loaded.
-	void WriteStandIn(int64 key, List<GameObject> units)
+	bool WriteStandIn(StringView file, List<GameObject> units)
 	{
 		let edit = scope EditMesh();
 		void Add(MeshRenderer renderer)
@@ -411,19 +447,15 @@ class WorldStreamer
 		}
 		for (let unit in units)
 			Walk(unit);
-		let file = StandInFile(key, .. scope .());
-		if (edit.faces.IsEmpty)
-		{
-			File.Delete(file).IgnoreError();
-			return;
-		}
+		if (edit.faces.IsEmpty) return DeleteDocument(file);
 		let triangles = MeshOps.TriangleCount(edit);
 		if (triangles > StandInTriangles)
 			MeshOps.Decimate(edit, (float)StandInTriangles / triangles);
 		let text = scope String();
 		edit.Write(text);
-		File.WriteAllText(file, text).IgnoreError();
+		if (!SceneDocumentFile.Write(file, text)) return false;
 		Assets.Forget(Assets.MakeRelative(file, .. scope .()));
+		return true;
 	}
 
 	// ---- loading and taking out ----

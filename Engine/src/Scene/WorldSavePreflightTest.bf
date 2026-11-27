@@ -148,6 +148,106 @@ static class WorldSavePreflightTest
 		Check(!SceneSerializer.SaveToFile(scene, scope $"{fresh}\0suffix"), "NUL destination refused");
 	}
 
+	// Real OS failures after format preflight. Disk rollback is deliberately not asserted:
+	// prior individual cell replacements can succeed before a later failure.
+	static void IOFailures(StringView dir)
+	{
+		let scene = scope Scene();
+		scene.Environment.streaming = true;
+		scene.Environment.streamCellSize = 10;
+		let first = scene.CreateGameObject("IO First"); first.Transform.Position = .(1,2,1);
+		let second = scene.CreateGameObject("IO Second"); second.Transform.Position = .(21,3,1);
+		let firstId = first.Id;
+		let path = scope $"{dir}/io.tscene";
+		Check(SceneSerializer.SaveToFile(scene, path), "create IO world");
+		let streamer = WorldStreaming.Of(scene);
+		let key = WorldStreamer.Key(0,0);
+		let other = WorldStreamer.Key(2,0);
+		let main = scope String(); File.ReadAllText(path, main).IgnoreError();
+		let originalFolder = scope String(streamer.Folder);
+		let destination = scope $"{dir}/io-copy.tscene";
+		let folder = scope $"{dir}/io-copy.cells";
+		Write(folder, "folder is occupied by a file");
+		Refused(scene, destination);
+		Bytes(folder, "folder is occupied by a file"); Bytes(path, main);
+		Check(!File.Exists(destination), "folder failure never publishes main");
+		File.Delete(folder).IgnoreError();
+		Check(Directory.CreateDirectory(folder) case .Ok, "create IO target folder");
+
+		// A stand-in deletion failure must propagate, including a nonempty directory.
+		let standIn = scope $"{folder}/0_0.standin.tmesh";
+		Check(Directory.CreateDirectory(standIn) case .Ok, "create blocked stand-in");
+		Write(scope $"{standIn}/blocker", "do not delete");
+		Refused(scene, destination);
+		Bytes(scope $"{standIn}/blocker", "do not delete"); Bytes(path, main);
+		Check(!File.Exists(destination), "stand-in failure never publishes main");
+		File.Delete(scope $"{standIn}/blocker").IgnoreError();
+		let renderer = first.AddComponent<MeshRenderer>(); renderer.mesh.Set("builtin:cube");
+		Refused(scene, destination); // Atomic stand-in rename onto a directory fails too.
+		Check(!File.Exists(destination), "stand-in write failure never publishes main");
+		Directory.Delete(standIn).IgnoreError();
+		Check(SceneSerializer.SaveToFile(scene, destination), "mesh stand-in save succeeds after correction");
+		Check(File.Exists(standIn), "mesh stand-in bytes published");
+		// Return to the original source to test failure retaining a different folder.
+		Check(SceneSerializer.SaveToFile(scene, path), "return to original world source");
+		File.Delete(destination).IgnoreError();
+		main.Clear(); File.ReadAllText(path, main).IgnoreError();
+
+		// The cells can succeed while the final main rename fails. Held content and
+		// the original folder must survive so the Save As can be retried.
+		streamer.Unload(scene, key, true);
+		streamer.Unload(scene, other, false);
+		Check(Directory.CreateDirectory(destination) case .Ok, "block final main rename");
+		Refused(scene, destination);
+		Check(streamer.IsHeld(key) && streamer.Folder == originalFolder && Directory.Exists(destination),
+			"main failure retains held input and original unloaded source folder");
+		Bytes(path, main);
+		Directory.Delete(destination).IgnoreError();
+
+		// A present but unreadable optional stand-in is an error, not an absent asset.
+		let sourceStandIn = streamer.StandInFile(other, .. scope .());
+		Check(Directory.CreateDirectory(sourceStandIn) case .Ok, "block stand-in source copy");
+		Refused(scene, destination);
+		Check(!File.Exists(destination), "copy read failure never publishes main");
+		Directory.Delete(sourceStandIn).IgnoreError();
+		// Preserve exact copy bytes, including BOM, CRLF and NUL.
+		Write(sourceStandIn, "\xEF\xBB\xBFstand-in\r\n\0tail");
+		Check(SceneSerializer.SaveToFile(scene, destination), "retry succeeds from retained held and unloaded inputs");
+		let copied = scope List<uint8>(); let source = scope List<uint8>();
+		Check(File.ReadAll(sourceStandIn, source) case .Ok &&
+			File.ReadAll(scope $"{folder}/2_0.standin.tmesh", copied) case .Ok && source.Count == copied.Count,
+			"copy retains raw byte count");
+		for (int i < Math.Min(source.Count, copied.Count)) Check(source[i] == copied[i], "copy retains raw bytes");
+		Check(!streamer.IsHeld(key) && streamer.Folder == folder, "successful main publication commits bookkeeping");
+		let reopened = scope Scene();
+		Check(SceneSerializer.LoadFromFile(reopened, destination) &&
+			WorldStreaming.Of(reopened).LoadNow(reopened, key) && WorldStreaming.Of(reopened).LoadNow(reopened, other),
+			"successful retry reopens both cells");
+
+		// A missing optional stand-in is valid and clears stale Save As output.
+		let third = scope $"{dir}/io-third.tscene";
+		let thirdFolder = scope $"{dir}/io-third.cells";
+		Check(Directory.CreateDirectory(thirdFolder) case .Ok, "create stale copy folder");
+		File.Delete(scope $"{folder}/2_0.standin.tmesh").IgnoreError();
+		Write(scope $"{thirdFolder}/2_0.standin.tmesh", "stale destination");
+		Check(SceneSerializer.SaveToFile(scene, third) && !File.Exists(scope $"{thirdFolder}/2_0.standin.tmesh"),
+			"absent optional source removes stale destination and succeeds");
+		// Empty loaded cells report delete failures and retain loaded membership.
+		Check(streamer.LoadNow(scene, key), "load cell before emptying");
+		let loaded = scene.FindById(firstId);
+		Check(loaded != null, "find cell object");
+		if (loaded != null) scene.DestroyImmediate(loaded);
+		let emptyStandIn = streamer.StandInFile(key, .. scope .());
+		File.Delete(emptyStandIn).IgnoreError();
+		Check(Directory.CreateDirectory(emptyStandIn) case .Ok, "block emptied stand-in deletion");
+		Refused(scene, third);
+		Check(streamer.Loaded.Contains(key), "failed deletion retains loaded cell membership");
+		Directory.Delete(emptyStandIn).IgnoreError();
+		Check(SceneSerializer.SaveToFile(scene, third) && !streamer.Cells.Contains(key) && !streamer.Loaded.Contains(key),
+			"retry commits empty cell removal");
+		Console.WriteLine(scope $"D3b world-save-io RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -155,6 +255,7 @@ static class WorldSavePreflightTest
 		Check(Directory.CreateDirectory(dir) case .Ok, "create isolated test directory");
 		defer Directory.DelTree(dir);
 		Saves(dir);
+		IOFailures(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

@@ -404,8 +404,10 @@ static class SceneSerializer
 			if (!WorldStreaming.Of(scene).SaveWorld(scene, path, text)) return false;
 		}
 		else
+		{
 			Save(scene, text);
-		if (!SceneDocumentFile.Write(path, text)) return false;
+			if (!SceneDocumentFile.Write(path, text)) return false;
+		}
 
 		scene.Path.Set(path);
 		return true;
