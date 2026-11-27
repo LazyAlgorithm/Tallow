@@ -53,6 +53,24 @@ JPH_Vec3 Vec(JPH::Vec3Arg v) { return {v.GetX(), v.GetY(), v.GetZ()}; }
 
 static_assert(sizeof(TnBodyContact) == 64, "PhysicsBodyContact ABI");
 
+extern "C" int32_t tn_physics_rigid_body_ids(JPH_PhysicsSystem* world, uint32_t* output, int32_t capacity) {
+    if (!world || capacity < 0 || (capacity > 0 && !output)) return -1;
+    auto* system = reinterpret_cast<JoltcSystem*>(world)->physicsSystem;
+    if (!system) return -1;
+    JPH::BodyIDVector bodies;
+    system->GetBodies(bodies);
+    std::vector<uint32_t> ids;
+    for (const auto id : bodies) {
+        JPH::BodyLockRead lock(system->GetBodyLockInterface(), id);
+        if (lock.SucceededAndIsInBroadPhase() && !lock.GetBody().IsSoftBody())
+            ids.push_back(id.GetIndexAndSequenceNumber());
+    }
+    std::sort(ids.begin(), ids.end());
+    const auto count = static_cast<int32_t>(ids.size());
+    if (capacity > 0) std::copy_n(ids.begin(), std::min(count, capacity), output);
+    return count;
+}
+
 extern "C" int32_t tn_physics_probe_body_contacts(JPH_PhysicsSystem* world, uint32_t id,
     TnBodyContact* output, int32_t capacity) {
     if (!world || capacity < 0 || (capacity > 0 && !output) || id == UINT32_MAX) return -1;

@@ -25,6 +25,10 @@ extern "C" {
 // Does not reconcile swept events or replace tn_contacts_collect's state.
 int32_t tn_physics_probe_body_contacts(JPH_PhysicsSystem* world, uint32_t body,
     TnBodyContact* contacts, int32_t capacity);
+// Sorted full-generation IDs of all rigid bodies currently in the broad phase,
+// including native-created bodies and sleepers. Excludes soft/removed bodies.
+// Same stable-membership interval and count/buffer/error contract as the probe.
+int32_t tn_physics_rigid_body_ids(JPH_PhysicsSystem* world, uint32_t* ids, int32_t capacity);
 #ifdef __cplusplus
 }
 #endif

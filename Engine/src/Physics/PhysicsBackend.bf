@@ -104,6 +104,33 @@ abstract class PhysicsBackendWorld
 	/// Geometric only: does not evaluate contact listener validation/overrides.
 	/// Not a replacement for swept-event/contact-state reconciliation.
 	public virtual int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into) => -1;
+	/// All broad-phase rigid bodies, including native-created bodies and sleepers.
+	/// Sorted full-generation IDs; same count/error convention as ProbeBodyContacts.
+	/// Main thread between solves with structural mutations excluded.
+	public virtual int32 RigidBodyIds(Span<uint32> into) => -1;
+	/// Complete world geometric snapshot and its rigid membership. Both outputs
+	/// remain unchanged on failed reads. Unsupported enumeration is an error;
+	/// never silently substitute the facade's incomplete tracked set.
+	public bool ProbeRigidContacts(List<PhysicsBodyContact> into, List<uint32> bodies)
+	{
+		let count = RigidBodyIds(.());
+		if (count < 0) return false;
+		let ids = scope List<uint32>(); ids.Resize(count);
+		if (RigidBodyIds(.(ids.Ptr,ids.Count)) != count) return false;
+		let snapshot = scope List<PhysicsBodyContact>();
+		let buffer = scope List<PhysicsBodyContact>();
+		for (let id in ids)
+		{
+			let hits = ProbeBodyContacts(id,.());
+			if (hits < 0) return false;
+			buffer.Resize(hits);
+			if (ProbeBodyContacts(id,.(buffer.Ptr,buffer.Count)) != hits) return false;
+			for (let contact in buffer) snapshot.Add(contact);
+		}
+		into.Clear(); for (let contact in snapshot) into.Add(contact);
+		bodies.Clear(); for (let id in ids) bodies.Add(id);
+		return true;
+	}
 	/// Complete geometric endpoint snapshot involving this facade's tracked rigid
 	/// bodies. Main thread between solves, without structural mutations. Reads
 	/// finish before replacing into; an unsupported/failed probe leaves it intact.

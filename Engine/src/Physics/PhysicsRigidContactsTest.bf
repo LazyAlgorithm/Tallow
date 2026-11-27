@@ -95,6 +95,12 @@ static class PhysicsRigidContactsTest
 	{
 		public int mode;
 		public this() : base(Settings(false)) {}
+		public override int32 RigidBodyIds(Span<uint32> into)
+		{
+			let count = base.RigidBodyIds(into);
+			if (mode == 5) return -1;
+			return (mode == 6 && !into.IsEmpty) ? count+1 : count;
+		}
 		public override int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into)
 		{
 			let count = base.ProbeBodyContacts(bodyId,into);
@@ -190,7 +196,8 @@ static class PhysicsRigidContactsTest
 		Step(world); Check(state.Capture(1) == .None,"error fixture Enter");
 		let contacts = scope List<PhysicsBodyContact>();
 		contacts.Add(Endpoint(88,99));
-		for (int mode = 1; mode <= 4; mode++)
+		let ids = scope List<uint32>(); ids.Add(77);
+		for (int mode = 1; mode <= 6; mode++)
 		{
 			world.mode = mode;
 			let expected = mode == 4 ? PhysicsRigidContactError.UntrackedPair : PhysicsRigidContactError.ReadFailed;
@@ -198,9 +205,61 @@ static class PhysicsRigidContactsTest
 				state.RecordCount == 1 && state.RecordAt(0).contact.kind == 0,"probe/stream count failure preserves publication");
 			if (mode <= 2) Check(!world.ProbeTrackedContacts(contacts) && contacts.Count == 1 && contacts[0].bodyA == 88,
 				"aggregate failure preserves caller output");
+			if (mode != 3 && mode != 4)
+				Check(!world.ProbeRigidContacts(contacts,ids) && contacts.Count == 1 && contacts[0].bodyA == 88 &&
+					ids.Count == 1 && ids[0] == 77,"complete snapshot failure preserves both outputs");
 		}
 		world.mode = 0;
 		Check(state.Capture(2) == .None,"failed tick may be retried"); Kinds(state,"2","retry has no phantom transitions");
+	}
+
+	static uint32 NativeBody(JoltPhysicsBackendWorld world, bool sensor, uint64 objectId)
+	{
+		// Bypass facade tracking exactly as native extensions do.
+		let shape = Jolt.JPH_SphereShape_Create(0.5f);
+		var position = Vector3.Zero; var rotation = Quaternion.Identity;
+		let code = PhysicsLayerTable.ObjectCode(sensor ? PhysicsLayerTable.StaticClass : PhysicsLayerTable.MovingClass,0,0);
+		let settings = Jolt.JPH_BodyCreationSettings_Create3(shape,&position,&rotation,
+			sensor ? Jolt.MotionStatic : Jolt.MotionDynamic,code);
+		Jolt.JPH_BodyCreationSettings_SetIsSensor(settings,sensor);
+		Jolt.JPH_BodyCreationSettings_SetGravityFactor(settings,0);
+		Jolt.JPH_BodyCreationSettings_SetUserData(settings,objectId);
+		let id = Jolt.JPH_BodyInterface_CreateAndAddBody(world.[Friend]mBodyInterface,settings,Jolt.Activate);
+		Jolt.JPH_BodyCreationSettings_Destroy(settings); Jolt.JPH_Shape_Destroy(shape);
+		Check(id != uint32.MaxValue,"native body created"); return id;
+	}
+
+	static void NativeMembership()
+	{
+		let failures = sFailed;
+		let world = scope JoltPhysicsBackendWorld(Settings(false));
+		let state = scope PhysicsRigidContacts(world);
+		world.EnableRigidPairEvents(true);
+		let a = NativeBody(world,false,0x1234567800000001);
+		let b = NativeBody(world,true,0x1234567800000002);
+		Check(!world.GetBodyMotion(a,let motionA) && !world.GetBodyMotion(b,let motionB),"both bodies bypass facade tracking");
+		let contacts = scope List<PhysicsBodyContact>(); let ids = scope List<uint32>();
+		Check(world.ProbeTrackedContacts(contacts) && contacts.Count == 0,"tracked snapshot is intentionally incomplete");
+		Check(world.ProbeRigidContacts(contacts,ids) && contacts.Count == 2 && ids.Count == 2,"complete snapshot includes reciprocal native-only endpoints");
+		Step(world); Check(state.Capture(1) == .None,"native-only pair captures"); Kinds(state,"0","native-only Enter");
+		for (uint64 tick = 2; tick <= 180; tick++)
+		{
+			Step(world); Check(state.Capture(tick) == .None && state.PairCount == 1,"native-only sleeping capture");
+			Kinds(state,"2","native-only sleeping Stay");
+		}
+		Check(!Jolt.JPH_BodyInterface_IsActive(world.[Friend]mBodyInterface,a),"native dynamic body really sleeps");
+		Jolt.JPH_BodyInterface_RemoveAndDestroyBody(world.[Friend]mBodyInterface,b);
+		Step(world); Check(state.Capture(181) == .None,"native removal captures"); Kinds(state,"1","native-only Exit");
+		Check(state.RecordCount == 1 && state.RecordAt(0).contact.objectB == 0x1234567800000002,"native Exit preserves full object identity");
+		let replacement = NativeBody(world,true,0x1234567800000003);
+		Check(replacement != b,"native slot generation changes"); Step(world);
+		Check(state.Capture(182) == .None,"native replacement captures"); Kinds(state,"0","native replacement Enter");
+		Jolt.JPH_BodyInterface_RemoveAndDestroyBody(world.[Friend]mBodyInterface,a);
+		Jolt.JPH_BodyInterface_RemoveAndDestroyBody(world.[Friend]mBodyInterface,replacement);
+		Step(world); Check(state.Capture(183) == .None,"both native endpoints removed"); Kinds(state,"1","history closes removed native pair");
+		world.Clear(); state.Clear(); world.EnableRigidPairEvents(true); Step(world);
+		Check(state.Capture(1) == .None && state.PairCount == 0,"native history resets on Clear");
+		Console.WriteLine(scope $"D3b native-rigid-membership RESULT {(sFailed == failures ? "PASS" : "FAIL")}");
 	}
 
 	static void Continuous()
@@ -233,7 +292,7 @@ static class PhysicsRigidContactsTest
 
 	public static int Run()
 	{
-		sFailed = 0; Snapshots(); Native(true); Native(false); Failures(); Continuous();
+		sFailed = 0; Snapshots(); Native(true); Native(false); Failures(); NativeMembership(); Continuous();
 		Console.WriteLine(scope $"D3b rigid-reconciliation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (geometric; coordinator not installed)");
 		return sFailed == 0 ? 0 : 1;
 	}

@@ -264,10 +264,11 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 
 	public override int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into)
 	{
-		PhysicsMotion motion;
-		if (mSystem == null || !GetBodyMotion(bodyId, out motion)) return -1;
 		return Jolt.tn_physics_probe_body_contacts(mSystem, bodyId, into.Ptr, (int32)into.Length);
 	}
+
+	public override int32 RigidBodyIds(Span<uint32> into) =>
+		Jolt.tn_physics_rigid_body_ids(mSystem, into.Ptr, (int32)into.Length);
 
 	public override bool InvalidateBodyContacts(uint32 bodyId)
 	{

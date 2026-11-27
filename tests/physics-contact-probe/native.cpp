@@ -5,6 +5,8 @@
 #include <Jolt/Physics/Collision/SimShapeFilter.h>
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 #include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/SoftBody/SoftBodySharedSettings.h>
+#include <Jolt/Physics/SoftBody/SoftBodyCreationSettings.h>
 #include "tallow_contact_probe.h"
 #include <algorithm>
 #include <cmath>
@@ -123,6 +125,47 @@ static void GeometryAndLifetime(const JPH_Shape* sphere, JPH_JobSystem* jobs) {
     REQUIRE(tn_physics_probe_body_contacts(nullptr,a,contacts,1)==-1);
 }
 
+static void RigidMembership(const JPH_Shape* sphere) {
+    World w;
+    uint32_t ids[4] = {99,98,97,96};
+    REQUIRE(tn_physics_rigid_body_ids(nullptr,ids,4)==-1 && ids[0]==99);
+    REQUIRE(tn_physics_rigid_body_ids(w.world,nullptr,1)==-1);
+    REQUIRE(tn_physics_rigid_body_ids(w.world,ids,-1)==-1);
+    REQUIRE(tn_physics_rigid_body_ids(w.world,nullptr,0)==0);
+    auto a=w.Add(sphere,{0,0,0},JPH_MotionType_Static,0);
+    auto b=w.Add(sphere,{10,0,0},JPH_MotionType_Kinematic);
+    auto c=w.Add(sphere,{20,0,0});
+    JPH_BodyInterface_DeactivateBody(w.bodies,c);
+    const auto before=w.State(); const auto callbacks=w.listener.calls;
+    for (int repeat=0;repeat<100;++repeat) {
+        REQUIRE(tn_physics_rigid_body_ids(w.world,nullptr,0)==3);
+        REQUIRE(tn_physics_rigid_body_ids(w.world,ids,1)==3 && ids[0]==std::min({a,b,c}) && ids[1]==98);
+        REQUIRE(tn_physics_rigid_body_ids(w.world,ids,4)==3 && ids[3]==96);
+        REQUIRE(std::is_sorted(ids,ids+3) && w.State()==before && w.listener.calls==callbacks);
+        ids[1]=98;
+    }
+    JPH_BodyInterface_RemoveBody(w.bodies,b);
+    REQUIRE(tn_physics_rigid_body_ids(w.world,ids,4)==2 && std::find(ids,ids+2,b)==ids+2);
+    JPH_BodyInterface_AddBody(w.bodies,b,JPH_Activation_DontActivate);
+    REQUIRE(tn_physics_rigid_body_ids(w.world,ids,4)==3);
+    w.Remove(b); auto replacement=w.Add(sphere,{10,0,0}); REQUIRE(replacement!=b);
+    REQUIRE(tn_physics_rigid_body_ids(w.world,ids,4)==3 && std::find(ids,ids+3,b)==ids+3);
+    REQUIRE(std::find(ids,ids+3,replacement)!=ids+3);
+    World peer; REQUIRE(tn_physics_rigid_body_ids(peer.world,nullptr,0)==0);
+    auto alias=peer.Add(sphere,{100,0,0}); REQUIRE(alias==a);
+    REQUIRE(tn_physics_rigid_body_ids(peer.world,ids,4)==1 && ids[0]==alias);
+    w.Remove(a); w.Remove(c); w.Remove(replacement);
+    REQUIRE(tn_physics_rigid_body_ids(w.world,nullptr,0)==0);
+    auto shared=JPH::SoftBodySharedSettings::sCreateCube(2,0.5f);
+    JPH::SoftBodyCreationSettings settings(shared,JPH::RVec3(0,0,0),JPH::Quat::sIdentity(),1);
+    auto soft=w.system->GetBodyInterface().CreateAndAddSoftBody(settings,JPH::EActivation::DontActivate);
+    REQUIRE(!soft.IsInvalid());
+    REQUIRE(tn_physics_rigid_body_ids(w.world,nullptr,0)==0 && w.Probe(soft.GetIndexAndSequenceNumber())==-1);
+    a=w.Add(sphere,{5,0,0});
+    REQUIRE(tn_physics_rigid_body_ids(w.world,ids,4)==1 && ids[0]==a);
+    w.system->GetBodyInterface().RemoveBody(soft); w.system->GetBodyInterface().DestroyBody(soft);
+}
+
 static void FiltersAndBuffers(const JPH_Shape* sphere) {
     World w;
     auto a=w.Add(sphere,{0,0,0},JPH_MotionType_Kinematic);
@@ -212,6 +255,7 @@ int main() {
     for (int i=0;i<10;++i) GeometryAndLifetime(reinterpret_cast<JPH_Shape*>(sphere),jobs);
     FiltersAndBuffers(reinterpret_cast<JPH_Shape*>(sphere)); ShapesAndMotion(reinterpret_cast<JPH_Shape*>(sphere));
     OffsetAndMesh(reinterpret_cast<JPH_Shape*>(sphere));
+    RigidMembership(reinterpret_cast<JPH_Shape*>(sphere));
     JPH_Shape_Destroy(reinterpret_cast<JPH_Shape*>(sphere)); JPH_JobSystem_Destroy(jobs); JPH_Shutdown();
     std::puts("D3b Jolt endpoint contact probe PASS (no event reconciliation/coordinator)");
 }

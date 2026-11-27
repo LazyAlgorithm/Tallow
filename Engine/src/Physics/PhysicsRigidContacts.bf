@@ -13,7 +13,7 @@ struct PhysicsRigidContactRecord
 	public bool hasEndpoint;
 }
 
-/// Internal geometric reconciliation for tracked 3D rigid bodies. Construct one
+/// Internal geometric reconciliation for all 3D rigid bodies. Construct one
 /// per backend world and enable its ordered stream before the first solve.
 /// Capture once after the final follower move, with no intervening structural
 /// mutations. This class neither steps/wakes bodies nor dispatches callbacks.
@@ -27,7 +27,7 @@ struct PhysicsRigidContactRecord
 ///
 /// Geometry bypasses listener validation and material overrides. Do not install
 /// this as a gameplay replacement until that policy and sleeper activation are
-/// implemented. Native-only pairs outside backend tracking are not covered.
+/// implemented. Providers must enumerate native-created rigid bodies as well.
 class PhysicsRigidContacts
 {
 	struct Key : IHashable, IEquatable<Key>
@@ -45,6 +45,7 @@ class PhysicsRigidContacts
 	List<PhysicsRigidContactRecord> mRecords = new .() ~ delete _;
 	List<PhysicsBodyContact> mContacts = new .() ~ delete _;
 	List<PhysicsRigidPairEvent> mEvents = new .() ~ delete _;
+	List<uint32> mBodies = new .() ~ delete _;
 	uint64 mTick;
 
 	public this(PhysicsBackendWorld physics) { mPhysics = physics; }
@@ -74,7 +75,7 @@ class PhysicsRigidContacts
 
 	/// A failed read or repeated/out-of-order tick preserves all published state.
 	/// Only call after a successful solve. Clear after backend Clear/restore/rebuild;
-	/// tick zero is reserved for reset. Native-only events outside tracking/history
+	/// tick zero is reserved for reset. Events outside world membership/history
 	/// reject the capture rather than fabricating transient gameplay contacts.
 	public PhysicsRigidContactError Capture(uint64 tick)
 	{
@@ -84,10 +85,11 @@ class PhysicsRigidContacts
 		if (count < 0) return .ReadFailed;
 		mEvents.Resize(count);
 		if (mPhysics.RigidPairEvents(.(mEvents.Ptr,mEvents.Count)) != count ||
-			!mPhysics.ProbeTrackedContacts(mContacts)) return .ReadFailed;
+			!mPhysics.ProbeRigidContacts(mContacts,mBodies)) return .ReadFailed;
+		let members = scope HashSet<uint32>();
+		for (let id in mBodies) members.Add(id);
 		for (let event in mEvents)
-			if (!mPhysics.GetBodyMotion(event.bodyA,let motionA) &&
-				!mPhysics.GetBodyMotion(event.bodyB,let motionB) && !mPairs.ContainsKey(Pair(event)))
+			if (!members.Contains(event.bodyA) && !members.Contains(event.bodyB) && !mPairs.ContainsKey(Pair(event)))
 				return .UntrackedPair;
 		Publish(tick,.(mContacts.Ptr,mContacts.Count),.(mEvents.Ptr,mEvents.Count));
 		return .None;
@@ -169,6 +171,6 @@ class PhysicsRigidContacts
 	/// Reset after stop/unload or an exact restore; no fabricated Exit records.
 	public void Clear()
 	{
-		mPairs.Clear(); mRecords.Clear(); mContacts.Clear(); mEvents.Clear(); mTick = 0;
+		mPairs.Clear(); mRecords.Clear(); mContacts.Clear(); mEvents.Clear(); mBodies.Clear(); mTick = 0;
 	}
 }

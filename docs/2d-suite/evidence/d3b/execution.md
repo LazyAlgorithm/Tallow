@@ -154,3 +154,9 @@ rigid pair geometry without integration, listener calls or solver-cache changes.
 It does not yet merge swept events, replace legacy contact state, refresh the
 solver cache or install follower coordination. Resume its exact remaining-work
 list with the prior step phases, effective-motion and pose math primitives.
+
+The [native rigid membership checkpoint](native-rigid-membership.md) extends the
+geometric reconciler to all broad-phase Jolt rigid bodies, including bodies
+created by native extensions. Resume its exact remaining-work list; listener
+semantics, activation, authored 2D components and the shared coordinator remain
+unimplemented.
