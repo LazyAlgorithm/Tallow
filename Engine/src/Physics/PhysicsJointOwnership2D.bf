@@ -32,6 +32,7 @@ class PhysicsJointOwnership2D
 		public PhysicsJointReference2D reference;
 		public PhysicsBodyReference2D a, b;
 		public Joint2DData authored;
+		public PhysicsPreparedJoint2D prepared;
 		public bool recovery, releasePending;
 	}
 	Scene mScene;
@@ -64,7 +65,7 @@ class PhysicsJointOwnership2D
 		LastCreationError = PhysicsJointCreation2D.Create(mScene,resolved.a,resolved.b,resolved.prepared,out joint);
 		if (joint == 0) return .CreationFailed;
 		Owned owned = .() { entity = obj.Entity, a = resolved.a, b = resolved.b,
-			authored = obj.GetComponent<Joint2D>().Data, recovery = LastCreationError != .None,
+			authored = obj.GetComponent<Joint2D>().Data, prepared = resolved.prepared, recovery = LastCreationError != .None,
 			reference = .() { worldGeneration = mGeneration, assignment = ++mNextAssignment, joint = joint } };
 		mOwned[joint] = owned;
 		if (owned.recovery) return .RollbackPending;
@@ -101,6 +102,20 @@ class PhysicsJointOwnership2D
 		return ReleaseOwned(owned);
 	}
 
+	// Match in body-local coordinates, independent of rigid world movement.
+	// Float TRS composition introduces roundoff; compare against the original
+	// creation snapshot so repeated sub-tolerance edits cannot accumulate drift.
+	static bool Near(float a, float b) => a.IsFinite && b.IsFinite &&
+		Math.Abs((double)a-b) <= 1.0e-5 * Math.Max(1.0,Math.Max(Math.Abs((double)a),Math.Abs((double)b)));
+	static bool Near(Vector2 a, Vector2 b) => Near(a.x,b.x) && Near(a.y,b.y);
+	static bool SameGeometry(PhysicsPreparedJoint2D a, PhysicsPreparedJoint2D b)
+	{
+		if (!Near(a.frameA.position,b.frameA.position) || !Near(a.frameB.position,b.frameB.position)) return false;
+		// Only fixed frames and slider axes consume orientation. Compare unit
+		// directions rather than wrapped scalar angles (equivalent +/- pi).
+		return (a.kind != .Fixed && a.kind != .Slider) || (Near(a.axisA,b.axisA) && Near(a.axisB,b.axisB));
+	}
+
 	bool StillValid(Owned owned)
 	{
 		if (!mScene.World.IsAlive(owned.entity)) return false;
@@ -111,10 +126,11 @@ class PhysicsJointOwnership2D
 		PhysicsResolvedJoint2D resolved = default; PhysicsAuthoringError2D detail = .None;
 		return PhysicsJointResolution2D.Resolve(mScene,obj,out resolved,out detail) == .None &&
 			resolved.a == owned.a && resolved.b == owned.b && obj.GetComponent<Joint2D>().Data == owned.authored &&
+			SameGeometry(owned.prepared,resolved.prepared) &&
 			PhysicsJointCreation2D.ValidateEndpoints(mScene,owned.a,owned.b) == .None;
 	}
 
-	/// Retire invalid authored links/effective motion before body cleanup/solve. Edits cause release,
+	/// Retire invalid links, changed prepared geometry or effective motion before solve. Edits cause release,
 	/// never implicit recreation. Cleanup failure withholds the planar world step.
 	public PhysicsJointOwnershipError2D Sweep(bool all = false)
 	{

@@ -155,6 +155,10 @@ PhysicsJointOwnership2D. Its pre-solve cleanup shares creation's effective-motio
 eligibility check: a constraint with no dynamic endpoint retires before solving;
 failed release retains ownership and withholds the planar step for retry. See
 [joint motion](docs/2d-suite/evidence/d3b/joint-motion.md).
+Retained joints also compare current prepared body-local anchors and consumed
+orientations with their creation snapshot; endpoint or ancestor geometry edits
+retire stale constraints through the same release recovery before solve. Rigid
+motion and float roundoff retain them. See [joint geometry](docs/2d-suite/evidence/d3b/joint-geometry.md).
 Automatic synchronization and pose policy remain pending. See
 [joint resolution](docs/2d-suite/evidence/d3b/joint-resolution.md).
 

@@ -226,9 +226,105 @@ static class PhysicsJointOwnership2DTest
 			"motion policy preserves authored body types, assignments and shared 3D pose");
 	}
 
+	static void Geometry()
+	{
+		let beforeFailures = sFailed;
+		let scene = scope Scene(); let a = Actor(scene), b = Actor(scene);
+		let parent = scene.CreateGameObject("joint parent").Transform;
+		a.Transform.SetParent(parent,false);
+		let joint = a.AddComponent<Joint2D>(); joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
+		joint.anchor = .(0.25f,-0.75f); joint.connectedAnchor = .(-0.5f,0.2f);
+		joint.axis = .(3,4); joint.connectedAxis = .(-2,3);
+		joint.angle = 37; joint.connectedAngle = -63;
+		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
+		scene.StartPlay(); spatial.EnsureBody(); delete scene.Physics2D;
+		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
+		let ra = Body(scene,a), rb = Body(scene,b); let owner = scene.OwnedJoints2D;
+		for (int kind < 5) for (int edit < 5)
+		{
+			joint.kind = (.)kind;
+			parent.LocalScale = .One; a.Transform.LocalScale = .One; b.Transform.LocalScale = .One;
+			PhysicsJointReference2D reference = default;
+			Check(owner.Create(a,out reference) == .None,"geometry trial creation");
+			// Rigid planar movement, angle wrapping and depth changes do not alter
+			// body-local anchors/directions. Repeated sweeps must keep the assignment.
+			for (int move < 12)
+			{
+				parent.LocalPosition = .(move,-move,move+7);
+				parent.LocalRotation = PhysicsPoseMath.PlanarRotation(move*0.7f);
+				b.Transform.SetPositionAndRotation(.(move*2,3,9-move),PhysicsPoseMath.PlanarRotation(-move*0.8f));
+				Check(owner.Sweep() == .None && owner.Count == 1 && world.JointStatus(reference.joint) == 1,
+					"rigid motion and off-plane depth retain body-local joint geometry");
+			}
+			if (edit == 0) a.Transform.LocalScale = .(2,3,1);
+			if (edit == 1) b.Transform.LocalScale = .(3,2,1);
+			if (edit == 2) parent.LocalScale = .(2,2,1);
+			if (edit == 3) b.Transform.LocalScale = .(-1,1,1);
+			if (edit == 4) { parent.LocalScale = .(0,1,1); }
+			let versionA = a.Transform.Version, versionB = b.Transform.Version;
+			let calls = world.destroys;
+			Check(owner.Sweep() == .None && owner.Count == 0 && world.JointStatus(reference.joint) == 0 &&
+				world.destroys == calls+1 && !a.HasComponent<PhysicsOwnedJoint2D>(),
+				"changed endpoint/ancestor geometry retires every joint kind exactly once");
+			Check(owner.Sweep() == .None && world.destroys == calls+1 &&
+				a.Transform.Version == versionA && b.Transform.Version == versionB && spatial.HasBody &&
+				scene.Bodies2D.TryResolve(ra,?) && scene.Bodies2D.TryResolve(rb,?),
+				"geometry cleanup preserves poses and both dimensions' bodies");
+			// Keep pre-fix trials independent even if stale geometry was retained.
+			if (owner.Count != 0) Check(owner.Release(reference) == .None,"trial cleanup");
+		}
+		// Zero anchors isolate fixed-frame/slider-axis changes from anchor scale.
+		parent.LocalScale = .One; parent.LocalRotation = .Identity;
+		a.Transform.LocalScale = .One; a.Transform.LocalRotation = .Identity;
+		b.Transform.LocalScale = .One; b.Transform.LocalRotation = .Identity;
+		joint.anchor = .Zero; joint.connectedAnchor = .Zero;
+		for (int kind < 5) for (int endpoint < 2)
+		{
+			joint.kind = (.)kind;
+			a.Transform.LocalScale = .One; b.Transform.LocalScale = .One;
+			PhysicsJointReference2D reference = default;
+			Check(owner.Create(a,out reference) == .None,"axis-only trial creation");
+			let transform = endpoint == 0 ? a.Transform : b.Transform;
+			transform.LocalScale = .(2,3,1);
+			let oriented = kind == 0 || kind == 2;
+			Check(owner.Sweep() == .None && owner.Count == (oriented ? 0 : 1) &&
+				world.JointStatus(reference.joint) == (oriented ? 0 : 1),
+				"orientation-only changes retire fixed/slider but preserve point constraints");
+			if (owner.Count != 0) Check(owner.Release(reference) == .None,"axis-only cleanup");
+		}
+		parent.LocalScale = .One; a.Transform.LocalScale = .One; b.Transform.LocalScale = .One;
+		joint.anchor = .(1,1); joint.connectedAnchor = .(1,1);
+		PhysicsJointReference2D tolerance = default;
+		Check(owner.Create(a,out tolerance) == .None,"roundoff trial creation");
+		for (int edit < 20)
+		{
+			b.Transform.LocalScale = .(1+edit*1.0e-6f,1,1);
+			Check(owner.Sweep() == .None,"small geometry edit sweep");
+			if (edit < 5) Check(owner.Count == 1,"sub-tolerance roundoff retains assignment");
+		}
+		Check(owner.Count == 0 && world.JointStatus(tolerance.joint) == 0,
+			"small edits compare to creation snapshot and cannot accumulate unlimited drift");
+		parent.LocalScale = .One; a.Transform.LocalScale = .One; b.Transform.LocalScale = .One;
+		PhysicsJointReference2D first = default;
+		Check(owner.Create(a,out first) == .None,"geometry recovery creation");
+		b.Transform.LocalScale = .(2,2,1); world.refuseDestroy = true;
+		scene.FixedUpdate();
+		Check(owner.Count == 1 && world.steps == 0 && scene.Contacts2D.Tick == 0 && scene.OwnedBodies2D.Count == 2,
+			"geometry release failure retains endpoints and withholds solve/contact capture");
+		// Reverting the edit cannot cancel a release already awaiting recovery.
+		b.Transform.LocalScale = .One; world.refuseDestroy = false; scene.FixedUpdate();
+		Check(owner.Count == 0 && world.steps == 1 && world.JointStatus(first.joint) == 0 &&
+			owner.Release(first) == .InvalidReference,"geometry release retry survives edit reversal");
+		PhysicsJointReference2D replacement = default;
+		Check(owner.Create(a,out replacement) == .None && replacement != first && owner.Sweep() == .None && owner.Count == 1,
+			"fresh explicit creation prepares current geometry and remains stable");
+		Check(owner.Release(replacement) == .None,"geometry replacement cleanup");
+		Console.WriteLine(sFailed == beforeFailures ? "D3b joint-geometry RESULT PASS" : "D3b joint-geometry RESULT FAIL");
+	}
+
 	public static int Run()
 	{
-		sFailed = 0; Lifecycle(); Recovery(); EffectiveMotion();
+		sFailed = 0; Lifecycle(); Recovery(); EffectiveMotion(); Geometry();
 		Console.WriteLine(scope $"D3b joint-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic synchronization/pose coordinator pending)");
 		return sFailed;
 	}
