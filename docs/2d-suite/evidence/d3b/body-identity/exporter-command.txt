@@ -1,0 +1,2 @@
+SDK executable: /home/zerker24/.local/share/Tallow/dotnet/11.0.100/dotnet
+dotnet build Managed/Tallow.Build/Tallow.Build.csproj --no-restore --verbosity quiet

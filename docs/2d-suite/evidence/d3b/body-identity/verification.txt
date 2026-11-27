@@ -1,0 +1,195 @@
+PASS scene-test preserves D3a RESULT PASS
+PASS scene-test preserves D3b atomic-scene-save RESULT PASS
+PASS scene-test preserves D3b body-motion RESULT PASS (coordinator not installed)
+PASS scene-test preserves D3b cell-hierarchy RESULT PASS
+PASS scene-test preserves D3b collider-transform RESULT PASS (authoring/coordinator not installed)
+PASS scene-test preserves D3b combine-rules RESULT PASS
+PASS scene-test preserves D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test preserves D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS scene-test preserves D3b contact-state RESULT PASS
+PASS scene-test preserves D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test preserves D3b destroyed-transient RESULT PASS
+PASS scene-test preserves D3b facade-motion RESULT PASS (coordinator not installed)
+PASS scene-test preserves D3b fixed-frames RESULT PASS
+PASS scene-test preserves D3b floating-origin-save RESULT PASS
+PASS scene-test preserves D3b follower-wake RESULT PASS (coordinator not installed)
+PASS scene-test preserves D3b held-folders RESULT PASS
+PASS scene-test preserves D3b held-standins RESULT PASS
+PASS scene-test preserves D3b joint-controls RESULT PASS
+PASS scene-test preserves D3b live-continuous RESULT PASS
+PASS scene-test preserves D3b live-damping RESULT PASS
+PASS scene-test preserves D3b live-filters RESULT PASS
+PASS scene-test preserves D3b live-gravity-scale RESULT PASS
+PASS scene-test preserves D3b live-mass RESULT PASS
+PASS scene-test preserves D3b live-materials RESULT PASS
+PASS scene-test preserves D3b live-rotation-lock RESULT PASS
+PASS scene-test preserves D3b live-sensor RESULT PASS
+PASS scene-test preserves D3b live-sleep-policy RESULT PASS
+PASS scene-test preserves D3b minimum-engine RESULT PASS
+PASS scene-test preserves D3b native-rigid-membership RESULT PASS
+PASS scene-test preserves D3b offline-merges RESULT PASS
+PASS scene-test preserves D3b partial-transitions RESULT PASS
+PASS scene-test preserves D3b point-forces RESULT PASS
+PASS scene-test preserves D3b pose-math RESULT PASS (coordinator not installed)
+PASS scene-test preserves D3b pose-parent RESULT PASS (coordinator not installed)
+PASS scene-test preserves D3b project minimum-engine RESULT PASS
+PASS scene-test preserves D3b range-withdrawal RESULT PASS
+PASS scene-test preserves D3b ray-all RESULT PASS
+PASS scene-test preserves D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS scene-test preserves D3b scene-format RESULT PASS
+PASS scene-test preserves D3b slider-axes RESULT PASS
+PASS scene-test preserves D3b source-changes RESULT PASS
+PASS scene-test preserves D3b step-phases RESULT PASS (coordinator not installed)
+PASS scene-test preserves D3b unloaded-standins RESULT PASS
+PASS scene-test preserves D3b world-save-io RESULT PASS
+PASS scene-test preserves D3b world-save-preflight RESULT PASS
+PASS scene-test body identity PASS
+PASS scene-test no failed gates/exceptions
+PASS scene-test records actual Rapier3D skip
+PASS packed-scene-test preserves D3a RESULT PASS
+PASS packed-scene-test preserves D3b atomic-scene-save RESULT PASS
+PASS packed-scene-test preserves D3b body-motion RESULT PASS (coordinator not installed)
+PASS packed-scene-test preserves D3b cell-hierarchy RESULT PASS
+PASS packed-scene-test preserves D3b collider-transform RESULT PASS (authoring/coordinator not installed)
+PASS packed-scene-test preserves D3b combine-rules RESULT PASS
+PASS packed-scene-test preserves D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test preserves D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS packed-scene-test preserves D3b contact-state RESULT PASS
+PASS packed-scene-test preserves D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test preserves D3b destroyed-transient RESULT PASS
+PASS packed-scene-test preserves D3b facade-motion RESULT PASS (coordinator not installed)
+PASS packed-scene-test preserves D3b fixed-frames RESULT PASS
+PASS packed-scene-test preserves D3b floating-origin-save RESULT PASS
+PASS packed-scene-test preserves D3b follower-wake RESULT PASS (coordinator not installed)
+PASS packed-scene-test preserves D3b held-folders RESULT PASS
+PASS packed-scene-test preserves D3b held-standins RESULT PASS
+PASS packed-scene-test preserves D3b joint-controls RESULT PASS
+PASS packed-scene-test preserves D3b live-continuous RESULT PASS
+PASS packed-scene-test preserves D3b live-damping RESULT PASS
+PASS packed-scene-test preserves D3b live-filters RESULT PASS
+PASS packed-scene-test preserves D3b live-gravity-scale RESULT PASS
+PASS packed-scene-test preserves D3b live-mass RESULT PASS
+PASS packed-scene-test preserves D3b live-materials RESULT PASS
+PASS packed-scene-test preserves D3b live-rotation-lock RESULT PASS
+PASS packed-scene-test preserves D3b live-sensor RESULT PASS
+PASS packed-scene-test preserves D3b live-sleep-policy RESULT PASS
+PASS packed-scene-test preserves D3b minimum-engine RESULT PASS
+PASS packed-scene-test preserves D3b native-rigid-membership RESULT PASS
+PASS packed-scene-test preserves D3b offline-merges RESULT PASS
+PASS packed-scene-test preserves D3b partial-transitions RESULT PASS
+PASS packed-scene-test preserves D3b point-forces RESULT PASS
+PASS packed-scene-test preserves D3b pose-math RESULT PASS (coordinator not installed)
+PASS packed-scene-test preserves D3b pose-parent RESULT PASS (coordinator not installed)
+PASS packed-scene-test preserves D3b range-withdrawal RESULT PASS
+PASS packed-scene-test preserves D3b ray-all RESULT PASS
+PASS packed-scene-test preserves D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS packed-scene-test preserves D3b scene-format RESULT PASS
+PASS packed-scene-test preserves D3b slider-axes RESULT PASS
+PASS packed-scene-test preserves D3b source-changes RESULT PASS
+PASS packed-scene-test preserves D3b step-phases RESULT PASS (coordinator not installed)
+PASS packed-scene-test preserves D3b unloaded-standins RESULT PASS
+PASS packed-scene-test preserves D3b world-save-io RESULT PASS
+PASS packed-scene-test preserves D3b world-save-preflight RESULT PASS
+PASS packed-scene-test body identity PASS
+PASS packed-scene-test no failed gates/exceptions
+PASS packed-scene-test records actual Rapier3D skip
+PASS baseline-headless D1 START y=3.0000
+PASS baseline-headless D1 TRIGGER ENTER Trigger
+PASS baseline-headless D1 TRIGGER EXIT Trigger
+PASS baseline-headless D1 COLLISION Ground
+PASS baseline-headless D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS baseline-headless D1 DESTROY
+PASS baseline-headless no failures
+PASS packed-baseline D1 START y=3.0000
+PASS packed-baseline D1 TRIGGER ENTER Trigger
+PASS packed-baseline D1 TRIGGER EXIT Trigger
+PASS packed-baseline D1 COLLISION Ground
+PASS packed-baseline D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS packed-baseline D1 DESTROY
+PASS packed-baseline no failures
+PASS full binding regeneration unchanged ABI
+PASS engine-build no compiler errors
+PASS player-build no compiler errors
+PASS exporter build succeeded
+PASS packed export succeeded
+PASS fixture byte preservation tests/fixtures/2d-suite-baseline/.gitignore
+PASS fixture byte preservation tests/fixtures/2d-suite-baseline/project.tallow
+PASS fixture byte preservation tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig
+PASS fixture byte preservation tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene
+PASS fixture byte preservation tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs
+PASS generated managed API unchanged
+PASS reviewed baseline ancestry
+PASS source worktree tracked diff unchanged
+PASS roadmap append only
+PASS every checklist line and checkbox identical
+PASS exact blocked entry prefix
+PASS existing link facade-motion.md
+PASS existing link source-changes.md
+PASS existing link body-identity/
+PASS existing link body-identity/engine-build.txt
+PASS existing link body-identity/scene-test.txt
+PASS existing link body-identity/baseline-headless.txt
+PASS existing link body-identity/player-build.txt
+PASS existing link body-identity/exporter-build.txt
+PASS existing link body-identity/exporter-command.txt
+PASS existing link body-identity/export-packed.txt
+PASS existing link body-identity/export-command.txt
+PASS existing link body-identity/export-output.txt
+PASS existing link body-identity/packed-scene-test.txt
+PASS existing link body-identity/packed-baseline.txt
+PASS existing link body-identity/verification.txt
+PASS existing link body-identity/engine-build-initial.txt
+PASS existing link body-identity/engine-build-tests.txt
+PASS existing link body-identity/scene-test-initial.txt
+PASS existing link body-identity/engine-build-first-pass.txt
+PASS existing link source-changes.md
+PASS existing link docs/2d-suite/evidence/d3b/scene-format.md
+PASS existing link docs/2d-suite/evidence/d3b/atomic-scene-save.md
+PASS existing link docs/2d-suite/evidence/d3b/source-changes.md
+PASS existing link docs/2d-suite/evidence/d3b/range-withdrawal.md
+PASS existing link docs/2d-suite/evidence/d3b/partial-transitions.md
+PASS existing link docs/2d-suite/evidence/d3b/offline-merges.md
+PASS existing link docs/2d-suite/evidence/d3b/floating-origin-save.md
+PASS existing link docs/2d-suite/evidence/d3b/held-folders.md
+PASS existing link docs/2d-suite/evidence/d3b/unloaded-standins.md
+PASS existing link docs/2d-suite/evidence/d3b/cell-hierarchy.md
+PASS existing link docs/2d-suite/evidence/d3b/held-standins.md
+PASS existing link docs/2d-suite/evidence/d3b/world-save-preflight.md
+PASS existing link docs/2d-suite/evidence/d3b/world-save-io.md
+PASS existing link docs/2d-suite/evidence/d3b/minimum-engine.md
+PASS existing link docs/2d-suite/physics-world-integration.md
+PASS existing link docs/2d-suite/evidence/d3b/body-identity.md
+PASS existing link docs/2d-suite/evidence/d3b/point-forces.md
+PASS existing link docs/2d-suite/evidence/d3b/fixed-frames.md
+PASS existing link docs/2d-suite/evidence/d3b/pose-parent.md
+PASS existing link docs/2d-suite/evidence/d3b/live-sensor.md
+PASS existing link docs/2d-suite/evidence/d3b/live-materials.md
+PASS existing link docs/2d-suite/evidence/d3b/live-sleep-policy.md
+PASS existing link docs/2d-suite/evidence/d3b/combine-rules.md
+PASS existing link docs/2d-suite/evidence/d3b/live-gravity-scale.md
+PASS existing link docs/2d-suite/evidence/d3b/live-damping.md
+PASS existing link docs/2d-suite/evidence/d3b/live-continuous.md
+PASS existing link docs/2d-suite/evidence/d3b/live-mass.md
+PASS existing link docs/2d-suite/evidence/d3b/joint-controls.md
+PASS existing link docs/2d-suite/evidence/d3b/slider-axes.md
+PASS existing link docs/2d-suite/evidence/d3b/step-phases.md
+PASS existing link docs/2d-suite/evidence/d3b/contact-probe.md
+PASS existing link docs/2d-suite/evidence/d3b/contact-stream.md
+PASS existing link docs/2d-suite/evidence/d3b/contact-invalidation.md
+PASS existing link docs/2d-suite/evidence/d3b/follower-wake.md
+PASS existing link docs/2d-suite/evidence/d3b/native-rigid-membership.md
+PASS existing link docs/2d-suite/evidence/d3b/rigid-reconciliation.md
+PASS existing link docs/2d-suite/evidence/d3b/destroyed-transient.md
+PASS existing link docs/2d-suite/evidence/d3b/body-motion.md
+PASS existing link docs/2d-suite/evidence/d3b/collider-transform.md
+PASS existing link docs/2d-suite/evidence/d3b/collider-frame.md
+PASS existing link docs/2d-suite/evidence/d3b/facade-motion.md
+PASS existing link docs/2d-suite/architecture.md
+PASS existing link docs/2d-suite/physics-backend-selection.md
+SHA256 8ba6508287d0f210317d87999dc61bd5b97e3a3d5ce73b5cf7aa96448aadeecc Engine/src/Physics/PhysicsBodies2D.bf
+SHA256 7b8bed58a509ee104196f9aee7c788a3b651b52f776248f260ccfa6d3645d8af Engine/src/Physics/PhysicsBodies2DTest.bf
+SHA256 ad71492dc29083ea041ae1ef3152cb0f21b30e198c0e4a48568edccf4631594b Engine/src/Physics/PhysicsContacts2D.bf
+SHA256 f55d42661574981382570f0533bac2f0201fb3aa34b88b4ecf379a9d19da1431 Engine/src/Physics/Physics2DTest.bf
+SHA256 7c77be828dddee10bb536001bfdebd435ec773caad6cb5a06fe9561dc72951f9 Engine/src/Scene/Scene.bf
+PASS git diff --check
+189 verification assertions passed.

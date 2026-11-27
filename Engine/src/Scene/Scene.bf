@@ -811,6 +811,8 @@ class Scene
 	public PhysicsWorld Physics ~ delete _;
 	/// Independent planar world, created before Awake on play/load and disposed after stop callbacks.
 	public PhysicsWorld2D Physics2D { get; private set; }
+	/// Runtime body identities on this scene's GameObject entities.
+	public PhysicsBodies2D Bodies2D { get; private set; }
 	/// Transient planar pairs/transitions in this scene's existing ECS world.
 	public PhysicsContacts2D Contacts2D { get; private set; }
 	/// Set while a multiplayer session is running (see NetworkManager).
@@ -930,7 +932,8 @@ class Scene
 	public this()
 	{
 		Physics = new PhysicsWorld();
-		Contacts2D = new PhysicsContacts2D(World);
+		Bodies2D = new PhysicsBodies2D(this);
+		Contacts2D = new PhysicsContacts2D(World, Bodies2D);
 		AddSteps();
 	}
 
@@ -942,6 +945,7 @@ class Scene
 		StopPlay();
 		Clear();
 		delete Contacts2D;
+		delete Bodies2D;
 		if (Active == this)
 			Active = null;
 	}
@@ -955,6 +959,7 @@ class Scene
 		if (wasPlaying)
 			StopPlay();
 		Contacts2D.Clear();
+		Bodies2D.Clear();
 		mClearing = true;
 		defer
 		{
@@ -1620,6 +1625,7 @@ class Scene
 		Joint.StopAll(this);
 		CharacterController.SyncAll(this);
 		Contacts2D.Clear();
+		Bodies2D.Clear();
 		delete Physics2D;
 		Physics2D = null;
 	}
@@ -1817,6 +1823,7 @@ class Scene
 							Log.Error("2D physics fixed step failed.");
 						else if (!Contacts2D.Capture(Physics2D))
 							Log.Error("2D physics contact capture failed; previous tick retained.");
+						Bodies2D.Prune();
 					}
 					// Replayed steps (NetworkManager.ReplayPhysics) never report: only the real tick does.
 					Physics.DispatchContacts(this);

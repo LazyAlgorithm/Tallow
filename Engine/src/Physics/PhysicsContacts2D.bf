@@ -5,11 +5,19 @@ namespace Tallow;
 
 enum PhysicsContactPhase2D : int32 { Enter, Stay, Exit }
 
+/// Entity generations captured with a contact. Null means an unbound endpoint.
+/// Historical IDs may be dead by dispatch time; resolve liveness before use.
+struct PhysicsContactEntities2D
+{
+	public Entity a, b;
+}
+
 /// Transient, dimension-specific ECS data. These types deliberately have no
 /// [Component] authoring attribute: backend IDs and contact caches are never saved.
 struct PhysicsContactPair2D
 {
 	public PhysicsContact2D contact;
+	public PhysicsContactEntities2D entities;
 	public bool hasEndpoint;
 	public uint64 tick, enteredTick;
 }
@@ -20,6 +28,7 @@ struct PhysicsContactPair2D
 struct PhysicsContactTransition2D
 {
 	public PhysicsContact2D contact;
+	public PhysicsContactEntities2D entities;
 	public bool hasEndpoint, removed;
 	public PhysicsContactPhase2D phase;
 	public uint64 tick;
@@ -40,13 +49,14 @@ class PhysicsContacts2D
 	}
 
 	World mWorld;
+	PhysicsBodies2D mBodies;
 	Dictionary<Key, Entity> mPairs = new .() ~ delete _;
 	List<Entity> mTransitions = new .() ~ delete _;
 	List<PhysicsContact2D> mContacts = new .() ~ delete _;
 	List<PhysicsPairEvent2D> mEvents = new .() ~ delete _;
 	uint64 mTick;
 
-	public this(World world) { mWorld = world; }
+	public this(World world, PhysicsBodies2D bodies = null) { mWorld = world; mBodies = bodies; }
 	public ~this() { Clear(); }
 	public int PairCount => mPairs.Count;
 	public int TransitionCount => mTransitions.Count;
@@ -81,13 +91,26 @@ class PhysicsContacts2D
 		return true;
 	}
 
-	void Emit(Key key, PhysicsContactPhase2D phase, bool removed, Dictionary<Key, PhysicsContact2D> endpoints)
+	PhysicsContactEntities2D Resolve(Key key)
+	{
+		PhysicsContactEntities2D entities = .();
+		if (mBodies != null)
+		{
+			mBodies.TryResolve(key.a, out entities.a);
+			mBodies.TryResolve(key.b, out entities.b);
+		}
+		return entities;
+	}
+
+	void Emit(Key key, PhysicsContactPhase2D phase, bool removed, Dictionary<Key, PhysicsContact2D> endpoints,
+		PhysicsContactEntities2D entities)
 	{
 		PhysicsContactTransition2D data = .();
 		data.contact = .() { bodyA = key.a, bodyB = key.b, sensor = key.sensor ? 1 : 0 };
 		data.hasEndpoint = endpoints.TryGetValue(key, let contact);
 		if (data.hasEndpoint) data.contact = contact;
 		data.phase = phase; data.removed = removed;
+		data.entities = entities;
 		data.tick = mTick; data.sequence = (int32)mTransitions.Count;
 		let entity = mWorld.Create();
 		mWorld.Set<PhysicsContactTransition2D>(entity, data);
@@ -102,17 +125,19 @@ class PhysicsContacts2D
 		data.hasEndpoint = endpoints.TryGetValue(key, let contact);
 		if (data.hasEndpoint) data.contact = contact;
 		data.tick = mTick; data.enteredTick = mTick;
+		data.entities = Resolve(key);
 		let entity = mWorld.Create();
 		mWorld.Set<PhysicsContactPair2D>(entity, data);
 		mPairs[key] = entity;
-		Emit(key, .Enter, false, endpoints);
+		Emit(key, .Enter, false, endpoints, data.entities);
 	}
 
 	void Exit(Key key, bool removed, Dictionary<Key, PhysicsContact2D> endpoints)
 	{
 		if (mPairs.GetAndRemove(key) case .Ok(let pair))
 		{
-			Emit(key, .Exit, removed, endpoints);
+			let entities = mWorld.Get<PhysicsContactPair2D>(pair.value).entities;
+			Emit(key, .Exit, removed, endpoints, entities);
 			mWorld.Delete(pair.value);
 		}
 	}
@@ -158,8 +183,9 @@ class PhysicsContacts2D
 			let entity = mPairs[key];
 			var data = *mWorld.Get<PhysicsContactPair2D>(entity);
 			data.contact = endpoints[key]; data.hasEndpoint = true; data.tick = mTick;
+			data.entities = Resolve(key);
 			mWorld.Set<PhysicsContactPair2D>(entity,data);
-			if (data.enteredTick != mTick) Emit(key,.Stay,false,endpoints);
+			if (data.enteredTick != mTick) Emit(key,.Stay,false,endpoints,data.entities);
 		}
 		keys.Clear(); SortedKeys(mPairs,keys);
 		for (let key in keys)

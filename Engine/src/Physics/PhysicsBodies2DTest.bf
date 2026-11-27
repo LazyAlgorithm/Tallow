@@ -1,0 +1,170 @@
+using System;
+
+namespace Tallow;
+
+/// Body identity/lifetime integration, not authored planar synchronization.
+static class PhysicsBodies2DTest
+{
+	static int sFailed;
+	static void Check(bool ok, StringView what)
+	{
+		if (!ok) { sFailed++; Console.WriteLine(scope $"FAIL: D3b body-identity: {what}"); }
+	}
+
+	static void Identity()
+	{
+		let scene = scope Scene(), peer = scope Scene();
+		let actor = scene.CreateGameObject("mixed actor"), other = scene.CreateGameObject("other");
+		let foreign = peer.CreateGameObject("foreign");
+		actor.Transform.Position = .(2,3,7);
+		actor.AddComponent<BoxCollider>();
+		let rigidbody = actor.AddComponent<Rigidbody>();
+		rigidbody.useGravity = false;
+		scene.StartPlay(); peer.StartPlay();
+		if (scene.Physics2D == null || peer.Physics2D == null) { Check(false,"provider"); return; }
+		rigidbody.EnsureBody();
+		let w = scene.Physics2D;
+		PhysicsBodyDesc2D desc = .(); desc.pose.position = .(2,3);
+		let body = w.CreateBody(desc), peerBody = peer.Physics2D.CreateBody(desc);
+		desc.pose.position = .(8,3);
+		let second = w.CreateBody(desc);
+		PhysicsBodyReference2D reference = .(), duplicate = .(), foreignReference = .();
+		let version = actor.Transform.Version;
+		Check(rigidbody.HasBody && scene.Bodies2D.Bind(actor,body,out reference) == .None,
+			"bind beside actual 3D Rigidbody on the same object");
+		Check(actor.HasComponent<Rigidbody>() && actor.HasComponent<PhysicsBodyBinding2D>() &&
+			scene.World.Count<PhysicsBodyBinding2D>() == 1 && actor.Transform.Version == version,
+			"one existing entity, both data types, no pose write");
+		Check(scene.Bodies2D.TryResolve(reference,let resolved) && resolved == actor.Entity &&
+			scene.Bodies2D.ResolveGameObject(reference) == actor && scene.Bodies2D.Count == 1,
+			"scoped entity and GameObject lookup");
+		Check(scene.Bodies2D.Bind(actor,body,out duplicate) == .None && duplicate.body == reference.body &&
+			duplicate.worldGeneration == reference.worldGeneration && scene.Bodies2D.Count == 1,"idempotent bind");
+		Check(scene.Bodies2D.Bind(other,body,out duplicate) == .BodyAlreadyBound && duplicate.body == 0 &&
+			scene.Bodies2D.Bind(actor,second,out duplicate) == .ObjectAlreadyBound && duplicate.body == 0,
+			"duplicate body/object rejected atomically");
+		Check(scene.Bodies2D.Bind(foreign,body,out duplicate) == .InvalidObject &&
+			scene.Bodies2D.Bind(null,body,out duplicate) == .InvalidObject &&
+			scene.Bodies2D.Bind(other,0,out duplicate) == .InvalidBody &&
+			scene.Bodies2D.Bind(other,uint32.MaxValue,out duplicate) == .InvalidBody,"invalid objects/bodies");
+		scene.World.DeferBegin();
+		Check(scene.Bodies2D.Bind(other,second,out duplicate) == .DeferredWorld &&
+			!scene.Bodies2D.Unbind(actor.Entity,reference),"deferred mutation refused");
+		scene.World.DeferEnd();
+		Check(scene.Bodies2D.Count == 1 && scene.Bodies2D.TryResolve(reference,?),"failed calls retain original mapping");
+		Check(peer.Bodies2D.Bind(foreign,peerBody,out foreignReference) == .None &&
+			foreignReference.worldGeneration != reference.worldGeneration && !peer.Bodies2D.TryResolve(reference,?) &&
+			!scene.Bodies2D.TryResolve(foreignReference,?),"independent scene scope");
+		var foreignScope = reference; foreignScope.body = peerBody;
+		Check(!peer.Bodies2D.TryResolve(foreignScope,?) && !peer.Bodies2D.Unbind(foreign.Entity,foreignScope),
+			"foreign scope refuses even a currently bound provider ID");
+		PhysicsQueryHit2D hit = .();
+		Entity hitEntity = .Null;
+		Check(w.RaycastHit(.(-2,3),.(1,0),10,uint32.MaxValue,0,true,out hit) &&
+			scene.Bodies2D.TryResolve(hit.body,out hitEntity) && hitEntity == actor.Entity,"real query resolves planar identity");
+		Check(!scene.Bodies2D.TryResolve(second,?) && !scene.Bodies2D.TryResolve(0,?),"unbound provider bodies remain usable but unresolved");
+		Check(!scene.Bodies2D.Unbind(other.Entity,reference) && scene.Bodies2D.Unbind(actor.Entity,reference) &&
+			!scene.Bodies2D.Unbind(actor.Entity,reference) && !actor.HasComponent<PhysicsBodyBinding2D>() &&
+			w.BodyStatus(body) >= 0 && rigidbody.HasBody,"exact unbind removes only borrowed ECS mapping");
+		Check(scene.Bodies2D.Bind(actor,second,out reference) == .None,"explicit replacement");
+		let saved = scope String(); SceneSerializer.Save(scene,saved);
+		Check(!saved.Contains("PhysicsBodyBinding2D") && !saved.Contains("worldGeneration") &&
+			saved.Contains("Rigidbody"),"runtime identities excluded while authored 3D persists");
+		let old = reference;
+		scene.StopPlay();
+		Check(scene.Bodies2D.Count == 0 && !actor.HasComponent<PhysicsBodyBinding2D>() &&
+			!scene.Bodies2D.TryResolve(old,?) && !scene.Bodies2D.Unbind(actor.Entity,old),"stop retires references before provider disposal");
+		scene.StartPlay();
+		let restarted = scene.Physics2D.CreateBody(desc);
+		Check(scene.Bodies2D.Bind(actor,restarted,out reference) == .None &&
+			!scene.Bodies2D.TryResolve(old,?) && !scene.Bodies2D.Unbind(actor.Entity,old) &&
+			scene.Bodies2D.TryResolve(reference,?),"restart retires old reference");
+		var retiredScope = old; retiredScope.body = restarted;
+		Check(!scene.Bodies2D.TryResolve(retiredScope,?) && !scene.Bodies2D.Unbind(actor.Entity,retiredScope),
+			"retired scope refuses even a currently bound provider ID");
+		scene.Clear();
+		Check(scene.IsPlaying && scene.Physics2D != null && scene.Bodies2D.Count == 0 &&
+			scene.World.Count<PhysicsBodyBinding2D>() == 0 && !scene.Bodies2D.TryResolve(reference,?),"clear while playing resets mapping and provider");
+	}
+
+	static PhysicsContactTransition2D Transition(Scene scene, int index) =>
+		*scene.World.Get<PhysicsContactTransition2D>(scene.Contacts2D.TransitionAt(index));
+
+	static void ContactsAndRemoval()
+	{
+		let scene = scope Scene(); scene.StartPlay();
+		let w = scene.Physics2D;
+		if (w == null) { Check(false,"contact provider"); return; }
+		w.SetGravity(.Zero);
+		let actor = scene.CreateGameObject("actor"), sensorObject = scene.CreateGameObject("sensor");
+		PhysicsBodyDesc2D desc = .(); desc.sensor = 1;
+		let sensor = w.CreateBody(desc);
+		desc.sensor = 0; desc.motion = .Dynamic;
+		let body = w.CreateBody(desc);
+		PhysicsBodyReference2D sensorRef = .(), bodyRef = .();
+		Check(scene.Bodies2D.Bind(actor,body,out bodyRef) == .None &&
+			scene.Bodies2D.Bind(sensorObject,sensor,out sensorRef) == .None,"reverse registration order");
+		scene.FixedUpdate();
+		Check(scene.Contacts2D.TransitionCount == 1,"mapped Enter count");
+		if (scene.Contacts2D.TransitionCount == 1)
+		{
+			let enter = Transition(scene,0);
+			Check(enter.phase == .Enter && enter.contact.bodyA == sensor && enter.entities.a == sensorObject.Entity &&
+				enter.entities.b == actor.Entity,"canonical contact entities follow body order");
+		}
+		scene.FixedUpdate();
+		Check(scene.Contacts2D.TransitionCount == 1,"mapped Stay count");
+		if (scene.Contacts2D.TransitionCount == 1)
+		{
+			let stay = Transition(scene,0);
+			Check(stay.phase == .Stay && stay.entities.a == sensorObject.Entity && stay.entities.b == actor.Entity,"mapped Stay");
+		}
+		Check(scene.Bodies2D.Unbind(sensorObject.Entity,sensorRef),"unbind touching endpoint");
+		scene.FixedUpdate();
+		Check(scene.Contacts2D.TransitionCount == 1,"unbound Stay count");
+		if (scene.Contacts2D.TransitionCount == 1)
+			Check(Transition(scene,0).entities.a.IsNull && Transition(scene,0).entities.b == actor.Entity,
+				"unbound contact endpoint stays null");
+		Check(scene.Bodies2D.Bind(sensorObject,sensor,out sensorRef) == .None,"bind touching endpoint again");
+		scene.FixedUpdate();
+		Check(scene.Contacts2D.TransitionCount == 1,"rebound Stay count");
+		if (scene.Contacts2D.TransitionCount == 1)
+			Check(Transition(scene,0).entities.a == sensorObject.Entity,"Stay refreshes binding snapshot");
+		let oldEntity = actor.Entity;
+		Check(w.DestroyBody(body) && !scene.Bodies2D.TryResolve(bodyRef,?),"destroyed body immediately unresolvable");
+		scene.DestroyImmediate(actor);
+		let replacement = scene.CreateGameObject("replacement");
+		scene.FixedUpdate();
+		Check(scene.Contacts2D.TransitionCount == 1 && scene.Bodies2D.Count == 1,"removal Exit and stale binding cleanup");
+		if (scene.Contacts2D.TransitionCount == 1)
+		{
+			let exit = Transition(scene,0);
+			Check(exit.phase == .Exit && exit.removed && exit.entities.b == oldEntity &&
+				!scene.World.IsAlive(exit.entities.b) && exit.entities.b.id != replacement.Entity.id,
+				"Exit retains historical generation without resolving a replacement object");
+		}
+		let replacementBody = w.CreateBody(desc);
+		Check(scene.Bodies2D.Bind(replacement,replacementBody,out bodyRef) == .None,"bind replacement");
+		replacement.RemoveComponent<PhysicsBodyBinding2D>();
+		Check(!scene.Bodies2D.TryResolve(bodyRef,?),"external ECS removal invalidates immediately");
+		scene.Bodies2D.Prune();
+		Check(scene.Bodies2D.Count == 1 && w.BodyStatus(replacementBody) >= 0,"prune leaves borrowed native body alive");
+		Check(scene.Bodies2D.Bind(replacement,replacementBody,out bodyRef) == .None,"rebind after prune");
+		let deletedEntity = replacement.Entity;
+		scene.DestroyImmediate(replacement);
+		Check(!scene.Bodies2D.TryResolve(bodyRef,?) && !scene.World.IsAlive(deletedEntity),"deleted object rejected without dereferencing stale GameObject");
+		scene.Bodies2D.Prune();
+		Check(scene.Bodies2D.Count == 1 && w.BodyStatus(replacementBody) >= 0,"object deletion does not claim body ownership");
+		sensorObject.SetActive(false);
+		Check(scene.Bodies2D.TryResolve(sensorRef,?),"identity does not enforce authored activation policy");
+		scene.StopPlay();
+		Check(scene.Bodies2D.Count == 0 && scene.World.Count<PhysicsBodyBinding2D>() == 0,"stop cleans surviving bindings");
+	}
+
+	public static int Run()
+	{
+		sFailed = 0; Identity(); ContactsAndRemoval();
+		Console.WriteLine(scope $"D3b body-identity RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (authored synchronizer not installed)");
+		return sFailed;
+	}
+}
