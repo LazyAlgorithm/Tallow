@@ -551,6 +551,13 @@ extern "C" uint32_t tn_physics2d_slider(void* ptr, uint32_t a, uint32_t b,
     return createJoint(ptr,a,b,2,ax,ay,bx,by,0,0,0,collide,
         std::atan2(axisAy,axisAx),std::atan2(axisBy,axisBx));
 }
+extern "C" uint32_t tn_physics2d_fixed(void* ptr, uint32_t a, uint32_t b,
+    const TnPose2D* frameA, const TnPose2D* frameB, int32_t collide) {
+    if (!frameA || !frameB || !finite(frameA->angle,frameB->angle) ||
+        (collide != 0 && collide != 1)) return 0;
+    return createJoint(ptr,a,b,0,frameA->x,frameA->y,frameB->x,frameB->y,
+        0,0,0,collide,frameA->angle,frameB->angle);
+}
 extern "C" int32_t tn_physics2d_joint_controls(void* ptr, uint32_t id, const TnJointControls2D* c) {
     auto w = static_cast<World*>(ptr);
     if (!w) return 1;
@@ -623,6 +630,7 @@ extern "C" int32_t tn_physics2d_contacts(void*,TnContact2D*,int32_t) { return -1
 extern "C" int32_t tn_physics2d_pair_events(void*,TnPairEvent2D*,int32_t) { return -1; }
 extern "C" uint32_t tn_physics2d_joint(void*,uint32_t,uint32_t,int32_t,float,float,float,float,float,float,float,int32_t) { return 0; }
 extern "C" uint32_t tn_physics2d_slider(void*,uint32_t,uint32_t,float,float,float,float,float,float,float,float,int32_t) { return 0; }
+extern "C" uint32_t tn_physics2d_fixed(void*,uint32_t,uint32_t,const TnPose2D*,const TnPose2D*,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_joint_controls(void*,uint32_t,const TnJointControls2D*) { return 5; }
 extern "C" int32_t tn_physics2d_destroy_joint(void*,uint32_t) { return 0; }
 #endif

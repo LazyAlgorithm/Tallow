@@ -162,6 +162,15 @@ int32_t tn_physics2d_pair_events(void*, TnPairEvent2D*, int32_t capacity);
 uint32_t tn_physics2d_joint(void*, uint32_t a, uint32_t b, int32_t kind,
     float ax, float ay, float bx, float by, float length, float stiffness, float damping,
     int32_t collide);
+/* Fixed joint with independent body-local anchor poses (metres/radians).
+   Constrains world(bodyA)*frameA == world(bodyB)*frameB, preserving the
+   chosen relative rotation rather than forcing equal body angles. The original
+   kind=0 entrypoint uses zero local angles. Frames are borrowed for the call;
+   all fields must be finite and collide must be 0/1. Requires a dynamic endpoint.
+   Returns zero without insertion on invalid frames/handles or provider failure.
+   Main thread between solves; no pose writes or integration during creation. */
+uint32_t tn_physics2d_fixed(void*, uint32_t a, uint32_t b,
+    const TnPose2D* frameA, const TnPose2D* frameB, int32_t collide);
 /* Slider with independent body-local anchors and axes. Finite nonzero axes
    need not be unit length; their directions define each local frame's +X.
    Travel is the world anchor separation projected onto body A's world axis;

@@ -211,6 +211,12 @@ abstract class PhysicsWorld2D
 	public abstract int32 PairEvents(Span<PhysicsPairEvent2D> events);
 	public abstract uint32 CreateJoint(uint32 a, uint32 b, PhysicsJointKind2D kind, Vector2 anchorA,
 		Vector2 anchorB, float length, float stiffness, float damping, bool collide);
+	/// Independent body-local anchor poses (metres/radians). Constrains the two
+	/// world anchor poses to coincide, retaining the chosen relative body rotation.
+	/// Creation does not teleport either body. Requires a dynamic endpoint; zero
+	/// on invalid frames/handles/provider failure. Original Fixed uses zero angles.
+	public abstract uint32 CreateFixedJoint(uint32 a, uint32 b, PhysicsPose2D frameA,
+		PhysicsPose2D frameB, bool collide);
 	/// Independent body-local anchors and finite nonzero axis directions (any length).
 	/// Travel is anchor separation along A's world axis; aligned joint frames lock
 	/// relative rotation. Zero on invalid settings/handles/provider failure.

@@ -665,6 +665,53 @@ static class Physics2DTest
 		Console.WriteLine(sFailed == before ? "D3b joint-controls RESULT PASS" : "D3b joint-controls RESULT FAIL");
 	}
 
+	static void FixedFrames(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D();
+		Check(w != null, "D3b fixed frame world");
+		if (w == null) return;
+		defer delete w;
+		Check(w.SetGravity(.(0,-9.81f)), "D3b fixed frame gravity");
+		PhysicsBodyDesc2D d = .();
+		d.pose.position = .(2,3);
+		let anchor = w.CreateBody(d);
+		d.motion = .Dynamic; d.pose.position = .(3,3); d.pose.angle = Math.PI_f/2;
+		let moving = w.CreateBody(d);
+		PhysicsPose2D fa = .() { position = .(1,0), angle = Math.PI_f/2 };
+		PhysicsPose2D fb = default;
+		let joint = w.CreateFixedJoint(anchor, moving, fa, fb, false);
+		Check(joint != 0, "D3b independent fixed local frames ABI");
+		PhysicsPose2D p = default;
+		Check(w.GetPose(moving, out p) && p.position.x == 3 && p.position.y == 3 &&
+			Math.Abs(p.angle-Math.PI_f/2) < 0.0001f, "D3b fixed frame creation preserves input pose");
+		Check(w.Push(moving, 1, .(1,2)) && w.Push(moving, 3, .(1,0)), "D3b fixed frame impulses");
+		for (int i < 120) Check(w.Step(1.0f/60), "D3b fixed frame constrained step");
+		Check(w.GetPose(moving, out p) && Math.Abs(p.position.x-3) < 0.003f &&
+			Math.Abs(p.position.y-3) < 0.003f && Math.Abs(p.angle-Math.PI_f/2) < 0.003f,
+			"D3b fixed local frames retain relative pose under gravity and impulses");
+		Check(w.SetMotion(anchor, .Kinematic), "D3b fixed frame carrier transition");
+		for (int i = 1; i <= 120; i++)
+		{
+			PhysicsPose2D target = .() { position = .(2+i*0.002f,3), angle = i*0.001f };
+			Check(w.SetKinematicTarget(anchor, target) && w.Step(1.0f/60), "D3b fixed frame carrier target");
+		}
+		PhysicsPose2D carrier = default;
+		Check(w.GetPose(anchor, out carrier) && w.GetPose(moving, out p) &&
+			Math.Abs(p.position.x-carrier.position.x-Math.Cos(carrier.angle)) < 0.003f &&
+			Math.Abs(p.position.y-carrier.position.y-Math.Sin(carrier.angle)) < 0.003f &&
+			Math.Abs(p.angle-carrier.angle-Math.PI_f/2) < 0.003f,
+			"D3b fixed relative pose follows rotating kinematic anchor");
+		Check(w.CreateFixedJoint(anchor, moving, .() { angle = float.NaN }, fb, false) == 0,
+			"D3b fixed invalid frame rejection");
+		Check(w.DebugLines(8, .()) > 0 && !w.PairTouching(anchor, moving, false),
+			"D3b fixed frame debug and contact exclusion");
+		Check(w.ConfigureJoint(joint, .()) == .UnsupportedKind, "D3b fixed motor rejection");
+		Check(w.DestroyBody(moving) && !w.DestroyJoint(joint) && w.DestroyBody(anchor),
+			"D3b fixed frame endpoint teardown");
+		Console.WriteLine(sFailed == before ? "D3b fixed-frames RESULT PASS" : "D3b fixed-frames RESULT FAIL");
+	}
+
 	static void SliderAxes(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -790,6 +837,7 @@ static class Physics2DTest
 		Check(PhysicsPointForce2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b world-space point actions");
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
+		FixedFrames((PhysicsBackend2D)provider);
 		LiveSensor((PhysicsBackend2D)provider);
 		CombineRules((PhysicsBackend2D)provider);
 		LiveMaterials((PhysicsBackend2D)provider);
