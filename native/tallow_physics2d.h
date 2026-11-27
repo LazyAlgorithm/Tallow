@@ -82,6 +82,13 @@ int32_t tn_physics2d_continuous(void*, uint32_t body, int32_t enabled);
    motion transitions.
    Main thread between solves; 0 for invalid input/handle/provider failure. */
 int32_t tn_physics2d_freeze_rotation(void*, uint32_t body, int32_t enabled);
+/* Finite positive kilograms, matching configured creation's single collider.
+   Recomputes mass/inertia immediately, including for impulses before a solve.
+   Changes wake dynamics; equal values preserve sleep. Preserves pose, velocity
+   (not momentum), queued forces/targets, joints, settings, identity and events.
+   Static/kinematic bodies retain mass for a later dynamic transition.
+   Main thread between solves; 0 for invalid input/handle/provider failure. */
+int32_t tn_physics2d_mass(void*, uint32_t body, float mass);
 // Real motion changes clear velocity, forces, torque and pending target; same-type is a no-op.
 int32_t tn_physics2d_motion(void*, uint32_t, int32_t motion);
 /* Bit 0 sleeping, bit 1 CCD enabled, bit 2 dynamic, bit 3 kinematic, bit 4 fixed.

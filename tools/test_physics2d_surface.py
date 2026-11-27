@@ -39,7 +39,7 @@ def main():
         flags += ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']
         environment['ASAN_OPTIONS'] = 'detect_leaks=1:halt_on_error=1'
         environment['UBSAN_OPTIONS'] = 'halt_on_error=1'
-    for fixture in ('native', 'surface', 'filters', 'materials', 'gravity-scale', 'damping', 'continuous', 'rotation-lock', 'stub'):
+    for fixture in ('native', 'surface', 'filters', 'materials', 'gravity-scale', 'damping', 'continuous', 'rotation-lock', 'mass', 'stub'):
         binary = output / f'{fixture}-{"sanitize" if args.sanitize else "test"}'
         command = [compiler, *flags, '-Inative']
         if fixture != 'stub':

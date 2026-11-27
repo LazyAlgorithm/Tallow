@@ -21,6 +21,7 @@ int main() {
     assert(!tn_physics2d_angular_damping(nullptr,1,1));
     assert(!tn_physics2d_continuous(nullptr,1,1));
     assert(!tn_physics2d_freeze_rotation(nullptr,1,1));
+    assert(!tn_physics2d_mass(nullptr,1,1));
     TnVelocity2D velocity{1,2,3};
     assert(!tn_physics2d_velocity(nullptr,1,&velocity) && velocity.x == 0);
     assert(!tn_physics2d_set_velocity(nullptr,1,&velocity));

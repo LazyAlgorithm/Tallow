@@ -147,6 +147,13 @@ abstract class PhysicsWorld2D
 	/// still set angle. Stored through motion transitions. Main thread between
 	/// solves; false for invalid handle/provider failure.
 	public abstract bool SetFreezeRotation(uint32 body, bool enabled);
+	/// Finite positive kilograms, matching configured creation's single collider.
+	/// Immediately updates mass/inertia for subsequent impulses. Changes wake
+	/// dynamics; no-op preserves sleep. Preserves velocity (not momentum), pose,
+	/// queued forces/targets, joints, settings, identity and events. Stored through
+	/// static/kinematic transitions. Main thread between solves; false on invalid
+	/// input/handle/provider failure. Compound authoring mass distribution is pending.
+	public abstract bool SetMass(uint32 body, float mass);
 	/// Effective motion transition retains handles, shape, settings and joints;
 	/// clears velocity, forces, torque and pending target. Same-type is a no-op.
 	/// The coordinator must invalidate interpolation/rollback history separately.

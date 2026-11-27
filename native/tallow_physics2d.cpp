@@ -296,6 +296,18 @@ extern "C" int32_t tn_physics2d_freeze_rotation(void* ptr, uint32_t id, int32_t 
     // spin now; unlocking never resurrects it. Kinematic targets remain free.
     return !enabled || b->motion != 2 || r2RigidBody_SetAngvel(b->body,0,0) == R2_OK;
 }
+extern "C" int32_t tn_physics2d_mass(void* ptr, uint32_t id, float mass) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || !std::isfinite(mass) || mass <= 0) return 0;
+    const auto old = r2Collider_Mass(b->collider);
+    if (r2LastStatus() != R2_OK) return 0;
+    if (old == mass) return 1;
+    // Match the single-collider creation contract. Recompute immediately so an
+    // impulse issued before the next solve already uses the new mass/inertia.
+    return r2Collider_SetMass(b->collider,mass) == R2_OK &&
+        r2RigidBody_RecomputeMassPropertiesFromColliders(b->body) == R2_OK &&
+        (b->motion != 2 || r2RigidBody_WakeUp(b->body,1) == R2_OK);
+}
 extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || motion < 0 || motion > 2) return 0;
@@ -532,6 +544,7 @@ extern "C" int32_t tn_physics2d_linear_damping(void*,uint32_t,float) { return 0;
 extern "C" int32_t tn_physics2d_angular_damping(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_continuous(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_freeze_rotation(void*,uint32_t,int32_t) { return 0; }
+extern "C" int32_t tn_physics2d_mass(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_motion(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_status(void*,uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_velocity(void*,uint32_t,TnVelocity2D* v) { if(v) *v = {}; return 0; }

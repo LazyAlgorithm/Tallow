@@ -20,6 +20,60 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void LiveMass(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D(), reference = provider.CreateWorld2D();
+		Check(w != null && reference != null, "D3b mass worlds");
+		defer { delete w; delete reference; }
+		if (w == null || reference == null) return;
+		Check(w.SetGravity(.Zero) && reference.SetGravity(.Zero), "D3b mass gravity");
+		PhysicsBodyDesc2D d = .(); d.motion = .Dynamic; d.pose.position = .(0,10);
+		PhysicsBodySettings2D settings = .(); settings.continuous = 1;
+		let b = w.CreateConfiguredBody(d,.Zero,settings);
+		settings.mass = 4;
+		let other = reference.CreateConfiguredBody(d,.Zero,settings);
+		Check(w.Step(1.0f/60) && reference.Step(1.0f/60), "D3b mass initial solve");
+		PhysicsVelocity2D initial = .() { linear = .(3,2), angular = 4 };
+		PhysicsVelocity2D v = default, expected = default;
+		PhysicsPose2D pose = default, refPose = default;
+		Check(w.SetVelocity(b,initial) && reference.SetVelocity(other,initial) && w.Push(b,0,.(12,6)) &&
+			reference.Push(other,0,.(12,6)) && w.Push(b,2,.(5,0)) && reference.Push(other,2,.(5,0)) &&
+			w.SetMass(b,4) && w.GetVelocity(b,out v) && v.linear == initial.linear && v.angular == initial.angular &&
+			w.BodyStatus(b) == 6, "D3b mass retains motion/CCD");
+		Check(w.Push(b,1,.(8,0)) && reference.Push(other,1,.(8,0)) && w.GetVelocity(b,out v) &&
+			Math.Abs(v.linear.x-5) < 0.0001f && w.Push(b,3,.(2,0)) && reference.Push(other,3,.(2,0)),
+			"D3b mass immediate impulse/inertia");
+		for (int i < 3)
+			Check(w.Step(1.0f/60) && reference.Step(1.0f/60) && w.GetPose(b,out pose) && reference.GetPose(other,out refPose) &&
+				w.GetVelocity(b,out v) && reference.GetVelocity(other,out expected) &&
+				(pose.position-refPose.position).Length < 0.0001f && Math.Abs(pose.angle-refPose.angle) < 0.0001f &&
+				(v.linear-expected.linear).Length < 0.0001f && Math.Abs(v.angular-expected.angular) < 0.0001f,
+				"D3b mass creation equivalence/force retention");
+		Check(w.SleepOperation(b,0) && !w.SetMass(b,0) && !w.SetMass(b,-1) && !w.SetMass(0,1) &&
+			!w.SetMass(other,1) && !reference.SetMass(b,1) && w.SleepOperation(b,2), "D3b mass validation/isolation");
+		for (int i < 3)
+			Check(w.SetMass(b,4) && w.Step(1.0f/60) && w.SleepOperation(b,2), "D3b mass no-op sleep");
+		Check(w.SetMass(b,2) && !w.SleepOperation(b,2), "D3b mass changes wake");
+		Check(w.SetMotion(b,.Kinematic) && w.SetKinematicTarget(b,.() { position = .(5,7), angle = 0.8f }) &&
+			w.SetMass(b,4) && w.Step(1.0f/60) && w.GetPose(b,out pose) &&
+			pose.position == Vector2(5,7) && Math.Abs(pose.angle-0.8f) < 0.0001f &&
+			w.SetMotion(b,.Dynamic) && w.Push(b,1,.(8,0)) && w.GetVelocity(b,out v) && Math.Abs(v.linear.x-2) < 0.0001f,
+			"D3b mass pending target/dynamic transition");
+		Check(w.SetVelocity(b,.()) && w.GetPose(b,out pose), "D3b mass stop before sensor");
+		d.motion = .Static; d.sensor = 1; d.pose = pose;
+		let sensor = w.CreateBody(d);
+		PhysicsPairEvent2D[4] events = default;
+		Check(w.Step(1.0f/60) && w.PairEvents(events) == 1 && events[0].started == 1 && events[0].sensor == 1 &&
+			w.SetMass(b,2) && w.SetMass(b,4) && w.PrepareQueries() && w.RefreshContacts() &&
+			w.PairEvents(events) == 1 && w.PairTouching(b,sensor,true), "D3b mass events/refresh");
+		PhysicsQueryHit2D hit = default;
+		Check(w.RaycastHit(.(2,7),.(1,0),6,uint32.MaxValue,0,false,out hit) && hit.body == b,
+			"D3b mass query identity");
+		Check(w.DestroyBody(b) && !w.SetMass(b,1) && w.DestroyBody(sensor) && reference.DestroyBody(other), "D3b mass teardown");
+		Console.WriteLine(sFailed == before ? "D3b live-mass RESULT PASS" : "D3b live-mass RESULT FAIL");
+	}
+
 	static void LiveRotationLock(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -571,6 +625,7 @@ static class Physics2DTest
 		SliderAxes((PhysicsBackend2D)provider);
 		LiveMaterials((PhysicsBackend2D)provider);
 		LiveContinuous((PhysicsBackend2D)provider);
+		LiveMass((PhysicsBackend2D)provider);
 		LiveRotationLock((PhysicsBackend2D)provider);
 		LiveDamping((PhysicsBackend2D)provider);
 		LiveGravityScale((PhysicsBackend2D)provider);
