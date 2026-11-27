@@ -248,6 +248,71 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b world-save-io RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void HeldStandIns(StringView dir)
+	{
+		let scene = scope Scene();
+		scene.Environment.streaming = true;
+		scene.Environment.streamCellSize = 100;
+		let root = scene.CreateGameObject("Held mesh root");
+		root.Transform.Position = .(12,3,14);
+		root.Transform.LocalScale = .(2,1,3);
+		let child = scene.CreateGameObject("Held mesh child");
+		child.Transform.SetParent(root.Transform, false);
+		child.Transform.LocalPosition = .(2,1,3);
+		let renderer = child.AddComponent<MeshRenderer>();
+		renderer.mesh.Set("builtin:cube"); renderer.color = .(0.2f,0.6f,0.8f,1);
+		let hidden = scene.CreateGameObject("Inactive mesh");
+		hidden.Transform.SetParent(root.Transform, false);
+		hidden.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
+		hidden.SetActive(false);
+		let path = scope $"{dir}/held-mesh.tscene";
+		Check(SceneSerializer.SaveToFile(scene, path), "save loaded mesh reference");
+		let streamer = WorldStreaming.Of(scene);
+		let key = WorldStreamer.Key(0,0);
+		let reference = scope String();
+		Check(File.ReadAllText(streamer.StandInFile(key, .. scope .()), reference) case .Ok && !reference.IsEmpty,
+			"read loaded stand-in reference");
+		let rootId = root.Id;
+		streamer.Unload(scene, key, true);
+		let before = streamer.SaveState(); defer delete before;
+		// A non-render component with bogus fields must never be loaded or validated
+		// by the projection. Its original text must still be written without loss.
+		before.held[key].Append("component Tallow.Rigidbody enabled 1\nfield mass 0\n");
+		streamer.RestoreState(before);
+		let projection = scope Scene();
+		Check(SceneSerializer.LoadStandInObjects(projection, before.held[key]) &&
+			projection.Components<Rigidbody>(.. scope .()).Count == 0 && projection.FindById(rootId) != null,
+			"render projection preserves ids and excludes physics components");
+		let copy = scope $"{dir}/held-mesh-copy.tscene";
+		let folder = scope $"{dir}/held-mesh-copy.cells";
+		Check(Directory.CreateDirectory(folder) case .Ok, "create held mesh destination");
+		let standIn = scope $"{folder}/0_0.standin.tmesh";
+		Check(Directory.CreateDirectory(standIn) case .Ok, "block held mesh replacement");
+		Refused(scene, copy);
+		Check(!File.Exists(copy) && scene.FindById(rootId) == null, "held mesh failure never activates objects or publishes main");
+		Directory.Delete(standIn).IgnoreError();
+		Write(standIn, "stale destination");
+		Check(SceneSerializer.SaveToFile(scene, copy), "held mesh Save As retry succeeds");
+		Bytes(standIn, reference);
+		Bytes(scope $"{folder}/0_0.tcell", before.held[key]);
+		Check(scene.FindById(rootId) == null && streamer.Loaded.Count == 0 && !streamer.IsHeld(key),
+			"held bake does not activate objects or loaded membership");
+		let reopened = scope Scene();
+		Check(SceneSerializer.LoadFromFile(reopened, copy), "reopen held mesh world");
+		let reloaded = WorldStreaming.Of(reopened);
+		reloaded.ShowAllStandIns(reopened);
+		Check(reloaded.HasStandIn(reopened, key), "reopened held mesh has visible stand-in");
+		// Same-path save must remove stale geometry when held content has no meshes.
+		Check(streamer.LoadNow(scene, key), "activate held mesh for removal");
+		let loaded = scene.FindById(rootId);
+		Check(loaded != null, "held root identity retained");
+		if (loaded != null) scene.DestroyImmediate(loaded);
+		let empty = scene.CreateGameObject("No mesh"); empty.Transform.Position = .(12,0,14);
+		streamer.Unload(scene, key, true);
+		Check(SceneSerializer.SaveToFile(scene, copy) && !File.Exists(standIn), "held mesh-free save removes stale stand-in");
+		Console.WriteLine(scope $"D3b held-standins RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -256,6 +321,7 @@ static class WorldSavePreflightTest
 		defer Directory.DelTree(dir);
 		Saves(dir);
 		IOFailures(dir);
+		HeldStandIns(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

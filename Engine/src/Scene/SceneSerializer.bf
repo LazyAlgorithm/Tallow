@@ -467,6 +467,15 @@ static class SceneSerializer
 		return true;
 	}
 
+	/// Stand-in baking needs only hierarchy, pose and saved mesh settings. Never
+	/// instantiate scripts, physics or other components just to save held content.
+	public static bool LoadStandInObjects(Scene scene, StringView text)
+	{
+		if (!SceneFormat.Accept(text, var major)) return false;
+		LoadInternal(scene, text, major, false, false, null, true);
+		return true;
+	}
+
 	/// Adds a copy of saved objects with fresh ids and returns the first (root) object.
 	public static GameObject Instantiate(Scene scene, StringView text)
 	{
@@ -497,7 +506,7 @@ static class SceneSerializer
 		}
 	}
 
-	static GameObject LoadInternal(Scene scene, StringView text, int32 major, bool clear, bool remap, List<GameObject> made = null)
+	static GameObject LoadInternal(Scene scene, StringView text, int32 major, bool clear, bool remap, List<GameObject> made = null, bool standInOnly = false)
 	{
 		// During play, nothing read here wakes until every field and reference is in.
 		scene.HoldWakes();
@@ -558,6 +567,7 @@ static class SceneSerializer
 			}
 		}
 
+		bool standInFields = false;
 		for (let rawLine in text.Split('\n'))
 		{
 			tokens.Clear();
@@ -565,6 +575,13 @@ static class SceneSerializer
 			if (tokens.Count == 0)
 				continue;
 			let key = tokens[0];
+			if (standInOnly)
+			{
+				if (key != "field")
+					standInFields = key == "component" && tokens.Count >= 4 && tokens[1] == "Tallow.MeshRenderer";
+				if (key != "object" && key != "transform" &&
+					!(key == "component" && standInFields) && !(key == "field" && standInFields)) continue;
+			}
 			if (missing != null)
 			{
 				if (key == "field")

@@ -319,7 +319,14 @@ class WorldStreamer
 		}
 		for (let (key, held) in mHeld)
 		{
-			if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", held)) return false;
+			// Bake from an isolated render-only projection. Loading the fragment into
+			// the live scene would consume held state and run unrelated validation.
+			let snapshot = scope Scene();
+			if (!SceneSerializer.LoadStandInObjects(snapshot, held)) return false;
+			let roots = scope List<GameObject>();
+			for (let root in snapshot.Roots) roots.Add(root);
+			if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", held) ||
+				!WriteStandIn(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh", roots)) return false;
 			cells.Add(key);
 		}
 		for (let key in mCells)
