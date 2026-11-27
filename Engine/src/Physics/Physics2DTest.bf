@@ -144,6 +144,7 @@ static class Physics2DTest
 		Check(PhysicsPoseTest.Run((PhysicsBackend2D)provider) == 0, "D3b shared pose mathematics");
 		Check(PhysicsMotionTest.Run() == 0, "D3b effective 3D body motion");
 		Check(PhysicsStepTest.Run() == 0, "D3b split 3D fixed-step facade");
+		Check(PhysicsFollowerWakeTest.Run() == 0, "D3b Jolt changed follower peer activation");
 		Check(PhysicsContactProbeTest.Run() == 0, "D3b Jolt endpoint contact probe");
 		Check(PhysicsContactStreamTest.Run() == 0, "D3b Jolt ordered rigid pair stream");
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");

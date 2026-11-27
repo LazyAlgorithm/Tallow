@@ -152,6 +152,34 @@ abstract class PhysicsBackendWorld
 		for (let contact in snapshot) into.Add(contact);
 		return true;
 	}
+	/// Optional explicit activation after follower movement. Validate the full
+	/// batch before mutation; return sleeping dynamics awakened, or -1 for any
+	/// invalid/stale/removed/soft body or unsupported provider. Static/kinematic
+	/// and already-active bodies are unchanged, including their sleep timers.
+	/// Main thread between solves, excluding structural mutation; no integration,
+	/// contact dispatch or cache invalidation. Native-created rigids are supported.
+	public virtual int32 WakeRigidBodies(Span<uint32> bodies) => -1;
+
+	/// Conservative wake policy for contacts involving changed followers ONLY.
+	/// Supply before AND after endpoint snapshots: leaving support must wake a
+	/// sleeper just as entering overlap does. Sensors do not exert support.
+	/// Uses geometry, not listener validation; may wake a listener-rejected pair.
+	/// Caller must retain these bodies until completion; stale IDs fail the batch.
+	/// Call once after all snapshot reads succeed, then invalidate follower caches
+	/// separately. This is not a contact refresh or a Scene coordinator.
+	public int32 WakeContactPeers(Span<PhysicsBodyContact> before, Span<PhysicsBodyContact> after)
+	{
+		let ids = scope HashSet<uint32>();
+		for (let contact in before)
+			if (contact.sensor == 0) { ids.Add(contact.bodyA); ids.Add(contact.bodyB); }
+		for (let contact in after)
+			if (contact.sensor == 0) { ids.Add(contact.bodyA); ids.Add(contact.bodyB); }
+		let sorted = scope List<uint32>();
+		for (let id in ids) sorted.Add(id);
+		sorted.Sort();
+		return WakeRigidBodies(.(sorted.Ptr,sorted.Count));
+	}
+
 	/// Invalidates cached solver contacts involving a post-solve follower for
 	/// the next integration. Main thread, between steps only. No integration,
 	/// activation, event dispatch or endpoint reconciliation. Sleepers remain

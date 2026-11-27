@@ -29,6 +29,13 @@ int32_t tn_physics_probe_body_contacts(JPH_PhysicsSystem* world, uint32_t body,
 // including native-created bodies and sleepers. Excludes soft/removed bodies.
 // Same stable-membership interval and count/buffer/error contract as the probe.
 int32_t tn_physics_rigid_body_ids(JPH_PhysicsSystem* world, uint32_t* ids, int32_t capacity);
+// Explicit post-follower activation, separate from the read-only probe. Validate
+// the entire batch before changing activity. IDs must be current broad-phase
+// rigid bodies in this world; static/kinematic/already-active bodies are no-ops.
+// Returns the number of sleeping dynamics awakened, -1 on invalid input. Does
+// not reset already-active sleep timers, integrate, invalidate caches or emit
+// contact callbacks. Main thread between solves, no structural mutation.
+int32_t tn_physics_wake_rigid_bodies(JPH_PhysicsSystem* world, const uint32_t* ids, int32_t count);
 #ifdef __cplusplus
 }
 #endif

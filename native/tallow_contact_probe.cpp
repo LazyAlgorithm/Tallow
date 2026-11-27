@@ -138,3 +138,25 @@ extern "C" int32_t tn_physics_probe_body_contacts(JPH_PhysicsSystem* world, uint
     if (capacity > 0) std::copy_n(contacts.begin(), std::min(count, capacity), output);
     return count;
 }
+
+extern "C" int32_t tn_physics_wake_rigid_bodies(JPH_PhysicsSystem* world, const uint32_t* ids, int32_t count) {
+    if (!world || count < 0 || (count > 0 && !ids)) return -1;
+    auto* system = reinterpret_cast<JoltcSystem*>(world)->physicsSystem;
+    if (!system) return -1;
+    std::vector<JPH::BodyID> sleeping;
+    // Preflight even ignored motion types. A stale generation anywhere must
+    // not leave a partly awakened world on failure. Structural mutation is
+    // excluded by the caller for this entire operation.
+    for (int32_t i = 0; i < count; ++i) {
+        if (ids[i] == UINT32_MAX) return -1;
+        const JPH::BodyID id(ids[i]);
+        JPH::BodyLockRead lock(system->GetBodyLockInterface(), id);
+        if (!lock.SucceededAndIsInBroadPhase() || lock.GetBody().IsSoftBody()) return -1;
+        const auto& body = lock.GetBody();
+        if (body.IsDynamic() && !body.IsActive()) sleeping.push_back(id);
+    }
+    std::sort(sleeping.begin(), sleeping.end());
+    sleeping.erase(std::unique(sleeping.begin(), sleeping.end()), sleeping.end());
+    if (!sleeping.empty()) system->GetBodyInterface().ActivateBodies(sleeping.data(), static_cast<int>(sleeping.size()));
+    return static_cast<int32_t>(sleeping.size());
+}

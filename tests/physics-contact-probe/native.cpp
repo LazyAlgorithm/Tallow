@@ -166,6 +166,61 @@ static void RigidMembership(const JPH_Shape* sphere) {
     w.system->GetBodyInterface().RemoveBody(soft); w.system->GetBodyInterface().DestroyBody(soft);
 }
 
+static void WakeBatch(const JPH_Shape* sphere, JPH_JobSystem* jobs) {
+    World w;
+    auto fixed=w.Add(sphere,{0,0,0},JPH_MotionType_Static,0);
+    auto follower=w.Add(sphere,{5,0,0},JPH_MotionType_Kinematic);
+    auto peer=w.Add(sphere,{10,0,0});
+    auto untouched=w.Add(sphere,{15,0,0});
+    JPH_BodyInterface_DeactivateBody(w.bodies,follower);
+    JPH_BodyInterface_DeactivateBody(w.bodies,peer);
+    JPH_BodyInterface_DeactivateBody(w.bodies,untouched);
+    const auto before=w.State(); const auto callbacks=w.listener.calls;
+    uint32_t batch[]={fixed,follower,peer,peer,UINT32_MAX};
+    REQUIRE(tn_physics_wake_rigid_bodies(nullptr,batch,4)==-1);
+    REQUIRE(tn_physics_wake_rigid_bodies(w.world,nullptr,1)==-1);
+    REQUIRE(tn_physics_wake_rigid_bodies(w.world,batch,-1)==-1);
+    REQUIRE(tn_physics_wake_rigid_bodies(w.world,batch,5)==-1 && w.State()==before);
+    REQUIRE(tn_physics_wake_rigid_bodies(w.world,nullptr,0)==0 && w.State()==before);
+    REQUIRE(tn_physics_wake_rigid_bodies(w.world,batch,4)==1);
+    REQUIRE(JPH_BodyInterface_IsActive(w.bodies,peer));
+    REQUIRE(!JPH_BodyInterface_IsActive(w.bodies,untouched) && !JPH_BodyInterface_IsActive(w.bodies,follower));
+    JPH_RVec3 p{}; JPH_BodyInterface_GetPosition(w.bodies,peer,&p);
+    JPH_Vec3 v{}; JPH_BodyInterface_GetLinearVelocity(w.bodies,peer,&v);
+    REQUIRE(p.x==10 && p.y==0 && p.z==0 && v.x==0 && v.y==0 && v.z==0 && w.listener.calls==callbacks);
+    const auto active=w.State();
+    for (int i=0;i<20;++i) REQUIRE(tn_physics_wake_rigid_bodies(w.world,batch,4)==0 && w.State()==active);
+    // Already-active bodies must not have their elapsed sleep timer reset.
+    JPH_Vec3 zero{}; JPH_PhysicsSystem_SetGravity(w.world,&zero);
+    for (int i=0;i<20;++i) REQUIRE(JPH_PhysicsSystem_Update(w.world,1.0f/60,1,jobs)==0);
+    const auto elapsed=w.State();
+    REQUIRE(tn_physics_wake_rigid_bodies(w.world,batch,4)==0 && w.State()==elapsed);
+    World independent; auto alias=independent.Add(sphere,{100,0,0});
+    JPH_BodyInterface_DeactivateBody(independent.bodies,alias);
+    REQUIRE(alias==fixed && tn_physics_wake_rigid_bodies(w.world,&alias,1)==0);
+    REQUIRE(!JPH_BodyInterface_IsActive(independent.bodies,alias));
+    JPH_BodyInterface_DeactivateBody(w.bodies,peer);
+    JPH_BodyInterface_RemoveBody(w.bodies,follower);
+    const auto removed=w.State();
+    REQUIRE(tn_physics_wake_rigid_bodies(w.world,batch,4)==-1 && w.State()==removed);
+    JPH_BodyInterface_AddBody(w.bodies,follower,JPH_Activation_DontActivate);
+    w.Remove(follower); auto replacement=w.Add(sphere,{5,0,0},JPH_MotionType_Kinematic);
+    REQUIRE(replacement!=follower && tn_physics_wake_rigid_bodies(w.world,batch,4)==-1);
+    REQUIRE(!JPH_BodyInterface_IsActive(w.bodies,peer));
+    batch[1]=replacement; REQUIRE(tn_physics_wake_rigid_bodies(w.world,batch,4)==1);
+    // Soft bodies are rejected even when preceded by a valid sleeper.
+    auto shared=JPH::SoftBodySharedSettings::sCreateCube(2,0.5f);
+    JPH::SoftBodyCreationSettings settings(shared,JPH::RVec3(50,0,0),JPH::Quat::sIdentity(),1);
+    auto soft=w.system->GetBodyInterface().CreateAndAddSoftBody(settings,JPH::EActivation::DontActivate);
+    REQUIRE(!soft.IsInvalid());
+    JPH_BodyInterface_DeactivateBody(w.bodies,peer);
+    uint32_t softBatch[]={peer,soft.GetIndexAndSequenceNumber()};
+    const auto softState=w.State();
+    REQUIRE(tn_physics_wake_rigid_bodies(w.world,softBatch,2)==-1 && w.State()==softState);
+    w.system->GetBodyInterface().RemoveBody(soft); w.system->GetBodyInterface().DestroyBody(soft);
+    REQUIRE(w.listener.calls==callbacks);
+}
+
 static void FiltersAndBuffers(const JPH_Shape* sphere) {
     World w;
     auto a=w.Add(sphere,{0,0,0},JPH_MotionType_Kinematic);
@@ -256,6 +311,7 @@ int main() {
     FiltersAndBuffers(reinterpret_cast<JPH_Shape*>(sphere)); ShapesAndMotion(reinterpret_cast<JPH_Shape*>(sphere));
     OffsetAndMesh(reinterpret_cast<JPH_Shape*>(sphere));
     RigidMembership(reinterpret_cast<JPH_Shape*>(sphere));
+    WakeBatch(reinterpret_cast<JPH_Shape*>(sphere),jobs);
     JPH_Shape_Destroy(reinterpret_cast<JPH_Shape*>(sphere)); JPH_JobSystem_Destroy(jobs); JPH_Shutdown();
     std::puts("D3b Jolt endpoint contact probe PASS (no event reconciliation/coordinator)");
 }

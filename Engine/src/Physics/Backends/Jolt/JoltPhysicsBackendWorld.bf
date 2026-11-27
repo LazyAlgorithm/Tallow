@@ -270,6 +270,9 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 	public override int32 RigidBodyIds(Span<uint32> into) =>
 		Jolt.tn_physics_rigid_body_ids(mSystem, into.Ptr, (int32)into.Length);
 
+	public override int32 WakeRigidBodies(Span<uint32> bodies) =>
+		Jolt.tn_physics_wake_rigid_bodies(mSystem, bodies.Ptr, (int32)bodies.Length);
+
 	public override bool InvalidateBodyContacts(uint32 bodyId)
 	{
 		PhysicsMotion motion;
