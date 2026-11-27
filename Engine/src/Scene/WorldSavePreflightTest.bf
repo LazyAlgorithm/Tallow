@@ -103,10 +103,13 @@ static class WorldSavePreflightTest
 		File.Delete(cell).IgnoreError();
 		Refused(scene, path); Refused(scene, fresh);
 		Write(cell, oldCell);
-		Check(SceneSerializer.SaveToFile(scene, path) && scene.FindById(firstId) != null && scene.FindById(moved.Id) == moved,
-			"valid save merges original unloaded contents with moved object");
+		Check(SceneSerializer.SaveToFile(scene, path) && scene.FindById(firstId) == null && scene.FindById(moved.Id) == moved &&
+			streamer.IsHeld(key) && !streamer.Loaded.Contains(key),
+			"valid save merges offline contents without activating them");
 		let added = streamer.CellsAdded;
-		Check(streamer.LoadNow(scene, key) && streamer.CellsAdded == added, "already loaded retry is idempotent");
+		Check(streamer.LoadNow(scene, key) && scene.FindById(firstId) != null && streamer.CellsAdded == added + 1,
+			"explicit load activates only the offline residents");
+		Check(streamer.LoadNow(scene, key) && streamer.CellsAdded == added + 1, "already loaded retry is idempotent");
 		scene.DestroyImmediate(moved);
 
 		// Held editor content must survive format rejection from both loading paths.
@@ -629,6 +632,113 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b cell-hierarchy RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void OfflineMerges(StringView dir)
+	{
+		for (let held in bool[](false, true))
+		{
+			let scene = scope Scene();
+			scene.Environment.streaming = true; scene.Environment.streamCellSize = 100;
+			scene.SerializedFormat = 1;
+			let folder = scene.CreateGameObject("Merge folder"); folder.IsFolder = true;
+			let resident = scene.CreateGameObject("Offline resident", folder.Transform);
+			resident.Transform.LocalPosition = .(2,3,2);
+			resident.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
+			resident.AddComponent<Rigidbody>();
+			let residentId = resident.Id;
+			let mover = scene.CreateGameObject("Live newcomer"); mover.Transform.Position = .(210,5,10);
+			mover.AddComponent<MeshRenderer>().mesh.Set("builtin:sphere");
+			mover.AddComponent<Rigidbody>();
+			let moverId = mover.Id;
+			let path = scope $"{dir}/merge-{held}.tscene";
+			Check(SceneSerializer.SaveToFile(scene, path), "create offline merge fixture");
+			let stream = WorldStreaming.Of(scene);
+			let key = WorldStreamer.Key(0,0);
+			let oldKey = WorldStreamer.Key(2,0);
+			if (held) resident.Transform.LocalPosition = .(4,6,4);
+			stream.Unload(scene, key, held);
+			stream.ShiftOrigin(scene, .(100,20,-200));
+			mover.Transform.Position = .(10,7,10) - stream.Origin;
+			let before = scope String(); SceneSerializer.Save(scene, before);
+			let added = stream.CellsAdded; let removed = stream.CellsRemoved;
+			let nextId = scene.NextId;
+
+			let originalCell = scope String(); File.ReadAllText(stream.CellFile(key, .. scope .()), originalCell).IgnoreError();
+			let originalStandIn = stream.StandInFile(key, .. scope .());
+			File.Delete(originalStandIn).IgnoreError();
+			Check(Directory.CreateDirectory(originalStandIn) case .Ok, "block in-place merged stand-in");
+			Refused(scene, path);
+			Bytes(stream.CellFile(key, .. scope .()), originalCell);
+			Directory.Delete(originalStandIn).IgnoreError();
+			let destination = scope $"{dir}/merge-copy-{held}.tscene";
+			let blocked = scope $"{dir}/merge-copy-{held}.cells/0_0.standin.tmesh";
+			Check(Directory.CreateDirectory(blocked) case .Ok, "block merged stand-in destination");
+			Refused(scene, destination);
+			Check(scene.FindById(residentId) == null && scene.Components<Rigidbody>(.. scope .()).Count == 1,
+				"failed merge never activates offline physics components");
+			Check(!File.Exists(destination), "failed merge never publishes main");
+			Directory.Delete(blocked).IgnoreError();
+			Check(SceneSerializer.SaveToFile(scene, destination), "retry isolated offline merge");
+			let after = scope String(); SceneSerializer.Save(scene, after);
+			Check(before == after && scene.FindById(residentId) == null && scene.FindById(moverId) == mover &&
+				scene.NextId == nextId && stream.CellsAdded == added && stream.CellsRemoved == removed &&
+				scene.Components<Rigidbody>(.. scope .()).Count == 1,
+				"successful merge preserves live identities, poses, counters and physics membership");
+			Check(stream.IsHeld(key) && !stream.Loaded.Contains(key) && !stream.Cells.Contains(oldKey),
+				"partial cell retains offline residents and retires vacated cell");
+			let merged = scope String(); File.ReadAllText(stream.CellFile(key, .. scope .()), merged).IgnoreError();
+			let formatError = SceneFormat.Read(merged, var major);
+			Check(formatError == .None && major == 1 &&
+				merged.Contains("Offline resident") && merged.Contains("Live newcomer"),
+				"merged document contains both objects and one valid schema header");
+			let mesh = scope String(); File.ReadAllText(stream.StandInFile(key, .. scope .()), mesh).IgnoreError();
+			Check(!mesh.IsEmpty, "merged stand-in includes offline and live geometry");
+			Check(SceneSerializer.SaveToFile(scene, destination), "repeat partial save without duplication");
+			Bytes(stream.CellFile(key, .. scope .()), merged);
+
+			stream.ShowAllStandIns(scene);
+			Check(stream.HasStandIn(scene, key), "partial cell has an offline-only stand-in");
+			if (stream.[Friend]mStandIns.TryGetValue(key, let standInId))
+			{
+				let model = scene.FindById(standInId).GetComponent<ModelMesh>();
+				Check(model && !model.Edit.faces.IsEmpty, "partial stand-in uses common owned ModelMesh");
+				if (model) for (let position in model.Edit.positions)
+					Check(position.x < 8, "offline-only mesh excludes already-live newcomer geometry");
+			}
+			stream.[Friend]HideStandIn(scene, key);
+			let snapshot = stream.SaveState(); defer delete snapshot;
+			stream.RestoreState(snapshot);
+			// Unload the newcomer while residents are still offline; both must survive.
+			stream.Unload(scene, key, true);
+			Check(scene.FindById(moverId) == null && stream.IsHeld(key), "unload partial live portion");
+			Check(SceneSerializer.SaveToFile(scene, destination) && stream.LoadNow(scene, key),
+				"save and activate both portions after partial unload");
+			Check(scene.FindById(residentId)?.Transform.Parent == folder.Transform && scene.FindById(moverId) != null &&
+				scene.FindById(residentId)?.Transform.LocalPosition == (held ? Vector3(4,6,4) : Vector3(2,3,2)) &&
+				scene.Components<Rigidbody>(.. scope .()).Count == 2,
+				"held edits, parent, ids and bodies retained exactly once");
+			Check(SceneSerializer.SaveToFile(scene, destination), "save activated merged reference");
+			FolderMesh(stream.StandInFile(key, .. scope .()), mesh);
+			let reopened = scope Scene();
+			Check(SceneSerializer.LoadFromFile(reopened, destination) && WorldStreaming.Of(reopened).LoadNow(reopened, key) &&
+				reopened.FindById(residentId) != null && reopened.FindById(moverId)?.Transform.Position == Vector3(10,7,10),
+				"reopen merged save with canonical origin coordinates");
+			// Loading only the offline residents into an already partial live scene.
+			stream.Unload(scene, key, false);
+			let newcomer = scene.CreateGameObject("Second newcomer"); newcomer.Transform.Position = .(11,8,11) - stream.Origin;
+			Check(SceneSerializer.SaveToFile(scene, destination) && stream.LoadNow(scene, key) &&
+				scene.FindById(residentId) != null && scene.FindById(moverId) != null && !stream.IsHeld(key) &&
+				scene.FindById(newcomer.Id) == newcomer, "partial activation loads residents without duplicating live newcomer");
+		}
+		// Header composition keeps opaque serialized fields and promotes schema zero.
+		let legacy = scope String("cell 0 0\nobject 901 parent 0 active 1 name \"Legacy\"\n");
+		let composed = WorldStreamer.[Friend]AppendCellText(legacy,
+			"format 1 0\nobject 902 parent 0 active 1 name \"Versioned\"\ncomponent Future.Type enabled 1\nfield opaque \"retained\"\n");
+		let formatError = SceneFormat.Read(legacy, var version);
+		Check(composed && formatError == .None && version == 1 && legacy.Contains("field opaque \"retained\""),
+			"merge promotes legacy header and retains opaque component text");
+		Console.WriteLine(scope $"D3b offline-merges RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -642,6 +752,7 @@ static class WorldSavePreflightTest
 		HeldFolders(dir);
 		UnloadedStandIns(dir);
 		CellHierarchy(dir);
+		OfflineMerges(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}
