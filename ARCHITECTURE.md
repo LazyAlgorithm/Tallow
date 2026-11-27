@@ -96,6 +96,15 @@
 - Coordinate system is left-handed with +X right, +Y up, +Z forward and clockwise mesh fronts. Native `Matrix4` is column-major with column vectors (`Projection * View * Model * v`). Managed gameplay uses `System.Numerics` and Tallow's math extensions (`Engine/src/Math/Matrix4.bf`, `Engine/src/Render/Mesh.bf`, `Managed/Tallow.API/MathExtensions.cs`).
 - GPU-driven drawing requires Vulkan or Metal, compute and indirect draw support, and loaded backend shaders. Retain ordinary rendering for pending clusters, unsupported materials, moving vertices, viewmodels, capture/planar views, and unsupported devices (`Engine/src/Render/GpuDriven.bf`, `Engine/src/Render/RenderViewGpu.bf`).
 
+## Planar collider preparation
+
+`Engine/src/Physics/PhysicsColliderTransform2D.bf` prepares local box, circle and
+capsule geometry against the shared Transform without writing it. It validates
+the full world basis, scales primitive dimensions and signed offsets, and returns
+typed errors for invalid or unsupported frames/scales. It is a helper for the
+pending authored 2D synchronizer; it does not register or disable colliders or
+install pose ownership. See [coverage and limits](docs/2d-suite/evidence/d3b/collider-transform.md).
+
 ## Planned mixed-dimension contract
 
 The accepted [D2 GameObject/ECS contract](docs/2d-suite/architecture.md) defines
