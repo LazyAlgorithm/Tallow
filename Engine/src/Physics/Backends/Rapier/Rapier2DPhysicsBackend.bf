@@ -37,6 +37,26 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_pair(void* world, uint32 a, uint32 b, int32 sensor);
 	[CLink] public static extern uint32 tn_physics2d_ray(void* world, float x, float y, float dx, float dy,
 		float distance, out float hitDistance);
+	[CLink] public static extern uint32 tn_physics2d_create(void* world, PhysicsPose2D* pose, int32 motion, int32 shape,
+		float hx, float hy, float radius, int32 sensor, float cx, float cy, PhysicsBodySettings2D* settings);
+	[CLink] public static extern int32 tn_physics2d_motion(void* world, uint32 body, int32 motion);
+	[CLink] public static extern int32 tn_physics2d_status(void* world, uint32 body);
+	[CLink] public static extern int32 tn_physics2d_velocity(void* world, uint32 body, out PhysicsVelocity2D velocity);
+	[CLink] public static extern int32 tn_physics2d_set_velocity(void* world, uint32 body, PhysicsVelocity2D* velocity);
+	[CLink] public static extern int32 tn_physics2d_push(void* world, uint32 body, int32 operation, float x, float y);
+	[CLink] public static extern int32 tn_physics2d_sleep(void* world, uint32 body, int32 operation);
+	[CLink] public static extern int32 tn_physics2d_target(void* world, uint32 body, PhysicsPose2D* pose);
+	[CLink] public static extern int32 tn_physics2d_ray_hit(void* world, float x, float y, float dx, float dy,
+		float distance, uint32 mask, uint32 exclude, int32 sensors, out PhysicsQueryHit2D hit);
+	[CLink] public static extern int32 tn_physics2d_query_shape(void* world, PhysicsPose2D* pose, int32 shape,
+		float hx, float hy, float radius, float dx, float dy, float distance, uint32 mask, uint32 exclude,
+		int32 sensors, PhysicsQueryHit2D* hits, int32 capacity);
+	[CLink] public static extern int32 tn_physics2d_debug_lines(void* world, uint32 mode, PhysicsDebugLine2D* lines, int32 capacity);
+	[CLink] public static extern int32 tn_physics2d_contacts(void* world, PhysicsContact2D* contacts, int32 capacity);
+	[CLink] public static extern uint32 tn_physics2d_joint(void* world, uint32 a, uint32 b, int32 kind,
+		float ax, float ay, float bx, float by, float length, float stiffness, float damping, int32 collide);
+	[CLink] public static extern int32 tn_physics2d_destroy_joint(void* world, uint32 joint);
+
 }
 
 class Rapier2DPhysicsWorld : PhysicsWorld2D
@@ -49,6 +69,41 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 	public override uint32 CreateBody(PhysicsBodyDesc2D d) => Rapier2DNative.tn_physics2d_body(mWorld,
 		d.pose.position.x, d.pose.position.y, d.pose.angle, (int32)d.motion, (int32)d.shape,
 		d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor);
+	public override uint32 CreateConfiguredBody(PhysicsBodyDesc2D d, Vector2 center, PhysicsBodySettings2D settings)
+	{
+		var p = d.pose; var config = settings;
+		return Rapier2DNative.tn_physics2d_create(mWorld, &p, (int32)d.motion, (int32)d.shape,
+			d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor, center.x, center.y, &config);
+	}
+	public override bool SetMotion(uint32 body, PhysicsMotion motion) => Rapier2DNative.tn_physics2d_motion(mWorld, body, (int32)motion) == 1;
+	public override int32 BodyStatus(uint32 body) => Rapier2DNative.tn_physics2d_status(mWorld, body);
+	public override bool GetVelocity(uint32 body, out PhysicsVelocity2D velocity) => Rapier2DNative.tn_physics2d_velocity(mWorld, body, out velocity) == 1;
+	public override bool SetVelocity(uint32 body, PhysicsVelocity2D velocity)
+	{
+		var v = velocity; return Rapier2DNative.tn_physics2d_set_velocity(mWorld, body, &v) == 1;
+	}
+	public override bool Push(uint32 body, int32 operation, Vector2 value) => Rapier2DNative.tn_physics2d_push(mWorld, body, operation, value.x, value.y) == 1;
+	public override bool SleepOperation(uint32 body, int32 operation) => Rapier2DNative.tn_physics2d_sleep(mWorld, body, operation) == 1;
+	public override bool SetKinematicTarget(uint32 body, PhysicsPose2D pose)
+	{
+		var p = pose; return Rapier2DNative.tn_physics2d_target(mWorld, body, &p) == 1;
+	}
+	public override bool RaycastHit(Vector2 o, Vector2 d, float distance, uint32 mask, uint32 exclude, bool sensors,
+		out PhysicsQueryHit2D hit) => Rapier2DNative.tn_physics2d_ray_hit(mWorld, o.x, o.y, d.x, d.y, distance, mask, exclude, sensors ? 1 : 0, out hit) == 1;
+	public override int32 QueryShape(PhysicsBodyDesc2D d, Vector2 direction, float distance, uint32 mask,
+		uint32 exclude, bool sensors, Span<PhysicsQueryHit2D> hits)
+	{
+		var p = d.pose;
+		return Rapier2DNative.tn_physics2d_query_shape(mWorld, &p, (int32)d.shape, d.halfExtents.x, d.halfExtents.y,
+			d.radius, direction.x, direction.y, distance, mask, exclude, sensors ? 1 : 0, hits.Ptr, (int32)hits.Length);
+	}
+	public override int32 DebugLines(uint32 mode, Span<PhysicsDebugLine2D> lines) => Rapier2DNative.tn_physics2d_debug_lines(mWorld, mode, lines.Ptr, (int32)lines.Length);
+	public override int32 Contacts(Span<PhysicsContact2D> contacts) => Rapier2DNative.tn_physics2d_contacts(mWorld, contacts.Ptr, (int32)contacts.Length);
+	public override uint32 CreateJoint(uint32 a, uint32 b, PhysicsJointKind2D kind, Vector2 anchorA,
+		Vector2 anchorB, float length, float stiffness, float damping, bool collide) =>
+		Rapier2DNative.tn_physics2d_joint(mWorld, a, b, (int32)kind, anchorA.x, anchorA.y, anchorB.x, anchorB.y, length, stiffness, damping, collide ? 1 : 0);
+	public override bool DestroyJoint(uint32 joint) => Rapier2DNative.tn_physics2d_destroy_joint(mWorld, joint) == 1;
+
 	public override bool DestroyBody(uint32 body) => Rapier2DNative.tn_physics2d_destroy(mWorld, body) == 1;
 	public override bool GetPose(uint32 body, out PhysicsPose2D pose) => Rapier2DNative.tn_physics2d_pose(mWorld, body, out pose) == 1;
 	public override bool SetPose(uint32 body, PhysicsPose2D pose) { var p = pose; return Rapier2DNative.tn_physics2d_set_pose(mWorld, body, &p) == 1; }

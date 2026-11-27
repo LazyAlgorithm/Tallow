@@ -18,6 +18,50 @@ int32_t tn_physics2d_step(void*, float dt);
 int32_t tn_physics2d_refresh(void*, int32_t contacts);
 int32_t tn_physics2d_pair(void*, uint32_t a, uint32_t b, int32_t sensor);
 uint32_t tn_physics2d_ray(void*, float x, float y, float dx, float dy, float distance, float* hitDistance);
+/* D3b additive ABI. All descriptors are borrowed only for the call. Motion uses
+   engine values Static=0, Kinematic=1, Dynamic=2. Angles are radians.
+   Shapes: box=0 (hx/hy half size), circle=1, capsule Y=2
+   (hy half straight section); radius applies to circle and capsule. */
+typedef struct TnBodySettings2D {
+    float mass, gravityScale, linearDamping, angularDamping, friction, restitution;
+    uint32_t membership, mask;
+    int32_t allowSleep, continuous, freezeRotation;
+} TnBodySettings2D;
+typedef struct TnVelocity2D { float x, y, angular; } TnVelocity2D;
+typedef struct TnQueryHit2D { uint32_t body; float distance, x, y, nx, ny; } TnQueryHit2D;
+typedef struct TnContact2D { uint32_t a, b; float x, y, nx, ny, impulse; int32_t sensor; } TnContact2D;
+/* Settings apply atomically at creation; size/surface edits rebuild a body. */
+uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t shape,
+    float hx, float hy, float radius, int32_t sensor, float cx, float cy,
+    const TnBodySettings2D* settings);
+int32_t tn_physics2d_motion(void*, uint32_t, int32_t motion);
+/* Bit 0 sleeping, bit 1 CCD enabled, bit 2 dynamic, bit 3 kinematic, bit 4 fixed.
+   -1 for an invalid handle. */
+int32_t tn_physics2d_status(void*, uint32_t);
+int32_t tn_physics2d_velocity(void*, uint32_t, TnVelocity2D*);
+int32_t tn_physics2d_set_velocity(void*, uint32_t, const TnVelocity2D*);
+/* operation: force=0, impulse=1, torque=2, angular impulse=3. Forces last one tick. */
+int32_t tn_physics2d_push(void*, uint32_t, int32_t operation, float x, float y);
+/* operation: sleep=0, wake=1, is sleeping=2. */
+int32_t tn_physics2d_sleep(void*, uint32_t, int32_t operation);
+int32_t tn_physics2d_target(void*, uint32_t, const TnPose2D*);
+int32_t tn_physics2d_ray_hit(void*, float x, float y, float dx, float dy, float distance,
+    uint32_t mask, uint32_t exclude, int32_t sensors, TnQueryHit2D*);
+/* Circle/box/capsule overlap (distance=0) or cast; returned count can exceed capacity. */
+int32_t tn_physics2d_query_shape(void*, const TnPose2D*, int32_t shape, float hx, float hy,
+    float radius, float dx, float dy, float distance, uint32_t mask, uint32_t exclude,
+    int32_t sensors, TnQueryHit2D* hits, int32_t capacity);
+typedef struct TnDebugLine2D { float ax, ay, bx, by; } TnDebugLine2D;
+/* World XY segments; mode bits: shapes=1, body axes=2, joints=8, solver=16,
+   contacts=32, AABBs=64. Caller chooses display color and presentation Z. */
+int32_t tn_physics2d_debug_lines(void*, uint32_t mode, TnDebugLine2D*, int32_t capacity);
+/* Current contacts and triggers; count can exceed capacity. */
+int32_t tn_physics2d_contacts(void*, TnContact2D*, int32_t capacity);
+/* Local anchors, kind: fixed=0, hinge=1, slider=2, rope=3, spring=4. */
+uint32_t tn_physics2d_joint(void*, uint32_t a, uint32_t b, int32_t kind,
+    float ax, float ay, float bx, float by, float length, float stiffness, float damping,
+    int32_t collide);
+int32_t tn_physics2d_destroy_joint(void*, uint32_t);
 #ifdef __cplusplus
 }
 #endif

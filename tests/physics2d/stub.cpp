@@ -10,6 +10,21 @@ int main() {
     assert(!tn_physics2d_gravity(nullptr,0,0)); assert(!tn_physics2d_step(nullptr,0.01f));
     assert(!tn_physics2d_refresh(nullptr,0)); assert(!tn_physics2d_pair(nullptr,1,2,1));
     float distance = 1; assert(!tn_physics2d_ray(nullptr,0,0,0,-1,1,&distance) && distance == 0);
+    TnBodySettings2D settings{};
+    assert(!tn_physics2d_create(nullptr,&p,2,0,1,1,1,0,0,0,&settings));
+    assert(!tn_physics2d_motion(nullptr,1,2)); assert(tn_physics2d_status(nullptr,1) == -1);
+    TnVelocity2D velocity{1,2,3};
+    assert(!tn_physics2d_velocity(nullptr,1,&velocity) && velocity.x == 0);
+    assert(!tn_physics2d_set_velocity(nullptr,1,&velocity));
+    assert(!tn_physics2d_push(nullptr,1,0,1,1)); assert(!tn_physics2d_sleep(nullptr,1,1));
+    assert(!tn_physics2d_target(nullptr,1,&p));
+    TnQueryHit2D hit{1,2,3,4,5,6};
+    assert(!tn_physics2d_ray_hit(nullptr,0,0,0,-1,10,UINT32_MAX,0,1,&hit) && hit.body == 0);
+    assert(tn_physics2d_query_shape(nullptr,&p,0,1,1,1,0,0,0,UINT32_MAX,0,1,&hit,1) == -1);
+    assert(tn_physics2d_contacts(nullptr,nullptr,0) == -1);
+    assert(tn_physics2d_debug_lines(nullptr,1,nullptr,0) == -1);
+    assert(!tn_physics2d_joint(nullptr,1,2,0,0,0,0,0,1,1,1,0));
+    assert(!tn_physics2d_destroy_joint(nullptr,1));
     tn_physics2d_free(nullptr);
-    std::puts("D3a stub PASS: unavailable provider, all ABI entrypoints link and fail safely");
+    std::puts("D3b stub PASS: unavailable provider, all ABI entrypoints link and fail safely");
 }

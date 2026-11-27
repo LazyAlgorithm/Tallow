@@ -85,3 +85,16 @@ clicks and all non-Linux target runs remain pending; selector setters, disk
 serialization and real scene transition behavior are tested headlessly.
 
 Executed commands and evidence: [D3a verification](evidence/d3a/execution.md).
+
+## D3b provider checkpoint (incomplete)
+
+The planar contract now also provides configured box/circle/capsule bodies,
+velocity/forces, sleep, CCD, body-type changes and kinematic targets, masked
+ray/overlap/cast queries, typed endpoint contacts, five joint types and debug
+line extraction. These are provider primitives; ECS authoring, shared Transform
+ownership, C# surface and persistence remain unfinished. Run native host checks
+with `python3 tools/test_physics2d_surface.py --sanitize`.
+
+Full contact refresh is also guarded while motion changes or inserted joints
+await integration. The accepted D2 follower/pose policy is not implemented by
+this checkpoint. See [D3b evidence and remaining gates](evidence/d3b/execution.md).

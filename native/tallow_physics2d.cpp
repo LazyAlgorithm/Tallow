@@ -1,6 +1,7 @@
 #include "tallow_physics2d.h"
 #ifdef TALLOW_RAPIER2D
 #include "rapier.h"
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <limits>
@@ -8,10 +9,12 @@
 #include <vector>
 
 namespace {
-struct Body { R2RigidBodyHandle body; R2ColliderHandle collider; };
+struct Body { R2RigidBodyHandle body; R2ColliderHandle collider; int32_t motion; };
+struct Joint { R2ImpulseJointHandle handle; uint32_t a, b; };
 struct World {
     R2World* raw;
     std::unordered_map<uint32_t, Body> bodies;
+    std::unordered_map<uint32_t, Joint> joints;
     bool pendingInsert = false;
     bool stepped = false;
 };
@@ -36,7 +39,7 @@ extern "C" void* tn_physics2d_new() {
     auto raw = r2NewWorld();
     if (!raw) return nullptr;
     if (r2SetGravity(raw, {0, -9.81f}) != R2_OK) { r2FreeWorld(raw); return nullptr; }
-    return new World{raw, {}, false, false};
+    return new World{raw, {}, {}, false, false};
 }
 extern "C" void tn_physics2d_free(void* ptr) {
     auto w = static_cast<World*>(ptr);
@@ -46,27 +49,33 @@ extern "C" uint32_t tn_physics2d_body(void* ptr, float x, float y, float angle, 
                                       int32_t shape, float hx, float hy, float radius, int32_t sensor) {
     auto w = static_cast<World*>(ptr);
     if (!w || !finite(x,y) || !std::isfinite(angle) || motion < 0 || motion > 2 ||
-        shape < 0 || shape > 1 || (shape == 0 && (!finite(hx,hy) || hx <= 0 || hy <= 0)) ||
-        (shape == 1 && (!std::isfinite(radius) || radius <= 0))) return 0;
+        shape < 0 || shape > 2 || (shape == 0 && (!finite(hx,hy) || hx <= 0 || hy <= 0)) ||
+        (shape != 0 && (!std::isfinite(radius) || radius <= 0)) ||
+        (shape == 2 && (!std::isfinite(hy) || hy < 0))) return 0;
     auto id = nextId.fetch_add(1);
     if (id > std::numeric_limits<uint32_t>::max()) return 0;
     auto body = motion == 2 ? r2DynamicRigidBodyDesc() :
                 motion == 1 ? r2KinematicPositionBasedRigidBodyDesc() : r2FixedRigidBodyDesc();
     body.position.translation = {x,y}; body.position.rotation.angle = angle;
-    auto collider = shape == 0 ? r2CuboidColliderDesc({hx,hy}) : r2BallColliderDesc(radius);
+    auto collider = shape == 0 ? r2CuboidColliderDesc({hx,hy}) :
+                    shape == 1 ? r2BallColliderDesc(radius) : r2CapsuleYColliderDesc(hy,radius);
     collider.isSensor = sensor != 0;
+    collider.userData.low = id;
     collider.activeCollisionTypes |= R2_COLLISION_TYPES_KINEMATIC_FIXED;
     auto bh = r2InsertRigidBody(w->raw, &body);
     if (r2LastStatus() != R2_OK) return 0;
     auto ch = r2InsertCollider(bh, &collider);
     if (r2LastStatus() != R2_OK) { r2RemoveRigidBody(bh, 1); return 0; }
-    w->bodies.emplace(static_cast<uint32_t>(id), Body{bh,ch});
+    w->bodies.emplace(static_cast<uint32_t>(id), Body{bh,ch,motion});
     w->pendingInsert = true;
     return static_cast<uint32_t>(id);
 }
 extern "C" int32_t tn_physics2d_destroy(void* ptr, uint32_t id) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || r2RemoveRigidBody(b->body, 1) != R2_OK) return 0;
+    for (auto it = w->joints.begin(); it != w->joints.end();) {
+        if (it->second.a == id || it->second.b == id) it = w->joints.erase(it); else ++it;
+    }
     w->bodies.erase(id); return 1;
 }
 extern "C" int32_t tn_physics2d_pose(void* ptr, uint32_t id, TnPose2D* pose) {
@@ -91,6 +100,11 @@ extern "C" int32_t tn_physics2d_step(void* ptr, float dt) {
     auto w = static_cast<World*>(ptr);
     if (!w || !std::isfinite(dt) || dt <= 0 || r2SetTimeStep(w->raw, dt) != R2_OK ||
         r2Step(w->raw, nullptr, nullptr) != R2_OK) return 0;
+    // Rapier user forces persist until reset; engine AddForce lasts one fixed tick.
+    for (auto& item : w->bodies) {
+        r2RigidBody_ResetForces(item.second.body, 0);
+        r2RigidBody_ResetTorques(item.second.body, 0);
+    }
     w->pendingInsert = false; w->stepped = true; return 1;
 }
 extern "C" int32_t tn_physics2d_refresh(void* ptr, int32_t contacts) {
@@ -133,6 +147,202 @@ extern "C" uint32_t tn_physics2d_ray(void* ptr, float x, float y, float dx, floa
     }
     return 0;
 }
+
+namespace {
+uint32_t bodyId(World* w, R2ColliderHandle collider) {
+    auto id = r2Collider_UserData(collider).low;
+    return r2LastStatus() == R2_OK && id <= UINT32_MAX && find(w,static_cast<uint32_t>(id)) ? static_cast<uint32_t>(id) : 0;
+}
+R2Bool RAPIER_CALL queryLayer(void* mask, const R2ReadContext* read, R2ColliderHandle collider) {
+    return (*static_cast<const uint32_t*>(mask) & r2ReadCollider_CollisionGroups(read,collider).memberships) != 0;
+}
+R2QueryOptions queryOptions(World* w, const uint32_t* mask, uint32_t exclude, int32_t sensors) {
+    auto q = r2DefaultQueryOptions();
+    q.filter.flags = sensors ? 0 : R2_QUERY_EXCLUDE_SENSORS;
+    // A query's layer mask selects membership independently of the collider's
+    // physical pair mask (a noncolliding collider must remain queryable).
+    q.predicate = queryLayer; q.userData = const_cast<uint32_t*>(mask);
+    if (auto b = find(w,exclude)) q.filter.exclude_rigid_body = b->body;
+    return q;
+}
+}
+extern "C" uint32_t tn_physics2d_create(void* ptr, const TnPose2D* pose, int32_t motion,
+    int32_t shape, float hx, float hy, float radius, int32_t sensor, float cx, float cy,
+    const TnBodySettings2D* settings) {
+    auto w = static_cast<World*>(ptr);
+    if (!w || !pose || !settings || !finite(cx,cy) || !finite(pose->x,pose->y) ||
+        !std::isfinite(pose->angle) || motion < 0 || motion > 2 || shape < 0 || shape > 2 ||
+        !std::isfinite(settings->mass) || settings->mass <= 0 ||
+        !std::isfinite(settings->gravityScale) ||
+        !finite(settings->linearDamping,settings->angularDamping) || settings->linearDamping < 0 || settings->angularDamping < 0 ||
+        !finite(settings->friction,settings->restitution) || settings->friction < 0 || settings->restitution < 0 || settings->restitution > 1 ||
+        (shape == 0 && (!finite(hx,hy) || hx <= 0 || hy <= 0)) ||
+        (shape != 0 && (!std::isfinite(radius) || radius <= 0)) ||
+        (shape == 2 && (!std::isfinite(hy) || hy < 0))) return 0;
+    auto id = nextId.fetch_add(1); if (id > UINT32_MAX) return 0;
+    auto d = motion == 2 ? r2DynamicRigidBodyDesc() : motion == 1 ? r2KinematicPositionBasedRigidBodyDesc() : r2FixedRigidBodyDesc();
+    d.position.translation = {pose->x,pose->y}; d.position.rotation.angle = pose->angle;
+    d.gravityScale = settings->gravityScale; d.linearDamping = settings->linearDamping;
+    d.angularDamping = settings->angularDamping; d.canSleep = settings->allowSleep != 0;
+    d.ccdEnabled = settings->continuous != 0; d.lockedAxes = settings->freezeRotation ? R2_AXES_MASK_ANG_Z : 0;
+    auto c = shape == 0 ? r2CuboidColliderDesc({hx,hy}) : shape == 1 ? r2BallColliderDesc(radius) : r2CapsuleYColliderDesc(hy,radius);
+    c.position.translation = {cx,cy}; c.isSensor = sensor != 0; c.userData.low = id;
+    c.massMode = R2_MASS_TOTAL; c.mass = settings->mass;
+    c.friction = settings->friction; c.restitution = settings->restitution;
+    c.collisionGroups = {settings->membership,settings->mask,0};
+    c.activeCollisionTypes = (R2_COLLISION_TYPES_DEFAULT | R2_COLLISION_TYPES_KINEMATIC_KINEMATIC | R2_COLLISION_TYPES_KINEMATIC_FIXED | R2_COLLISION_TYPES_FIXED_FIXED);
+    auto bh = r2InsertRigidBody(w->raw,&d); if (r2LastStatus() != R2_OK) return 0;
+    auto ch = r2InsertCollider(bh,&c);
+    if (r2LastStatus() != R2_OK) { r2RemoveRigidBody(bh,1); return 0; }
+    w->bodies.emplace(static_cast<uint32_t>(id),Body{bh,ch,motion});
+    w->pendingInsert = true; return static_cast<uint32_t>(id);
+}
+extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
+    auto w = static_cast<World*>(ptr); auto b = find(w,id);
+    if (!b || motion < 0 || motion > 2) return 0;
+    if (b->motion == motion) return 1;
+    auto type = motion == 2 ? R2_DYNAMIC : motion == 1 ? R2_KINEMATIC_POSITION_BASED : R2_FIXED;
+    if (r2RigidBody_SetBodyType(b->body,type,1) != R2_OK) return 0;
+    b->motion = motion; w->pendingInsert = true; return 1;
+}
+extern "C" int32_t tn_physics2d_status(void* ptr, uint32_t id) {
+    auto b = find(static_cast<World*>(ptr),id); if (!b) return -1;
+    return (r2RigidBody_IsSleeping(b->body) ? 1 : 0) | (r2RigidBody_IsCcdEnabled(b->body) ? 2 : 0) |
+        (b->motion == 2 ? 4 : b->motion == 1 ? 8 : 16);
+}
+extern "C" int32_t tn_physics2d_velocity(void* ptr, uint32_t id, TnVelocity2D* out) {
+    if (out) *out = {};
+    auto b = find(static_cast<World*>(ptr),id); if (!b || !out) return 0;
+    auto v = r2RigidBody_Linvel(b->body); auto a = r2RigidBody_Angvel(b->body);
+    if (r2LastStatus() != R2_OK) return 0;
+    *out = {v.x,v.y,a}; return 1;
+}
+extern "C" int32_t tn_physics2d_set_velocity(void* ptr, uint32_t id, const TnVelocity2D* v) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || !v || !finite(v->x,v->y) || !std::isfinite(v->angular) || b->motion != 2) return 0;
+    return r2RigidBody_SetLinvel(b->body,{v->x,v->y},1) == R2_OK && r2RigidBody_SetAngvel(b->body,v->angular,1) == R2_OK;
+}
+extern "C" int32_t tn_physics2d_push(void* ptr, uint32_t id, int32_t op, float x, float y) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || b->motion != 2 || !finite(x,y)) return 0;
+    if (op == 0) return r2RigidBody_AddForce(b->body,{x,y},1) == R2_OK;
+    if (op == 1) return r2RigidBody_ApplyImpulse(b->body,{x,y},1) == R2_OK;
+    if (op == 2) return r2RigidBody_AddTorque(b->body,x,1) == R2_OK;
+    if (op == 3) return r2RigidBody_ApplyTorqueImpulse(b->body,x,1) == R2_OK;
+    return 0;
+}
+extern "C" int32_t tn_physics2d_sleep(void* ptr, uint32_t id, int32_t op) {
+    auto b = find(static_cast<World*>(ptr),id); if (!b || b->motion != 2) return 0;
+    if (op == 0) return r2RigidBody_Sleep(b->body) == R2_OK;
+    if (op == 1) return r2RigidBody_WakeUp(b->body,1) == R2_OK;
+    if (op == 2) return r2RigidBody_IsSleeping(b->body);
+    return 0;
+}
+extern "C" int32_t tn_physics2d_target(void* ptr, uint32_t id, const TnPose2D* p) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || b->motion != 1 || !p || !finite(p->x,p->y) || !std::isfinite(p->angle)) return 0;
+    R2Pose pose{}; pose.translation = {p->x,p->y}; pose.rotation.angle = p->angle;
+    return r2RigidBody_SetNextKinematicPosition(b->body,pose) == R2_OK;
+}
+extern "C" int32_t tn_physics2d_ray_hit(void* ptr, float x, float y, float dx, float dy, float distance,
+    uint32_t mask, uint32_t exclude, int32_t sensors, TnQueryHit2D* out) {
+    if (out) *out = {};
+    auto w = static_cast<World*>(ptr);
+    if (!w || !out || !finite(x,y) || !finite(dx,dy) || !std::isfinite(distance) || distance <= 0 ||
+        std::abs(dx*dx+dy*dy-1) > 0.001f || (exclude && !find(w,exclude)) || !tn_physics2d_refresh(ptr,0)) return 0;
+    auto options = queryOptions(w,&mask,exclude,sensors);
+    auto h = r2CastRay(w->raw,&options,{x,y},{dx,dy},distance,1);
+    if (r2LastStatus() != R2_OK) return 0;
+    *out = {bodyId(w,h.collider),h.time_of_impact,x+dx*h.time_of_impact,y+dy*h.time_of_impact,h.normal.x,h.normal.y};
+    return out->body != 0;
+}
+extern "C" int32_t tn_physics2d_query_shape(void* ptr, const TnPose2D* p, int32_t shape, float hx, float hy,
+    float radius, float dx, float dy, float distance, uint32_t mask, uint32_t exclude, int32_t sensors,
+    TnQueryHit2D* hits, int32_t capacity) {
+    auto w = static_cast<World*>(ptr);
+    if (!w || !p || capacity < 0 || (capacity && !hits) || !finite(p->x,p->y) || !std::isfinite(p->angle) ||
+        !finite(dx,dy) || !std::isfinite(distance) || distance < 0 || shape < 0 || shape > 2 ||
+        (shape == 0 && (!finite(hx,hy) || hx <= 0 || hy <= 0)) ||
+        (shape != 0 && (!std::isfinite(radius) || radius <= 0)) ||
+        (shape == 2 && (!std::isfinite(hy) || hy < 0)) ||
+        (distance > 0 && std::abs(dx*dx+dy*dy-1) > 0.001f) ||
+        (exclude && !find(w,exclude)) || !tn_physics2d_refresh(ptr,0)) return -1;
+    auto s = shape == 0 ? r2CuboidSharedShape({hx,hy}) : shape == 1 ? r2BallSharedShape(radius) :
+             r2CapsuleSharedShape({0,-hy},{0,hy},radius);
+    if (!s) return -1;
+    auto options = queryOptions(w,&mask,exclude,sensors);
+    R2Pose pose{}; pose.translation = {p->x,p->y}; pose.rotation.angle = p->angle;
+    int count = 0;
+    if (distance == 0) {
+        auto n = r2IntersectShape(w->raw,&options,pose,s,nullptr,0);
+        std::vector<R2ColliderHandle> found(n);
+        r2IntersectShape(w->raw,&options,pose,s,found.data(),n);
+        if (r2LastStatus() == R2_OK) {
+            count = static_cast<int>(n);
+            for (int i=0; i<count && i<capacity; ++i) hits[i] = {bodyId(w,found[i]),0,p->x,p->y,0,0};
+        } else count = -1;
+    } else {
+        auto cast = r2DefaultShapeCastOptions(); cast.max_time_of_impact = distance;
+        auto h = r2CastShape(w->raw,&options,pose,{dx,dy},s,cast);
+        if (r2LastStatus() == R2_OK) {
+            count = 1;
+            if (capacity) hits[0] = {bodyId(w,h.collider),h.time_of_impact,h.witness1.x,h.witness1.y,h.normal1.x,h.normal1.y};
+        } else if (r2LastStatus() != R2_NOT_FOUND) count = -1;
+    }
+    r2FreeSharedShape(s); return count;
+}
+extern "C" int32_t tn_physics2d_debug_lines(void* ptr, uint32_t mode, TnDebugLine2D* out, int32_t capacity) {
+    auto w = static_cast<World*>(ptr);
+    if (!w || capacity < 0 || (capacity && !out) || (mode & ~127u)) return -1;
+    auto n = r2DebugRender(w->raw,mode,nullptr,0);
+    if (r2LastStatus() != R2_OK || n > INT32_MAX) return -1;
+    std::vector<R2DebugLine> lines(std::min(n,static_cast<size_t>(capacity)));
+    r2DebugRender(w->raw,mode,lines.data(),lines.size());
+    if (r2LastStatus() != R2_OK && r2LastStatus() != R2_BUFFER_TOO_SMALL) return -1;
+    for (size_t i=0; i<lines.size(); ++i) out[i] = {lines[i].a.x,lines[i].a.y,lines[i].b.x,lines[i].b.y};
+    return static_cast<int32_t>(n);
+}
+extern "C" int32_t tn_physics2d_contacts(void* ptr, TnContact2D* out, int32_t capacity) {
+    auto w = static_cast<World*>(ptr); if (!w || capacity < 0 || (capacity && !out)) return -1;
+    auto n = r2ActiveContactSummaries(w->raw,0,nullptr,0);
+    std::vector<R2ContactSummary> contacts(n);
+    r2ActiveContactSummaries(w->raw,0,contacts.data(),n);
+    if (r2LastStatus() != R2_OK) return -1;
+    int count = 0;
+    for (const auto& c : contacts) {
+        auto pair = r2ContactPair(c.collider1,c.collider2);
+        if (count < capacity) out[count] = {bodyId(w,c.collider1),bodyId(w,c.collider2),c.point.x,c.point.y,c.normal.x,c.normal.y,pair.total_impulse_magnitude,0};
+        ++count;
+    }
+    n = r2IntersectionPairs(w->raw,nullptr,0);
+    std::vector<R2IntersectionPair> sensors(n); r2IntersectionPairs(w->raw,sensors.data(),n);
+    if (r2LastStatus() != R2_OK) return -1;
+    for (const auto& c : sensors) if (c.intersecting) {
+        if (count < capacity) out[count] = {bodyId(w,c.collider1),bodyId(w,c.collider2),0,0,0,0,0,1};
+        ++count;
+    }
+    return count;
+}
+extern "C" uint32_t tn_physics2d_joint(void* ptr, uint32_t a, uint32_t b, int32_t kind,
+    float ax, float ay, float bx, float by, float length, float stiffness, float damping, int32_t collide) {
+    auto w = static_cast<World*>(ptr); auto ba = find(w,a); auto bb = find(w,b);
+    if (!ba || !bb || a == b || kind < 0 || kind > 4 || !finite(ax,ay) || !finite(bx,by) ||
+        !finite(length,stiffness) || !std::isfinite(damping) || length < 0 || stiffness < 0 || damping < 0 ||
+        (ba->motion != 2 && bb->motion != 2)) return 0;
+    auto desc = kind == 0 ? r2FixedJointDesc() : kind == 1 ? r2RevoluteJointDesc() :
+                kind == 2 ? r2PrismaticJointDesc({1,0}) : kind == 3 ? r2RopeJointDesc(length) : r2SpringJointDesc(length,stiffness,damping);
+    desc.localFrame1.translation = {ax,ay}; desc.localFrame2.translation = {bx,by}; desc.contactsEnabled = collide != 0;
+    auto id = nextId.fetch_add(1); if (id > UINT32_MAX) return 0;
+    auto h = r2InsertImpulseJoint(ba->body,bb->body,&desc); if (r2LastStatus() != R2_OK) return 0;
+    w->joints.emplace(static_cast<uint32_t>(id),Joint{h,a,b}); w->pendingInsert = true;
+    return static_cast<uint32_t>(id);
+}
+extern "C" int32_t tn_physics2d_destroy_joint(void* ptr, uint32_t id) {
+    auto w = static_cast<World*>(ptr); if (!w) return 0;
+    auto it = w->joints.find(id); if (it == w->joints.end()) return 0;
+    if (r2RemoveImpulseJoint(it->second.handle,1) != R2_OK) return 0;
+    w->joints.erase(it); return 1;
+}
 #else
 // Builds without a target archive keep the provider unlisted, with every symbol linkable.
 extern "C" int32_t tn_physics2d_available() { return 0; }
@@ -147,4 +357,18 @@ extern "C" int32_t tn_physics2d_step(void*,float) { return 0; }
 extern "C" int32_t tn_physics2d_refresh(void*,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_pair(void*,uint32_t,uint32_t,int32_t) { return 0; }
 extern "C" uint32_t tn_physics2d_ray(void*,float,float,float,float,float,float* d) { if (d) *d = 0; return 0; }
+extern "C" uint32_t tn_physics2d_create(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*) { return 0; }
+extern "C" int32_t tn_physics2d_motion(void*,uint32_t,int32_t) { return 0; }
+extern "C" int32_t tn_physics2d_status(void*,uint32_t) { return -1; }
+extern "C" int32_t tn_physics2d_velocity(void*,uint32_t,TnVelocity2D* v) { if(v) *v = {}; return 0; }
+extern "C" int32_t tn_physics2d_set_velocity(void*,uint32_t,const TnVelocity2D*) { return 0; }
+extern "C" int32_t tn_physics2d_push(void*,uint32_t,int32_t,float,float) { return 0; }
+extern "C" int32_t tn_physics2d_sleep(void*,uint32_t,int32_t) { return 0; }
+extern "C" int32_t tn_physics2d_target(void*,uint32_t,const TnPose2D*) { return 0; }
+extern "C" int32_t tn_physics2d_ray_hit(void*,float,float,float,float,float,uint32_t,uint32_t,int32_t,TnQueryHit2D* h) { if(h) *h = {}; return 0; }
+extern "C" int32_t tn_physics2d_query_shape(void*,const TnPose2D*,int32_t,float,float,float,float,float,float,uint32_t,uint32_t,int32_t,TnQueryHit2D*,int32_t) { return -1; }
+extern "C" int32_t tn_physics2d_debug_lines(void*,uint32_t,TnDebugLine2D*,int32_t) { return -1; }
+extern "C" int32_t tn_physics2d_contacts(void*,TnContact2D*,int32_t) { return -1; }
+extern "C" uint32_t tn_physics2d_joint(void*,uint32_t,uint32_t,int32_t,float,float,float,float,float,float,float,int32_t) { return 0; }
+extern "C" int32_t tn_physics2d_destroy_joint(void*,uint32_t) { return 0; }
 #endif

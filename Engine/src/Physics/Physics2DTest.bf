@@ -20,6 +20,51 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	// Verify the expanded provider ABI through Beef's real CRepr types, not just C++ callers.
+	static void ProviderSurface(PhysicsBackend2D provider)
+	{
+		let w = provider.CreateWorld2D();
+		Check(w != null, "D3b create provider world");
+		if (w == null) return;
+		defer delete w;
+		Check(w.SetGravity(.Zero), "D3b provider gravity");
+		PhysicsBodyDesc2D d = .(); d.motion = .Dynamic; d.shape = .Circle;
+		PhysicsBodySettings2D config = .(); config.mass = 2; config.continuous = 1;
+		let ball = w.CreateConfiguredBody(d, .Zero, config);
+		Check(ball != 0 && (w.BodyStatus(ball) & 6) == 6, "D3b mass/CCD descriptor ABI");
+		PhysicsVelocity2D v = default;
+		Check(w.Push(ball, 1, .(4,0)) && w.GetVelocity(ball, out v) && Math.Abs(v.linear.x - 2) < 0.001f,
+			"D3b impulse and velocity ABI");
+		Check(w.SetVelocity(ball, .() { linear = .(3,0), angular = 1 }), "D3b velocity setter ABI");
+		Check(w.Step(1.0f/60) && w.GetVelocity(ball, out v) && Math.Abs(v.angular - 1) < 0.001f,
+			"D3b angular scalar ABI");
+		Check(w.SleepOperation(ball, 0) && w.SleepOperation(ball, 2) && w.SleepOperation(ball, 1), "D3b sleep ABI");
+		Check(w.SetMotion(ball, .Kinematic) && !w.Push(ball, 1, .(1,0)), "D3b kinematic force rejection");
+		PhysicsPose2D target = .() { position = .(4,3), angle = 0.7f };
+		PhysicsPose2D p = default;
+		Check(w.SetKinematicTarget(ball, target) && w.Step(1.0f/60) && w.GetPose(ball, out p) &&
+			Math.Abs(p.position.x - 4) < 0.001f && Math.Abs(p.angle - 0.7f) < 0.001f, "D3b kinematic target ABI");
+		Check(w.RaycastHit(.(4,6), .(0,-1), 10, uint32.MaxValue, 0, false, var hit) && hit.body == ball &&
+			hit.normal.y > 0.9f, "D3b detailed ray ABI");
+		PhysicsQueryHit2D[4] hits = default;
+		d.pose = target; d.radius = 1;
+		Check(w.QueryShape(d, .Zero, 0, uint32.MaxValue, 0, true, hits) == 1 && hits[0].body == ball,
+			"D3b overlap buffer ABI");
+		Check(w.SetMotion(ball, .Dynamic), "D3b restore dynamic");
+		d.motion = .Static; d.sensor = 1;
+		let trigger = w.CreateConfiguredBody(d, .Zero, config);
+		Check(trigger != 0 && w.Step(1.0f/60), "D3b trigger creation");
+		PhysicsContact2D[4] contacts = default;
+		Check(w.Contacts(contacts) == 1 && contacts[0].sensor == 1 &&
+			(contacts[0].bodyA == ball || contacts[0].bodyB == ball), "D3b typed contact buffer ABI");
+		PhysicsDebugLine2D[128] lines = default;
+		Check(w.DebugLines(1, lines) > 0, "D3b debug line buffer ABI");
+		let joint = w.CreateJoint(ball, trigger, .Hinge, .Zero, .Zero, 1, 10, 1, false);
+		Check(joint != 0 && w.DestroyJoint(joint) && !w.DestroyJoint(joint), "D3b joint ABI and stale rejection");
+		Check(w.DestroyBody(trigger) && w.DestroyBody(ball) && w.BodyStatus(ball) == -1, "D3b body teardown ABI");
+		Console.WriteLine("D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -29,6 +74,7 @@ static class Physics2DTest
 		PhysicsBackends.Override2D("");
 		let provider = PhysicsBackends.Find("Rapier2D", .Two);
 		if (provider == null) { Console.WriteLine("FAIL: Rapier2D is not linked on this target"); return 1; }
+		ProviderSurface((PhysicsBackend2D)provider);
 		Check(PhysicsBackends.Find("Rapier2D", .Three) == null, "provider is planar only");
 		ProjectConfig.SetPhysics2DBackend("Rapier2D");
 		let path = scope String(); path.AppendF("{}tallow-d3a-project.tconfig", Path.GetTempPath(.. scope .()));

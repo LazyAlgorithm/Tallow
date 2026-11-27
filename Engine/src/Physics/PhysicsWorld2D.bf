@@ -12,18 +12,60 @@ struct PhysicsPose2D
 	public float angle;
 }
 
-enum PhysicsShape2D : int32 { Box, Circle }
+enum PhysicsShape2D : int32 { Box, Circle, Capsule }
 
 [CRepr]
 struct PhysicsBodyDesc2D
 {
 	public PhysicsPose2D pose;
+	/// Box half size; capsule uses Y for half the straight section (radius is additional).
 	public Vector2 halfExtents = .(0.5f, 0.5f);
 	public float radius = 0.5f;
 	public PhysicsMotion motion = .Static;
 	public PhysicsShape2D shape = .Box;
 	public int32 sensor;
 }
+
+/// Provider settings in metres/kilograms/seconds. Contact filtering is dimension-local.
+[CRepr]
+struct PhysicsBodySettings2D
+{
+	public float mass = 1, gravityScale = 1, linearDamping, angularDamping, friction = 0.5f, restitution;
+	public uint32 membership = 1, mask = uint32.MaxValue;
+	public int32 allowSleep = 1, continuous, freezeRotation;
+}
+
+[CRepr]
+struct PhysicsVelocity2D
+{
+	public Vector2 linear;
+	public float angular;
+}
+
+[CRepr]
+struct PhysicsQueryHit2D
+{
+	public uint32 body;
+	public float distance;
+	public Vector2 point, normal;
+}
+
+[CRepr]
+struct PhysicsContact2D
+{
+	public uint32 bodyA, bodyB;
+	public Vector2 point, normal;
+	public float impulse;
+	public int32 sensor;
+}
+
+[CRepr]
+struct PhysicsDebugLine2D
+{
+	public Vector2 a, b;
+}
+
+enum PhysicsJointKind2D : int32 { Fixed, Hinge, Slider, Rope, Spring }
 
 /// Only the planar world can be made by a planar provider. The inherited 3D factory is unavailable.
 abstract class PhysicsBackend2D : PhysicsBackend
@@ -41,6 +83,27 @@ abstract class PhysicsWorld2D
 	public abstract PhysicsBackend2D BackendProvider { get; }
 	/// Zero is invalid. IDs are not reused during the world's lifetime.
 	public abstract uint32 CreateBody(PhysicsBodyDesc2D desc);
+	public abstract uint32 CreateConfiguredBody(PhysicsBodyDesc2D desc, Vector2 center, PhysicsBodySettings2D settings);
+	public abstract bool SetMotion(uint32 body, PhysicsMotion motion);
+	/// -1 invalid; bits: sleeping=1, CCD=2, dynamic=4, kinematic=8, static=16.
+	public abstract int32 BodyStatus(uint32 body);
+	public abstract bool GetVelocity(uint32 body, out PhysicsVelocity2D velocity);
+	public abstract bool SetVelocity(uint32 body, PhysicsVelocity2D velocity);
+	/// Force/torque last one tick; impulse changes momentum immediately. Rejects nondynamic bodies.
+	public abstract bool Push(uint32 body, int32 operation, Vector2 value);
+	public abstract bool SleepOperation(uint32 body, int32 operation);
+	public abstract bool SetKinematicTarget(uint32 body, PhysicsPose2D pose);
+	public abstract bool RaycastHit(Vector2 origin, Vector2 direction, float distance, uint32 mask,
+		uint32 exclude, bool sensors, out PhysicsQueryHit2D hit);
+	/// Returns total count, possibly greater than the supplied buffer; -1 for an invalid query.
+	public abstract int32 QueryShape(PhysicsBodyDesc2D shape, Vector2 direction, float distance, uint32 mask,
+		uint32 exclude, bool sensors, Span<PhysicsQueryHit2D> hits);
+	public abstract int32 DebugLines(uint32 mode, Span<PhysicsDebugLine2D> lines);
+	public abstract int32 Contacts(Span<PhysicsContact2D> contacts);
+	public abstract uint32 CreateJoint(uint32 a, uint32 b, PhysicsJointKind2D kind, Vector2 anchorA,
+		Vector2 anchorB, float length, float stiffness, float damping, bool collide);
+	public abstract bool DestroyJoint(uint32 joint);
+
 	public abstract bool DestroyBody(uint32 body);
 	public abstract bool GetPose(uint32 body, out PhysicsPose2D pose);
 	public abstract bool SetPose(uint32 body, PhysicsPose2D pose);

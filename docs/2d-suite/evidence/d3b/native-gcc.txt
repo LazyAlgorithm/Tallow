@@ -1,0 +1,15 @@
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/native.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-test
+D3a native PASS: 100 independent world pairs, fixed-step contacts/triggers, follower refresh, stale handles, validation, disposal
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/surface.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/surface-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/surface-test
+CCD discrete=-0.0699999 continuous=-0.0699999
+PASS body surface: independent gravity, mass/forces, damping, sleep, types, targets, teleports, rotation lock
+PASS queries/contacts/debug lines: masks, offsets, ray normals, sensor opt-in, exclude, overlap/cast, buffer sizing, dimension-local handles
+PASS materials/CCD: friction slows slide, restitution rebounds, fast circle stops at thin wall, capsule construction
+PASS joints: fixed/hinge/slider/rope/spring, local anchors, cross-world rejection, late insertion, remove and body teardown
+PASS invalid settings, operations, stale handles and output initialization
+D3b provider surface PASS (ECS/managed/pose ownership gates separate)
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative native/tallow_physics2d.cpp tests/physics2d/stub.cpp -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/stub-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/stub-test
+D3b stub PASS: unavailable provider, all ABI entrypoints link and fail safely
