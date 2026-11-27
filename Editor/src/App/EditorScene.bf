@@ -48,6 +48,10 @@ extension EditorApp
 
 	void OpenScene(StringView path)
 	{
+		let text = scope String();
+		if (AssetPack.ReadAllText(path, text) case .Err)
+			return;
+		if (!SceneFormat.Accept(text, var major)) return;
 		if (mPlay != .Edit)
 			StopPlay();
 		// Opening a scene while a prefab is open keeps the prefab's changes and leaves the prefab.

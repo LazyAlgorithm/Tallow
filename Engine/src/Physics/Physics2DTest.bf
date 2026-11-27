@@ -141,6 +141,7 @@ static class Physics2DTest
 		PhysicsBackends.Override2D("");
 		let provider = PhysicsBackends.Find("Rapier2D", .Two);
 		if (provider == null) { Console.WriteLine("FAIL: Rapier2D is not linked on this target"); return 1; }
+		Check(SceneFormatTest.Run() == 0, "D3b shared scene/prefab format gate");
 		Check(PhysicsPoseTest.Run((PhysicsBackend2D)provider) == 0, "D3b shared pose mathematics");
 		Check(PhysicsMotionTest.Run() == 0, "D3b effective 3D body motion");
 		Check(PhysicsStepTest.Run() == 0, "D3b split 3D fixed-step facade");

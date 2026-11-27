@@ -32,6 +32,7 @@ static class SceneSerializer
 
 	static void SaveSettings(Scene scene, StringView name, String text)
 	{
+		SceneFormat.Write(scene, text);
 		text.AppendF("scene {}\n", Quote(name, .. scope .()));
 		let env = scene.Environment;
 		WriteColor(text, "skyZenith", env.skyZenith);
@@ -137,7 +138,11 @@ static class SceneSerializer
 	}
 
 	/// Writes one object and its children; the text can be loaded with Instantiate or LoadObjects.
-	public static void SaveObjectTree(GameObject gameObject, String text) => SaveObject(gameObject, text);
+	public static void SaveObjectTree(GameObject gameObject, String text)
+	{
+		SceneFormat.Write(gameObject.Scene, text);
+		SaveObject(gameObject, text);
+	}
 
 	static void SaveObject(GameObject gameObject, String text, bool asRoot = false, HashSet<GameObject> skip = null)
 	{
@@ -388,6 +393,7 @@ static class SceneSerializer
 
 	public static bool SaveToFile(Scene scene, StringView path)
 	{
+		if (!SceneFormat.CanOverwrite(path)) return false;
 		for (let component in scene.Components)
 			component.OnBeforeSave();
 		let text = scope String();
@@ -417,6 +423,7 @@ static class SceneSerializer
 	/// Writes objects (each with its children) keeping their parents: a streamed world's cell.
 	public static void SaveObjects(List<GameObject> objects, String text)
 	{
+		if (objects.Count > 0) SceneFormat.Write(objects[0].Scene, text);
 		for (let object in objects)
 			SaveObject(object, text);
 	}
@@ -429,7 +436,7 @@ static class SceneSerializer
 			Log.Error(scope $"Could not read scene {path}");
 			return false;
 		}
-		Load(scene, text);
+		if (!Load(scene, text)) return false;
 		scene.Path.Set(path);
 		// A streamed world: which cells there are, read from the scene file; the cells near the view load next.
 		if (scene.Environment.streaming)
@@ -440,20 +447,36 @@ static class SceneSerializer
 	}
 
 	/// Replaces the contents of the scene with the serialized text.
-	public static void Load(Scene scene, StringView text) => LoadInternal(scene, text, true, false);
+	public static bool Load(Scene scene, StringView text)
+	{
+		if (!SceneFormat.Accept(text, var major)) return false;
+		LoadInternal(scene, text, major, true, false);
+		return true;
+	}
 
 	/// Adds the objects in the text to the scene, keeping their saved ids (the editor's undo uses this).
-	public static void LoadObjects(Scene scene, StringView text) => LoadInternal(scene, text, false, false);
+	public static bool LoadObjects(Scene scene, StringView text) => LoadObjects(scene, text, null);
 
 	/// LoadObjects, listing every object it made.
-	public static void LoadObjects(Scene scene, StringView text, List<GameObject> created) => LoadInternal(scene, text, false, false, created);
+	public static bool LoadObjects(Scene scene, StringView text, List<GameObject> created)
+	{
+		if (!SceneFormat.Accept(text, var major)) return false;
+		LoadInternal(scene, text, major, false, false, created);
+		return true;
+	}
 
 	/// Adds a copy of saved objects with fresh ids and returns the first (root) object.
-	public static GameObject Instantiate(Scene scene, StringView text) => LoadInternal(scene, text, false, true);
+	public static GameObject Instantiate(Scene scene, StringView text)
+	{
+		if (!SceneFormat.Accept(text, var major)) return null;
+		return LoadInternal(scene, text, major, false, true);
+	}
 
 	/// Reads the environment lines of a serialized scene into the scene's settings.
 	public static void LoadEnvironment(Scene scene, StringView text)
 	{
+		if (!SceneFormat.Accept(text, var major)) return;
+		scene.SerializedFormat = Math.Max(scene.SerializedFormat, major);
 		List<StringView> tokens = scope .();
 		List<String> storage = scope .();
 		defer
@@ -472,7 +495,7 @@ static class SceneSerializer
 		}
 	}
 
-	static GameObject LoadInternal(Scene scene, StringView text, bool clear, bool remap, List<GameObject> made = null)
+	static GameObject LoadInternal(Scene scene, StringView text, int32 major, bool clear, bool remap, List<GameObject> made = null)
 	{
 		// During play, nothing read here wakes until every field and reference is in.
 		scene.HoldWakes();
@@ -491,6 +514,7 @@ static class SceneSerializer
 			// A scene file lists only the settings it changed from these.
 			scene.Environment.Reset();
 		}
+		scene.SerializedFormat = Math.Max(scene.SerializedFormat, major);
 		GameObject first = null;
 		Dictionary<uint32, GameObject> created = scope .();
 		GameObject current = null;

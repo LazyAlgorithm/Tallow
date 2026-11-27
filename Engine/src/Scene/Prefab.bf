@@ -12,6 +12,7 @@ static class Prefab
 	/// Writes an object and its children to a prefab file.
 	public static bool Save(GameObject root, StringView path)
 	{
+		if (!SceneFormat.CanOverwrite(path)) return false;
 		let text = scope String();
 		SceneSerializer.SaveObjectTree(root, text);
 		sCache.Clear();

@@ -58,7 +58,7 @@ class GameApp : Application
 			Log.Error(scope $"Start scene missing: {path}");
 			return false;
 		}
-		SceneSerializer.LoadFromFile(scene, path);
+		if (!SceneSerializer.LoadFromFile(scene, path)) return false;
 		if (!ManagedGameFolder.IsEmpty && !mManagedStarted)
 		{
 			if (!CSharpRuntime.StartPackagedGame(scene, ManagedGameFolder))

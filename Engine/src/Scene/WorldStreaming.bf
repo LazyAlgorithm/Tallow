@@ -401,7 +401,7 @@ class WorldStreamer
 	{
 		// The objects keep their ids: references to them (and theirs to what is always loaded) still work.
 		let created = scope List<GameObject>();
-		SceneSerializer.LoadObjects(scene, text, created);
+		if (!SceneSerializer.LoadObjects(scene, text, created)) return;
 		// A world moved by the floating origin: the cell's objects come in where the world now is. Those in folders
 		// already are, as the folders were moved with the rest.
 		if (Origin != .Zero)

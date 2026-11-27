@@ -53,21 +53,7 @@ static class SceneManager
 			Log.Error(scope $"Scene not found: {path}");
 			return null;
 		}
-		let before = scene.Roots.Count;
-		SceneSerializer.Instantiate(scene, text);
-		List<GameObject> added = scope .();
-		for (int i = before; i < scene.Roots.Count; i++)
-			added.Add(scene.Roots[i]);
-		let name = scope String();
-		Path.GetFileNameWithoutExtension(path, name);
-		let group = scene.CreateGameObject(name);
-		// Part of what is running, not of the scene that was saved.
-		group.Transient = true;
-		for (let object in added)
-			object.Transform.SetParent(group.Transform, true);
-		if (applyEnvironment)
-			SceneSerializer.LoadEnvironment(scene, text);
-		return group;
+		return Add(scene, path, text, applyEnvironment);
 	}
 
 	/// Removes what LoadAdditive added, at once.
@@ -101,28 +87,13 @@ static class SceneManager
 		sPending.Clear();
 		let full = scope String();
 		Assets.ResolvePath(path, full);
-		if (!AssetPack.Exists(full))
+		let text = scope String();
+		if (AssetPack.ReadAllText(full, text) case .Err)
 		{
 			Log.Error(scope $"Scene not found: {path}");
 			return false;
 		}
-		let wasPlaying = scene.IsPlaying;
-		if (wasPlaying)
-			scene.StopPlay();
-		if (scene.Network != null)
-		{
-			scene.Network.Stop();
-			delete scene.Network;
-			scene.Network = null;
-		}
-		// The scene object keeps the path it was opened from: in the editor that is the file being edited.
-		let opened = scope String(scene.Path);
-		SceneSerializer.LoadFromFile(scene, full);
-		scene.Path.Set(opened);
-		sCurrent.Set(path);
-		if (wasPlaying)
-			scene.StartPlay();
-		return true;
+		return Switch(scene, path, text);
 	}
 
 	// ---- loading in the background ----
@@ -188,8 +159,9 @@ static class SceneManager
 	}
 
 	/// Puts a scene's text in place of the running scene, as ApplyPending does with a file.
-	static void Switch(Scene scene, StringView path, StringView text)
+	static bool Switch(Scene scene, StringView path, StringView text)
 	{
+		if (!SceneFormat.Accept(text, var major)) return false;
 		let wasPlaying = scene.IsPlaying;
 		if (wasPlaying)
 			scene.StopPlay();
@@ -210,11 +182,13 @@ static class SceneManager
 		sCurrent.Set(path);
 		if (wasPlaying)
 			scene.StartPlay();
+		return true;
 	}
 
 	/// Adds a scene's text to a scene, as LoadAdditive does with a file.
 	static GameObject Add(Scene scene, StringView path, StringView text, bool applyEnvironment)
 	{
+		if (!SceneFormat.Accept(text, var major)) return null;
 		let before = scene.Roots.Count;
 		SceneSerializer.Instantiate(scene, text);
 		List<GameObject> added = scope .();
@@ -396,6 +370,11 @@ class SceneLoad
 				mStage = .Failed;
 				return false;
 			}
+			if (!SceneFormat.Accept(mText, var major))
+			{
+				mStage = .Failed;
+				return false;
+			}
 			mBatch = new .();
 			for (let entry in mReferences)
 				AssetLoader.Add(mBatch, entry.path, entry.kind);
@@ -419,9 +398,9 @@ class SceneLoad
 			}
 			if (running == null)
 				return false;
-			SceneManager.[Friend]Switch(running, Path, mText);
-			mStage = .Done;
-			return true;
+			let changed = SceneManager.[Friend]Switch(running, Path, mText);
+			mStage = changed ? .Done : .Failed;
+			return changed;
 		case .Done,.Failed:
 			// Kept for one more frame so that whoever started it sees it done, then let go.
 			mForget = true;

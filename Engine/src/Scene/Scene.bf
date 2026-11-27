@@ -323,6 +323,9 @@ class Scene
 	public String Name = new .("Untitled") ~ delete _;
 	/// The file the scene was loaded from, relative to the project's assets, or empty.
 	public String Path = new .() ~ delete _;
+	// Highest accepted serialized format among this scene and imported objects.
+	// Document metadata, not a physics owner or a backend/runtime handle.
+	public int32 SerializedFormat;
 	/// The scene's sky, lighting, fog and screen effects.
 	public SceneEnvironment Environment = new .() ~ delete _;
 	/// The ECS storage behind the scene's objects: one entity for each GameObject, parented with
@@ -972,6 +975,7 @@ class Scene
 		mRemoveQueue.Clear();
 		mPendingStart.Clear();
 		mNextId = 1;
+		SerializedFormat = 0;
 		// Object ids start again, so C# handles to the old objects must stop resolving.
 		CSharpRuntime.SceneCleared(this);
 		DayNightEvents.Forget(this);

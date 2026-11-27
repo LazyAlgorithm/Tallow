@@ -35,6 +35,10 @@ extension EditorApp
 	/// Opens a prefab for editing. The path is a file on disk.
 	public void OpenPrefab(StringView fullPath)
 	{
+		let text = scope String();
+		if (AssetPack.ReadAllText(fullPath, text) case .Err)
+			return;
+		if (!SceneFormat.Accept(text, var major)) return;
 		if (mPlay != .Edit)
 			StopPlay();
 		if (EditingPrefab)
