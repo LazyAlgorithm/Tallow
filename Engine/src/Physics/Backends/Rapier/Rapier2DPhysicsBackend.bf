@@ -39,6 +39,7 @@ static class Rapier2DNative
 		float distance, out float hitDistance);
 	[CLink] public static extern uint32 tn_physics2d_create(void* world, PhysicsPose2D* pose, int32 motion, int32 shape,
 		float hx, float hy, float radius, int32 sensor, float cx, float cy, PhysicsBodySettings2D* settings);
+	[CLink] public static extern int32 tn_physics2d_filter(void* world, uint32 body, uint32 membership, uint32 mask);
 	[CLink] public static extern int32 tn_physics2d_motion(void* world, uint32 body, int32 motion);
 	[CLink] public static extern int32 tn_physics2d_status(void* world, uint32 body);
 	[CLink] public static extern int32 tn_physics2d_velocity(void* world, uint32 body, out PhysicsVelocity2D velocity);
@@ -79,6 +80,8 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 		return Rapier2DNative.tn_physics2d_create(mWorld, &p, (int32)d.motion, (int32)d.shape,
 			d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor, center.x, center.y, &config);
 	}
+	public override bool SetCollisionFilter(uint32 body, uint32 membership, uint32 mask) =>
+		Rapier2DNative.tn_physics2d_filter(mWorld, body, membership, mask) == 1;
 	public override bool SetMotion(uint32 body, PhysicsMotion motion) => Rapier2DNative.tn_physics2d_motion(mWorld, body, (int32)motion) == 1;
 	public override int32 BodyStatus(uint32 body) => Rapier2DNative.tn_physics2d_status(mWorld, body);
 	public override bool GetVelocity(uint32 body, out PhysicsVelocity2D velocity) => Rapier2DNative.tn_physics2d_velocity(mWorld, body, out velocity) == 1;

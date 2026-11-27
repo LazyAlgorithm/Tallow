@@ -13,6 +13,7 @@ int main() {
     TnBodySettings2D settings{};
     assert(!tn_physics2d_create(nullptr,&p,2,0,1,1,1,0,0,0,&settings));
     assert(!tn_physics2d_motion(nullptr,1,2)); assert(tn_physics2d_status(nullptr,1) == -1);
+    assert(!tn_physics2d_filter(nullptr,1,UINT32_MAX,UINT32_MAX));
     TnVelocity2D velocity{1,2,3};
     assert(!tn_physics2d_velocity(nullptr,1,&velocity) && velocity.x == 0);
     assert(!tn_physics2d_set_velocity(nullptr,1,&velocity));

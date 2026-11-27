@@ -30,10 +30,18 @@ typedef struct TnBodySettings2D {
 typedef struct TnVelocity2D { float x, y, angular; } TnVelocity2D;
 typedef struct TnQueryHit2D { uint32_t body; float distance, x, y, nx, ny; } TnQueryHit2D;
 typedef struct TnContact2D { uint32_t a, b; float x, y, nx, ny, impulse; int32_t sensor; } TnContact2D;
-/* Settings apply atomically at creation; size/surface edits rebuild a body. */
+/* Settings apply atomically at creation; geometry edits rebuild a body. */
 uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t shape,
     float hx, float hy, float radius, int32_t sensor, float cx, float cy,
     const TnBodySettings2D* settings);
+/* Replace physical membership/mask on a live collider without recreating body or
+   joints. Every uint32 bit pattern is valid, including zero. Queries select
+   membership independently of the physical mask. Edits preserve current pair
+   events. Contact changes publish at the next Step (replacing the event buffer)
+   or RefreshContacts (appending to the buffer).
+   Same-value calls do not wake sleepers. Main thread, between solves only.
+   Returns 1 on success, 0 for invalid/stale/foreign body or provider failure. */
+int32_t tn_physics2d_filter(void*, uint32_t body, uint32_t membership, uint32_t mask);
 // Real motion changes clear velocity, forces, torque and pending target; same-type is a no-op.
 int32_t tn_physics2d_motion(void*, uint32_t, int32_t motion);
 /* Bit 0 sleeping, bit 1 CCD enabled, bit 2 dynamic, bit 3 kinematic, bit 4 fixed.

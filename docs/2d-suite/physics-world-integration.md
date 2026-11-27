@@ -95,6 +95,16 @@ line extraction. These are provider primitives; ECS authoring, shared Transform
 ownership, C# surface and persistence remain unfinished. Run native host checks
 with `python3 tools/test_physics2d_surface.py --sanitize`.
 
+`SetCollisionFilter` replaces a live body's planar membership and mask without
+recreating it or its joints. Queries use the updated membership immediately,
+independently of the physical pair mask. Contact transitions publish on the
+next solve/contact refresh, retaining earlier transitions in that tick. An
+unchanged filter preserves sleep; changing a support's filter lets the next
+solve wake its former contact peer. All 32 bits and zero are valid. Call only
+on the main thread between solves; stale/foreign handles fail. See
+[live filter verification](evidence/d3b/live-filters.md). Project layer-table
+mapping and authored component synchronization remain pending.
+
 `PhysicsWorld2D.PairEvents` exposes ordered start/stop transitions from the last
 successful solve plus subsequent contact refreshes. A swept sensor may start
 and stop within a tick with no endpoint overlap; use this stream alongside

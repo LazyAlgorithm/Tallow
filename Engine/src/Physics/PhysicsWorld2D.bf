@@ -107,6 +107,12 @@ abstract class PhysicsWorld2D
 	/// Zero is invalid. IDs are not reused during the world's lifetime.
 	public abstract uint32 CreateBody(PhysicsBodyDesc2D desc);
 	public abstract uint32 CreateConfiguredBody(PhysicsBodyDesc2D desc, Vector2 center, PhysicsBodySettings2D settings);
+	/// Replace physical membership/mask without recreating bodies/joints. Queries
+	/// select membership independently of mask; zero/high bits are valid. Contacts
+	/// publish on the next solve/refresh. Edits retain existing ordered events;
+	/// a solve replaces the event buffer, whereas refresh appends to it.
+	/// Same-value calls preserve sleep. Main thread between solves only.
+	public abstract bool SetCollisionFilter(uint32 body, uint32 membership, uint32 mask);
 	/// Effective motion transition retains handles, shape, settings and joints;
 	/// clears velocity, forces, torque and pending target. Same-type is a no-op.
 	/// The coordinator must invalidate interpolation/rollback history separately.

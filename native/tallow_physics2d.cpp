@@ -232,6 +232,10 @@ extern "C" uint32_t tn_physics2d_create(void* ptr, const TnPose2D* pose, int32_t
     w->colliderIds.emplace(colliderKey(ch),static_cast<uint32_t>(id));
     w->pendingInsert = true; return static_cast<uint32_t>(id);
 }
+extern "C" int32_t tn_physics2d_filter(void* ptr, uint32_t id, uint32_t membership, uint32_t mask) {
+    auto b = find(static_cast<World*>(ptr),id);
+    return b && r2Collider_SetCollisionGroups(b->collider, {membership,mask,0}) == R2_OK;
+}
 extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || motion < 0 || motion > 2) return 0;
@@ -457,6 +461,7 @@ extern "C" int32_t tn_physics2d_refresh(void*,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_pair(void*,uint32_t,uint32_t,int32_t) { return 0; }
 extern "C" uint32_t tn_physics2d_ray(void*,float,float,float,float,float,float* d) { if (d) *d = 0; return 0; }
 extern "C" uint32_t tn_physics2d_create(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*) { return 0; }
+extern "C" int32_t tn_physics2d_filter(void*,uint32_t,uint32_t,uint32_t) { return 0; }
 extern "C" int32_t tn_physics2d_motion(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_status(void*,uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_velocity(void*,uint32_t,TnVelocity2D* v) { if(v) *v = {}; return 0; }

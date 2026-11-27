@@ -20,6 +20,56 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void LiveFilters(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D();
+		let peer = provider.CreateWorld2D();
+		Check(w != null && peer != null, "D3b live filter worlds");
+		defer { delete w; delete peer; }
+		if (w == null || peer == null) return;
+		Check(w.SetGravity(.Zero) && peer.SetGravity(.Zero), "D3b live filter gravity");
+		uint32 high = 0x80000000;
+		for (int32 sensor < 2)
+		{
+			PhysicsBodyDesc2D d = .(); d.sensor = sensor;
+			let a = w.CreateBody(d);
+			d.sensor = 0; d.motion = .Kinematic;
+			let b = w.CreateBody(d);
+			let foreign = peer.CreateBody(d);
+			Check(a != 0 && b != 0 && foreign != 0 && w.SetCollisionFilter(a,high,2) &&
+				w.SetCollisionFilter(b,2,high) && w.Step(1.0f/60), "D3b live filter insertion");
+			PhysicsPairEvent2D[8] events = default;
+			Check(w.PairTouching(a,b,sensor != 0) && w.PairEvents(events) == 1 && events[0].started == 1,
+				"D3b live filter high-bit contact");
+			Check(w.SetCollisionFilter(a,high,0) && w.PairEvents(events) == 1 && w.RefreshContacts() &&
+				!w.PairTouching(a,b,sensor != 0) && w.PairEvents(events) == 2 && events[1].started == 0 &&
+				events[1].removed == 0 && events[1].sensor == sensor, "D3b live filter Exit preserves Enter");
+			Check(w.RefreshContacts() && w.PairEvents(events) == 2, "D3b live filter idempotent refresh");
+			PhysicsQueryHit2D hit = default;
+			Check(w.RaycastHit(.(0,4),.(0,-1),8,high,0,true,out hit) && hit.body == a,
+				"D3b zero physical mask remains queryable");
+			Check(w.SetCollisionFilter(a,4,0) && !w.RaycastHit(.(0,4),.(0,-1),8,high,0,true,out hit) &&
+				w.RaycastHit(.(0,4),.(0,-1),8,4,0,true,out hit) && hit.body == a,
+				"D3b membership edit reaches queries immediately");
+			Check(w.SetCollisionFilter(a,high,2) && w.RefreshContacts() && w.PairTouching(a,b,sensor != 0) &&
+				w.PairEvents(events) == 3 && events[2].started == 1, "D3b live filter recontact");
+			Check(!w.SetCollisionFilter(foreign,1,1) && !w.SetCollisionFilter(0,1,1) &&
+				w.PairEvents(events) == 3 && peer.PairEvents(events) == 0, "D3b live filter world isolation");
+			Check(w.SetCollisionFilter(b,0,uint32.MaxValue) && w.PrepareQueries() && w.Step(1.0f/60) &&
+				!w.PairTouching(a,b,sensor != 0) && w.PairEvents(events) == 1 && events[0].started == 0,
+				"D3b query refresh retains pending filter edit");
+			Check(w.DestroyBody(b) && !w.SetCollisionFilter(b,1,1) && w.DestroyBody(a) && peer.DestroyBody(foreign),
+				"D3b live filter teardown");
+		}
+		// A no-op filter sync must not reset sleeping state on every component tick.
+		let sleeper = Ball(w,10);
+		Check(w.Step(1.0f/60) && w.SleepOperation(sleeper,0) &&
+			w.SetCollisionFilter(sleeper,1,uint32.MaxValue) && w.Step(1.0f/60) && w.SleepOperation(sleeper,2),
+			"D3b unchanged filter preserves sleep");
+		Console.WriteLine(sFailed == before ? "D3b live-filters RESULT PASS" : "D3b live-filters RESULT FAIL");
+	}
+
 	// Verify the expanded provider ABI through Beef's real CRepr types, not just C++ callers.
 	static void ProviderSurface(PhysicsBackend2D provider)
 	{
@@ -231,6 +281,7 @@ static class Physics2DTest
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
+		LiveFilters((PhysicsBackend2D)provider);
 		ProviderSurface((PhysicsBackend2D)provider);
 		MotionTransitions((PhysicsBackend2D)provider);
 		ProviderEvents((PhysicsBackend2D)provider);
