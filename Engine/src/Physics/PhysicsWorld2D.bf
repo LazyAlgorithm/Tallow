@@ -14,8 +14,10 @@ struct PhysicsPose2D
 
 /// Shared material operation and priority: Maximum > Multiply > Minimum > Average.
 /// The higher-priority rule of the contacting pair combines their coefficients.
+[Reflect(.All)]
 enum PhysicsMaterialCombine : int32 { Average, Minimum, Multiply, Maximum }
 
+[Reflect(.All)]
 enum PhysicsShape2D : int32 { Box, Circle, Capsule }
 
 [CRepr]
@@ -92,6 +94,7 @@ struct PhysicsJointControls2D
 	public float minimum, maximum, targetPosition, targetVelocity, stiffness, damping, maxForce;
 }
 
+[Reflect(.All)]
 enum PhysicsJointKind2D : int32 { Fixed, Hinge, Slider, Rope, Spring }
 
 /// Only the planar world can be made by a planar provider. The inherited 3D factory is unavailable.

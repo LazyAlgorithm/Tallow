@@ -100,6 +100,16 @@
 
 ## Planar collider preparation
 
+`Engine/src/Physics/PhysicsAuthoring2D.bf` adds configuration-only
+`Rigidbody2DData`, `Collider2DData` and `Joint2DData`, with ordinary component
+handles on the GameObject's existing entity. Shared reflection, enabled queries,
+scene/prefab serialization and ObjectRef remapping apply. Pure validation retains
+invalid fields for repair and rejects unsupported component revisions. These
+handles explicitly report `SynchronizationPending` for valid settings: they do
+not create bodies/joints, integrate, commit Transform or offer simulation actions.
+The authored synchronizer, managed API and transactional revision activation are
+still pending. See [authored data](docs/2d-suite/evidence/d3b/authored-data.md).
+
 `Engine/src/Physics/PhysicsColliderTransform2D.bf` prepares local box, circle and
 capsule geometry against the shared Transform without writing it. It validates
 the full world basis, scales primitive dimensions and signed offsets, and returns
