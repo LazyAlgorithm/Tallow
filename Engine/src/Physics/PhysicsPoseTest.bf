@@ -116,15 +116,87 @@ static class PhysicsPoseTest
 			if (tick == 60) child.SetParent(null,true);
 			if (tick == 80) child.SetParent(parent,false);
 			let input = Read(child);
-			Check(PhysicsPoseMath.Capture(input,tick != 0,prior,var snapshot) == .None, "capture current hierarchy world pose");
+			Check(PhysicsPoseMath.CaptureTransform(child,tick != 0,prior,var snapshot) == .None, "capture current hierarchy world pose");
 			PhysicsPose2D candidate = .() { position = .(input.position.x+0.01f,input.position.y-0.02f), angle = snapshot.angle+0.03f };
 			Check(PhysicsPoseMath.Merge(snapshot,.Physics2D,candidate,default,var merged) == .None, "merge parented planar pose");
-			child.SetPositionAndRotation(merged.position,merged.rotation);
+			let version = child.Version;
+			Check(PhysicsPoseMath.CommitTransform(child,merged) == .None && child.Version == version+2,
+				"one shared world-pose setter per adapter commit");
 			Check(Near(child.Position,merged.position) && SameRotation(child.Rotation,merged.rotation) && child.LocalScale == input.localScale,
 				"world-space result converts through existing parent inverse without extra delta");
 			Check(Math.Abs(child.Position.z-input.position.z) < 1.0e-5f, "teleport and parent edits preserve recaptured Z");
 			prior = candidate.angle;
 		}
+	}
+
+	static void ParentValidation()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let ancestor = scene.CreateGameObject("guard ancestor").Transform;
+		let parent = scene.CreateGameObject("guard parent").Transform;
+		let child = scene.CreateGameObject("guard child").Transform;
+		parent.SetParent(ancestor,false); child.SetParent(parent,false);
+		child.LocalPosition = .(1,2,3); child.LocalRotation = Quaternion.Euler(10,20,30);
+		child.LocalScale = .(2,-3,4);
+		PhysicsPose target = .() { position = .(4,5,7), rotation = Quaternion.Euler(25,35,45), localScale = .(99,99,99) };
+		// A singular direct parent or ancestor, a numerically unrepresentable
+		// inverse and nonfinite frames all fail before either local channel writes.
+		for (int scenario < 9)
+		{
+			ancestor.LocalScale = .One; parent.LocalScale = .One;
+			ancestor.LocalPosition = .Zero;
+			ancestor.LocalRotation = .Identity; parent.LocalRotation = .Identity;
+			switch (scenario)
+			{
+			case 0: parent.LocalScale = .(0,1,1);
+			case 1: parent.LocalScale = .(1,0,1);
+			case 2: parent.LocalScale = .(1,1,0);
+			case 3: ancestor.LocalScale = .(0,1,1);
+			case 4: ancestor.LocalScale = .(1.0e-8f,1.0e-8f,1.0e-8f);
+			case 5: ancestor.LocalScale = .(float.PositiveInfinity,1,1);
+			case 6: ancestor.LocalPosition = .(float.NaN,0,0);
+			case 7: ancestor.LocalRotation = default;
+			case 8: parent.LocalRotation = default;
+			}
+			let position = child.LocalPosition, rotation = child.LocalRotation;
+			let scale = child.LocalScale, version = child.Version;
+			Check(PhysicsPoseMath.CaptureTransform(child,false,0,var snapshot) == .InvalidParent,
+				"invalid parent capture has typed error");
+			Check(PhysicsPoseMath.CommitTransform(child,target) == .InvalidParent && child.Version == version &&
+				child.LocalPosition == position && child.LocalRotation == rotation && child.LocalScale == scale,
+				"invalid parent commit preserves both local channels, scale and version");
+		}
+		ancestor.LocalPosition = .Zero; ancestor.LocalScale = .One; parent.LocalRotation = .Identity;
+		// Matrix4 supports reflected and sheared invertible hierarchies. Shape
+		// eligibility is a separate check; the shared pose adapter must not flatten them.
+		ancestor.SetPositionAndRotation(.(1,2,3),Quaternion.Euler(20,30,40)); ancestor.LocalScale = .(-2,3,4);
+		parent.LocalRotation = Quaternion.Euler(15,25,35); parent.LocalScale = .(1,2,1);
+		Check(PhysicsPoseMath.CaptureTransform(child,false,0,var recovered) == .None &&
+			PhysicsPoseMath.CommitTransform(child,target) == .None && Near(child.Position,target.position) &&
+			SameRotation(child.Rotation,target.rotation) && child.LocalScale == Vector3(2,-3,4),
+			"restoring an invertible reflected/sheared hierarchy recovers without scale writes");
+		// An invertible frame can still overflow when converting this particular
+		// world position. Refuse the entire publication before writing position.
+		ancestor.SetPositionAndRotation(.Zero,.Identity); ancestor.LocalScale = .One;
+		parent.LocalRotation = .Identity; parent.LocalScale = .(0.1f,1,1);
+		target.position = .(float.MaxValue,0,0);
+		let version = child.Version, localPosition = child.LocalPosition, localRotation = child.LocalRotation;
+		Check(PhysicsPoseMath.CommitTransform(child,target) == .InvalidParent && child.Version == version &&
+			child.LocalPosition == localPosition && child.LocalRotation == localRotation,
+			"local conversion overflow fails before any write");
+		parent.LocalScale = .One; target.position = .(4,5,7); target.rotation = default;
+		let afterParentEdit = child.Version;
+		Check(PhysicsPoseMath.CommitTransform(child,target) == .InvalidPose && child.Version == afterParentEdit,
+			"invalid solver rotation does not partially publish position");
+		Check(PhysicsPoseMath.CaptureTransform(null,false,0,var absent) == .InvalidPose &&
+			PhysicsPoseMath.CommitTransform(null,target) == .InvalidPose, "null Transform refused");
+		child.SetParent(null,true); target.rotation = .(0,0,0,2);
+		let unparentedScale = child.LocalScale;
+		Check(PhysicsPoseMath.CommitTransform(child,target) == .None && Near(child.Position,target.position) &&
+			child.Rotation == Quaternion.Identity && child.LocalScale == unparentedScale,
+			"unparented publication normalizes candidate and preserves scale");
+		Console.WriteLine(sFailed == before ? "D3b pose-parent RESULT PASS (coordinator not installed)" : "D3b pose-parent RESULT FAIL");
 	}
 
 	static void ChannelsAndErrors()
@@ -188,7 +260,7 @@ static class PhysicsPoseTest
 	public static int Run(PhysicsBackend2D provider)
 	{
 		sFailed = 0;
-		Resolution(); Decomposition(); Hierarchy(); ChannelsAndErrors();
+		Resolution(); Decomposition(); Hierarchy(); ParentValidation(); ChannelsAndErrors();
 		ProviderReadback(provider);
 		Console.WriteLine(sFailed == 0 ? "D3b pose-math RESULT PASS (coordinator not installed)" : "D3b pose-math RESULT FAIL");
 		return sFailed == 0 ? 0 : 1;

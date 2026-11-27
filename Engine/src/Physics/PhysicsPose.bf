@@ -6,7 +6,7 @@ namespace Tallow;
 // install a Transform writer, change body motion types or serialize runtime state.
 enum PhysicsPosePolicy { Auto, Transform, Physics2D, Physics3D }
 enum PhysicsPoseSource { Transform, Physics2D, Physics3D }
-enum PhysicsPoseError { None, InvalidPolicy, OwnerUnavailable, InvalidPose, InvalidAngle }
+enum PhysicsPoseError { None, InvalidPolicy, OwnerUnavailable, InvalidPose, InvalidAngle, InvalidParent }
 
 struct PhysicsPose
 {
@@ -26,6 +26,69 @@ struct PhysicsPoseSnapshot
 
 static class PhysicsPoseMath
 {
+	// Matrix4.Inverse returns identity for a singular matrix. Physics must not
+	// mistake that fallback for a usable parent frame. Check both products' linear
+	// parts as well as finiteness (translation cancellation is scale dependent).
+	static bool ParentFrame(Transform transform, out Matrix4 inverse)
+	{
+		inverse = .Identity;
+		let parent = transform.Parent;
+		if (parent == null) return true;
+		// Rotation caches normalize composed quaternions and can conceal a
+		// zero ancestor quaternion by returning identity. Validate source data.
+		for (var node = parent; node != null; node = node.Parent)
+			if (!Normalize(node.LocalRotation,var localRotation)) return false;
+		if (!Normalize(parent.Rotation,var parentRotation)) return false;
+		let frame = parent.LocalToWorld;
+		inverse = frame.Inverse;
+		for (int i < 16)
+			if (!frame.m[i].IsFinite || !inverse.m[i].IsFinite) return false;
+		let left = frame * inverse, right = inverse * frame;
+		for (int c < 3) for (int r < 3)
+		{
+			let expected = c == r ? 1.0f : 0.0f;
+			if (!left.m[c*4+r].IsFinite || !right.m[c*4+r].IsFinite ||
+				Math.Abs(left.m[c*4+r]-expected) > 1.0e-3f ||
+				Math.Abs(right.m[c*4+r]-expected) > 1.0e-3f) return false;
+		}
+		return true;
+	}
+
+	/// Main-thread Transform adapter for the pending coordinator. Reject an
+	/// unusable parent before capture; do not flatten or repair the hierarchy.
+	public static PhysicsPoseError CaptureTransform(Transform transform, bool hasPriorAngle, float priorAngle,
+		out PhysicsPoseSnapshot snapshot)
+	{
+		snapshot = default;
+		if (transform == null || transform.GameObject.IsDestroyed) return .InvalidPose;
+		if (!ParentFrame(transform,var inverse)) return .InvalidParent;
+		return Capture(.() { position = transform.Position, rotation = transform.Rotation,
+			localScale = transform.LocalScale },hasPriorAngle,priorAngle,out snapshot);
+	}
+
+	/// Publish one selected world pose through the shared Transform setter.
+	/// Preflight both local channels so errors leave both untouched. Scale is
+	/// author-owned. This adapter does not arbitrate writers or queue late edits.
+	public static PhysicsPoseError CommitTransform(Transform transform, PhysicsPose pose)
+	{
+		if (transform == null || transform.GameObject.IsDestroyed) return .InvalidPose;
+		Quaternion rotation = .Identity;
+		if (!Finite(pose.position) || !Normalize(pose.rotation,out rotation)) return .InvalidPose;
+		if (!ParentFrame(transform,var inverse)) return .InvalidParent;
+		if (!Finite(inverse.TransformPoint(pose.position))) return .InvalidParent;
+		if (let parent = transform.Parent)
+		{
+			// Match Transform.Rotation's actual conversion, including normalization.
+			let local = (parent.Rotation.Conjugate * rotation).Normalized;
+			if (!Normalize(local,var normalized)) return .InvalidParent;
+			Normalize(parent.Rotation,var parentRotation);
+			if (Math.Abs(Quaternion.Dot((parentRotation * normalized).Normalized,rotation)) < 1.0f-1.0e-5f)
+				return .InvalidParent;
+		}
+		transform.SetPositionAndRotation(pose.position,rotation);
+		return .None;
+	}
+
 	/// Eligibility means an enabled component on an active object, independently
 	/// of successful backend registration. A missing provider must freeze the
 	/// selected owner, never silently give the other solver authority.

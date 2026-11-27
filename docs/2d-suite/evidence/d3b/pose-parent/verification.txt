@@ -1,0 +1,158 @@
+PASS scene-test.txt no failure gates
+PASS scene-test.txt D3b project minimum-engine RESULT PASS
+PASS scene-test.txt D3b minimum-engine RESULT PASS
+PASS scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS scene-test.txt D3b scene-format RESULT PASS
+PASS scene-test.txt D3b world-save-io RESULT PASS
+PASS scene-test.txt D3b held-standins RESULT PASS
+PASS scene-test.txt D3b floating-origin-save RESULT PASS
+PASS scene-test.txt D3b held-folders RESULT PASS
+PASS scene-test.txt D3b unloaded-standins RESULT PASS
+PASS scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS scene-test.txt D3b offline-merges RESULT PASS
+PASS scene-test.txt D3b partial-transitions RESULT PASS
+PASS scene-test.txt D3b range-withdrawal RESULT PASS
+PASS scene-test.txt D3b source-changes RESULT PASS
+PASS scene-test.txt D3b world-save-preflight RESULT PASS
+PASS scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS scene-test.txt D3b destroyed-transient RESULT PASS
+PASS scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS scene-test.txt D3b point-forces RESULT PASS
+PASS scene-test.txt D3b joint-controls RESULT PASS
+PASS scene-test.txt D3b slider-axes RESULT PASS
+PASS scene-test.txt D3b live-sensor RESULT PASS
+PASS scene-test.txt D3b combine-rules RESULT PASS
+PASS scene-test.txt D3b live-materials RESULT PASS
+PASS scene-test.txt D3b live-continuous RESULT PASS
+PASS scene-test.txt D3b live-sleep-policy RESULT PASS
+PASS scene-test.txt D3b live-mass RESULT PASS
+PASS scene-test.txt D3b live-rotation-lock RESULT PASS
+PASS scene-test.txt D3b live-damping RESULT PASS
+PASS scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS scene-test.txt D3b live-filters RESULT PASS
+PASS scene-test.txt D3b contact-state RESULT PASS
+PASS scene-test.txt D3a RESULT PASS
+PASS scene-test.txt new parent gate
+PASS packed-scene-test.txt no failure gates
+PASS packed-scene-test.txt D3b minimum-engine RESULT PASS
+PASS packed-scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS packed-scene-test.txt D3b scene-format RESULT PASS
+PASS packed-scene-test.txt D3b world-save-io RESULT PASS
+PASS packed-scene-test.txt D3b held-standins RESULT PASS
+PASS packed-scene-test.txt D3b floating-origin-save RESULT PASS
+PASS packed-scene-test.txt D3b held-folders RESULT PASS
+PASS packed-scene-test.txt D3b unloaded-standins RESULT PASS
+PASS packed-scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS packed-scene-test.txt D3b offline-merges RESULT PASS
+PASS packed-scene-test.txt D3b partial-transitions RESULT PASS
+PASS packed-scene-test.txt D3b range-withdrawal RESULT PASS
+PASS packed-scene-test.txt D3b source-changes RESULT PASS
+PASS packed-scene-test.txt D3b world-save-preflight RESULT PASS
+PASS packed-scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS packed-scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS packed-scene-test.txt D3b destroyed-transient RESULT PASS
+PASS packed-scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS packed-scene-test.txt D3b point-forces RESULT PASS
+PASS packed-scene-test.txt D3b joint-controls RESULT PASS
+PASS packed-scene-test.txt D3b slider-axes RESULT PASS
+PASS packed-scene-test.txt D3b live-sensor RESULT PASS
+PASS packed-scene-test.txt D3b combine-rules RESULT PASS
+PASS packed-scene-test.txt D3b live-materials RESULT PASS
+PASS packed-scene-test.txt D3b live-continuous RESULT PASS
+PASS packed-scene-test.txt D3b live-sleep-policy RESULT PASS
+PASS packed-scene-test.txt D3b live-mass RESULT PASS
+PASS packed-scene-test.txt D3b live-rotation-lock RESULT PASS
+PASS packed-scene-test.txt D3b live-damping RESULT PASS
+PASS packed-scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS packed-scene-test.txt D3b live-filters RESULT PASS
+PASS packed-scene-test.txt D3b contact-state RESULT PASS
+PASS packed-scene-test.txt D3a RESULT PASS
+PASS packed-scene-test.txt new parent gate
+PASS baseline-headless.txt baseline
+PASS baseline-headless.txt lifecycle
+PASS packed-baseline.txt baseline
+PASS packed-baseline.txt lifecycle
+PASS fixture unchanged tests/fixtures/2d-suite-baseline/.gitignore
+PASS fixture unchanged tests/fixtures/2d-suite-baseline/project.tallow
+PASS fixture unchanged tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig
+PASS fixture unchanged tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene
+PASS fixture unchanged tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs
+PASS bindings regenerated, ABI retained
+PASS full build completed
+PASS exporter built
+PASS packed player exported
+PASS intended branch
+PASS reviewed baseline ancestry
+PASS source tracked diff unchanged
+PASS roadmap append only
+PASS all checklist lines identical including D3b unchecked
+PASS local link point-forces.md
+PASS local link source-changes.md
+PASS local link pose-parent/
+PASS local link pose-parent/build-initial.txt
+PASS local link pose-parent/scene-initial.txt
+PASS local link pose-parent/engine-build-verified.txt
+PASS local link pose-parent/scene-test.txt
+PASS local link pose-parent/baseline-headless.txt
+PASS local link pose-parent/player-build.txt
+PASS local link pose-parent/exporter-build.txt
+PASS local link pose-parent/export-packed.txt
+PASS local link pose-parent/export-command.txt
+PASS local link pose-parent/export-output.txt
+PASS local link pose-parent/packed-scene-test.txt
+PASS local link pose-parent/packed-baseline.txt
+PASS local link pose-parent/verification.txt
+PASS local link source-changes.md
+PASS local link docs/2d-suite/evidence/d3b/scene-format.md
+PASS local link docs/2d-suite/evidence/d3b/atomic-scene-save.md
+PASS local link docs/2d-suite/evidence/d3b/source-changes.md
+PASS local link docs/2d-suite/evidence/d3b/range-withdrawal.md
+PASS local link docs/2d-suite/evidence/d3b/partial-transitions.md
+PASS local link docs/2d-suite/evidence/d3b/offline-merges.md
+PASS local link docs/2d-suite/evidence/d3b/floating-origin-save.md
+PASS local link docs/2d-suite/evidence/d3b/held-folders.md
+PASS local link docs/2d-suite/evidence/d3b/unloaded-standins.md
+PASS local link docs/2d-suite/evidence/d3b/cell-hierarchy.md
+PASS local link docs/2d-suite/evidence/d3b/held-standins.md
+PASS local link docs/2d-suite/evidence/d3b/world-save-preflight.md
+PASS local link docs/2d-suite/evidence/d3b/world-save-io.md
+PASS local link docs/2d-suite/evidence/d3b/minimum-engine.md
+PASS local link docs/2d-suite/physics-world-integration.md
+PASS local link docs/2d-suite/evidence/d3b/point-forces.md
+PASS local link docs/2d-suite/evidence/d3b/pose-parent.md
+PASS local link docs/2d-suite/evidence/d3b/live-sensor.md
+PASS local link docs/2d-suite/evidence/d3b/live-materials.md
+PASS local link docs/2d-suite/evidence/d3b/live-sleep-policy.md
+PASS local link docs/2d-suite/evidence/d3b/combine-rules.md
+PASS local link docs/2d-suite/evidence/d3b/live-gravity-scale.md
+PASS local link docs/2d-suite/evidence/d3b/live-damping.md
+PASS local link docs/2d-suite/evidence/d3b/live-continuous.md
+PASS local link docs/2d-suite/evidence/d3b/live-mass.md
+PASS local link docs/2d-suite/evidence/d3b/joint-controls.md
+PASS local link docs/2d-suite/evidence/d3b/slider-axes.md
+PASS local link docs/2d-suite/evidence/d3b/step-phases.md
+PASS local link docs/2d-suite/evidence/d3b/contact-probe.md
+PASS local link docs/2d-suite/evidence/d3b/contact-stream.md
+PASS local link docs/2d-suite/evidence/d3b/contact-invalidation.md
+PASS local link docs/2d-suite/evidence/d3b/follower-wake.md
+PASS local link docs/2d-suite/evidence/d3b/native-rigid-membership.md
+PASS local link docs/2d-suite/evidence/d3b/rigid-reconciliation.md
+PASS local link docs/2d-suite/evidence/d3b/destroyed-transient.md
+PASS local link docs/2d-suite/evidence/d3b/body-motion.md
+PASS local link docs/2d-suite/architecture.md
+PASS local link docs/2d-suite/physics-backend-selection.md
+PASS diff whitespace
+PASS all 157 verification assertions
