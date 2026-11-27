@@ -72,3 +72,11 @@
 - Keep managed output paths platform-independent (`Managed/Directory.Build.props`). Use pack-aware asset reads and project-relative asset paths in runtime code (`Engine/src/Assets/AssetPack.bf`, `Engine/src/Assets/Assets.bf`).
 - Coordinate system is left-handed with +X right, +Y up, +Z forward and clockwise mesh fronts. Native `Matrix4` is column-major with column vectors (`Projection * View * Model * v`). Managed gameplay uses `System.Numerics` and Tallow's math extensions (`Engine/src/Math/Matrix4.bf`, `Engine/src/Render/Mesh.bf`, `Managed/Tallow.API/MathExtensions.cs`).
 - GPU-driven drawing requires Vulkan or Metal, compute and indirect draw support, and loaded backend shaders. Retain ordinary rendering for pending clusters, unsupported materials, moving vertices, viewmodels, capture/planar views, and unsupported devices (`Engine/src/Render/GpuDriven.bf`, `Engine/src/Render/RenderViewGpu.bf`).
+
+## Planned mixed-dimension contract
+
+The accepted [D2 GameObject/ECS contract](docs/2d-suite/architecture.md) defines
+shared identity, typed planar components, pixel/render conventions, physics pose
+ownership, persistence migration and the D12 same-entity fixture. It is a design
+for subsequent 2D suite milestones; the runtime described above remains the
+reviewed baseline until those milestones implement it.
