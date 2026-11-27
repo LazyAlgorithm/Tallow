@@ -22,6 +22,12 @@ dimension-specific transient pair/transition entities and endpoint/event
 reconciliation in the scene's existing Flecs world. Rigidbody2D/Collider2D/joint
 authoring, pose ownership, managed APIs and component persistence remain open.
 
+The [shared pose mathematics checkpoint](pose-math.md) adds internal typed
+owner resolution and D2 quaternion capture/merge primitives with host and packed
+player tests. It does not install the single-writer/follower coordinator or
+expose/persist a Transform owner policy. The remaining integration gates below
+are unchanged; reuse these verified primitives when implementing them.
+
 ## Changes and executed gates
 
 `PhysicsWorld2D.bf` and its Rapier adapter now expose the following through an
