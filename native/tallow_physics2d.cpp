@@ -609,6 +609,10 @@ extern "C" int32_t tn_physics2d_joint_controls(void* ptr, uint32_t id, const TnJ
     desc.motors[axis] = {c->targetVelocity,c->targetPosition,c->stiffness,c->damping,c->maxForce,R2_MOTOR_FORCE_BASED};
     return r2ImpulseJoint_SetDesc(it->second.handle,&desc,1) == R2_OK ? 0 : 4;
 }
+extern "C" int32_t tn_physics2d_joint_status(void* ptr, uint32_t id) {
+    auto w = static_cast<World*>(ptr);
+    return w ? (w->joints.contains(id) ? 1 : 0) : -1;
+}
 extern "C" int32_t tn_physics2d_destroy_joint(void* ptr, uint32_t id) {
     auto w = static_cast<World*>(ptr); if (!w) return 0;
     auto it = w->joints.find(id); if (it == w->joints.end()) return 0;
@@ -662,5 +666,6 @@ extern "C" uint32_t tn_physics2d_joint(void*,uint32_t,uint32_t,int32_t,float,flo
 extern "C" uint32_t tn_physics2d_slider(void*,uint32_t,uint32_t,float,float,float,float,float,float,float,float,int32_t) { return 0; }
 extern "C" uint32_t tn_physics2d_fixed(void*,uint32_t,uint32_t,const TnPose2D*,const TnPose2D*,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_joint_controls(void*,uint32_t,const TnJointControls2D*) { return 5; }
+extern "C" int32_t tn_physics2d_joint_status(void*, uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_destroy_joint(void*,uint32_t) { return 0; }
 #endif

@@ -861,6 +861,7 @@ static class Physics2DTest
 		Check(PhysicsBodyOwnership2DTest.Run() == 0, "D3b scene-owned planar body lifetime and recovery");
 		Check(PhysicsJointPreparation2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b authored joint provider preparation");
 		Check(PhysicsJointCreation2DTest.Run() == 0, "D3b transactional scoped joint creation");
+		Check(PhysicsJointOwnership2DTest.Run() == 0, "D3b owned planar joint lifetime and recovery");
 		Check(PhysicsJointResolution2DTest.Run() == 0, "D3b authored joint endpoint resolution");
 		Check(PhysicsBodies2DTest.Run() == 0, "D3b ECS planar body identity");
 		Check(PhysicsContacts2DTest.Run() == 0, "D3b ECS contact-state conformance");

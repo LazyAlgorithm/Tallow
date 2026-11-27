@@ -202,6 +202,8 @@ typedef struct TnJointControls2D {
     float min, max, targetPosition, targetVelocity, stiffness, damping, maxForce;
 } TnJointControls2D;
 int32_t tn_physics2d_joint_controls(void*, uint32_t, const TnJointControls2D*);
+/* Read-only existence: 1 live, 0 absent/stale/foreign, -1 unavailable world. */
+int32_t tn_physics2d_joint_status(void*, uint32_t);
 int32_t tn_physics2d_destroy_joint(void*, uint32_t);
 #ifdef __cplusplus
 }

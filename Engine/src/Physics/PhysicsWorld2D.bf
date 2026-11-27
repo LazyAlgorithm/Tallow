@@ -237,6 +237,8 @@ abstract class PhysicsWorld2D
 	/// Atomically replace hinge/slider limits and motor, retain anchors and contact
 	/// policy, clear cached impulses and queue bodies to wake at the next solve. Rejection preserves state.
 	public abstract PhysicsJointError2D ConfigureJoint(uint32 joint, PhysicsJointControls2D controls);
+	/// 1 live, 0 absent, -1 unavailable. Read-only, main thread between solves.
+	public abstract int JointStatus(uint32 joint);
 	public abstract bool DestroyJoint(uint32 joint);
 
 	public abstract bool DestroyBody(uint32 body);

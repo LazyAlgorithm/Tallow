@@ -1,0 +1,174 @@
+using System;
+
+namespace Tallow;
+
+static class PhysicsJointOwnership2DTest
+{
+	static int sFailed;
+	static void Check(bool ok, StringView what)
+	{
+		if (!ok) { sFailed++; Console.WriteLine(scope $"FAIL: D3b joint-ownership: {what}"); }
+	}
+
+	static GameObject Actor(Scene scene)
+	{
+		let obj = scene.CreateGameObject("joint endpoint");
+		obj.Transform.Position = .(2,3,7);
+		obj.AddComponent<Rigidbody2D>(); obj.AddComponent<Collider2D>();
+		return obj;
+	}
+
+	static PhysicsBodyReference2D Body(Scene scene, GameObject obj)
+	{
+		PhysicsPreparedBody2D p = default; PhysicsBodyReference2D reference = default;
+		Check(PhysicsBodyPreparation2D.Prepare(obj.Transform,obj.GetComponent<Rigidbody2D>().Data,
+			obj.GetComponent<Collider2D>().Data,out p) == .None &&
+			scene.OwnedBodies2D.Create(obj,p,.Dynamic,out reference) == .None,"owned endpoint setup");
+		return reference;
+	}
+
+	class FaultWorld : Rapier2DPhysicsWorld
+	{
+		public bool refuseDestroy, refuseConfigure, refuseStatus;
+		public int steps, destroys;
+		public uint32 configuredJoint;
+		public this() : base(null,Rapier2DNative.tn_physics2d_new()) { }
+		public override bool DestroyJoint(uint32 joint) { destroys++; return !refuseDestroy && base.DestroyJoint(joint); }
+		public override int JointStatus(uint32 joint) => refuseStatus ? -1 : base.JointStatus(joint);
+		public override PhysicsJointError2D ConfigureJoint(uint32 joint, PhysicsJointControls2D controls)
+		{
+			configuredJoint = joint;
+			return refuseConfigure ? .ProviderFailure : base.ConfigureJoint(joint,controls);
+		}
+		public override bool Step(float dt) { steps++; return base.Step(dt); }
+	}
+
+	static void Lifecycle()
+	{
+		let scene = scope Scene(), peer = scope Scene();
+		let a = Actor(scene), b = Actor(scene), foreign = Actor(peer);
+		let joint = a.AddComponent<Joint2D>(); joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
+		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
+		PhysicsJointReference2D reference = default;
+		let owner = scene.OwnedJoints2D;
+		Check(owner.Create(a,out reference) == .NotPlaying && reference == default,"requires play");
+		scene.StartPlay(); spatial.EnsureBody();
+		let world = scene.Physics2D;
+		let ra = Body(scene,a), rb = Body(scene,b);
+		let version = a.Transform.Version;
+		Check(owner.Create(foreign,out reference) == .ResolutionFailed && owner.LastResolutionError == .InvalidOwner &&
+			owner.Create(null,out reference) == .ResolutionFailed && reference == default,"invalid owner refused");
+		scene.World.DeferBegin();
+		Check(owner.Create(a,out reference) == .DeferredWorld && owner.Sweep() == .DeferredWorld,"deferred mutation refused");
+		scene.World.DeferEnd();
+		for (int kind < 5)
+		{
+			joint.kind = (.)kind;
+			Check(owner.Create(a,out reference) == .None && owner.Count == 1 && world.JointStatus(reference.joint) == 1 &&
+				scene.World.Get<PhysicsOwnedJoint2D>(a.Entity).a == ra && scene.World.Get<PhysicsOwnedJoint2D>(a.Entity).b == rb,
+				"all kinds publish complete same-entity assignment");
+			let first = reference;
+			Check(owner.Create(a,out reference) == .AlreadyOwned && reference == default && owner.Release(default) == .InvalidReference,
+				"duplicate and forged release preserve owned joint");
+			scene.World.DeferBegin();
+			Check(owner.Release(first) == .DeferredWorld,"deferred release refused");
+			scene.World.DeferEnd();
+			let text = scope String(); SceneSerializer.Save(scene,text);
+			Check(text.Contains("Joint2D") && !text.Contains("PhysicsOwnedJoint2D") && !text.Contains("assignment"),"runtime ledger excluded from persistence");
+			Check(owner.Release(first) == .None && owner.Count == 0 && world.JointStatus(first.joint) == 0 &&
+				!a.HasComponent<PhysicsOwnedJoint2D>() && owner.Release(first) == .InvalidReference,"exact one-time release");
+		}
+		Check(a.Transform.Version == version && a.Transform.Position == .(2,3,7) && spatial.HasBody &&
+			scene.Bodies2D.TryResolve(ra,?) && scene.Bodies2D.TryResolve(rb,?),"no shared pose writes or body teardown");
+		for (int reason < 13)
+		{
+			let x = Actor(scene), y = Actor(scene), z = Actor(scene);
+			let rx = Body(scene,x), ry = Body(scene,y); Body(scene,z);
+			let j = x.AddComponent<Joint2D>(); j.ConnectedTo = y.GetComponent<Rigidbody2D>();
+			Check(owner.Create(x,out reference) == .None,"lifecycle setup");
+			let first = reference;
+			if (reason == 0) j.enabled = false;
+			if (reason == 1) x.RemoveComponent<Joint2D>();
+			if (reason == 2) x.RemoveComponent<PhysicsOwnedJoint2D>();
+			if (reason == 3) y.GetComponent<Rigidbody2D>().enabled = false;
+			if (reason == 4) y.GetComponent<Collider2D>().enabled = false;
+			if (reason == 5) scene.Destroy(y);
+			if (reason == 6) scene.DestroyImmediate(x);
+			if (reason == 7) j.ConnectedTo = z.GetComponent<Rigidbody2D>();
+			if (reason == 8) j.distance = 2;
+			if (reason == 9) Check(world.DestroyJoint(first.joint),"external joint removal");
+			if (reason == 10) Check(scene.OwnedBodies2D.Release(ry) == .None,"native auto-removal with endpoint");
+			if (reason == 11) { Check(scene.Bodies2D.Unbind(y.Entity,ry),"unbind old endpoint"); }
+			if (reason == 12) { var state = *scene.World.Get<PhysicsOwnedJoint2D>(x.Entity); state.b = rx; scene.World.Set(x.Entity,state); }
+			scene.FixedUpdate();
+			Check(owner.Count == 0 && world.JointStatus(first.joint) == 0 && owner.Release(first) == .InvalidReference,
+				"fixed cleanup retires invalid/removed/edited links before solve");
+			Check(scene.OwnedBodies2D.Sweep(true) == .None,"trial endpoint cleanup");
+			// Original bodies also retire here; they are not reused below.
+		}
+		let x = Actor(scene), y = Actor(scene); Body(scene,x); Body(scene,y);
+		let j = x.AddComponent<Joint2D>(); j.ConnectedTo = y.GetComponent<Rigidbody2D>();
+		Check(owner.Create(x,out reference) == .None,"stop setup"); let retired = reference;
+		scene.StopPlay();
+		Check(owner.Count == 0 && !x.HasComponent<PhysicsOwnedJoint2D>() && scene.Physics2D == null,"stop retires before world disposal");
+		scene.StartPlay(); Body(scene,x); Body(scene,y);
+		Check(owner.Create(x,out reference) == .None && reference.worldGeneration != retired.worldGeneration &&
+			owner.Release(retired) == .InvalidReference && scene.Physics2D.JointStatus(reference.joint) == 1,"restart protects replacement");
+		scene.Clear();
+		Check(scene.IsPlaying && scene.Physics2D != null && owner.Count == 0 && scene.World.Count<PhysicsOwnedJoint2D>() == 0,"Clear retires joints");
+	}
+
+	static void Recovery()
+	{
+		let scene = scope Scene(); let a = Actor(scene), b = Actor(scene);
+		let joint = a.AddComponent<Joint2D>(); joint.kind = .Hinge; joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
+		scene.StartPlay(); delete scene.Physics2D;
+		let world = new FaultWorld(); scene.[Friend]Physics2D = world;
+		let ra = Body(scene,a); Body(scene,b);
+		let owner = scene.OwnedJoints2D; PhysicsJointReference2D reference = default;
+		Check(owner.Create(a,out reference) == .None,"fault world setup"); let first = reference;
+		world.refuseDestroy = true;
+		Check(owner.Release(first) == .ProviderFailure && owner.Count == 1 && a.HasComponent<PhysicsOwnedJoint2D>(),"failed release retains ownership");
+		scene.FixedUpdate();
+		Check(world.steps == 0 && scene.Contacts2D.Tick == 0 && owner.Count == 1,"explicit failed release retries while enabled and withholds solve");
+		world.refuseDestroy = false; scene.FixedUpdate();
+		Check(world.steps == 1 && owner.Count == 0 && !a.HasComponent<PhysicsOwnedJoint2D>(),"recovered cleanup resumes one solve");
+		world.refuseConfigure = true;
+		Check(owner.Create(a,out reference) == .CreationFailed && reference == default && owner.Count == 0 &&
+			owner.LastCreationError == .ProviderFailure && world.JointStatus(world.configuredJoint) == 0,
+			"ordinary configuration rollback leaves no ledger or native joint");
+		world.refuseDestroy = true;
+		Check(owner.Create(a,out reference) == .RollbackPending && reference == default && owner.Count == 1 &&
+			owner.LastCreationError == .RollbackFailed && !a.HasComponent<PhysicsOwnedJoint2D>(),"partial joint retained privately");
+		let partial = world.configuredJoint;
+		Check(world.JointStatus(partial) == 1,"private partial remains native until recovery");
+		scene.FixedUpdate();
+		Check(world.steps == 1 && owner.Create(a,out reference) == .AlreadyOwned,"partial never integrated or duplicated");
+		world.refuseDestroy = false; world.refuseConfigure = false; scene.FixedUpdate();
+		Check(world.steps == 2 && owner.Count == 0 && world.JointStatus(partial) == 0 && owner.Create(a,out reference) == .None,"private recovery then valid retry");
+		world.refuseStatus = true; Check(owner.Release(reference) == .ProviderFailure,"unavailable status is not absence");
+		scene.FixedUpdate(); Check(world.steps == 2 && owner.Count == 1,"status failure withholds solve");
+		world.refuseStatus = false; scene.FixedUpdate(); Check(world.steps == 3 && owner.Count == 0,"status retry cleanup");
+		Check(owner.Create(a,out reference) == .None,"ordered endpoint cleanup setup");
+		world.refuseDestroy = true; b.GetComponent<Collider2D>().enabled = false;
+		scene.FixedUpdate();
+		Check(world.steps == 3 && owner.Count == 1 && scene.OwnedBodies2D.Count == 2,
+			"failed joint release withholds endpoint teardown as well as solve");
+		world.refuseDestroy = false; scene.FixedUpdate();
+		Check(world.steps == 4 && owner.Count == 0 && scene.OwnedBodies2D.Count == 1,
+			"joint release precedes disabled endpoint release and resumed solve");
+		b.GetComponent<Collider2D>().enabled = true; Body(scene,b);
+		Check(owner.Create(a,out reference) == .None,"retirement setup");
+		scene.Bodies2D.Clear(); let calls = world.destroys;
+		Check(owner.Release(reference) == .WorldChanged && owner.Sweep(true) == .WorldChanged && world.destroys == calls &&
+			world.JointStatus(reference.joint) == 1 && world.BodyStatus(ra.body) >= 0,"retired scope never touches live provider");
+		scene.StopPlay(); Check(owner.Count == 0 && scene.Physics2D == null,"world retirement clears failed ownership");
+	}
+
+	public static int Run()
+	{
+		sFailed = 0; Lifecycle(); Recovery();
+		Console.WriteLine(scope $"D3b joint-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic synchronization/pose coordinator pending)");
+		return sFailed;
+	}
+}

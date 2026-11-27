@@ -45,6 +45,7 @@ int main() {
     assert(!tn_physics2d_slider(nullptr,1,2,0,0,0,0,0,1,0,1,0));
     assert(!tn_physics2d_fixed(nullptr,1,2,&p,&p,0));
     assert(tn_physics2d_joint_controls(nullptr,1,nullptr) == 5);
+    assert(tn_physics2d_joint_status(nullptr,1) == -1);
     assert(!tn_physics2d_destroy_joint(nullptr,1));
     tn_physics2d_free(nullptr);
     std::puts("D3b stub PASS: unavailable provider, all ABI entrypoints link and fail safely");

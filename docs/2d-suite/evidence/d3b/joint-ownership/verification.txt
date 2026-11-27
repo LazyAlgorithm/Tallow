@@ -1,0 +1,272 @@
+PASS branch
+PASS intended worktree
+PASS baseline ancestry
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/.gitignore
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/project.tallow
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs
+PASS generated bindings unchanged
+PASS binding regeneration/ABI
+PASS engine build completed
+PASS no compiler failures engine-build.txt
+PASS no compiler failures player-build.txt
+PASS no compiler failures exporter-build.txt
+PASS exporter build
+PASS new gate scene-test.txt
+PASS no failed gates scene-test.txt
+PASS prior corresponding gate scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS prior corresponding gate scene-test.txt D3b body-ownership RESULT PASS (automatic creation/coordinator pending)
+PASS prior corresponding gate scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b slider-axes RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b project minimum-engine RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b joint-creation RESULT PASS (synchronizer/coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b destroyed-transient RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b live-continuous RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b live-filters RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b binding-generation RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b joint-preparation RESULT PASS (synchronizer/coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b fixed-frames RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b live-sensor RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b pose-parent RESULT PASS (coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b scene-format RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b point-forces RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b collider-transform RESULT PASS (authoring/coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b offline-merges RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b body-preparation RESULT PASS (synchronizer/coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b joint-controls RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b live-sleep-policy RESULT PASS
+PASS prior corresponding gate scene-test.txt D3a RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b floating-origin-save RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b contact-state RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b held-folders RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b body-identity RESULT PASS (authored synchronizer not installed)
+PASS prior corresponding gate scene-test.txt D3b ray-all RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b range-withdrawal RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b combine-rules RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b world-save-preflight RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b contact-validation RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b partial-transitions RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b world-save-io RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b contact-assignments RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b live-materials RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b live-rotation-lock RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b minimum-engine RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b live-mass RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b live-damping RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b held-standins RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b body-creation RESULT PASS (synchronizer/coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b joint-resolution RESULT PASS (automatic synchronization/ownership pending)
+PASS prior corresponding gate scene-test.txt D3b source-changes RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS prior corresponding gate scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS prior corresponding gate scene-test.txt D3b authored-data RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b unloaded-standins RESULT PASS
+PASS prior corresponding gate scene-test.txt D3b facade-motion RESULT PASS (coordinator not installed)
+PASS unavailable coverage explicitly reported scene-test.txt
+PASS new gate packed-scene-test.txt
+PASS no failed gates packed-scene-test.txt
+PASS prior corresponding gate packed-scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS prior corresponding gate packed-scene-test.txt D3b body-ownership RESULT PASS (automatic creation/coordinator pending)
+PASS prior corresponding gate packed-scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b slider-axes RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b joint-creation RESULT PASS (synchronizer/coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b destroyed-transient RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b live-continuous RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b live-filters RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b binding-generation RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b joint-preparation RESULT PASS (synchronizer/coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b fixed-frames RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b live-sensor RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b pose-parent RESULT PASS (coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b scene-format RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b point-forces RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b collider-transform RESULT PASS (authoring/coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b offline-merges RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b body-preparation RESULT PASS (synchronizer/coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b joint-controls RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b live-sleep-policy RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3a RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b floating-origin-save RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b contact-state RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b held-folders RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b body-identity RESULT PASS (authored synchronizer not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b ray-all RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b range-withdrawal RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b combine-rules RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b world-save-preflight RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b contact-validation RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b partial-transitions RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b world-save-io RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b contact-assignments RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b live-materials RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b live-rotation-lock RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b minimum-engine RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b live-mass RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b live-damping RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b held-standins RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b body-creation RESULT PASS (synchronizer/coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b joint-resolution RESULT PASS (automatic synchronization/ownership pending)
+PASS prior corresponding gate packed-scene-test.txt D3b source-changes RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS prior corresponding gate packed-scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS prior corresponding gate packed-scene-test.txt D3b authored-data RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b unloaded-standins RESULT PASS
+PASS prior corresponding gate packed-scene-test.txt D3b facade-motion RESULT PASS (coordinator not installed)
+PASS unavailable coverage explicitly reported packed-scene-test.txt
+PASS baseline runtime baseline-headless.txt
+PASS baseline runtime packed-baseline.txt
+PASS new status and stub coverage native.txt
+PASS no native failures native.txt
+PASS native corresponding gate native.txt D3a native PASS: 100 independent world pairs, fixed-step contacts/triggers, follower refresh, stale handles, validation, disposal
+PASS native corresponding gate native.txt PASS body surface: independent gravity, mass/forces, damping, sleep, types, targets, teleports, rotation lock
+PASS native corresponding gate native.txt PASS planar motion transitions: all initial types, repeated cycles, mass/handles/layers/CCD, cleared velocity/force/torque/targets, no-op sleep/target/force, stale/foreign IDs
+PASS native corresponding gate native.txt PASS queries/contacts/debug lines: masks, offsets, ray normals, sensor opt-in, exclude, overlap/cast, buffer sizing, dimension-local handles
+PASS native corresponding gate native.txt PASS pair events: swept sensor enter/exit, refresh preservation, follower transitions, no duplicate refresh events, removal/slot reuse, solid pairs, independent worlds, buffer/errors
+PASS native corresponding gate native.txt PASS materials/CCD: friction slows slide, restitution rebounds, fast circle stops at thin wall, capsule construction
+PASS native corresponding gate native.txt PASS joints: fixed/hinge/slider/rope/spring, local anchors, cross-world rejection, late insertion, remove and body teardown
+PASS native corresponding gate native.txt PASS joint controls: hinge/slider limits, velocity/position motors, live disable, transactional validation, wake, world isolation and teardown
+PASS native corresponding gate native.txt PASS slider axes: rotated local frames/anchors, signed travel, diagonal/reversed axes, motors/limits, extreme magnitudes, validation, contact policy and teardown
+PASS native corresponding gate native.txt PASS invalid settings, operations, stale handles and output initialization
+PASS native corresponding gate native.txt D3b provider surface PASS (ECS/managed/pose ownership gates separate)
+PASS native corresponding gate native.txt D3b live-filters PASS: solid/sensor transitions, queries, sleep, retained state/joints, invalid handles and world isolation
+PASS native corresponding gate native.txt D3b live-sensor PASS: classification, ordered transitions, queries, response, state, isolation, teardown
+PASS native corresponding gate native.txt D3b live-materials PASS: friction replacement, rebounds 0.000/8.106, state/joints/sleep/events, isolation/errors/teardown
+PASS native corresponding gate native.txt D3b combine-rules PASS: all 16 priorities, live friction/rebound, cached sleepers, state/joints/events, isolation/errors/teardown
+PASS native corresponding gate native.txt D3b live-gravity-scale PASS: acceleration, sleep, state, contacts, worlds, validation, teardown
+PASS native corresponding gate native.txt D3b live-damping PASS: integration, independent channels, retained state, sleep, targets, contacts, worlds, validation, teardown
+PASS native corresponding gate native.txt D3b live-continuous PASS: real sweeps, creation equivalence, retained state, sleep, targets, contacts, worlds, validation, teardown
+PASS native corresponding gate native.txt D3b live-rotation-lock PASS: integration, creation equivalence, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
+PASS native corresponding gate native.txt D3b live-mass PASS: integration, creation equivalence, immediate impulses, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
+PASS native corresponding gate native.txt D3b live-sleep-policy native RESULT PASS
+PASS native corresponding gate native.txt D3b point-forces PASS: world-space COM, torque, force reset, locks, sleep, validation and teardown
+PASS native corresponding gate native.txt D3b collider-frame PASS: orientation/offset/COM, motion/sensors, queries/teleports, isolation/errors/teardown
+PASS native corresponding gate native.txt D3b fixed-frames native RESULT PASS: relative pose, forces, kinematic anchor, reverse endpoints, contacts, errors and teardown
+PASS native corresponding gate native.txt D3b ray-all PASS: sorted full/truncated/count queries, shapes/motions, filters, live edits, isolation, validation, sleep/events/teardown
+PASS native corresponding gate native.txt D3b joint-status PASS: all kinds, absent, foreign, stale and endpoint removal
+PASS native corresponding gate native.txt D3b stub PASS: unavailable provider, all ABI entrypoints link and fail safely
+PASS new status and stub coverage sanitizers.txt
+PASS no native failures sanitizers.txt
+PASS native corresponding gate sanitizers.txt D3a native PASS: 100 independent world pairs, fixed-step contacts/triggers, follower refresh, stale handles, validation, disposal
+PASS native corresponding gate sanitizers.txt PASS body surface: independent gravity, mass/forces, damping, sleep, types, targets, teleports, rotation lock
+PASS native corresponding gate sanitizers.txt PASS planar motion transitions: all initial types, repeated cycles, mass/handles/layers/CCD, cleared velocity/force/torque/targets, no-op sleep/target/force, stale/foreign IDs
+PASS native corresponding gate sanitizers.txt PASS queries/contacts/debug lines: masks, offsets, ray normals, sensor opt-in, exclude, overlap/cast, buffer sizing, dimension-local handles
+PASS native corresponding gate sanitizers.txt PASS pair events: swept sensor enter/exit, refresh preservation, follower transitions, no duplicate refresh events, removal/slot reuse, solid pairs, independent worlds, buffer/errors
+PASS native corresponding gate sanitizers.txt PASS materials/CCD: friction slows slide, restitution rebounds, fast circle stops at thin wall, capsule construction
+PASS native corresponding gate sanitizers.txt PASS joints: fixed/hinge/slider/rope/spring, local anchors, cross-world rejection, late insertion, remove and body teardown
+PASS native corresponding gate sanitizers.txt PASS joint controls: hinge/slider limits, velocity/position motors, live disable, transactional validation, wake, world isolation and teardown
+PASS native corresponding gate sanitizers.txt PASS slider axes: rotated local frames/anchors, signed travel, diagonal/reversed axes, motors/limits, extreme magnitudes, validation, contact policy and teardown
+PASS native corresponding gate sanitizers.txt PASS invalid settings, operations, stale handles and output initialization
+PASS native corresponding gate sanitizers.txt D3b provider surface PASS (ECS/managed/pose ownership gates separate)
+PASS native corresponding gate sanitizers.txt D3b live-filters PASS: solid/sensor transitions, queries, sleep, retained state/joints, invalid handles and world isolation
+PASS native corresponding gate sanitizers.txt D3b live-sensor PASS: classification, ordered transitions, queries, response, state, isolation, teardown
+PASS native corresponding gate sanitizers.txt D3b live-materials PASS: friction replacement, rebounds 0.000/8.106, state/joints/sleep/events, isolation/errors/teardown
+PASS native corresponding gate sanitizers.txt D3b combine-rules PASS: all 16 priorities, live friction/rebound, cached sleepers, state/joints/events, isolation/errors/teardown
+PASS native corresponding gate sanitizers.txt D3b live-gravity-scale PASS: acceleration, sleep, state, contacts, worlds, validation, teardown
+PASS native corresponding gate sanitizers.txt D3b live-damping PASS: integration, independent channels, retained state, sleep, targets, contacts, worlds, validation, teardown
+PASS native corresponding gate sanitizers.txt D3b live-continuous PASS: real sweeps, creation equivalence, retained state, sleep, targets, contacts, worlds, validation, teardown
+PASS native corresponding gate sanitizers.txt D3b live-rotation-lock PASS: integration, creation equivalence, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
+PASS native corresponding gate sanitizers.txt D3b live-mass PASS: integration, creation equivalence, immediate impulses, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
+PASS native corresponding gate sanitizers.txt D3b live-sleep-policy native RESULT PASS
+PASS native corresponding gate sanitizers.txt D3b point-forces PASS: world-space COM, torque, force reset, locks, sleep, validation and teardown
+PASS native corresponding gate sanitizers.txt D3b collider-frame PASS: orientation/offset/COM, motion/sensors, queries/teleports, isolation/errors/teardown
+PASS native corresponding gate sanitizers.txt D3b fixed-frames native RESULT PASS: relative pose, forces, kinematic anchor, reverse endpoints, contacts, errors and teardown
+PASS native corresponding gate sanitizers.txt D3b ray-all PASS: sorted full/truncated/count queries, shapes/motions, filters, live edits, isolation, validation, sleep/events/teardown
+PASS native corresponding gate sanitizers.txt D3b joint-status PASS: all kinds, absent, foreign, stale and endpoint removal
+PASS native corresponding gate sanitizers.txt D3b stub PASS: unavailable provider, all ABI entrypoints link and fail safely
+PASS packed export completed
+PASS export executable exists
+PASS source tracked diff unchanged
+PASS roadmap append-only
+PASS all checklist lines identical
+PASS required blocked entry
+PASS evidence link joint-resolution.md
+PASS evidence link body-ownership.md
+PASS evidence link source-changes.md
+PASS evidence link joint-ownership/
+PASS evidence link joint-ownership/engine-build.txt
+PASS evidence link joint-ownership/native.txt
+PASS evidence link joint-ownership/sanitizers.txt
+PASS evidence link joint-ownership/scene-test.txt
+PASS evidence link joint-ownership/baseline-headless.txt
+PASS evidence link joint-ownership/player-build.txt
+PASS evidence link joint-ownership/exporter-build.txt
+PASS evidence link joint-ownership/export-packed.txt
+PASS evidence link joint-ownership/export-command.txt
+PASS evidence link joint-ownership/export-output.txt
+PASS evidence link joint-ownership/packed-scene-test.txt
+PASS evidence link joint-ownership/packed-baseline.txt
+PASS evidence link joint-ownership/verification.txt
+PASS evidence link source-changes.md#exact-remaining-work
+PASS evidence link docs/2d-suite/evidence/d3b/scene-format.md
+PASS evidence link docs/2d-suite/evidence/d3b/atomic-scene-save.md
+PASS evidence link docs/2d-suite/evidence/d3b/source-changes.md
+PASS evidence link docs/2d-suite/evidence/d3b/range-withdrawal.md
+PASS evidence link docs/2d-suite/evidence/d3b/partial-transitions.md
+PASS evidence link docs/2d-suite/evidence/d3b/offline-merges.md
+PASS evidence link docs/2d-suite/evidence/d3b/floating-origin-save.md
+PASS evidence link docs/2d-suite/evidence/d3b/held-folders.md
+PASS evidence link docs/2d-suite/evidence/d3b/unloaded-standins.md
+PASS evidence link docs/2d-suite/evidence/d3b/cell-hierarchy.md
+PASS evidence link docs/2d-suite/evidence/d3b/held-standins.md
+PASS evidence link docs/2d-suite/evidence/d3b/world-save-preflight.md
+PASS evidence link docs/2d-suite/evidence/d3b/world-save-io.md
+PASS evidence link docs/2d-suite/evidence/d3b/minimum-engine.md
+PASS evidence link docs/2d-suite/evidence/d3b/contact-validation.md
+PASS evidence link docs/2d-suite/physics-world-integration.md
+PASS evidence link docs/2d-suite/evidence/d3b/contact-assignments.md
+PASS evidence link docs/2d-suite/evidence/d3b/body-identity.md
+PASS evidence link docs/2d-suite/evidence/d3b/binding-generation.md
+PASS evidence link docs/2d-suite/evidence/d3b/body-ownership.md
+PASS evidence link docs/2d-suite/evidence/d3b/joint-ownership.md
+PASS evidence link docs/2d-suite/evidence/d3b/point-forces.md
+PASS evidence link docs/2d-suite/evidence/d3b/fixed-frames.md
+PASS evidence link docs/2d-suite/evidence/d3b/pose-parent.md
+PASS evidence link docs/2d-suite/evidence/d3b/live-sensor.md
+PASS evidence link docs/2d-suite/evidence/d3b/live-materials.md
+PASS evidence link docs/2d-suite/evidence/d3b/live-sleep-policy.md
+PASS evidence link docs/2d-suite/evidence/d3b/combine-rules.md
+PASS evidence link docs/2d-suite/evidence/d3b/live-gravity-scale.md
+PASS evidence link docs/2d-suite/evidence/d3b/live-damping.md
+PASS evidence link docs/2d-suite/evidence/d3b/live-continuous.md
+PASS evidence link docs/2d-suite/evidence/d3b/live-mass.md
+PASS evidence link docs/2d-suite/evidence/d3b/joint-controls.md
+PASS evidence link docs/2d-suite/evidence/d3b/slider-axes.md
+PASS evidence link docs/2d-suite/evidence/d3b/step-phases.md
+PASS evidence link docs/2d-suite/evidence/d3b/contact-probe.md
+PASS evidence link docs/2d-suite/evidence/d3b/contact-stream.md
+PASS evidence link docs/2d-suite/evidence/d3b/contact-invalidation.md
+PASS evidence link docs/2d-suite/evidence/d3b/follower-wake.md
+PASS evidence link docs/2d-suite/evidence/d3b/native-rigid-membership.md
+PASS evidence link docs/2d-suite/evidence/d3b/rigid-reconciliation.md
+PASS evidence link docs/2d-suite/evidence/d3b/destroyed-transient.md
+PASS evidence link docs/2d-suite/evidence/d3b/body-motion.md
+PASS evidence link docs/2d-suite/evidence/d3b/authored-data.md
+PASS evidence link docs/2d-suite/evidence/d3b/body-preparation.md
+PASS evidence link docs/2d-suite/evidence/d3b/body-creation.md
+PASS evidence link docs/2d-suite/evidence/d3b/joint-preparation.md
+PASS evidence link docs/2d-suite/evidence/d3b/joint-creation.md
+PASS evidence link docs/2d-suite/evidence/d3b/joint-resolution.md
+PASS evidence link docs/2d-suite/evidence/d3b/collider-transform.md
+PASS evidence link docs/2d-suite/evidence/d3b/collider-frame.md
+PASS evidence link docs/2d-suite/evidence/d3b/facade-motion.md
+PASS evidence link docs/2d-suite/architecture.md
+PASS evidence link docs/2d-suite/physics-backend-selection.md
+PASS working diff whitespace
+271 verification checks PASS

@@ -78,6 +78,7 @@ static class Rapier2DNative
 	[CLink] public static extern PhysicsJointError2D tn_physics2d_joint_controls(void* world, uint32 joint, PhysicsJointControls2D* controls);
 	[CLink] public static extern uint32 tn_physics2d_fixed(void* world, uint32 a, uint32 b,
 		PhysicsPose2D* frameA, PhysicsPose2D* frameB, int32 collide);
+	[CLink] public static extern int32 tn_physics2d_joint_status(void* world, uint32 joint);
 	[CLink] public static extern int32 tn_physics2d_destroy_joint(void* world, uint32 joint);
 
 }
@@ -159,6 +160,7 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 		var fa = frameA; var fb = frameB;
 		return Rapier2DNative.tn_physics2d_fixed(mWorld, a, b, &fa, &fb, collide ? 1 : 0);
 	}
+	public override int JointStatus(uint32 joint) => Rapier2DNative.tn_physics2d_joint_status(mWorld, joint);
 	public override bool DestroyJoint(uint32 joint) => Rapier2DNative.tn_physics2d_destroy_joint(mWorld, joint) == 1;
 
 	public override bool DestroyBody(uint32 body) => Rapier2DNative.tn_physics2d_destroy(mWorld, body) == 1;
