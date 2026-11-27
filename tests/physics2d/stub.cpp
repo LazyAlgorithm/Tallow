@@ -11,6 +11,7 @@ int main() {
     assert(!tn_physics2d_refresh(nullptr,0)); assert(!tn_physics2d_pair(nullptr,1,2,1));
     float distance = 1; assert(!tn_physics2d_ray(nullptr,0,0,0,-1,1,&distance) && distance == 0);
     TnBodySettings2D settings{};
+    assert(!tn_physics2d_create_rotated(nullptr,&p,2,0,1,1,1,0,0,0,&settings,0.7f));
     assert(!tn_physics2d_create(nullptr,&p,2,0,1,1,1,0,0,0,&settings));
     assert(!tn_physics2d_motion(nullptr,1,2)); assert(tn_physics2d_status(nullptr,1) == -1);
     assert(!tn_physics2d_filter(nullptr,1,UINT32_MAX,UINT32_MAX));

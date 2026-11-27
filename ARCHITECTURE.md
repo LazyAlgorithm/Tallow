@@ -103,7 +103,11 @@ capsule geometry against the shared Transform without writing it. It validates
 the full world basis, scales primitive dimensions and signed offsets, and returns
 typed errors for invalid or unsupported frames/scales. It is a helper for the
 pending authored 2D synchronizer; it does not register or disable colliders or
-install pose ownership. See [coverage and limits](docs/2d-suite/evidence/d3b/collider-transform.md).
+install pose ownership. The full preparation overload returns a collider-local
+angle for reflected/rotated ancestors; pass it to `CreateConfiguredBody` without
+changing the body frame or rotating its offset again. The original overload
+refuses frames requiring that angle. See [geometry coverage](docs/2d-suite/evidence/d3b/collider-transform.md)
+and [reflected frames](docs/2d-suite/evidence/d3b/collider-frame.md).
 
 ## Planned mixed-dimension contract
 

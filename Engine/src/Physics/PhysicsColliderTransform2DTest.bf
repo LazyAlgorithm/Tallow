@@ -153,10 +153,61 @@ static class PhysicsColliderTransform2DTest
 		}
 	}
 
+	static void ReflectedAncestors(PhysicsBackend2D provider)
+	{
+		let scene = scope Scene();
+		let parent = scene.CreateGameObject("reflected ancestor").Transform;
+		let child = scene.CreateGameObject("rotated collider").Transform;
+		child.SetParent(parent,false);
+		for (int shape < 3) for (int reflection < 4) for (int movement < 3)
+		{
+			parent.LocalScale = .((reflection & 1) == 0 ? 2 : -2,(reflection & 2) == 0 ? 2 : -2,-3);
+			parent.SetPositionAndRotation(.(3+movement,4-movement,10+movement),PhysicsPoseMath.PlanarRotation(0.2f+0.3f*movement));
+			child.LocalPosition = .(1,2,7); child.LocalRotation = PhysicsPoseMath.PlanarRotation(0.5f);
+			child.LocalScale = .(-1,1,2);
+			PhysicsColliderGeometry2D geometry = .(); geometry.shape = (.)shape;
+			geometry.halfExtents = .(1,0.5f); geometry.radius = 0.25f; geometry.center = .(0.7f,-0.3f);
+			let position = child.LocalPosition, rotation = child.LocalRotation, scale = child.LocalScale, version = child.Version;
+			PhysicsBodyDesc2D body = default; Vector2 center = .Zero; float angle = 0;
+			Check(PhysicsColliderTransform2D.Prepare(child,geometry,out body,out center,out angle) == .None,
+				"full basis preparation accepts reflected/rotated ancestors");
+			let world = provider.CreateWorld2D();
+			if (world == null) { Check(false,"reflected world creation"); return; }
+			defer delete world;
+			let id = world.CreateConfiguredBody(body,center,.(),angle);
+			let expected = child.TransformPoint(.(geometry.center.x,geometry.center.y,0));
+			let up = child.LocalToWorld.Up.Normalized;
+			let extent = shape == 0 ? 1.0f : shape == 1 ? 0.5f : 1.5f;
+			PhysicsQueryHit2D hit = default;
+			Check(id != 0 && world.RaycastHit(.(expected.x+up.x*5,expected.y+up.y*5),.(-up.x,-up.y),10,
+				uint32.MaxValue,0,false,out hit) && hit.body == id && Math.Abs(hit.distance-(5-extent)) < 1.0e-4f,
+				"reflected world-matrix boundary matches live shape along local Y");
+			let right = child.LocalToWorld.Right.Normalized;
+			let width = shape == 0 ? 2.0f : 0.5f;
+			Check(world.RaycastHit(.(expected.x+right.x*5,expected.y+right.y*5),.(-right.x,-right.y),10,
+				uint32.MaxValue,0,false,out hit) && Math.Abs(hit.distance-(5-width)) < 1.0e-4f,
+				"reflected world-matrix boundary matches live shape along local X");
+			Check(world.GetPose(id,var actual) && Near(actual.position,body.pose.position) && actual.angle == body.pose.angle,
+				"collider-local orientation does not rewrite shared body frame");
+			Check(child.LocalPosition == position && child.LocalRotation == rotation && child.LocalScale == scale && child.Version == version,
+				"reflected preparation and provider creation preserve shared channels");
+			Check(world.DestroyBody(id),"reflected collider teardown");
+		}
+		// Both overloads reject actual shear/tilt; extended output is atomic.
+		PhysicsColliderGeometry2D geometry = .();
+		PhysicsBodyDesc2D body = default; Vector2 center = .Zero; float angle = 3;
+		parent.LocalScale = .(2,3,1); parent.LocalRotation = .Identity;
+		Check(PhysicsColliderTransform2D.Prepare(child,geometry,out body,out center,out angle) == .UnsupportedFrame &&
+			body.pose == default && center == Vector2.Zero && angle == 0,"full basis refuses shear with empty outputs");
+		parent.LocalScale = .One; parent.LocalRotation = Quaternion.Euler(20,0,0);
+		Check(PhysicsColliderTransform2D.Prepare(child,geometry,out body,out center,out angle) == .UnsupportedFrame && angle == 0,
+			"full basis refuses tilt");
+	}
+
 	public static int Run(PhysicsBackend2D provider)
 	{
 		sFailed = 0;
-		Shapes(provider); HierarchyAndErrors();
+		Shapes(provider); HierarchyAndErrors(); ReflectedAncestors(provider);
 		Console.WriteLine(sFailed == 0 ? "D3b collider-transform RESULT PASS (authoring/coordinator not installed)" : "D3b collider-transform RESULT FAIL");
 		return sFailed == 0 ? 0 : 1;
 	}

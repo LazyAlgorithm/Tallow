@@ -202,9 +202,14 @@ R2QueryOptions queryOptions(World* w, const uint32_t* mask, uint32_t exclude, in
 extern "C" uint32_t tn_physics2d_create(void* ptr, const TnPose2D* pose, int32_t motion,
     int32_t shape, float hx, float hy, float radius, int32_t sensor, float cx, float cy,
     const TnBodySettings2D* settings) {
+    return tn_physics2d_create_rotated(ptr,pose,motion,shape,hx,hy,radius,sensor,cx,cy,settings,0);
+}
+extern "C" uint32_t tn_physics2d_create_rotated(void* ptr, const TnPose2D* pose, int32_t motion,
+    int32_t shape, float hx, float hy, float radius, int32_t sensor, float cx, float cy,
+    const TnBodySettings2D* settings, float localAngle) {
     auto w = static_cast<World*>(ptr);
     if (!w || !pose || !settings || !finite(cx,cy) || !finite(pose->x,pose->y) ||
-        !std::isfinite(pose->angle) || motion < 0 || motion > 2 || shape < 0 || shape > 2 ||
+        !std::isfinite(localAngle) || !std::isfinite(pose->angle) || motion < 0 || motion > 2 || shape < 0 || shape > 2 ||
         !std::isfinite(settings->mass) || settings->mass <= 0 ||
         !std::isfinite(settings->gravityScale) ||
         !finite(settings->linearDamping,settings->angularDamping) || settings->linearDamping < 0 || settings->angularDamping < 0 ||
@@ -212,6 +217,10 @@ extern "C" uint32_t tn_physics2d_create(void* ptr, const TnPose2D* pose, int32_t
         (shape == 0 && (!finite(hx,hy) || hx <= 0 || hy <= 0)) ||
         (shape != 0 && (!std::isfinite(radius) || radius <= 0)) ||
         (shape == 2 && (!std::isfinite(hy) || hy < 0))) return 0;
+    const double co = std::cos(pose->angle), si = std::sin(pose->angle);
+    const double wx = pose->x + co*cx - si*cy, wy = pose->y + si*cx + co*cy;
+    if (std::abs(wx) > std::numeric_limits<float>::max() ||
+        std::abs(wy) > std::numeric_limits<float>::max()) return 0;
     auto id = nextId.fetch_add(1); if (id > UINT32_MAX) return 0;
     auto d = motion == 2 ? r2DynamicRigidBodyDesc() : motion == 1 ? r2KinematicPositionBasedRigidBodyDesc() : r2FixedRigidBodyDesc();
     d.position.translation = {pose->x,pose->y}; d.position.rotation.angle = pose->angle;
@@ -219,7 +228,7 @@ extern "C" uint32_t tn_physics2d_create(void* ptr, const TnPose2D* pose, int32_t
     d.angularDamping = settings->angularDamping; d.canSleep = settings->allowSleep != 0;
     d.ccdEnabled = settings->continuous != 0; d.lockedAxes = settings->freezeRotation ? R2_AXES_MASK_ANG_Z : 0;
     auto c = shape == 0 ? r2CuboidColliderDesc({hx,hy}) : shape == 1 ? r2BallColliderDesc(radius) : r2CapsuleYColliderDesc(hy,radius);
-    c.position.translation = {cx,cy}; c.isSensor = sensor != 0; c.userData.low = id;
+    c.position.translation = {cx,cy}; c.position.rotation.angle = localAngle; c.isSensor = sensor != 0; c.userData.low = id;
     c.activeEvents = R2_COLLISION_EVENTS;
     c.massMode = R2_MASS_TOTAL; c.mass = settings->mass;
     c.friction = settings->friction; c.restitution = settings->restitution;
@@ -584,6 +593,7 @@ extern "C" int32_t tn_physics2d_step(void*,float) { return 0; }
 extern "C" int32_t tn_physics2d_refresh(void*,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_pair(void*,uint32_t,uint32_t,int32_t) { return 0; }
 extern "C" uint32_t tn_physics2d_ray(void*,float,float,float,float,float,float* d) { if (d) *d = 0; return 0; }
+extern "C" uint32_t tn_physics2d_create_rotated(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*,float) { return 0; }
 extern "C" uint32_t tn_physics2d_create(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*) { return 0; }
 extern "C" int32_t tn_physics2d_filter(void*,uint32_t,uint32_t,uint32_t) { return 0; }
 extern "C" int32_t tn_physics2d_sensor(void*,uint32_t,int32_t) { return 0; }

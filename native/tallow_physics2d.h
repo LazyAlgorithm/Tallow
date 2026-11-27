@@ -34,6 +34,13 @@ typedef struct TnContact2D { uint32_t a, b; float x, y, nx, ny, impulse; int32_t
 uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t shape,
     float hx, float hy, float radius, int32_t sensor, float cx, float cy,
     const TnBodySettings2D* settings);
+/* Additive creation entrypoint with collider-local radians. The offset remains
+   in body-local axes, independent of localAngle; body pose/joint anchors retain
+   their shared Transform frame. Rejects nonfinite angles and overflowing world
+   centers before insertion. The original entrypoint is equivalent to angle=0. */
+uint32_t tn_physics2d_create_rotated(void*, const TnPose2D*, int32_t motion, int32_t shape,
+    float hx, float hy, float radius, int32_t sensor, float cx, float cy,
+    const TnBodySettings2D* settings, float localAngle);
 /* Replace physical membership/mask on a live collider without recreating body or
    joints. Every uint32 bit pattern is valid, including zero. Queries select
    membership independently of the physical mask. Edits preserve current pair

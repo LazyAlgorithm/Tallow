@@ -110,7 +110,11 @@ abstract class PhysicsWorld2D
 	public abstract PhysicsBackend2D BackendProvider { get; }
 	/// Zero is invalid. IDs are not reused during the world's lifetime.
 	public abstract uint32 CreateBody(PhysicsBodyDesc2D desc);
-	public abstract uint32 CreateConfiguredBody(PhysicsBodyDesc2D desc, Vector2 center, PhysicsBodySettings2D settings);
+	public uint32 CreateConfiguredBody(PhysicsBodyDesc2D desc, Vector2 center, PhysicsBodySettings2D settings) =>
+		CreateConfiguredBody(desc,center,settings,0);
+	/// Collider-local radians; center remains in body-local axes. Body pose and
+	/// joint anchors keep the shared Transform frame even for reflected parents.
+	public abstract uint32 CreateConfiguredBody(PhysicsBodyDesc2D desc, Vector2 center, PhysicsBodySettings2D settings, float localAngle);
 	/// Replace physical membership/mask without recreating bodies/joints. Queries
 	/// select membership independently of mask; zero/high bits are valid. Contacts
 	/// publish on the next solve/refresh. Edits retain existing ordered events;

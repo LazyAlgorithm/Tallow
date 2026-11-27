@@ -37,8 +37,8 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_pair(void* world, uint32 a, uint32 b, int32 sensor);
 	[CLink] public static extern uint32 tn_physics2d_ray(void* world, float x, float y, float dx, float dy,
 		float distance, out float hitDistance);
-	[CLink] public static extern uint32 tn_physics2d_create(void* world, PhysicsPose2D* pose, int32 motion, int32 shape,
-		float hx, float hy, float radius, int32 sensor, float cx, float cy, PhysicsBodySettings2D* settings);
+	[CLink] public static extern uint32 tn_physics2d_create_rotated(void* world, PhysicsPose2D* pose, int32 motion, int32 shape,
+		float hx, float hy, float radius, int32 sensor, float cx, float cy, PhysicsBodySettings2D* settings, float localAngle);
 	[CLink] public static extern int32 tn_physics2d_filter(void* world, uint32 body, uint32 membership, uint32 mask);
 	[CLink] public static extern int32 tn_physics2d_sensor(void* world, uint32 body, int32 enabled);
 	[CLink] public static extern int32 tn_physics2d_friction(void* world, uint32 body, float coefficient);
@@ -88,11 +88,11 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 	public override uint32 CreateBody(PhysicsBodyDesc2D d) => Rapier2DNative.tn_physics2d_body(mWorld,
 		d.pose.position.x, d.pose.position.y, d.pose.angle, (int32)d.motion, (int32)d.shape,
 		d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor);
-	public override uint32 CreateConfiguredBody(PhysicsBodyDesc2D d, Vector2 center, PhysicsBodySettings2D settings)
+	public override uint32 CreateConfiguredBody(PhysicsBodyDesc2D d, Vector2 center, PhysicsBodySettings2D settings, float localAngle)
 	{
 		var p = d.pose; var config = settings;
-		return Rapier2DNative.tn_physics2d_create(mWorld, &p, (int32)d.motion, (int32)d.shape,
-			d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor, center.x, center.y, &config);
+		return Rapier2DNative.tn_physics2d_create_rotated(mWorld, &p, (int32)d.motion, (int32)d.shape,
+			d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor, center.x, center.y, &config, localAngle);
 	}
 	public override bool SetCollisionFilter(uint32 body, uint32 membership, uint32 mask) =>
 		Rapier2DNative.tn_physics2d_filter(mWorld, body, membership, mask) == 1;
