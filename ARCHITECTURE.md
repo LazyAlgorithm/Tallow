@@ -123,9 +123,17 @@ See [body preparation](docs/2d-suite/evidence/d3b/body-preparation.md).
 anchors, fixed frames and slider axes through the validated signed world bases.
 Hinge coordinates convert degrees to radians; distance/slider coordinates stay
 in world metres. Preparation clears all output on failure and performs no
-endpoint lookup, body/joint creation, binding or pose writes. Runtime endpoint
-validation, effective-motion/follower diagnostics and transactional joint
-publication remain pending. See [joint preparation](docs/2d-suite/evidence/d3b/joint-preparation.md).
+endpoint lookup, body/joint creation, binding or pose writes. See
+[joint preparation](docs/2d-suite/evidence/d3b/joint-preparation.md).
+
+`PhysicsJointCreation2D.bf` consumes those prepared inputs and full scene/run/body
+assignment references, rejects stale/self endpoints and constraints with no
+effective dynamic endpoint, dispatches dedicated fixed/slider creation and
+configures limits/motors before returning success. Failed configuration destroys
+the partial joint; typed rollback failure retains its ID for caller recovery.
+Authored reference resolution, enabled/owner policy, ECS publication, owned
+teardown and automatic synchronization remain pending. See
+[joint creation](docs/2d-suite/evidence/d3b/joint-creation.md).
 
 `Engine/src/Physics/PhysicsColliderTransform2D.bf` prepares local box, circle and
 capsule geometry against the shared Transform without writing it. It validates
