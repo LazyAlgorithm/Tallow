@@ -1,0 +1,6 @@
+PASS: final host/packed explicit result markers, no FAIL/Exception
+PASS: every tracked D1 fixture byte equals HEAD; removed only generated engine line
+PASS: local Markdown links
+PASS: reviewed baseline ancestry
+PASS: Python py_compile and C11 include/32-byte layout syntax check
+PASS: source dev tracked binary-diff SHA-256 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d

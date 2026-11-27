@@ -23,6 +23,7 @@
 #include <Jolt/Physics/SoftBody/SoftBodySharedSettings.h>
 #include <Jolt/Core/TempAllocator.h>
 #include "joltc.h"
+#include "tallow_contact_stream.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -237,6 +238,10 @@ public:
 	// reported: new pairs begin, missing pairs end. This holds up when a network rollback restores Jolt's
 	// contact cache (nothing is counted incrementally), and replayed steps are simply never collected.
 
+	TnRigidContactStream rigidStream;
+
+	void OnContactRemoved(const JPH::SubShapeIDPair& pair) override { rigidStream.OnContactRemoved(pair); }
+
 	struct ContactRecord
 	{
 		uint64_t key;
@@ -302,15 +307,17 @@ public:
 		record.full = 1;
 	}
 
-	void OnContactPersisted(const JPH::Body& one, const JPH::Body& two, const JPH::ContactManifold& manifold, JPH::ContactSettings&) override
+	void OnContactPersisted(const JPH::Body& one, const JPH::Body& two, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) override
 	{
+		rigidStream.OnContactPersisted(one, two, manifold, settings);
 		RecordContact(one, two, manifold);
 	}
 
 	/// Rigid bodies meeting: a hit on a shell's object, by something static or dynamic (not a character or a moving
 	/// platform), at the shell's Dent Speed or faster, is kept for its next tn_soft_skin.
-	void OnContactAdded(const JPH::Body& one, const JPH::Body& two, const JPH::ContactManifold& manifold, JPH::ContactSettings&) override
+	void OnContactAdded(const JPH::Body& one, const JPH::Body& two, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) override
 	{
+		rigidStream.OnContactAdded(one, two, manifold, settings);
 		RecordContact(one, two, manifold);
 		std::lock_guard<std::mutex> guard(mutex);
 		for (int side = 0; side < 2; side++)
@@ -1929,6 +1936,7 @@ TN_API void tn_contacts_begin_step(JPH_PhysicsSystem* world)
 	auto found = gTouches.find(system);
 	if (found == gTouches.end())
 		return;
+	found->second->rigidStream.BeginStep();
 	found->second->recordCount.store(0, std::memory_order_relaxed);
 	found->second->recordOverflow.store(false, std::memory_order_relaxed);
 }
@@ -2011,3 +2019,22 @@ TN_API int32_t tn_contacts_collect(JPH_PhysicsSystem* world)
 }
 
 TN_API const TnContactEvent* tn_contacts_events() { return gContactEvents.data(); }
+
+// Optional solver stream: independent of legacy contactEvents and collection.
+TN_API void tn_contacts_stream_enable(void* world, bool enabled)
+{
+    if (world) TouchesOf(static_cast<JPH_PhysicsSystem*>(world)).rigidStream.Enable(enabled);
+}
+TN_API int32_t tn_contacts_stream_events(void* world, TnRigidPairEvent* output, int32_t capacity)
+{
+    if (!world) return -1;
+    auto* system = reinterpret_cast<JoltcSystem*>(world)->physicsSystem;
+    auto found = gTouches.find(system);
+    if (found == gTouches.end()) return -1;
+    return found->second->rigidStream.Read(output,capacity);
+}
+
+TN_API void tn_contacts_stream_reset(void* world)
+{
+    if (world) TouchesOf(static_cast<JPH_PhysicsSystem*>(world)).rigidStream.Reset();
+}

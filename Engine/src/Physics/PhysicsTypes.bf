@@ -27,6 +27,16 @@ struct PhysicsBodyContact
 	public int32 sensor;
 }
 
+/// Ordered rigid solver pair transitions; reconcile cache removal/sleep and
+/// refreshed endpoints before gameplay dispatch. No serialized runtime state.
+[CRepr]
+struct PhysicsRigidPairEvent
+{
+	public uint32 bodyA, bodyB;
+	public uint64 objectA, objectB;
+	public int32 started, sensor;
+}
+
 /// One raw ray hit a backend reports. Engine-facing RaycastHit adds the object, normal and part details.
 [CRepr]
 struct PhysicsRayHit

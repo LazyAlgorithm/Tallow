@@ -216,6 +216,9 @@ static class Jolt
 
 	[CLink] public static extern void tn_contacts_enable(void* world, bool enabled);
 	[CLink] public static extern void tn_contacts_begin_step(void* world);
+	[CLink] public static extern void tn_contacts_stream_reset(void* world);
+	[CLink] public static extern void tn_contacts_stream_enable(void* world, bool enabled);
+	[CLink] public static extern int32 tn_contacts_stream_events(void* world, PhysicsRigidPairEvent* output, int32 capacity);
 	[CLink] public static extern int32 tn_contacts_collect(void* world);
 	[CLink] public static extern ContactEvent* tn_contacts_events();
 	[CLink] public static extern int32 tn_physics_probe_body_contacts(void* world, uint32 body,

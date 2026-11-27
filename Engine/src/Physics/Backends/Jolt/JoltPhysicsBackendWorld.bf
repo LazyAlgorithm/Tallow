@@ -252,6 +252,16 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 			Jolt.tn_contacts_begin_step(mSystem);
 	}
 
+	public override bool EnableRigidPairEvents(bool enabled)
+	{
+		if (mSystem == null) return false;
+		Jolt.tn_contacts_stream_enable(mSystem, enabled);
+		return true;
+	}
+
+	public override int32 RigidPairEvents(Span<PhysicsRigidPairEvent> into) =>
+		Jolt.tn_contacts_stream_events(mSystem, into.Ptr, (int32)into.Length);
+
 	public override int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into)
 	{
 		PhysicsMotion motion;
@@ -295,6 +305,7 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 			Jolt.JPH_Shape_Destroy(shape);
 		}
 		mShapes.Clear();
+		Jolt.tn_contacts_stream_reset(mSystem);
 		mBroadPhaseDirty = true;
 	}
 
@@ -1077,7 +1088,14 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 
 	public override void* SaveState(void* reuse) => mSystem != null ? Jolt.tn_physics_state_save(mSystem, reuse) : reuse;
 
-	public override bool RestoreState(void* state) => mSystem != null && state != null && Jolt.tn_physics_state_restore(mSystem, state);
+	public override bool RestoreState(void* state)
+	{
+		if (mSystem == null || state == null || !Jolt.tn_physics_state_restore(mSystem, state)) return false;
+		// Pair membership belongs to the abandoned solver timeline. Endpoint
+		// reconciliation must seed its own state; never reuse future transitions.
+		Jolt.tn_contacts_stream_reset(mSystem);
+		return true;
+	}
 
 	public override int StateSize(void* state) => state != null ? Jolt.tn_physics_state_size(state) : 0;
 

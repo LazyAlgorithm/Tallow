@@ -92,6 +92,12 @@ abstract class PhysicsBackendWorld
 	public abstract void PrepareQuery(uint32 queryWorldGroups);
 	public abstract void BeginContactStep();
 	public abstract int CollectContacts(List<PhysicsContactEvent> into);
+	/// Optional raw solver stream for follower reconciliation. Enable before the
+	/// first solve. Not a gameplay event API; reset after rollback/rebuild.
+	public virtual bool EnableRigidPairEvents(bool enabled) => false;
+	/// Nonconsuming; BeginContactStep replaces events, retaining membership.
+	/// Total may exceed capacity; -1 means unsupported, disabled or invalid.
+	public virtual int32 RigidPairEvents(Span<PhysicsRigidPairEvent> into) => -1;
 	/// Endpoint geometry after follower pose updates; no integration or listener
 	/// dispatch. Includes sleepers and simulation filters, independent of query
 	/// masks. Total may exceed capacity; -1 means unsupported/invalid body.
