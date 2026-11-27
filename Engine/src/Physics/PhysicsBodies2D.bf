@@ -20,7 +20,7 @@ struct PhysicsBodyBinding2D
 	public PhysicsBodyReference2D reference;
 }
 
-enum PhysicsBodyBindingError2D { None, DeferredWorld, InvalidObject, InvalidBody, BodyAlreadyBound, ObjectAlreadyBound }
+enum PhysicsBodyBindingError2D { None, DeferredWorld, InvalidObject, InvalidBody, BodyAlreadyBound, ObjectAlreadyBound, BodyOwned }
 
 /// Borrowed body identities, not body ownership. The authored synchronizer must
 /// create/destroy bodies and bind/unbind them. This registry never changes either
@@ -38,10 +38,30 @@ class PhysicsBodies2D
 	Scene mScene;
 	uint64 mScope;
 	Dictionary<uint32, Binding> mBodies = new .() ~ delete _;
+	// Owned bodies cannot be reassigned through the borrowed registry, even
+	// after external unbind/prune. Only their owner may release this reservation.
+	Dictionary<uint32, uint64> mOwned = new .() ~ delete _;
 
 	public this(Scene scene) { mScene = scene; mScope = ++sScope; }
 	public ~this() { Clear(); }
 	public int Count => mBodies.Count;
+	public uint64 WorldGeneration => mScope;
+
+	void Reserve(uint32 body, uint64 generation)
+	{
+		Runtime.Assert(!mOwned.ContainsKey(body));
+		mOwned[body] = generation;
+	}
+	bool Owns(PhysicsBodyReference2D reference)
+	{
+		if (reference.worldGeneration != mScope) return false;
+		if (!mOwned.TryGetValue(reference.body,let generation)) return false;
+		return generation == reference.bindingGeneration;
+	}
+	void ReleaseReservation(PhysicsBodyReference2D reference)
+	{
+		if (Owns(reference)) mOwned.Remove(reference.body);
+	}
 
 	bool Matches(Entity entity, uint32 body)
 	{
@@ -73,6 +93,7 @@ class PhysicsBodies2D
 			reference = .() { worldGeneration = mScope, bindingGeneration = bound.generation, body = body };
 			return .None;
 		}
+		if (mOwned.ContainsKey(body)) return .BodyOwned;
 		if (mScene.World.Has<PhysicsBodyBinding2D>(entity)) return .ObjectAlreadyBound;
 		reference = .() { worldGeneration = mScope, bindingGeneration = ++mNextBinding, body = body };
 		mScene.World.Set<PhysicsBodyBinding2D>(entity,.() { reference = reference });
@@ -147,6 +168,7 @@ class PhysicsBodies2D
 		for (let (body, binding) in mBodies)
 			if (Matches(binding.entity,body)) mScene.World.Remove<PhysicsBodyBinding2D>(binding.entity);
 		mBodies.Clear();
+		mOwned.Clear();
 		mScope = ++sScope;
 	}
 }

@@ -813,6 +813,8 @@ class Scene
 	public PhysicsWorld2D Physics2D { get; private set; }
 	/// Runtime body identities on this scene's GameObject entities.
 	public PhysicsBodies2D Bodies2D { get; private set; }
+	/// Owned planar body lifetimes; creation awaits the shared pose coordinator.
+	public PhysicsBodyOwnership2D OwnedBodies2D { get; private set; }
 	/// Transient planar pairs/transitions in this scene's existing ECS world.
 	public PhysicsContacts2D Contacts2D { get; private set; }
 	/// Set while a multiplayer session is running (see NetworkManager).
@@ -933,6 +935,7 @@ class Scene
 	{
 		Physics = new PhysicsWorld();
 		Bodies2D = new PhysicsBodies2D(this);
+		OwnedBodies2D = new PhysicsBodyOwnership2D(this);
 		Contacts2D = new PhysicsContacts2D(World, Bodies2D);
 		AddSteps();
 	}
@@ -945,6 +948,7 @@ class Scene
 		StopPlay();
 		Clear();
 		delete Contacts2D;
+		delete OwnedBodies2D;
 		delete Bodies2D;
 		if (Active == this)
 			Active = null;
@@ -959,6 +963,7 @@ class Scene
 		if (wasPlaying)
 			StopPlay();
 		Contacts2D.Clear();
+		OwnedBodies2D.Retire();
 		Bodies2D.Clear();
 		mClearing = true;
 		defer
@@ -1625,6 +1630,9 @@ class Scene
 		Joint.StopAll(this);
 		CharacterController.SyncAll(this);
 		Contacts2D.Clear();
+		let ownershipError = OwnedBodies2D.Sweep(true);
+		if (ownershipError != .None) Log.Error(scope $"2D physics body teardown failed ({ownershipError}); retiring world.");
+		OwnedBodies2D.Retire();
 		Bodies2D.Clear();
 		delete Physics2D;
 		Physics2D = null;
@@ -1816,8 +1824,10 @@ class Scene
 				using (sPhysicsMarker.Sample())
 				{
 					Water.Simulate(this, Time.FixedDeltaTime);
+					let ownershipError = OwnedBodies2D.Sweep();
+					if (ownershipError != .None) Log.Error(scope $"2D physics body teardown failed ({ownershipError}); world step withheld, ownership retained for retry.");
 					Physics.Step(Time.FixedDeltaTime);
-					if (Physics2D != null)
+					if (Physics2D != null && ownershipError == .None)
 					{
 						if (!Physics2D.Step(Time.FixedDeltaTime))
 							Log.Error("2D physics fixed step failed.");
