@@ -221,6 +221,7 @@ static class Physics2DTest
 		if (provider == null) { Console.WriteLine("FAIL: Rapier2D is not linked on this target"); return 1; }
 		Check(EngineDataVersionTest.Run() == 0, "D3b minimum-engine metadata gate");
 		Check(SceneFormatTest.Run() == 0, "D3b shared scene/prefab format gate");
+		Check(WorldSavePreflightTest.Run() == 0, "D3b streamed world save preflight");
 		Check(PhysicsPoseTest.Run((PhysicsBackend2D)provider) == 0, "D3b shared pose mathematics");
 		Check(PhysicsMotionTest.Run() == 0, "D3b effective 3D body motion");
 		Check(PhysicsStepTest.Run() == 0, "D3b split 3D fixed-step facade");

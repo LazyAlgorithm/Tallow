@@ -394,12 +394,15 @@ static class SceneSerializer
 	public static bool SaveToFile(Scene scene, StringView path)
 	{
 		if (!SceneFormat.CanOverwrite(path)) return false;
+		if (scene.Environment.streaming && !WorldStreaming.Of(scene).CanSave(scene, path)) return false;
 		for (let component in scene.Components)
 			component.OnBeforeSave();
 		let text = scope String();
 		// A streamed world: the scene file holds what is always loaded, and each cell goes in a file of its own.
 		if (scene.Environment.streaming)
-			WorldStreaming.Of(scene).SaveWorld(scene, path, text);
+		{
+			if (!WorldStreaming.Of(scene).SaveWorld(scene, path, text)) return false;
+		}
 		else
 			Save(scene, text);
 		if (!SceneDocumentFile.Write(path, text)) return false;
