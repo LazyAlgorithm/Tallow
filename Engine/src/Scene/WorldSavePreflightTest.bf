@@ -800,6 +800,67 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b partial-transitions RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void RangeWithdrawal(StringView dir)
+	{
+		for (let held in bool[](false, true))
+		for (int mode < 4)
+		{
+			let scene = scope Scene();
+			scene.Environment.streaming = true; scene.Environment.streamCellSize = 100;
+			scene.Environment.streamLoadRadius = 40; scene.Environment.floatingOrigin = 0;
+			let resident = scene.CreateGameObject("Withdrawn resident");
+			resident.Transform.Position = .(1,2,1); resident.AddComponent<Rigidbody>();
+			let id = resident.Id;
+			let path = scope $"{dir}/withdrawal-{held}-{mode}.tscene";
+			Check(SceneSerializer.SaveToFile(scene, path), "save range-withdrawal fixture");
+			let stream = WorldStreaming.Of(scene); let key = WorldStreamer.Key(0,0);
+			stream.Unload(scene, key, held);
+			let state = stream.SaveState(); defer delete state;
+			let cellText = scope String(); File.ReadAllText(stream.CellFile(key, .. scope .()), cellText).IgnoreError();
+			// Held requests are immediately readable; disk requests use the real IO thread.
+			stream.[Friend]mLoading[key] = new CellLoad(stream.CellFile(key, .. scope .()), held ? state.held[key] : null);
+			let source = scene.CreateGameObject("Withdrawal source"); source.Transient = true;
+			let control = source.AddComponent<StreamingSource>();
+			source.Transform.Position = .(130,0,1);
+			if (mode == 0) source.Transform.Position = .(200,0,1);
+			if (mode == 1) source.SetActive(false);
+			if (mode == 2) scene.Environment.streamLoadRadius = 0;
+			if (mode == 3)
+			{
+				source.Transform.Position = .(200,0,1);
+				control.extraRadius = 80; // 100 m from cell, inside radius 40 + 80 before withdrawal.
+				control.extraRadius = 0;
+			}
+			stream.[Friend]mPrimed = true;
+			let added = stream.CellsAdded; let removed = stream.CellsRemoved;
+			stream.Update(scene);
+			Check(!stream.Loading && !stream.Loaded.Contains(key) && scene.FindById(id) == null &&
+				scene.Components<Rigidbody>(.. scope .()).IsEmpty && stream.CellsAdded == added && stream.CellsRemoved == removed,
+				"withdrawn request never activates an offline body or changes counters");
+			let retained = stream.SaveState(); defer delete retained;
+			Check(stream.IsHeld(key) == held && (!held || retained.held[key] == state.held[key]),
+				"withdrawal retains held edits exactly");
+			Bytes(stream.CellFile(key, .. scope .()), cellText);
+			// A second source still needs this cell: cancelling one source must not cancel its peer.
+			let peer = scene.CreateGameObject("Remaining source"); peer.Transient = true;
+			peer.Transform.Position = .(200,0,1); peer.AddComponent<StreamingSource>().extraRadius = 120;
+			// Reuse the normal request path, including a real disk read where applicable.
+			for (int attempt < 2000)
+			{
+				stream.Update(scene);
+				if (stream.Loaded.Contains(key)) break;
+				System.Threading.Thread.Sleep(1);
+			}
+			Check(stream.Loaded.Contains(key) && scene.FindById(id)?.Transform.Position == Vector3(1,2,1) &&
+				!stream.IsHeld(key) && scene.Components<Rigidbody>(.. scope .()).Count == 1 && stream.CellsAdded == added + 1,
+				"remaining source extra radius loads original identity and body exactly once");
+			stream.Update(scene);
+			Check(stream.CellsAdded == added + 1 && scene.Components<Rigidbody>(.. scope .()).Count == 1,
+				"re-request completion is idempotent");
+		}
+		Console.WriteLine(scope $"D3b range-withdrawal RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -815,6 +876,7 @@ static class WorldSavePreflightTest
 		CellHierarchy(dir);
 		OfflineMerges(dir);
 		PartialTransitions(dir);
+		RangeWithdrawal(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

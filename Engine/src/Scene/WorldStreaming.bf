@@ -671,7 +671,11 @@ class WorldStreamer
 		let sources = scope List<(Vector3 position, float extra)>();
 		Sources(scene, sources);
 		if (sources.IsEmpty)
+		{
+			for (let load in mLoading.Values) delete load;
+			mLoading.Clear();
 			return;
+		}
 		if (env.floatingOrigin > 0 && scene.Network == null)
 		{
 			let first = sources[0].position;
@@ -683,6 +687,23 @@ class WorldStreamer
 				Sources(scene, sources);
 			}
 		}
+		// Requests may outlive the source/radius that needed them. Cancel before
+		// scheduling or completing any load, including ready held-text requests.
+		// This also frees the read budget for cells now needed by another source.
+		let withdrawn = scope List<int64>();
+		for (let key in mLoading.Keys)
+		{
+			bool wanted = false;
+			for (let source in sources)
+				if (Distance(scene, key, source.position) <= env.streamLoadRadius + source.extra)
+				{
+					wanted = true;
+					break;
+				}
+			if (!wanted) withdrawn.Add(key);
+		}
+		for (let key in withdrawn)
+			if (mLoading.GetAndRemove(key) case .Ok(let pending)) delete pending.value;
 		// The first frame: what is near the sources now, at once.
 		if (!mPrimed)
 		{
