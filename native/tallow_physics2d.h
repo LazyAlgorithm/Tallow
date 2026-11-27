@@ -67,6 +67,13 @@ int32_t tn_physics2d_gravity_scale(void*, uint32_t body, float scale);
    Main thread, between solves. Returns 0 for invalid value/handle/provider failure. */
 int32_t tn_physics2d_linear_damping(void*, uint32_t body, float coefficient);
 int32_t tn_physics2d_angular_damping(void*, uint32_t body, float coefficient);
+/* Live full (bullet) CCD switch, enabled must be 0/1. Changed values wake
+   dynamic bodies; equal values preserve sleep. Retains identity, pose, motion,
+   forces, targets, joints and events. Static/kinematic bodies store the switch
+   for later dynamic transitions. Main thread between solves; 0 on failure.
+   This pin always sweeps fast dynamics against fixed colliders. Full CCD adds
+   moving bodies, except bullet-vs-bullet; sensors report sweeps without blocking. */
+int32_t tn_physics2d_continuous(void*, uint32_t body, int32_t enabled);
 // Real motion changes clear velocity, forces, torque and pending target; same-type is a no-op.
 int32_t tn_physics2d_motion(void*, uint32_t, int32_t motion);
 /* Bit 0 sleeping, bit 1 CCD enabled, bit 2 dynamic, bit 3 kinematic, bit 4 fixed.

@@ -320,7 +320,7 @@ void materialsAndCcd() {
     assert(slide(0) > 4.9f); assert(slide(1) < 0.2f);
     auto discrete = projectile(false); auto continuous = projectile(true);
     std::fprintf(stderr,"CCD discrete=%g continuous=%g\n",discrete,continuous);
-    // This pin's speculative contacts also stop the discrete head-on case.
+    // This pin automatically sweeps fast dynamics against fixed colliders.
     // Check actual CCD configuration and non-tunneling, without assuming discrete must tunnel.
     assert(discrete < 0); assert(continuous < 0);
     World w; auto ball = body(w.p,{0,0,0},2,2,defaults(),0,0.5f,0.25f);

@@ -133,6 +133,13 @@ abstract class PhysicsWorld2D
 	/// Main thread between solves; false for invalid value/handle/provider failure.
 	public abstract bool SetLinearDamping(uint32 body, float coefficient);
 	public abstract bool SetAngularDamping(uint32 body, float coefficient);
+	/// Live full (bullet) CCD. Changes wake dynamics; equal values preserve sleep.
+	/// Retains identity, pose, motion, force/target, joints and events. Stored on
+	/// static/kinematic bodies for later dynamic transitions. Main thread between
+	/// solves; false for invalid handle/provider failure. This pin automatically
+	/// sweeps fast dynamics against fixed colliders even when false. Full CCD adds
+	/// moving bodies, except bullet-vs-bullet. Sensors sweep without blocking.
+	public abstract bool SetContinuous(uint32 body, bool enabled);
 	/// Effective motion transition retains handles, shape, settings and joints;
 	/// clears velocity, forces, torque and pending target. Same-type is a no-op.
 	/// The coordinator must invalidate interpolation/rollback history separately.

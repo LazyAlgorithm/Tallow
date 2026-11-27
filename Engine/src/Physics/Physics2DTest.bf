@@ -20,6 +20,74 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void LiveContinuous(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D();
+		let reference = provider.CreateWorld2D();
+		Check(w != null && reference != null, "D3b continuous worlds");
+		defer { delete w; delete reference; }
+		if (w == null || reference == null) return;
+		Check(w.SetGravity(.Zero) && reference.SetGravity(.Zero), "D3b continuous gravity");
+		PhysicsBodyDesc2D d = .(); d.motion = .Kinematic; d.sensor = 1; d.halfExtents = .(0.1f,10);
+		let sensor = w.CreateBody(d), refSensor = reference.CreateBody(d);
+		d.motion = .Dynamic; d.sensor = 0; d.shape = .Circle; d.radius = 0.2f; d.pose.position = .(-3,0);
+		PhysicsBodySettings2D settings = .();
+		let b = w.CreateConfiguredBody(d,.Zero,settings);
+		settings.continuous = 1;
+		let other = reference.CreateConfiguredBody(d,.Zero,settings);
+		PhysicsVelocity2D initial = .() { linear = .(400,0) };
+		PhysicsVelocity2D v = default, expected = default;
+		PhysicsPose2D pose = default, refPose = default;
+		Check(w.SetVelocity(b,initial) && reference.SetVelocity(other,initial) &&
+			w.SetContinuous(b,true) && (w.BodyStatus(b) & 2) != 0 && w.GetPose(b,out pose) &&
+			pose.position == d.pose.position && w.GetVelocity(b,out v) && v.linear == initial.linear,
+			"D3b live continuous retains pose/motion");
+		Check(w.Step(1.0f/60) && reference.Step(1.0f/60) && w.GetPose(b,out pose) && reference.GetPose(other,out refPose) &&
+			(pose.position-refPose.position).Length < 0.0001f && pose.position.x > 3,
+			"D3b continuous creation-equivalent sensor sweep");
+		PhysicsPairEvent2D[4] events = default;
+		Check(w.PairEvents(events) == 2 && events[0].started == 1 && events[1].started == 0 &&
+			events[0].sensor == 1 && events[0].bodyA == sensor && events[0].bodyB == b &&
+			!w.PairTouching(sensor,b,true), "D3b live continuous swept transitions");
+		Check(w.SetContinuous(b,false) && (w.BodyStatus(b) & 2) == 0 && w.PairEvents(events) == 2 &&
+			w.PrepareQueries() && w.RefreshContacts() && w.PairEvents(events) == 2,
+			"D3b continuous edits/refresh retain events");
+		for (int i < 4)
+		{
+			bool enabled = (i % 2) != 0;
+			Check(w.SetPose(b,d.pose) && w.SetVelocity(b,initial) && w.SetContinuous(b,enabled) &&
+				w.Step(1.0f/60) && w.PairEvents(events) == (enabled ? 2 : 0) &&
+				w.GetPose(b,out pose) && pose.position.x > 3,
+				"D3b repeated continuous toggles change moving-sensor detection");
+		}
+		Check(w.SetContinuous(b,false), "D3b continuous disable before sleep");
+		Check(!w.SetContinuous(other,true) && !reference.SetContinuous(b,false) && !w.SetContinuous(0,true),
+			"D3b continuous world isolation");
+		Check(w.SleepOperation(b,0), "D3b continuous sleep");
+		for (int i < 3)
+			Check(w.SetContinuous(b,false) && w.Step(1.0f/60) && w.SleepOperation(b,2),
+				"D3b unchanged continuous preserves sleep");
+		Check(w.SetContinuous(b,true) && !w.SleepOperation(b,2) && w.SleepOperation(b,0) &&
+			w.SetContinuous(b,false) && !w.SleepOperation(b,2), "D3b changed continuous wakes");
+		// A stored switch survives kinematic targets and a later dynamic transition.
+		Check(w.SetMotion(b,.Kinematic) && w.SetKinematicTarget(b,.() { position = .(5,7), angle = 0.4f }) &&
+			w.SetContinuous(b,true) && w.Step(1.0f/60) && w.GetPose(b,out pose) &&
+			pose.position == Vector2(5,7) && Math.Abs(pose.angle-0.4f) < 0.0001f &&
+			w.SetMotion(b,.Dynamic) && (w.BodyStatus(b) & 2) != 0, "D3b continuous pending target/transition");
+		// In unobstructed motion a CCD edit must preserve queued force/torque.
+		Check(reference.SetPose(other,pose) && reference.SetVelocity(other,.()) &&
+			w.SetVelocity(b,.()) && w.Push(b,0,.(12,6)) && reference.Push(other,0,.(12,6)) &&
+			w.Push(b,2,.(5,0)) && reference.Push(other,2,.(5,0)) &&
+			w.SetContinuous(b,false) && w.SetContinuous(b,true) && w.Step(1.0f/60) && reference.Step(1.0f/60) &&
+			w.GetVelocity(b,out v) && reference.GetVelocity(other,out expected) &&
+			(v.linear-expected.linear).Length < 0.0001f && Math.Abs(v.angular-expected.angular) < 0.0001f,
+			"D3b continuous retains force/torque");
+		Check(w.DestroyBody(b) && !w.SetContinuous(b,true) && w.DestroyBody(sensor) &&
+			reference.DestroyBody(other) && reference.DestroyBody(refSensor), "D3b continuous teardown");
+		Console.WriteLine(sFailed == before ? "D3b live-continuous RESULT PASS" : "D3b live-continuous RESULT FAIL");
+	}
+
 	static void LiveDamping(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -445,6 +513,7 @@ static class Physics2DTest
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
 		LiveMaterials((PhysicsBackend2D)provider);
+		LiveContinuous((PhysicsBackend2D)provider);
 		LiveDamping((PhysicsBackend2D)provider);
 		LiveGravityScale((PhysicsBackend2D)provider);
 		LiveFilters((PhysicsBackend2D)provider);

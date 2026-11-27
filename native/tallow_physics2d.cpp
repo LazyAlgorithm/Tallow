@@ -275,6 +275,15 @@ extern "C" int32_t tn_physics2d_linear_damping(void* ptr, uint32_t id, float coe
 extern "C" int32_t tn_physics2d_angular_damping(void* ptr, uint32_t id, float coefficient) {
     return setDamping(ptr,id,coefficient,true);
 }
+extern "C" int32_t tn_physics2d_continuous(void* ptr, uint32_t id, int32_t enabled) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || (enabled != 0 && enabled != 1)) return 0;
+    const auto old = r2RigidBody_IsCcdEnabled(b->body);
+    if (r2LastStatus() != R2_OK) return 0;
+    if ((old != 0) == (enabled != 0)) return 1;
+    return r2RigidBody_SetCcdEnabled(b->body,enabled) == R2_OK &&
+        (b->motion != 2 || r2RigidBody_WakeUp(b->body,1) == R2_OK);
+}
 extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || motion < 0 || motion > 2) return 0;
@@ -506,6 +515,7 @@ extern "C" int32_t tn_physics2d_restitution(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_gravity_scale(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_linear_damping(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_angular_damping(void*,uint32_t,float) { return 0; }
+extern "C" int32_t tn_physics2d_continuous(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_motion(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_status(void*,uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_velocity(void*,uint32_t,TnVelocity2D* v) { if(v) *v = {}; return 0; }
