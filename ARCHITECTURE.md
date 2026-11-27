@@ -119,6 +119,14 @@ apply both combine rules before publication, and retain assignment references
 for teardown. Preparation itself installs no runtime membership or pose writer.
 See [body preparation](docs/2d-suite/evidence/d3b/body-preparation.md).
 
+`PhysicsBodyCreation2D.bf` consumes prepared body inputs and an explicit effective
+motion choice, applies both material combine rules, then publishes a complete
+same-entity assignment through Bodies2D. Configuration/binding failure destroys
+the partial body; rollback failure retains its unbound ID for caller recovery.
+The caller owns successful assignments and teardown. Automatic authored
+synchronization, enabled/owner policy and shared pose writes remain pending.
+See [body creation](docs/2d-suite/evidence/d3b/body-creation.md).
+
 `PhysicsJointPreparation2D.bf` similarly prepares independent joint endpoint
 anchors, fixed frames and slider axes through the validated signed world bases.
 Hinge coordinates convert degrees to radians; distance/slider coordinates stay
