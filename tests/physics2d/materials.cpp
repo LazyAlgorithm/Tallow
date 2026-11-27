@@ -106,6 +106,7 @@ void stateAndErrors(int motion, int sensor) {
     assert(tn_physics2d_ray_hit(w.p,0,4,0,-1,8,1,a,1,&hit) && hit.body == b);
     if (joint) {
         assert(!tn_physics2d_pair(w.p,a,b,0));
+        assert(tn_physics2d_freeze_rotation(w.p,b,0)); // Exercise material edits with live spin.
         TnVelocity2D v{3,4,2}; assert(tn_physics2d_set_velocity(w.p,b,&v));
         assert(tn_physics2d_push(w.p,b,0,60,0));
         assert(tn_physics2d_friction(w.p,b,0.5f) && tn_physics2d_restitution(w.p,b,0.5f));

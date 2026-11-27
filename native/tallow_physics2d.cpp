@@ -284,6 +284,18 @@ extern "C" int32_t tn_physics2d_continuous(void* ptr, uint32_t id, int32_t enabl
     return r2RigidBody_SetCcdEnabled(b->body,enabled) == R2_OK &&
         (b->motion != 2 || r2RigidBody_WakeUp(b->body,1) == R2_OK);
 }
+extern "C" int32_t tn_physics2d_freeze_rotation(void* ptr, uint32_t id, int32_t enabled) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || (enabled != 0 && enabled != 1)) return 0;
+    const auto old = r2RigidBody_LockedAxes(b->body);
+    if (r2LastStatus() != R2_OK) return 0;
+    const auto axes = enabled ? old | R2_AXES_MASK_ANG_Z : old & ~R2_AXES_MASK_ANG_Z;
+    if (old == axes) return 1;
+    if (r2RigidBody_SetLockedAxes(b->body,static_cast<uint8_t>(axes),b->motion == 2) != R2_OK) return 0;
+    // Rapier locks inertia, not an existing velocity. A dynamic freeze stops
+    // spin now; unlocking never resurrects it. Kinematic targets remain free.
+    return !enabled || b->motion != 2 || r2RigidBody_SetAngvel(b->body,0,0) == R2_OK;
+}
 extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || motion < 0 || motion > 2) return 0;
@@ -327,7 +339,10 @@ extern "C" int32_t tn_physics2d_velocity(void* ptr, uint32_t id, TnVelocity2D* o
 extern "C" int32_t tn_physics2d_set_velocity(void* ptr, uint32_t id, const TnVelocity2D* v) {
     auto b = find(static_cast<World*>(ptr),id);
     if (!b || !v || !finite(v->x,v->y) || !std::isfinite(v->angular) || b->motion != 2) return 0;
-    return r2RigidBody_SetLinvel(b->body,{v->x,v->y},1) == R2_OK && r2RigidBody_SetAngvel(b->body,v->angular,1) == R2_OK;
+    const auto axes = r2RigidBody_LockedAxes(b->body);
+    if (r2LastStatus() != R2_OK) return 0;
+    const auto angular = (axes & R2_AXES_MASK_ANG_Z) ? 0 : v->angular;
+    return r2RigidBody_SetLinvel(b->body,{v->x,v->y},1) == R2_OK && r2RigidBody_SetAngvel(b->body,angular,1) == R2_OK;
 }
 extern "C" int32_t tn_physics2d_push(void* ptr, uint32_t id, int32_t op, float x, float y) {
     auto b = find(static_cast<World*>(ptr),id);
@@ -516,6 +531,7 @@ extern "C" int32_t tn_physics2d_gravity_scale(void*,uint32_t,float) { return 0; 
 extern "C" int32_t tn_physics2d_linear_damping(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_angular_damping(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_continuous(void*,uint32_t,int32_t) { return 0; }
+extern "C" int32_t tn_physics2d_freeze_rotation(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_motion(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_status(void*,uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_velocity(void*,uint32_t,TnVelocity2D* v) { if(v) *v = {}; return 0; }

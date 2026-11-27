@@ -20,6 +20,63 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void LiveRotationLock(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D(), reference = provider.CreateWorld2D();
+		Check(w != null && reference != null, "D3b rotation-lock worlds");
+		defer { delete w; delete reference; }
+		if (w == null || reference == null) return;
+		Check(w.SetGravity(.Zero) && reference.SetGravity(.Zero), "D3b rotation-lock gravity");
+		PhysicsBodyDesc2D d = .(); d.motion = .Dynamic; d.pose.position = .(0,10); d.pose.angle = 0.3f;
+		PhysicsBodySettings2D settings = .(); settings.continuous = 1;
+		let b = w.CreateConfiguredBody(d,.Zero,settings);
+		settings.freezeRotation = 1;
+		let other = reference.CreateConfiguredBody(d,.Zero,settings);
+		PhysicsVelocity2D initial = .() { linear = .(3,2), angular = 4 };
+		PhysicsVelocity2D v = default, expected = default;
+		PhysicsPose2D pose = default, refPose = default;
+		Check(w.SetVelocity(b,initial) && reference.SetVelocity(other,initial) && w.Push(b,0,.(12,6)) &&
+			reference.Push(other,0,.(12,6)) && w.Push(b,2,.(5,0)) && reference.Push(other,2,.(5,0)) &&
+			w.SetFreezeRotation(b,true) && w.GetVelocity(b,out v) && v.angular == 0 &&
+			v.linear == initial.linear && w.BodyStatus(b) == 6, "D3b rotation-lock retains motion/CCD");
+		for (int i < 3)
+			Check(w.Step(1.0f/60) && reference.Step(1.0f/60) && w.GetPose(b,out pose) && reference.GetPose(other,out refPose) &&
+				w.GetVelocity(b,out v) && reference.GetVelocity(other,out expected) &&
+				(pose.position-refPose.position).Length < 0.0001f && Math.Abs(pose.angle-0.3f) < 0.0001f &&
+				(v.linear-expected.linear).Length < 0.0001f && Math.Abs(v.angular) < 0.0001f,
+				"D3b rotation-lock creation equivalence/force retention");
+		Check(w.SetFreezeRotation(b,false) && w.Push(b,3,.(2,0)) && w.Step(1.0f/60) &&
+			w.GetPose(b,out pose) && pose.angle > 0.3f, "D3b rotation unlock restores inertia");
+		Check(w.SetFreezeRotation(b,true) && w.Step(1.0f/60) && w.GetPose(b,out refPose) &&
+			w.Step(1.0f/60) && w.GetPose(b,out pose) && Math.Abs(pose.angle-refPose.angle) < 0.0001f,
+			"D3b rotation relock stops spin");
+		Check(w.SleepOperation(b,0), "D3b rotation-lock sleep");
+		for (int i < 3)
+			Check(w.SetFreezeRotation(b,true) && w.Step(1.0f/60) && w.SleepOperation(b,2), "D3b rotation-lock no-op sleep");
+		Check(w.SetFreezeRotation(b,false) && !w.SleepOperation(b,2) && w.SleepOperation(b,0) &&
+			w.SetFreezeRotation(b,true) && !w.SleepOperation(b,2), "D3b rotation-lock changes wake");
+		Check(!w.SetFreezeRotation(other,true) && !reference.SetFreezeRotation(b,false) &&
+			!w.SetFreezeRotation(0,true), "D3b rotation-lock world isolation");
+		Check(w.SetMotion(b,.Kinematic) && w.SetKinematicTarget(b,.() { position = .(5,7), angle = 0.8f }) &&
+			w.SetFreezeRotation(b,false) && w.SetFreezeRotation(b,true) && w.Step(1.0f/60) && w.GetPose(b,out pose) &&
+			pose.position == Vector2(5,7) && Math.Abs(pose.angle-0.8f) < 0.0001f &&
+			w.SetMotion(b,.Dynamic) && w.Push(b,3,.(2,0)) && w.GetVelocity(b,out v) && Math.Abs(v.angular) < 0.0001f,
+			"D3b rotation-lock pending target/dynamic transition");
+		pose.angle = 1.2f;
+		Check(w.SetPose(b,pose) && w.Step(1.0f/60) && w.GetPose(b,out pose) && Math.Abs(pose.angle-1.2f) < 0.0001f,
+			"D3b rotation-lock teleport");
+		d.motion = .Static; d.sensor = 1; d.pose = pose;
+		let sensor = w.CreateBody(d);
+		PhysicsPairEvent2D[4] events = default;
+		Check(w.Step(1.0f/60) && w.PairEvents(events) == 1 && events[0].started == 1 && events[0].sensor == 1 &&
+			w.SetFreezeRotation(b,false) && w.SetFreezeRotation(b,true) && w.PrepareQueries() && w.RefreshContacts() &&
+			w.PairEvents(events) == 1 && w.PairTouching(b,sensor,true), "D3b rotation-lock events/refresh");
+		Check(w.DestroyBody(b) && !w.SetFreezeRotation(b,true) && w.DestroyBody(sensor) && reference.DestroyBody(other),
+			"D3b rotation-lock teardown");
+		Console.WriteLine(sFailed == before ? "D3b live-rotation-lock RESULT PASS" : "D3b live-rotation-lock RESULT FAIL");
+	}
+
 	static void LiveContinuous(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -514,6 +571,7 @@ static class Physics2DTest
 		SliderAxes((PhysicsBackend2D)provider);
 		LiveMaterials((PhysicsBackend2D)provider);
 		LiveContinuous((PhysicsBackend2D)provider);
+		LiveRotationLock((PhysicsBackend2D)provider);
 		LiveDamping((PhysicsBackend2D)provider);
 		LiveGravityScale((PhysicsBackend2D)provider);
 		LiveFilters((PhysicsBackend2D)provider);

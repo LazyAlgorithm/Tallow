@@ -74,12 +74,21 @@ int32_t tn_physics2d_angular_damping(void*, uint32_t body, float coefficient);
    This pin always sweeps fast dynamics against fixed colliders. Full CCD adds
    moving bodies, except bullet-vs-bullet; sensors report sweeps without blocking. */
 int32_t tn_physics2d_continuous(void*, uint32_t body, int32_t enabled);
+/* Live angular Z lock, enabled must be 0/1. Changes wake dynamics; equal values
+   preserve sleep. Enabling clears dynamic angular velocity; locked dynamics
+   ignore angular velocity assignments and torque. Unlocking does not restore
+   spin. Retains pose, linear velocity, forces/targets, identity and events.
+   Kinematic targets and explicit teleports still set angle. Stored through
+   motion transitions.
+   Main thread between solves; 0 for invalid input/handle/provider failure. */
+int32_t tn_physics2d_freeze_rotation(void*, uint32_t body, int32_t enabled);
 // Real motion changes clear velocity, forces, torque and pending target; same-type is a no-op.
 int32_t tn_physics2d_motion(void*, uint32_t, int32_t motion);
 /* Bit 0 sleeping, bit 1 CCD enabled, bit 2 dynamic, bit 3 kinematic, bit 4 fixed.
    -1 for an invalid handle. */
 int32_t tn_physics2d_status(void*, uint32_t);
 int32_t tn_physics2d_velocity(void*, uint32_t, TnVelocity2D*);
+/* Locked dynamics accept linear velocity and clamp angular velocity to zero. */
 int32_t tn_physics2d_set_velocity(void*, uint32_t, const TnVelocity2D*);
 /* operation: force=0, impulse=1, torque=2, angular impulse=3. Forces last one tick. */
 int32_t tn_physics2d_push(void*, uint32_t, int32_t operation, float x, float y);

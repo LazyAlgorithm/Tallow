@@ -46,6 +46,7 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_linear_damping(void* world, uint32 body, float coefficient);
 	[CLink] public static extern int32 tn_physics2d_angular_damping(void* world, uint32 body, float coefficient);
 	[CLink] public static extern int32 tn_physics2d_continuous(void* world, uint32 body, int32 enabled);
+	[CLink] public static extern int32 tn_physics2d_freeze_rotation(void* world, uint32 body, int32 enabled);
 	[CLink] public static extern int32 tn_physics2d_motion(void* world, uint32 body, int32 motion);
 	[CLink] public static extern int32 tn_physics2d_status(void* world, uint32 body);
 	[CLink] public static extern int32 tn_physics2d_velocity(void* world, uint32 body, out PhysicsVelocity2D velocity);
@@ -94,6 +95,7 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 	public override bool SetLinearDamping(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_linear_damping(mWorld, body, coefficient) == 1;
 	public override bool SetAngularDamping(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_angular_damping(mWorld, body, coefficient) == 1;
 	public override bool SetContinuous(uint32 body, bool enabled) => Rapier2DNative.tn_physics2d_continuous(mWorld, body, enabled ? 1 : 0) == 1;
+	public override bool SetFreezeRotation(uint32 body, bool enabled) => Rapier2DNative.tn_physics2d_freeze_rotation(mWorld, body, enabled ? 1 : 0) == 1;
 	public override bool SetMotion(uint32 body, PhysicsMotion motion) => Rapier2DNative.tn_physics2d_motion(mWorld, body, (int32)motion) == 1;
 	public override int32 BodyStatus(uint32 body) => Rapier2DNative.tn_physics2d_status(mWorld, body);
 	public override bool GetVelocity(uint32 body, out PhysicsVelocity2D velocity) => Rapier2DNative.tn_physics2d_velocity(mWorld, body, out velocity) == 1;

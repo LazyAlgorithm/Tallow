@@ -140,6 +140,13 @@ abstract class PhysicsWorld2D
 	/// sweeps fast dynamics against fixed colliders even when false. Full CCD adds
 	/// moving bodies, except bullet-vs-bullet. Sensors sweep without blocking.
 	public abstract bool SetContinuous(uint32 body, bool enabled);
+	/// Live angular lock, matching creation. Changes wake dynamics; no-op preserves
+	/// sleep. Enabling clears dynamic spin; locked dynamics ignore angular velocity
+	/// assignments and torque. Unlocking does not restore spin. Retains pose, linear
+	/// velocity, forces/targets, identity and events. Kinematic targets and teleports
+	/// still set angle. Stored through motion transitions. Main thread between
+	/// solves; false for invalid handle/provider failure.
+	public abstract bool SetFreezeRotation(uint32 body, bool enabled);
 	/// Effective motion transition retains handles, shape, settings and joints;
 	/// clears velocity, forces, torque and pending target. Same-type is a no-op.
 	/// The coordinator must invalidate interpolation/rollback history separately.
@@ -147,6 +154,7 @@ abstract class PhysicsWorld2D
 	/// -1 invalid; bits: sleeping=1, CCD=2, dynamic=4, kinematic=8, static=16.
 	public abstract int32 BodyStatus(uint32 body);
 	public abstract bool GetVelocity(uint32 body, out PhysicsVelocity2D velocity);
+	/// Locked dynamics accept linear velocity and clamp requested angular velocity to zero.
 	public abstract bool SetVelocity(uint32 body, PhysicsVelocity2D velocity);
 	/// Force/torque last one tick; impulse changes momentum immediately. Rejects nondynamic bodies.
 	public abstract bool Push(uint32 body, int32 operation, Vector2 value);
