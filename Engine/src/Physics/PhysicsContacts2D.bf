@@ -1,0 +1,177 @@
+using System;
+using System.Collections;
+
+namespace Tallow;
+
+enum PhysicsContactPhase2D : int32 { Enter, Stay, Exit }
+
+/// Transient, dimension-specific ECS data. These types deliberately have no
+/// [Component] authoring attribute: backend IDs and contact caches are never saved.
+struct PhysicsContactPair2D
+{
+	public PhysicsContact2D contact;
+	public bool hasEndpoint;
+	public uint64 tick, enteredTick;
+}
+
+/// One ordered transition during a fixed tick. Enter and Exit may both occur
+/// without an endpoint contact (CCD). Geometry, when present, is the endpoint
+/// snapshot, not a reconstructed time-of-impact manifold. No gameplay dispatch.
+struct PhysicsContactTransition2D
+{
+	public PhysicsContact2D contact;
+	public bool hasEndpoint, removed;
+	public PhysicsContactPhase2D phase;
+	public uint64 tick;
+	public int32 sequence;
+}
+
+/// Reconciles the planar provider's ordered solve/refresh transitions with its
+/// final contact snapshot. Pair and transition entities live in the scene's
+/// existing Flecs world. Run once after the last follower refresh, before callbacks.
+class PhysicsContacts2D
+{
+	struct Key : IHashable, IEquatable<Key>
+	{
+		public uint32 a, b;
+		public bool sensor;
+		public int GetHashCode() => (int)(a * 31 + b) ^ (sensor ? 1 : 0);
+		public bool Equals(Key other) => a == other.a && b == other.b && sensor == other.sensor;
+	}
+
+	World mWorld;
+	Dictionary<Key, Entity> mPairs = new .() ~ delete _;
+	List<Entity> mTransitions = new .() ~ delete _;
+	List<PhysicsContact2D> mContacts = new .() ~ delete _;
+	List<PhysicsPairEvent2D> mEvents = new .() ~ delete _;
+	uint64 mTick;
+
+	public this(World world) { mWorld = world; }
+	public ~this() { Clear(); }
+	public int PairCount => mPairs.Count;
+	public int TransitionCount => mTransitions.Count;
+	/// A borrowed entity, valid until the next successful Publish or Clear.
+	public Entity TransitionAt(int index) => mTransitions[index];
+	public uint64 Tick => mTick;
+
+	static Key Pair(uint32 a, uint32 b, bool sensor) => .() { a = Math.Min(a,b), b = Math.Max(a,b), sensor = sensor };
+	static PhysicsContact2D Canonical(PhysicsContact2D c)
+	{
+		var c;
+		if (c.bodyA > c.bodyB)
+		{
+			Swap!(c.bodyA, c.bodyB);
+			c.normal = c.normal * -1;
+		}
+		return c;
+	}
+
+	/// Buffer sizing and reads finish before modifying the published state. A
+	/// provider error preserves the previous tick; callers must report the failure.
+	public bool Capture(PhysicsWorld2D physics)
+	{
+		if (physics == null) return false;
+		let contacts = physics.Contacts(.());
+		let events = physics.PairEvents(.());
+		if (contacts < 0 || events < 0) return false;
+		mContacts.Resize(contacts); mEvents.Resize(events);
+		if (physics.Contacts(.(mContacts.Ptr,mContacts.Count)) != contacts ||
+			physics.PairEvents(.(mEvents.Ptr,mEvents.Count)) != events) return false;
+		Publish(.(mContacts.Ptr,mContacts.Count), .(mEvents.Ptr,mEvents.Count));
+		return true;
+	}
+
+	void Emit(Key key, PhysicsContactPhase2D phase, bool removed, Dictionary<Key, PhysicsContact2D> endpoints)
+	{
+		PhysicsContactTransition2D data = .();
+		data.contact = .() { bodyA = key.a, bodyB = key.b, sensor = key.sensor ? 1 : 0 };
+		data.hasEndpoint = endpoints.TryGetValue(key, let contact);
+		if (data.hasEndpoint) data.contact = contact;
+		data.phase = phase; data.removed = removed;
+		data.tick = mTick; data.sequence = (int32)mTransitions.Count;
+		let entity = mWorld.Create();
+		mWorld.Set<PhysicsContactTransition2D>(entity, data);
+		mTransitions.Add(entity);
+	}
+
+	void Enter(Key key, Dictionary<Key, PhysicsContact2D> endpoints)
+	{
+		if (mPairs.ContainsKey(key)) return;
+		PhysicsContactPair2D data = .();
+		data.contact = .() { bodyA = key.a, bodyB = key.b, sensor = key.sensor ? 1 : 0 };
+		data.hasEndpoint = endpoints.TryGetValue(key, let contact);
+		if (data.hasEndpoint) data.contact = contact;
+		data.tick = mTick; data.enteredTick = mTick;
+		let entity = mWorld.Create();
+		mWorld.Set<PhysicsContactPair2D>(entity, data);
+		mPairs[key] = entity;
+		Emit(key, .Enter, false, endpoints);
+	}
+
+	void Exit(Key key, bool removed, Dictionary<Key, PhysicsContact2D> endpoints)
+	{
+		if (mPairs.GetAndRemove(key) case .Ok(let pair))
+		{
+			Emit(key, .Exit, removed, endpoints);
+			mWorld.Delete(pair.value);
+		}
+	}
+
+	static void SortedKeys<T>(Dictionary<Key, T> dictionary, List<Key> keys)
+	{
+		for (let (key, value) in dictionary) keys.Add(key);
+		keys.Sort(scope (a,b) => a.a != b.a ? (a.a < b.a ? -1 : 1) :
+			(a.b != b.b ? (a.b < b.b ? -1 : 1) : (a.sensor == b.sensor ? 0 : (a.sensor ? 1 : -1))));
+	}
+
+	/// Internal snapshot seam for conformance tests. The provider supplies stable,
+	/// world-scoped body IDs; this class never looks up a 3D body or emits callbacks.
+	void Publish(Span<PhysicsContact2D> contacts, Span<PhysicsPairEvent2D> events)
+	{
+		Runtime.Assert(!mWorld.IsDeferred, "Contact reconciliation requires immediate ECS writes.");
+		for (let entity in mTransitions) mWorld.Delete(entity);
+		mTransitions.Clear(); mTick++;
+		let endpoints = scope Dictionary<Key, PhysicsContact2D>();
+		for (let c in contacts)
+		{
+			let key = Pair(c.bodyA,c.bodyB,c.sensor != 0);
+			var contact = Canonical(c);
+			// Multiple manifold points form one pair; retain the first geometry and
+			// accumulate the reported impulse, never duplicate Enter/Stay records.
+			if (endpoints.TryGetValue(key, let first))
+			{
+				contact = first; contact.impulse += c.impulse;
+			}
+			endpoints[key] = contact;
+		}
+		for (let e in events)
+		{
+			let key = Pair(e.bodyA,e.bodyB,e.sensor != 0);
+			if (e.started != 0) Enter(key,endpoints);
+			else Exit(key,e.removed != 0,endpoints);
+		}
+		let keys = scope List<Key>();
+		SortedKeys(endpoints,keys);
+		for (let key in keys)
+		{
+			Enter(key,endpoints);
+			let entity = mPairs[key];
+			var data = *mWorld.Get<PhysicsContactPair2D>(entity);
+			data.contact = endpoints[key]; data.hasEndpoint = true; data.tick = mTick;
+			mWorld.Set<PhysicsContactPair2D>(entity,data);
+			if (data.enteredTick != mTick) Emit(key,.Stay,false,endpoints);
+		}
+		keys.Clear(); SortedKeys(mPairs,keys);
+		for (let key in keys)
+			if (!endpoints.ContainsKey(key)) Exit(key,false,endpoints);
+	}
+
+	/// Stop/unload drops transient state without manufacturing gameplay exits.
+	public void Clear()
+	{
+		for (let entity in mTransitions) mWorld.Delete(entity);
+		for (let (key, entity) in mPairs) mWorld.Delete(entity);
+		mTransitions.Clear(); mPairs.Clear();
+		mContacts.Clear(); mEvents.Clear(); mTick = 0;
+	}
+}

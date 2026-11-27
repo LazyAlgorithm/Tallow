@@ -808,6 +808,8 @@ class Scene
 	public PhysicsWorld Physics ~ delete _;
 	/// Independent planar world, created before Awake on play/load and disposed after stop callbacks.
 	public PhysicsWorld2D Physics2D { get; private set; }
+	/// Transient planar pairs/transitions in this scene's existing ECS world.
+	public PhysicsContacts2D Contacts2D { get; private set; }
 	/// Set while a multiplayer session is running (see NetworkManager).
 	public NetworkManager Network ~ delete _;
 
@@ -925,6 +927,7 @@ class Scene
 	public this()
 	{
 		Physics = new PhysicsWorld();
+		Contacts2D = new PhysicsContacts2D(World);
 		AddSteps();
 	}
 
@@ -935,6 +938,7 @@ class Scene
 		Network?.Stop();
 		StopPlay();
 		Clear();
+		delete Contacts2D;
 		if (Active == this)
 			Active = null;
 	}
@@ -947,6 +951,7 @@ class Scene
 		let wasPlaying = mPlaying;
 		if (wasPlaying)
 			StopPlay();
+		Contacts2D.Clear();
 		mClearing = true;
 		defer
 		{
@@ -1610,6 +1615,7 @@ class Scene
 		ViewmodelPose.StopAll(this);
 		Joint.StopAll(this);
 		CharacterController.SyncAll(this);
+		Contacts2D.Clear();
 		delete Physics2D;
 		Physics2D = null;
 	}
@@ -1801,8 +1807,13 @@ class Scene
 				{
 					Water.Simulate(this, Time.FixedDeltaTime);
 					Physics.Step(Time.FixedDeltaTime);
-					if (Physics2D != null && !Physics2D.Step(Time.FixedDeltaTime))
-						Log.Error("2D physics fixed step failed.");
+					if (Physics2D != null)
+					{
+						if (!Physics2D.Step(Time.FixedDeltaTime))
+							Log.Error("2D physics fixed step failed.");
+						else if (!Contacts2D.Capture(Physics2D))
+							Log.Error("2D physics contact capture failed; previous tick retained.");
+					}
 					// Replayed steps (NetworkManager.ReplayPhysics) never report: only the real tick does.
 					Physics.DispatchContacts(this);
 					if (Network != null && Network.DesyncDebugger)

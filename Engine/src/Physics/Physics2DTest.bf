@@ -106,6 +106,7 @@ static class Physics2DTest
 		ProviderEvents((PhysicsBackend2D)provider);
 		Check(PhysicsBackends.Find("Rapier2D", .Three) == null, "provider is planar only");
 		ProjectConfig.SetPhysics2DBackend("Rapier2D");
+		Check(PhysicsContacts2DTest.Run() == 0, "D3b ECS contact-state conformance");
 		let path = scope String(); path.AppendF("{}tallow-d3a-project.tconfig", Path.GetTempPath(.. scope .()));
 		Check(ProjectConfig.Save(path), "save project provider to disk");
 		defer File.Delete(path);

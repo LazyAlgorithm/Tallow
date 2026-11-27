@@ -17,6 +17,11 @@ Follow-up from `ed124f2562255b501c59448bc8d27abe1a130ab4`:
 without losing swept pairs. The ECS, ownership, managed and persistence gates
 below remain open; this is still not a D3b completion record.
 
+The subsequent [ECS contact-state checkpoint](contact-state.md) implements
+dimension-specific transient pair/transition entities and endpoint/event
+reconciliation in the scene's existing Flecs world. Rigidbody2D/Collider2D/joint
+authoring, pose ownership, managed APIs and component persistence remain open.
+
 ## Changes and executed gates
 
 `PhysicsWorld2D.bf` and its Rapier adapter now expose the following through an
@@ -89,11 +94,15 @@ user approvals or claims of an upstream impossibility:
    collision detection for dt <= 0; simply calling a second Step(0) cannot
    satisfy the D2 refresh contract. Implement provider support or a proven
    equivalent refresh without a second integration before claiming mixed ownership.
-3. Typed ECS contact lifecycle state and merging endpoint contacts with swept
-   events before enter/stay/exit diffing. The original `Contacts` buffer is
+3. Final pose-coordinator placement and GameObject/body mapping for typed ECS
+   contact lifecycle state. The original `Contacts` buffer is
    **current endpoint** state only; the follow-up `PairEvents` buffer now retains
    ordered solver/refresh transitions, including swept sensors. Its provider
-   conformance passes, but scene/ECS lifecycle merging is still unimplemented.
+   conformance passes. The contact-state checkpoint now merges both streams
+   into ECS Enter/Stay/Exit records, including transient swept pairs, endpoint
+   deduplication and teardown. Same-GameObject authoring/lifetime conformance
+   and placement after the still-missing shared-pose follower orchestration
+   remain unimplemented.
    Gameplay callback dispatch remains the separate D3c item and was not started.
 4. Shared C# component/action/query patterns, degrees conversion and generated
    API additions; project-layer-table integration; complete component-level
