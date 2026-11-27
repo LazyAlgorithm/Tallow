@@ -806,6 +806,8 @@ class Scene
 
 	/// The scene's physics: bodies, rays and shape queries (made when play starts).
 	public PhysicsWorld Physics ~ delete _;
+	/// Independent planar world, created before Awake on play/load and disposed after stop callbacks.
+	public PhysicsWorld2D Physics2D { get; private set; }
 	/// Set while a multiplayer session is running (see NetworkManager).
 	public NetworkManager Network ~ delete _;
 
@@ -931,6 +933,7 @@ class Scene
 		if (Active == this)
 			Active = null;
 		Network?.Stop();
+		StopPlay();
 		Clear();
 		if (Active == this)
 			Active = null;
@@ -949,6 +952,8 @@ class Scene
 		{
 			mClearing = false;
 			mPlaying = wasPlaying;
+			if (wasPlaying)
+				Physics2D = PhysicsBackends.CreateWorld2D();
 		}
 		for (let slot in mReferenceSlots)
 			*slot.field = null;
@@ -1544,6 +1549,7 @@ class Scene
 			delete Physics;
 			Physics = new PhysicsWorld(selectedPhysics);
 		}
+		Physics2D = PhysicsBackends.CreateWorld2D();
 		mPlaying = true;
 		Active = this;
 		Time.Restart();
@@ -1604,6 +1610,8 @@ class Scene
 		ViewmodelPose.StopAll(this);
 		Joint.StopAll(this);
 		CharacterController.SyncAll(this);
+		delete Physics2D;
+		Physics2D = null;
 	}
 
 	void RunPendingStarts()
@@ -1793,6 +1801,8 @@ class Scene
 				{
 					Water.Simulate(this, Time.FixedDeltaTime);
 					Physics.Step(Time.FixedDeltaTime);
+					if (Physics2D != null && !Physics2D.Step(Time.FixedDeltaTime))
+						Log.Error("2D physics fixed step failed.");
 					// Replayed steps (NetworkManager.ReplayPhysics) never report: only the real tick does.
 					Physics.DispatchContacts(this);
 					if (Network != null && Network.DesyncDebugger)

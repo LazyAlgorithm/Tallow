@@ -8,7 +8,7 @@ namespace Tallow;
 enum ModuleKind : uint8
 {
 	Physics3D,
-	/// Reserved for the 2D physics front end.
+	/// Planar physics provider (PhysicsBackend2D).
 	Physics2D,
 	Audio,
 	NetworkTransport,

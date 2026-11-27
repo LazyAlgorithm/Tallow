@@ -3,7 +3,7 @@ using System.Collections;
 
 namespace Tallow;
 
-/// Which kind of world a backend makes. 2D is reserved until the 2D front end lands.
+/// Which kind of world a backend makes. Each dimension has its own typed world contract.
 [Reflect(.All)]
 enum PhysicsDimension : uint8
 {
@@ -395,6 +395,8 @@ static class PhysicsBackends
 	static this()
 	{
 		Register(new JoltPhysicsBackend());
+		if (Rapier2DNative.tn_physics2d_available() == 1)
+			Register(new Rapier2DPhysicsBackend());
 		// The Rapier provider is listed only when this build linked the pinned archive and its ABI matches; a build
 		// without the archive keeps the stub (tn_rapier_available returns 0) and leaves it out.
 		if (Rapier.tn_rapier_available() == 1)
@@ -479,19 +481,23 @@ static class PhysicsBackends
 		}
 	}
 
-	/// The project's 2D choice, or null while no 2D provider ships. Never falls back to a 3D backend.
-	public static PhysicsBackend Selected2D
+	/// Empty selects the first planar provider. An unavailable explicit choice fails closed and is retained.
+	public static PhysicsBackend2D Selected2D
 	{
 		get
 		{
 			ProjectConfig.EnsureLoaded();
 			let id = sOverride2D.IsEmpty ? ProjectConfig.Physics2DBackendId : sOverride2D;
-			let found = Find(id, .Two);
-			if (found != null)
-				return found;
-			return First(.Two);
+			if (id.IsEmpty)
+				return First(.Two) as PhysicsBackend2D;
+			let found = Find(id, .Two) as PhysicsBackend2D;
+			if (found == null)
+				Log.Error(scope $"2D physics backend '{id}' is unavailable; this scene has no 2D world. The project setting is retained.");
+			return found;
 		}
 	}
+
+	public static PhysicsWorld2D CreateWorld2D() => Selected2D?.CreateWorld2D();
 
 	public static PhysicsWorld CreateWorld3D()
 	{

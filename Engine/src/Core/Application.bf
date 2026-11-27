@@ -359,6 +359,8 @@ class Application
 			GetArg("--cook-list", list);
 			return Skybox.Cook(skyboxStaging, list);
 		}
+		if (HasArg("--physics2d-test"))
+			return Physics2DTest.Run();
 		if (HasArg("--quality-test"))
 			return QualityTest.Run();
 		// --full-day plays a whole day in a window (D1e); without it the check needs no window.

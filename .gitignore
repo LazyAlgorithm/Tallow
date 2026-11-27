@@ -27,3 +27,6 @@ Player/build/
 # Rapier prebuilt archives: built per platform by tools/build_rapier.py or attached to a release.
 third_party/rapier/prebuilt/*/librapier*
 third_party/rapier/prebuilt/*/rapier3d_ffi.lib
+
+# Optional planar provider, rebuilt by tools/build_rapier2d.py (including generated C headers).
+third_party/rapier2d/prebuilt/

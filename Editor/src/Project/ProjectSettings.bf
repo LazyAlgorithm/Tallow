@@ -91,7 +91,7 @@ extension EditorApp
 		ImGui.SetNextItemWidth(-1);
 		if (available.Count == 0)
 		{
-			// No provider for this dimension (2D today). Do not open a combo: EndCombo without a popup being
+			// No provider for this dimension. Do not open a combo: EndCombo without a popup being
 			// pushed closes the settings window instead, which ImGui reports as "EndCombo() in wrong window".
 			ImGui.TextDisabled("None available");
 			if (ImGui.IsItemHovered())
@@ -108,10 +108,15 @@ extension EditorApp
 				break;
 			}
 		}
-		if (current == null)
+		if (current == null && (dimension == .Three || currentId.IsEmpty))
 			current = available[0];
+		let preview = scope String();
+		if (current != null)
+			preview.Set(current.DisplayName);
+		else
+			preview.AppendF("{} (unavailable)", currentId);
 		bool changed = false;
-		if (ImGui.BeginCombo(scope $"##physics{dimension}" , scope String(current.DisplayName).CStr()))
+		if (ImGui.BeginCombo(scope $"##physics{dimension}" , preview.CStr()))
 		{
 			for (let backend in available)
 			{

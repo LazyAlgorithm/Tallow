@@ -295,6 +295,35 @@ add_library(tallow_native STATIC
 	tallow_network.c
 	$<TARGET_OBJECTS:opus>
 )
+# Rapier2D is independent of the Rapier3D option. Host support is gated to the verified Linux x64
+# archive; other targets keep the stub until their conformance/build matrix is executed.
+option(TALLOW_RAPIER2D "Link the optional Linux x64 Rapier2D archive" ON)
+set(_r2_dir ${TP}/rapier2d/prebuilt/linux-x86_64)
+target_sources(tallow_native PRIVATE tallow_physics2d.cpp)
+if(TALLOW_RAPIER2D AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID
+   AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$"
+   AND EXISTS ${_r2_dir}/librapier2d_ffi.a)
+	if(NOT EXISTS ${_r2_dir}/NOTICES.txt)
+		message(FATAL_ERROR "Rapier2D archive has no distribution notices; rebuild with tools/build_rapier2d.py")
+	endif()
+	# Embed the Rust objects so all existing Beef/player/export link lists remain complete.
+	# Re-extract on archive changes (configure dependency), never from an existing source checkout.
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_r2_dir}/librapier2d_ffi.a)
+	set(_r2_objects ${CMAKE_BINARY_DIR}/rapier2d-objects)
+	file(REMOVE_RECURSE ${_r2_objects})
+	file(MAKE_DIRECTORY ${_r2_objects})
+	execute_process(COMMAND ${CMAKE_AR} x ${_r2_dir}/librapier2d_ffi.a
+		WORKING_DIRECTORY ${_r2_objects} COMMAND_ERROR_IS_FATAL ANY)
+	file(GLOB _r2_obj ${_r2_objects}/*.o)
+	set_source_files_properties(${_r2_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+	target_sources(tallow_native PRIVATE ${_r2_obj})
+	set_source_files_properties(tallow_physics2d.cpp PROPERTIES
+		COMPILE_DEFINITIONS "TALLOW_RAPIER2D;RAPIER_STATIC;RAPIER_DIM2;RAPIER_F32"
+		INCLUDE_DIRECTORIES ${_r2_dir}/include)
+	message(STATUS "Rapier2D: enabled (serial Linux x64)")
+else()
+	message(STATUS "Rapier2D: no supported archive; provider unlisted")
+endif()
 add_dependencies(tallow_native Jolt)
 target_compile_features(tallow_native PRIVATE cxx_std_20)
 target_include_directories(tallow_native PRIVATE
@@ -318,8 +347,10 @@ target_compile_definitions(tallow_native PRIVATE
 	"IMGUI_IMPL_API=extern \"C\""
 )
 if(TALLOW_RAPIER_AVAILABLE)
-	target_compile_definitions(tallow_native PRIVATE RAPIER_STATIC RAPIER_DIM3 RAPIER_F32)
-	target_include_directories(tallow_native PRIVATE ${_tallow_rapier_dir}/include)
+	# Dimension macros/includes must stay local: Rapier2D can be linked in the same build.
+	set_source_files_properties(tallow_rapier.cpp PROPERTIES
+		COMPILE_DEFINITIONS "RAPIER_STATIC;RAPIER_DIM3;RAPIER_F32"
+		INCLUDE_DIRECTORIES ${_tallow_rapier_dir}/include)
 endif()
 target_link_libraries(tallow_native PRIVATE bgfx bx SDL3::SDL3-static)
 

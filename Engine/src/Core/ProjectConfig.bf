@@ -103,7 +103,7 @@ static class ProjectConfig
 	}
 
 	/// The id of the project's 2D physics provider. Empty selects the first available 2D provider, or no 2D
-	/// physics when none ships.
+	/// physics when none ships. An explicit unavailable ID is retained and leaves 2D physics inactive.
 	public static StringView Physics2DBackendId => sPhysics2DBackend;
 
 	public static void SetPhysics2DBackend(StringView id)
