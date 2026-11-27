@@ -57,6 +57,14 @@ typedef struct TnDebugLine2D { float ax, ay, bx, by; } TnDebugLine2D;
 int32_t tn_physics2d_debug_lines(void*, uint32_t mode, TnDebugLine2D*, int32_t capacity);
 /* Current contacts and triggers; count can exceed capacity. */
 int32_t tn_physics2d_contacts(void*, TnContact2D*, int32_t capacity);
+/* Start/stop transitions from the most recent successful step plus subsequent
+   contact refreshes, in provider order. Reads never drain; count may exceed
+   capacity. A new valid step replaces the buffer; invalid calls preserve it.
+   IDs are canonical (a < b), world-local and may identify a removed body.
+   Endpoint contacts remain available separately; a swept pair can start and
+   stop in one tick without an endpoint contact. No synthesized Stay events. */
+typedef struct TnPairEvent2D { uint32_t a, b; int32_t started, sensor, removed; } TnPairEvent2D;
+int32_t tn_physics2d_pair_events(void*, TnPairEvent2D*, int32_t capacity);
 /* Local anchors, kind: fixed=0, hinge=1, slider=2, rope=3, spring=4. */
 uint32_t tn_physics2d_joint(void*, uint32_t a, uint32_t b, int32_t kind,
     float ax, float ay, float bx, float by, float length, float stiffness, float damping,

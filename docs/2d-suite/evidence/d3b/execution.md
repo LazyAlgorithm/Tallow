@@ -12,6 +12,11 @@ body/collider/joint authoring surface or the accepted shared-pose contract.
 There is no claim that a GameObject can yet author both physics dimensions.
 No other checklist item was started.
 
+Follow-up from `ed124f2562255b501c59448bc8d27abe1a130ab4`:
+[ordered pair-event checkpoint](pair-events.md) adds solver/refresh transitions
+without losing swept pairs. The ECS, ownership, managed and persistence gates
+below remain open; this is still not a D3b completion record.
+
 ## Changes and executed gates
 
 `PhysicsWorld2D.bf` and its Rapier adapter now expose the following through an
@@ -84,10 +89,12 @@ user approvals or claims of an upstream impossibility:
    collision detection for dt <= 0; simply calling a second Step(0) cannot
    satisfy the D2 refresh contract. Implement provider support or a proven
    equivalent refresh without a second integration before claiming mixed ownership.
-3. Swept/CCD event preservation through follower refresh and typed contact
-   lifecycle state. The new contact buffer represents **current endpoint**
-   state only. It is not a swept event collector. Gameplay callback dispatch
-   remains the separate D3c item and was not started.
+3. Typed ECS contact lifecycle state and merging endpoint contacts with swept
+   events before enter/stay/exit diffing. The original `Contacts` buffer is
+   **current endpoint** state only; the follow-up `PairEvents` buffer now retains
+   ordered solver/refresh transitions, including swept sensors. Its provider
+   conformance passes, but scene/ECS lifecycle merging is still unimplemented.
+   Gameplay callback dispatch remains the separate D3c item and was not started.
 4. Shared C# component/action/query patterns, degrees conversion and generated
    API additions; project-layer-table integration; complete component-level
    validation/error reporting and debug rendering in the engine/editor.

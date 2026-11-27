@@ -65,6 +65,34 @@ static class Physics2DTest
 		Console.WriteLine("D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).");
 	}
 
+	static void ProviderEvents(PhysicsBackend2D provider)
+	{
+		let w = provider.CreateWorld2D();
+		Check(w != null, "D3b event world");
+		if (w == null) return;
+		defer delete w;
+		Check(w.SetGravity(.Zero), "D3b event gravity");
+		PhysicsPairEvent2D[4] events = default;
+		Check(w.PairEvents(events) == 0, "D3b event buffer initially empty");
+		PhysicsBodySettings2D settings = .(); settings.continuous = 1;
+		PhysicsBodyDesc2D d = .(); d.halfExtents = .(0.1f,10); d.sensor = 1;
+		let sensor = w.CreateConfiguredBody(d, .Zero, settings);
+		d.motion = .Dynamic; d.shape = .Circle; d.radius = 0.2f; d.sensor = 0; d.pose.position = .(-3,0);
+		let ball = w.CreateConfiguredBody(d, .Zero, settings);
+		Check(sensor != 0 && ball != 0 && w.SetVelocity(ball, .() { linear = .(400,0) }), "D3b swept event setup");
+		Check(w.Step(1.0f/60), "D3b swept event step");
+		Check(w.PairEvents(events) == 2 && events[0].started == 1 && events[1].started == 0 &&
+			events[0].sensor == 1 && events[1].sensor == 1 && events[0].removed == 0 &&
+			events[0].bodyA == sensor && events[0].bodyB == ball, "D3b swept start/stop ABI");
+		PhysicsContact2D[4] contacts = default;
+		Check(w.Contacts(contacts) == 0 && !w.PairTouching(sensor, ball, true), "D3b swept events exist without endpoint overlap");
+		Check(w.PrepareQueries() && w.RefreshContacts() && w.RefreshContacts() && w.PairEvents(events) == 2,
+			"D3b refresh preserves sweep without duplicate events");
+		Check(!w.Step(0) && w.PairEvents(events) == 2, "D3b invalid step preserves events");
+		Check(w.Step(1.0f/60) && w.PairEvents(events) == 0, "D3b next tick replaces event buffer");
+		Console.WriteLine("D3b swept pair-event ABI checks executed.");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -75,6 +103,7 @@ static class Physics2DTest
 		let provider = PhysicsBackends.Find("Rapier2D", .Two);
 		if (provider == null) { Console.WriteLine("FAIL: Rapier2D is not linked on this target"); return 1; }
 		ProviderSurface((PhysicsBackend2D)provider);
+		ProviderEvents((PhysicsBackend2D)provider);
 		Check(PhysicsBackends.Find("Rapier2D", .Three) == null, "provider is planar only");
 		ProjectConfig.SetPhysics2DBackend("Rapier2D");
 		let path = scope String(); path.AppendF("{}tallow-d3a-project.tconfig", Path.GetTempPath(.. scope .()));

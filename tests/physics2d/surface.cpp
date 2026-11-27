@@ -32,6 +32,102 @@ std::vector<TnContact2D> contacts(void* w) {
     int n = tn_physics2d_contacts(w,nullptr,0); assert(n >= 0);
     std::vector<TnContact2D> out(n); assert(tn_physics2d_contacts(w,out.data(),n) == n); return out;
 }
+std::vector<TnPairEvent2D> events(void* w) {
+    int n = tn_physics2d_pair_events(w,nullptr,0); assert(n >= 0);
+    std::vector<TnPairEvent2D> out(n);
+    assert(tn_physics2d_pair_events(w,out.data(),n) == n);
+    for (auto e : out) assert(e.a && e.a < e.b);
+    return out;
+}
+void pairEvents() {
+    World w, peer;
+    assert(tn_physics2d_gravity(w.p,0,0));
+    assert(events(w.p).empty());
+    auto s = defaults(); s.continuous = 1;
+    auto sensor = body(w.p,{0,0,0},0,0,s,0.1f,10,0,1);
+    auto fast = body(w.p,{-3,0,0},2,1,s,0,0,0.2f);
+    setVelocity(w.p,fast,400,0);
+    tick(w.p);
+    auto swept = events(w.p);
+    assert(swept.size() == 2 && swept[0].started && !swept[1].started);
+    for (auto e : swept) assert(e.a == sensor && e.b == fast && e.sensor && !e.removed);
+    assert(!tn_physics2d_pair(w.p,sensor,fast,1) && contacts(w.p).empty());
+    // Endpoint queries and repeated post-solve refreshes must not erase a sweep
+    // or manufacture duplicate transitions. Buffer reads are nonconsuming.
+    for (int i=0;i<3;++i) {
+        assert(tn_physics2d_refresh(w.p,0) && tn_physics2d_refresh(w.p,1));
+        assert(events(w.p).size() == 2);
+    }
+    assert(events(peer.p).empty());
+    TnPairEvent2D first{};
+    assert(tn_physics2d_pair_events(w.p,&first,1) == 2 && first.started);
+    assert(!tn_physics2d_step(w.p,0) && !tn_physics2d_step(w.p,NAN));
+    assert(tn_physics2d_pair_events(w.p,nullptr,1) == -1);
+    assert(tn_physics2d_pair_events(w.p,&first,-1) == -1 && events(w.p).size() == 2);
+    // Keep the projectile's speculative contact envelope out of the follower
+    // fixture; otherwise its 400 m/s prediction legitimately adds a solid pair.
+    setVelocity(w.p,fast,0,0);
+    TnPose2D parked{100,0,0}; assert(tn_physics2d_set_pose(w.p,fast,&parked));
+    // A follower moved into and out of a sensor after solve contributes both
+    // transitions to this tick, without integrating the dynamic body again.
+    auto follower = body(w.p,{5,0,0},1);
+    tick(w.p); assert(events(w.p).empty());
+    auto before = pose(w.p,fast);
+    TnPose2D target{0,0,0}; assert(tn_physics2d_set_pose(w.p,follower,&target));
+    assert(tn_physics2d_refresh(w.p,1));
+    auto entered = events(w.p); assert(entered.size() == 1 && entered[0].started && entered[0].sensor);
+    assert(tn_physics2d_pair(w.p,sensor,follower,1));
+    target.x = 5; assert(tn_physics2d_set_pose(w.p,follower,&target));
+    assert(tn_physics2d_refresh(w.p,1));
+    auto left = events(w.p); assert(left.size() == 2 && !left[1].started);
+    close(pose(w.p,fast).x,before.x);
+    assert(tn_physics2d_refresh(w.p,1) && events(w.p).size() == 2);
+    tick(w.p); assert(events(w.p).empty());
+    // Removal retains IDs even if the native slot is immediately reused.
+    target.x = 0; assert(tn_physics2d_set_pose(w.p,follower,&target));
+    assert(tn_physics2d_refresh(w.p,1));
+    assert(tn_physics2d_destroy(w.p,follower));
+    auto replacement = body(w.p,{5,0,0},1); assert(replacement != follower);
+    assert(!tn_physics2d_refresh(w.p,1)); tick(w.p);
+    auto removed = events(w.p); assert(removed.size() == 1);
+    assert(removed[0].a == sensor && removed[0].b == follower && !removed[0].started && removed[0].removed);
+    assert(!tn_physics2d_pose(w.p,follower,&target));
+    assert(tn_physics2d_refresh(w.p,1) && events(w.p).size() == 1);
+    tick(w.p); assert(events(w.p).empty());
+    // Solid pairs use the same stream, independently of endpoint contact data.
+    body(w.p,{20,0,0},0,0);
+    auto solidFollower = body(w.p,{20,0,0},1);
+    tick(w.p);
+    auto solid = events(w.p); assert(solid.size() == 1 && !solid[0].sensor && solid[0].started);
+    assert(!contacts(w.p).empty());
+    assert(tn_physics2d_destroy(w.p,solidFollower));
+    assert(tn_physics2d_refresh(w.p,1));
+    auto solidExit = events(w.p); assert(solidExit.size() == 2 && solidExit[1].removed && !solidExit[1].started);
+    // A solve-produced overlap can disappear during follower refresh in the
+    // same tick. Preserve the solve's enter together with the refreshed exit.
+    auto solvedFollower = body(w.p,{20,0,0},1);
+    tick(w.p); assert(events(w.p).size() == 1 && events(w.p)[0].started);
+    target = {30,0,0}; assert(tn_physics2d_set_pose(w.p,solvedFollower,&target));
+    assert(tn_physics2d_refresh(w.p,1));
+    auto transient = events(w.p);
+    assert(transient.size() == 2 && transient[0].started && !transient[1].started && !transient[1].removed);
+    assert(contacts(w.p).empty());
+    // Both removed endpoints must remain identifiable until the next detect,
+    // even under repeated slot reuse. No native handles escape in the events.
+    World churn;
+    assert(tn_physics2d_gravity(churn.p,0,0));
+    for (int i=0;i<64;++i) {
+        auto a = body(churn.p,{0,0,0},0,1,defaults(),0,0,1,1);
+        auto b = body(churn.p,{0,0,0},2);
+        tick(churn.p); assert(events(churn.p).size() == 1);
+        assert(tn_physics2d_destroy(churn.p,a) && tn_physics2d_destroy(churn.p,b));
+        auto fresh = body(churn.p,{10,0,0},0);
+        tick(churn.p);
+        auto e = events(churn.p); assert(e.size() == 1 && e[0].a == a && e[0].b == b && e[0].removed && !e[0].started);
+        assert(tn_physics2d_destroy(churn.p,fresh)); tick(churn.p); assert(events(churn.p).empty());
+    }
+    std::puts("PASS pair events: swept sensor enter/exit, refresh preservation, follower transitions, no duplicate refresh events, removal/slot reuse, solid pairs, independent worlds, buffer/errors");
+}
 void bodySurface() {
     World a, b;
     assert(tn_physics2d_gravity(b.p,0,0));
@@ -213,4 +309,4 @@ void invalid() {
     std::puts("PASS invalid settings, operations, stale handles and output initialization");
 }
 }
-int main() { assert(tn_physics2d_available()); bodySurface(); querySurface(); materialsAndCcd(); joints(); invalid(); std::puts("D3b provider surface PASS (ECS/managed/pose ownership gates separate)"); }
+int main() { assert(tn_physics2d_available()); bodySurface(); querySurface(); pairEvents(); materialsAndCcd(); joints(); invalid(); std::puts("D3b provider surface PASS (ECS/managed/pose ownership gates separate)"); }

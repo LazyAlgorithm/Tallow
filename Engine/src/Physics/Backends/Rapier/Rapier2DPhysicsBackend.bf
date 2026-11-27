@@ -53,6 +53,7 @@ static class Rapier2DNative
 		int32 sensors, PhysicsQueryHit2D* hits, int32 capacity);
 	[CLink] public static extern int32 tn_physics2d_debug_lines(void* world, uint32 mode, PhysicsDebugLine2D* lines, int32 capacity);
 	[CLink] public static extern int32 tn_physics2d_contacts(void* world, PhysicsContact2D* contacts, int32 capacity);
+	[CLink] public static extern int32 tn_physics2d_pair_events(void* world, PhysicsPairEvent2D* events, int32 capacity);
 	[CLink] public static extern uint32 tn_physics2d_joint(void* world, uint32 a, uint32 b, int32 kind,
 		float ax, float ay, float bx, float by, float length, float stiffness, float damping, int32 collide);
 	[CLink] public static extern int32 tn_physics2d_destroy_joint(void* world, uint32 joint);
@@ -99,6 +100,7 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 	}
 	public override int32 DebugLines(uint32 mode, Span<PhysicsDebugLine2D> lines) => Rapier2DNative.tn_physics2d_debug_lines(mWorld, mode, lines.Ptr, (int32)lines.Length);
 	public override int32 Contacts(Span<PhysicsContact2D> contacts) => Rapier2DNative.tn_physics2d_contacts(mWorld, contacts.Ptr, (int32)contacts.Length);
+	public override int32 PairEvents(Span<PhysicsPairEvent2D> events) => Rapier2DNative.tn_physics2d_pair_events(mWorld, events.Ptr, (int32)events.Length);
 	public override uint32 CreateJoint(uint32 a, uint32 b, PhysicsJointKind2D kind, Vector2 anchorA,
 		Vector2 anchorB, float length, float stiffness, float damping, bool collide) =>
 		Rapier2DNative.tn_physics2d_joint(mWorld, a, b, (int32)kind, anchorA.x, anchorA.y, anchorB.x, anchorB.y, length, stiffness, damping, collide ? 1 : 0);

@@ -59,6 +59,16 @@ struct PhysicsContact2D
 	public int32 sensor;
 }
 
+/// Ordered transitions for the last solve plus its follower refreshes. No Stay
+/// synthesis or gameplay dispatch here. A swept pair can start and stop in one
+/// tick without appearing in Contacts. IDs remain meaningful after removal.
+[CRepr]
+struct PhysicsPairEvent2D
+{
+	public uint32 bodyA, bodyB;
+	public int32 started, sensor, removed;
+}
+
 [CRepr]
 struct PhysicsDebugLine2D
 {
@@ -100,6 +110,9 @@ abstract class PhysicsWorld2D
 		uint32 exclude, bool sensors, Span<PhysicsQueryHit2D> hits);
 	public abstract int32 DebugLines(uint32 mode, Span<PhysicsDebugLine2D> lines);
 	public abstract int32 Contacts(Span<PhysicsContact2D> contacts);
+	/// Nonconsuming; count may exceed capacity. Replaced by the next successful
+	/// Step, appended by RefreshContacts; queries and invalid calls preserve it.
+	public abstract int32 PairEvents(Span<PhysicsPairEvent2D> events);
 	public abstract uint32 CreateJoint(uint32 a, uint32 b, PhysicsJointKind2D kind, Vector2 anchorA,
 		Vector2 anchorB, float length, float stiffness, float damping, bool collide);
 	public abstract bool DestroyJoint(uint32 joint);

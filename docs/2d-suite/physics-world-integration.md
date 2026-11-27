@@ -95,6 +95,24 @@ line extraction. These are provider primitives; ECS authoring, shared Transform
 ownership, C# surface and persistence remain unfinished. Run native host checks
 with `python3 tools/test_physics2d_surface.py --sanitize`.
 
+`PhysicsWorld2D.PairEvents` exposes ordered start/stop transitions from the last
+successful solve plus subsequent contact refreshes. A swept sensor may start
+and stop within a tick with no endpoint overlap; use this stream alongside
+`Contacts`, rather than deriving every event from endpoint snapshots. Reads
+are nonconsuming and support buffer sizing/truncation. Query refresh leaves
+the stream unchanged; contact refresh appends new transitions; the next valid
+step replaces it. Invalid calls preserve it. Canonical body IDs survive removal
+as historical event IDs, but remain invalid for body operations. Native collider
+generations distinguish removed bodies from immediately reused slots, and their
+temporary ID mappings retire after detection. No Rapier handle escapes.
+
+Repeated refresh does not itself duplicate transitions; actual enter/exit/enter
+changes in one tick remain ordered. This is provider event data, not ECS pair
+lifecycle diffing or managed callback dispatch. Consumers still need to combine
+this stream with endpoint contact data and committed ownership before dispatch.
+The new primitive and its coverage are recorded in
+[pair-event verification](evidence/d3b/pair-events.md).
+
 Full contact refresh is also guarded while motion changes or inserted joints
 await integration. The accepted D2 follower/pose policy is not implemented by
 this checkpoint. See [D3b evidence and remaining gates](evidence/d3b/execution.md).
