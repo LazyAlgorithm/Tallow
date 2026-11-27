@@ -250,6 +250,26 @@ extern "C" int32_t tn_physics2d_restitution(void* ptr, uint32_t id, float coeffi
     if (r2LastStatus() != R2_OK) return 0;
     return old == coefficient || r2Collider_SetRestitution(b->collider,coefficient) == R2_OK;
 }
+namespace {
+int32_t setCombine(void* ptr, uint32_t id, int32_t rule, bool friction) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || rule < 0 || rule > 3) return 0;
+    constexpr uint32_t rules[] = {R2_COMBINE_AVERAGE,R2_COMBINE_MIN,R2_COMBINE_MULTIPLY,R2_COMBINE_MAX};
+    const auto value = rules[rule];
+    const auto old = friction ? r2Collider_FrictionCombineRule(b->collider) :
+                                r2Collider_RestitutionCombineRule(b->collider);
+    if (r2LastStatus() != R2_OK) return 0;
+    if (old == value) return 1;
+    return (friction ? r2Collider_SetFrictionCombineRule(b->collider,value) :
+                       r2Collider_SetRestitutionCombineRule(b->collider,value)) == R2_OK;
+}
+}
+extern "C" int32_t tn_physics2d_friction_combine(void* ptr, uint32_t id, int32_t rule) {
+    return setCombine(ptr,id,rule,true);
+}
+extern "C" int32_t tn_physics2d_restitution_combine(void* ptr, uint32_t id, int32_t rule) {
+    return setCombine(ptr,id,rule,false);
+}
 extern "C" int32_t tn_physics2d_gravity_scale(void* ptr, uint32_t id, float scale) {
     auto b = find(static_cast<World*>(ptr),id);
     if (!b || !std::isfinite(scale)) return 0;
@@ -547,6 +567,8 @@ extern "C" uint32_t tn_physics2d_create(void*,const TnPose2D*,int32_t,int32_t,fl
 extern "C" int32_t tn_physics2d_filter(void*,uint32_t,uint32_t,uint32_t) { return 0; }
 extern "C" int32_t tn_physics2d_friction(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_restitution(void*,uint32_t,float) { return 0; }
+extern "C" int32_t tn_physics2d_friction_combine(void*,uint32_t,int32_t) { return 0; }
+extern "C" int32_t tn_physics2d_restitution_combine(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_gravity_scale(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_linear_damping(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_angular_damping(void*,uint32_t,float) { return 0; }

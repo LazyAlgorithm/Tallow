@@ -20,6 +20,65 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void CombineRules(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D(), peer = provider.CreateWorld2D();
+		Check(w != null && peer != null, "D3b combine worlds");
+		defer { delete w; delete peer; }
+		if (w == null || peer == null) return;
+		PhysicsBodyDesc2D d = .(); d.halfExtents = .(100,0.5f);
+		PhysicsBodySettings2D settings = .(); settings.friction = 0.2f; settings.restitution = 0.2f;
+		settings.freezeRotation = 1;
+		let floor = w.CreateConfiguredBody(d,.Zero,settings);
+		d.halfExtents = .(0.5f,0.5f); d.motion = .Dynamic; d.pose.position = .(0,1);
+		let b = w.CreateConfiguredBody(d,.Zero,settings);
+		let foreign = peer.CreateConfiguredBody(d,.Zero,settings);
+		PhysicsPose2D pose = default; PhysicsVelocity2D velocity = default, actual = default;
+		PhysicsPairEvent2D[8] events = default;
+		for (int ar < 4) for (int br < 4)
+		{
+			let rule = Math.Max(ar,br);
+			float coefficient = rule == 0 ? 0.5f : rule == 1 ? 0.2f : rule == 2 ? 0.16f : 0.8f;
+			Check(w.SetGravity(.(0,-10)) && w.SetFriction(b,0.8f), "D3b combine friction setup");
+			pose.position = .(0,1); velocity.linear = .Zero;
+			Check(w.SetPose(b,pose) && w.SetVelocity(b,velocity), "D3b combine reset");
+			for (int i < 180) Check(w.Step(1.0f/60), "D3b combine settle");
+			Check(w.SleepOperation(b,2), "D3b combine sleeping contact");
+			Check(w.SetFrictionCombine(floor,(.)ar) && w.SetFrictionCombine(b,(.)br) &&
+				w.SetRestitutionCombine(floor,.Maximum) && w.SetRestitutionCombine(b,.Maximum) &&
+				w.SetFriction(b,0.7f) && w.SetFriction(b,0.8f), "D3b independent friction rules");
+			velocity.linear = .(4,0); Check(w.SetVelocity(b,velocity), "D3b combine slide");
+			for (int i < 12) Check(w.Step(1.0f/60), "D3b combine friction solve");
+			Check(w.GetVelocity(b,out actual) && Math.Abs(actual.linear.x - (4-coefficient*2)) < 0.035f &&
+				w.PairTouching(floor,b,false) && w.PairEvents(events) == 0, "D3b combine friction priority/cache");
+			Check(w.SetGravity(.Zero) && w.SetRestitution(b,0.8f) &&
+				w.SetRestitutionCombine(floor,(.)ar) && w.SetRestitutionCombine(b,(.)br) &&
+				w.SetFrictionCombine(floor,.Average) && w.SetFrictionCombine(b,.Average) &&
+				w.SetRestitution(b,0.7f) && w.SetRestitution(b,0.8f), "D3b independent restitution rules");
+			pose.position = .(0,3); velocity.linear = .(0,-5);
+			Check(w.SetPose(b,pose) && w.SetVelocity(b,velocity), "D3b combine reimpact");
+			float peak = 0;
+			for (int i < 60)
+			{
+				Check(w.Step(1.0f/60) && w.GetVelocity(b,out actual), "D3b combine rebound solve");
+				peak = Math.Max(peak,actual.linear.y);
+			}
+			Check(Math.Abs(peak - coefficient*5) < 0.035f, "D3b combine restitution priority");
+			Check(!w.SetFrictionCombine(b,(.)4) && !w.SetRestitutionCombine(b,(.)(-1)), "D3b combine validation");
+		}
+		// No-op synchronization retains an existing sleeper and its ordered events.
+		Check(w.SleepOperation(b,0), "D3b combine explicit sleep");
+		let count = w.PairEvents(events);
+		for (int i < 60)
+			Check(w.SetFrictionCombine(b,.Average) && w.SetRestitutionCombine(b,.Maximum) &&
+				w.SleepOperation(b,2) && w.PairEvents(events) == count, "D3b combine no-op sleep/events");
+		Check(!w.SetFrictionCombine(foreign,.Average) && !w.SetRestitutionCombine(0,.Average) &&
+			peer.PairEvents(events) == 0, "D3b combine world isolation");
+		Check(w.DestroyBody(b) && !w.SetRestitutionCombine(b,.Average), "D3b combine teardown");
+		Console.WriteLine(sFailed == before ? "D3b combine-rules RESULT PASS" : "D3b combine-rules RESULT FAIL");
+	}
+
 	static void LiveSleepPolicy(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -675,6 +734,7 @@ static class Physics2DTest
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
+		CombineRules((PhysicsBackend2D)provider);
 		LiveMaterials((PhysicsBackend2D)provider);
 		LiveContinuous((PhysicsBackend2D)provider);
 		LiveSleepPolicy((PhysicsBackend2D)provider);

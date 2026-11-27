@@ -12,6 +12,10 @@ struct PhysicsPose2D
 	public float angle;
 }
 
+/// Shared material operation and priority: Maximum > Multiply > Minimum > Average.
+/// The higher-priority rule of the contacting pair combines their coefficients.
+enum PhysicsMaterialCombine : int32 { Average, Minimum, Multiply, Maximum }
+
 enum PhysicsShape2D : int32 { Box, Circle, Capsule }
 
 [CRepr]
@@ -114,12 +118,18 @@ abstract class PhysicsWorld2D
 	/// Same-value calls preserve sleep. Main thread between solves only.
 	public abstract bool SetCollisionFilter(uint32 body, uint32 membership, uint32 mask);
 	/// Live coefficients, matching creation: finite friction >=0, restitution in
-	/// [0,1]. Independent edits retain the other coefficient and average combine
-	/// rule, bodies/joints/state and events. Next solve wakes existing contact peers
+	/// [0,1]. Independent edits retain the other coefficient and configured combine
+	/// rules, bodies/joints/state and events. Next solve wakes existing contact peers
 	/// and updates combined coefficients. No-op preserves sleep.
 	/// Main thread between solves. False for invalid values/handles/provider failure.
 	public abstract bool SetFriction(uint32 body, float coefficient);
 	public abstract bool SetRestitution(uint32 body, float coefficient);
+	/// Independent live rules; creation defaults to Average. Retain coefficients,
+	/// bodies/joints, motion, pending forces/targets and events. No-op preserves sleep;
+	/// changes update cached contacts and wake peers on the next solve.
+	/// Main thread between solves; false for invalid rule/handle/provider failure.
+	public abstract bool SetFrictionCombine(uint32 body, PhysicsMaterialCombine rule);
+	public abstract bool SetRestitutionCombine(uint32 body, PhysicsMaterialCombine rule);
 	/// Finite signed multiplier of world gravity, matching creation. Zero disables
 	/// gravity; negative reverses it. Changes wake dynamic bodies; equal values
 	/// preserve sleep. Retains bodies/joints, pose, velocity, force/target and events.

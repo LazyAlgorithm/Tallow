@@ -42,6 +42,8 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_filter(void* world, uint32 body, uint32 membership, uint32 mask);
 	[CLink] public static extern int32 tn_physics2d_friction(void* world, uint32 body, float coefficient);
 	[CLink] public static extern int32 tn_physics2d_restitution(void* world, uint32 body, float coefficient);
+	[CLink] public static extern int32 tn_physics2d_friction_combine(void* world, uint32 body, int32 rule);
+	[CLink] public static extern int32 tn_physics2d_restitution_combine(void* world, uint32 body, int32 rule);
 	[CLink] public static extern int32 tn_physics2d_gravity_scale(void* world, uint32 body, float scale);
 	[CLink] public static extern int32 tn_physics2d_linear_damping(void* world, uint32 body, float coefficient);
 	[CLink] public static extern int32 tn_physics2d_angular_damping(void* world, uint32 body, float coefficient);
@@ -93,6 +95,8 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 		Rapier2DNative.tn_physics2d_filter(mWorld, body, membership, mask) == 1;
 	public override bool SetFriction(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_friction(mWorld, body, coefficient) == 1;
 	public override bool SetRestitution(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_restitution(mWorld, body, coefficient) == 1;
+	public override bool SetFrictionCombine(uint32 body, PhysicsMaterialCombine rule) => Rapier2DNative.tn_physics2d_friction_combine(mWorld, body, (int32)rule) == 1;
+	public override bool SetRestitutionCombine(uint32 body, PhysicsMaterialCombine rule) => Rapier2DNative.tn_physics2d_restitution_combine(mWorld, body, (int32)rule) == 1;
 	public override bool SetGravityScale(uint32 body, float scale) => Rapier2DNative.tn_physics2d_gravity_scale(mWorld, body, scale) == 1;
 	public override bool SetLinearDamping(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_linear_damping(mWorld, body, coefficient) == 1;
 	public override bool SetAngularDamping(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_angular_damping(mWorld, body, coefficient) == 1;

@@ -44,7 +44,7 @@ uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t sha
 int32_t tn_physics2d_filter(void*, uint32_t body, uint32_t membership, uint32_t mask);
 /* Live material coefficients. Friction is finite >=0; restitution is finite
    in [0,1], matching creation. Each call changes one coefficient, retaining the
-   other and the provider's default average combine rule. No body/joint rebuild,
+   other and the configured combine rules. No body/joint rebuild,
    integration or event publication. Same-value calls preserve sleep. Changes
    take effect on contact evaluation; the next solve wakes existing contact
    peers, including sleepers, through provider change tracking. Main thread,
@@ -52,6 +52,14 @@ int32_t tn_physics2d_filter(void*, uint32_t body, uint32_t membership, uint32_t 
    Returns 0 for invalid coefficient/stale/foreign ID or provider failure. */
 int32_t tn_physics2d_friction(void*, uint32_t body, float coefficient);
 int32_t tn_physics2d_restitution(void*, uint32_t body, float coefficient);
+/* Independent live material rules: Average=0, Minimum=1, Multiply=2, Maximum=3.
+   A pair uses the higher-priority rule (Maximum > Multiply > Minimum > Average).
+   Creation defaults to Average. Preserves coefficients, identity, motion,
+   forces/targets, joints and events. Same-value calls preserve sleep; changes
+   update cached contacts/wake peers on the next solve, like coefficient edits.
+   Main thread between solves. Returns 0 for invalid rule/handle/provider failure. */
+int32_t tn_physics2d_friction_combine(void*, uint32_t body, int32_t rule);
+int32_t tn_physics2d_restitution_combine(void*, uint32_t body, int32_t rule);
 /* Finite signed multiplier of this world's gravity (zero disables, negative
    reverses it), matching creation. A changed value wakes a dynamic body;
    equal values preserve sleep. Retains pose, velocity, pending force/target,
