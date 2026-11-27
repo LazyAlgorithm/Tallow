@@ -250,6 +250,13 @@ extern "C" int32_t tn_physics2d_restitution(void* ptr, uint32_t id, float coeffi
     if (r2LastStatus() != R2_OK) return 0;
     return old == coefficient || r2Collider_SetRestitution(b->collider,coefficient) == R2_OK;
 }
+extern "C" int32_t tn_physics2d_gravity_scale(void* ptr, uint32_t id, float scale) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || !std::isfinite(scale)) return 0;
+    const auto old = r2RigidBody_GravityScale(b->body);
+    if (r2LastStatus() != R2_OK) return 0;
+    return old == scale || r2RigidBody_SetGravityScale(b->body,scale,b->motion == 2) == R2_OK;
+}
 extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || motion < 0 || motion > 2) return 0;
@@ -478,6 +485,7 @@ extern "C" uint32_t tn_physics2d_create(void*,const TnPose2D*,int32_t,int32_t,fl
 extern "C" int32_t tn_physics2d_filter(void*,uint32_t,uint32_t,uint32_t) { return 0; }
 extern "C" int32_t tn_physics2d_friction(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_restitution(void*,uint32_t,float) { return 0; }
+extern "C" int32_t tn_physics2d_gravity_scale(void*,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_motion(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_status(void*,uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_velocity(void*,uint32_t,TnVelocity2D* v) { if(v) *v = {}; return 0; }

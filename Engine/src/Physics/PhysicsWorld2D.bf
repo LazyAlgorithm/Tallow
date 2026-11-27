@@ -120,6 +120,12 @@ abstract class PhysicsWorld2D
 	/// Main thread between solves. False for invalid values/handles/provider failure.
 	public abstract bool SetFriction(uint32 body, float coefficient);
 	public abstract bool SetRestitution(uint32 body, float coefficient);
+	/// Finite signed multiplier of world gravity, matching creation. Zero disables
+	/// gravity; negative reverses it. Changes wake dynamic bodies; equal values
+	/// preserve sleep. Retains bodies/joints, pose, velocity, force/target and events.
+	/// Static/kinematic bodies retain the setting for a later dynamic transition.
+	/// Main thread between solves; false for invalid value/handle/provider failure.
+	public abstract bool SetGravityScale(uint32 body, float scale);
 	/// Effective motion transition retains handles, shape, settings and joints;
 	/// clears velocity, forces, torque and pending target. Same-type is a no-op.
 	/// The coordinator must invalidate interpolation/rollback history separately.

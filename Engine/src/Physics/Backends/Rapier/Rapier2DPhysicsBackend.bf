@@ -42,6 +42,7 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_filter(void* world, uint32 body, uint32 membership, uint32 mask);
 	[CLink] public static extern int32 tn_physics2d_friction(void* world, uint32 body, float coefficient);
 	[CLink] public static extern int32 tn_physics2d_restitution(void* world, uint32 body, float coefficient);
+	[CLink] public static extern int32 tn_physics2d_gravity_scale(void* world, uint32 body, float scale);
 	[CLink] public static extern int32 tn_physics2d_motion(void* world, uint32 body, int32 motion);
 	[CLink] public static extern int32 tn_physics2d_status(void* world, uint32 body);
 	[CLink] public static extern int32 tn_physics2d_velocity(void* world, uint32 body, out PhysicsVelocity2D velocity);
@@ -86,6 +87,7 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 		Rapier2DNative.tn_physics2d_filter(mWorld, body, membership, mask) == 1;
 	public override bool SetFriction(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_friction(mWorld, body, coefficient) == 1;
 	public override bool SetRestitution(uint32 body, float coefficient) => Rapier2DNative.tn_physics2d_restitution(mWorld, body, coefficient) == 1;
+	public override bool SetGravityScale(uint32 body, float scale) => Rapier2DNative.tn_physics2d_gravity_scale(mWorld, body, scale) == 1;
 	public override bool SetMotion(uint32 body, PhysicsMotion motion) => Rapier2DNative.tn_physics2d_motion(mWorld, body, (int32)motion) == 1;
 	public override int32 BodyStatus(uint32 body) => Rapier2DNative.tn_physics2d_status(mWorld, body);
 	public override bool GetVelocity(uint32 body, out PhysicsVelocity2D velocity) => Rapier2DNative.tn_physics2d_velocity(mWorld, body, out velocity) == 1;

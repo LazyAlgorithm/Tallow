@@ -20,6 +20,49 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void LiveGravityScale(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D();
+		let peer = provider.CreateWorld2D();
+		Check(w != null && peer != null, "D3b gravity-scale worlds");
+		defer { delete w; delete peer; }
+		if (w == null || peer == null) return;
+		Check(w.SetGravity(.(0,-12)) && peer.SetGravity(.(0,-12)), "D3b gravity-scale gravity");
+		let b = Ball(w,10), other = Ball(peer,10);
+		float[4] scales = .(0,2,-1,0.5f);
+		for (let scale in scales)
+		{
+			PhysicsPose2D p = default, after = default;
+			PhysicsVelocity2D v = default;
+			Check(w.SetVelocity(b,.() { linear = .(3,2), angular = 1 }) && w.GetPose(b,out p) &&
+				w.SetGravityScale(b,scale) && w.GetPose(b,out after) && after.position == p.position &&
+				w.GetVelocity(b,out v) && v.linear == Vector2(3,2), "D3b gravity-scale retains pose/velocity");
+			Check(w.PrepareQueries() && w.Step(1.0f/60) && w.GetVelocity(b,out v) &&
+				Math.Abs(v.linear.x-3) < 0.0001f && Math.Abs(v.linear.y-(2-12*scale/60)) < 0.0001f &&
+				Math.Abs(v.angular-1) < 0.0001f, "D3b gravity-scale signed acceleration");
+		}
+		PhysicsVelocity2D v = default;
+		Check(peer.Step(1.0f/60) && peer.GetVelocity(other,out v) && Math.Abs(v.linear.y+0.2f) < 0.0001f &&
+			!w.SetGravityScale(other,2) && !peer.SetGravityScale(b,2), "D3b gravity-scale world isolation");
+		Check(w.SleepOperation(b,0) && !w.SetGravityScale(b,float.NaN) &&
+			!w.SetGravityScale(b,float.PositiveInfinity) && !w.SetGravityScale(b,float.NegativeInfinity) &&
+			!w.SetGravityScale(0,1) && w.SleepOperation(b,2), "D3b gravity-scale invalid edits retain sleep");
+		for (int i < 3)
+			Check(w.SetGravityScale(b,0.5f) && w.Step(1.0f/60) && w.SleepOperation(b,2),
+				"D3b unchanged gravity-scale preserves sleep");
+		Check(w.SetGravityScale(b,-1) && !w.SleepOperation(b,2) && w.Step(1.0f/60) &&
+			w.GetVelocity(b,out v) && Math.Abs(v.linear.y-0.2f) < 0.0001f, "D3b changed gravity-scale wakes");
+		Check(w.SetMotion(b,.Kinematic) && w.SetKinematicTarget(b,.() { position = .(5,7), angle = 0.4f }) &&
+			w.SetGravityScale(b,-3) && w.Step(1.0f/60), "D3b gravity-scale pending target");
+		PhysicsPose2D target = default;
+		Check(w.GetPose(b,out target) && target.position == Vector2(5,7) && Math.Abs(target.angle-0.4f) < 0.0001f &&
+			w.SetMotion(b,.Dynamic) && w.Step(1.0f/60) && w.GetVelocity(b,out v) &&
+			Math.Abs(v.linear.y-0.6f) < 0.0001f, "D3b gravity-scale survives motion transition");
+		Check(w.DestroyBody(b) && !w.SetGravityScale(b,1) && peer.DestroyBody(other), "D3b gravity-scale teardown");
+		Console.WriteLine(sFailed == before ? "D3b live-gravity-scale RESULT PASS" : "D3b live-gravity-scale RESULT FAIL");
+	}
+
 	static void LiveMaterials(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -347,6 +390,7 @@ static class Physics2DTest
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
 		LiveMaterials((PhysicsBackend2D)provider);
+		LiveGravityScale((PhysicsBackend2D)provider);
 		LiveFilters((PhysicsBackend2D)provider);
 		ProviderSurface((PhysicsBackend2D)provider);
 		MotionTransitions((PhysicsBackend2D)provider);

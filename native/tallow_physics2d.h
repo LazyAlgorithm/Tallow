@@ -52,6 +52,13 @@ int32_t tn_physics2d_filter(void*, uint32_t body, uint32_t membership, uint32_t 
    Returns 0 for invalid coefficient/stale/foreign ID or provider failure. */
 int32_t tn_physics2d_friction(void*, uint32_t body, float coefficient);
 int32_t tn_physics2d_restitution(void*, uint32_t body, float coefficient);
+/* Finite signed multiplier of this world's gravity (zero disables, negative
+   reverses it), matching creation. A changed value wakes a dynamic body;
+   equal values preserve sleep. Retains pose, velocity, pending force/target,
+   collider/joint identity and event buffer. Static/kinematic bodies store the
+   value for a later dynamic transition. Main thread, between solves only.
+   Returns 0 for invalid value/handle or provider failure. */
+int32_t tn_physics2d_gravity_scale(void*, uint32_t body, float scale);
 // Real motion changes clear velocity, forces, torque and pending target; same-type is a no-op.
 int32_t tn_physics2d_motion(void*, uint32_t, int32_t motion);
 /* Bit 0 sleeping, bit 1 CCD enabled, bit 2 dynamic, bit 3 kinematic, bit 4 fixed.
