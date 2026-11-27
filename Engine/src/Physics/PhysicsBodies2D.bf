@@ -91,6 +91,16 @@ class PhysicsBodies2D
 		return true;
 	}
 
+	/// Current contact endpoint snapshot. Both outputs are cleared on failure;
+	/// retained identity must carry the assignment, not only the entity or body.
+	public bool TrySnapshot(uint32 body, out Entity entity, out PhysicsBodyReference2D reference)
+	{
+		reference = .();
+		if (!TryResolve(body,out entity)) return false;
+		reference = .() { worldGeneration = mScope, bindingGeneration = mBodies[body].generation, body = body };
+		return true;
+	}
+
 	public bool TryResolve(PhysicsBodyReference2D reference, out Entity entity)
 	{
 		entity = .Null;

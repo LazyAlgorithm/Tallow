@@ -5,11 +5,13 @@ namespace Tallow;
 
 enum PhysicsContactPhase2D : int32 { Enter, Stay, Exit }
 
-/// Entity generations captured with a contact. Null means an unbound endpoint.
+/// Entity and body-assignment generations captured with a contact. Null entity
+/// and zero reference mean an unbound endpoint. Rebinding starts a new lifetime.
 /// Historical IDs may be dead by dispatch time; resolve liveness before use.
 struct PhysicsContactEntities2D
 {
 	public Entity a, b;
+	public PhysicsBodyReference2D referenceA, referenceB;
 }
 
 /// Transient, dimension-specific ECS data. These types deliberately have no
@@ -96,11 +98,17 @@ class PhysicsContacts2D
 		PhysicsContactEntities2D entities = .();
 		if (mBodies != null)
 		{
-			mBodies.TryResolve(key.a, out entities.a);
-			mBodies.TryResolve(key.b, out entities.b);
+			mBodies.TrySnapshot(key.a, out entities.a, out entities.referenceA);
+			mBodies.TrySnapshot(key.b, out entities.b, out entities.referenceB);
 		}
 		return entities;
 	}
+
+	static bool SameReference(PhysicsBodyReference2D a, PhysicsBodyReference2D b) =>
+		a.worldGeneration == b.worldGeneration && a.bindingGeneration == b.bindingGeneration && a.body == b.body;
+
+	static bool SameAssignment(PhysicsContactEntities2D a, PhysicsContactEntities2D b) =>
+		a.a == b.a && a.b == b.b && SameReference(a.referenceA,b.referenceA) && SameReference(a.referenceB,b.referenceB);
 
 	void Emit(Key key, PhysicsContactPhase2D phase, bool removed, Dictionary<Key, PhysicsContact2D> endpoints,
 		PhysicsContactEntities2D entities)
@@ -179,11 +187,17 @@ class PhysicsContacts2D
 		SortedKeys(endpoints,keys);
 		for (let key in keys)
 		{
+			// A native pair can survive component teardown/reassignment. Never
+			// deliver Stay to a different assignment, even on the same entity.
+			let current = Resolve(key);
+			if (mPairs.TryGetValue(key,let previous) &&
+				!SameAssignment(mWorld.Get<PhysicsContactPair2D>(previous).entities,current))
+				Exit(key,false,endpoints);
 			Enter(key,endpoints);
 			let entity = mPairs[key];
 			var data = *mWorld.Get<PhysicsContactPair2D>(entity);
 			data.contact = endpoints[key]; data.hasEndpoint = true; data.tick = mTick;
-			data.entities = Resolve(key);
+			data.entities = current;
 			mWorld.Set<PhysicsContactPair2D>(entity,data);
 			if (data.enteredTick != mTick) Emit(key,.Stay,false,endpoints,data.entities);
 		}

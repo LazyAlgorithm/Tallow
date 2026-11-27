@@ -121,15 +121,63 @@ static class PhysicsBodies2DTest
 		}
 		Check(scene.Bodies2D.Unbind(sensorObject.Entity,sensorRef),"unbind touching endpoint");
 		scene.FixedUpdate();
-		Check(scene.Contacts2D.TransitionCount == 1,"unbound Stay count");
-		if (scene.Contacts2D.TransitionCount == 1)
-			Check(Transition(scene,0).entities.a.IsNull && Transition(scene,0).entities.b == actor.Entity,
-				"unbound contact endpoint stays null");
+		Check(scene.Contacts2D.TransitionCount == 2,"unbind splits assignment lifetime");
+		if (scene.Contacts2D.TransitionCount == 2)
+			Check(Transition(scene,0).phase == .Exit && Transition(scene,0).entities.a == sensorObject.Entity &&
+				Transition(scene,0).entities.referenceA.bindingGeneration == sensorRef.bindingGeneration &&
+				Transition(scene,1).phase == .Enter && Transition(scene,1).entities.a.IsNull &&
+				Transition(scene,1).entities.referenceA.body == 0 && Transition(scene,1).entities.b == actor.Entity,
+				"old assignment exits before unbound endpoint enters");
 		Check(scene.Bodies2D.Bind(sensorObject,sensor,out sensorRef) == .None,"bind touching endpoint again");
 		scene.FixedUpdate();
-		Check(scene.Contacts2D.TransitionCount == 1,"rebound Stay count");
-		if (scene.Contacts2D.TransitionCount == 1)
-			Check(Transition(scene,0).entities.a == sensorObject.Entity,"Stay refreshes binding snapshot");
+		Check(scene.Contacts2D.TransitionCount == 2,"rebind splits unbound lifetime");
+		if (scene.Contacts2D.TransitionCount == 2)
+			Check(Transition(scene,0).phase == .Exit && Transition(scene,0).entities.a.IsNull &&
+				Transition(scene,1).phase == .Enter && Transition(scene,1).entities.a == sensorObject.Entity &&
+				Transition(scene,1).entities.referenceA.bindingGeneration == sensorRef.bindingGeneration,
+				"rebound assignment starts with Enter");
+		let prior = sensorRef;
+		Check(scene.Bodies2D.Unbind(sensorObject.Entity,prior) &&
+			scene.Bodies2D.Bind(sensorObject,sensor,out sensorRef) == .None,"reassign same body to same entity between captures");
+		scene.FixedUpdate();
+		Check(scene.Contacts2D.TransitionCount == 2,"same-entity assignment change splits lifetime");
+		if (scene.Contacts2D.TransitionCount == 2)
+		{
+			let exit = Transition(scene,0), enter = Transition(scene,1);
+			Check(exit.phase == .Exit && enter.phase == .Enter && !exit.removed && exit.hasEndpoint && enter.hasEndpoint &&
+				exit.entities.a == enter.entities.a && exit.entities.referenceA.bindingGeneration == prior.bindingGeneration &&
+				enter.entities.referenceA.bindingGeneration == sensorRef.bindingGeneration && exit.sequence == 0 && enter.sequence == 1,
+				"historical reference exits before same-entity replacement enters without claiming native removal");
+		}
+		PhysicsBodyReference2D repeated = .();
+		Check(scene.Bodies2D.Bind(sensorObject,sensor,out repeated) == .None,"contact idempotent bind");
+		scene.FixedUpdate();
+		Check(scene.Contacts2D.TransitionCount == 1 && Transition(scene,0).phase == .Stay &&
+			Transition(scene,0).entities.referenceA.bindingGeneration == repeated.bindingGeneration,
+			"idempotent assignment continues Stay");
+		let reassigned = scene.CreateGameObject("new sensor assignment");
+		let beforeReassign = sensorRef;
+		Check(scene.Bodies2D.Unbind(sensorObject.Entity,sensorRef) &&
+			scene.Bodies2D.Bind(reassigned,sensor,out sensorRef) == .None,"reassign touching body to another entity");
+		scene.FixedUpdate();
+		Check(scene.Contacts2D.TransitionCount == 2,"different entity splits lifetime");
+		if (scene.Contacts2D.TransitionCount == 2)
+			Check(Transition(scene,0).phase == .Exit && Transition(scene,0).entities.a == sensorObject.Entity &&
+				Transition(scene,0).entities.referenceA.bindingGeneration == beforeReassign.bindingGeneration &&
+				Transition(scene,1).phase == .Enter && Transition(scene,1).entities.a == reassigned.Entity,
+				"old entity exits before replacement receives Enter");
+		Check(scene.Bodies2D.Unbind(reassigned.Entity,sensorRef) &&
+			scene.Bodies2D.Bind(sensorObject,sensor,out sensorRef) == .None,"restore sensor assignment");
+		scene.FixedUpdate();
+		Entity snapshotEntity = .Null;
+		PhysicsBodyReference2D snapshotReference = .();
+		Check(scene.Bodies2D.TrySnapshot(sensor,out snapshotEntity,out snapshotReference) && snapshotEntity == sensorObject.Entity &&
+			snapshotReference.bindingGeneration == sensorRef.bindingGeneration && snapshotReference.worldGeneration == sensorRef.worldGeneration &&
+			snapshotReference.body == sensor,"snapshot includes complete current assignment");
+		Check(!scene.Bodies2D.TrySnapshot(0,out snapshotEntity,out snapshotReference) && snapshotEntity.IsNull &&
+			snapshotReference.body == 0 && snapshotReference.bindingGeneration == 0 && snapshotReference.worldGeneration == 0,
+			"failed snapshot clears all identity outputs");
+		Console.WriteLine(scope $"D3b contact-assignments RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		let oldEntity = actor.Entity;
 		Check(w.DestroyBody(body) && !scene.Bodies2D.TryResolve(bodyRef,?),"destroyed body immediately unresolvable");
 		scene.DestroyImmediate(actor);
