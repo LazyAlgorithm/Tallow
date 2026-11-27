@@ -830,6 +830,7 @@ static class Physics2DTest
 		Check(PhysicsColliderTransform2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b planar collider Transform preparation");
 		Check(PhysicsMotionTest.Run() == 0, "D3b effective 3D body motion");
 		Check(PhysicsStepTest.Run() == 0, "D3b split 3D fixed-step facade");
+		Check(PhysicsStepMotionTest.Run() == 0, "D3b effective motion facade and pose acknowledgement");
 		Check(PhysicsFollowerWakeTest.Run() == 0, "D3b Jolt changed follower peer activation");
 		Check(PhysicsContactProbeTest.Run() == 0, "D3b Jolt endpoint contact probe");
 		Check(PhysicsContactStreamTest.Run() == 0, "D3b Jolt ordered rigid pair stream");

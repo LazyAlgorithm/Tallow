@@ -12,8 +12,9 @@ enum PhysicsMotion : int32
 	Dynamic
 }
 
-/// A backend motion transition is separate from the authored Rigidbody type.
-enum PhysicsMotionError { None, InvalidMotion, UnknownBody, Unsupported }
+/// Effective motion is separate from the authored Rigidbody type. Facade-only errors also describe
+/// fixed-step phase and membership restrictions before reaching the backend.
+enum PhysicsMotionError { None, InvalidMotion, UnknownBody, Unsupported, StepInProgress, ExternalBody, OutOfWorld }
 
 /// Internal endpoint geometry for follower reconciliation. No solver impulses
 /// or swept transitions. Normal points from the requested body A to body B.

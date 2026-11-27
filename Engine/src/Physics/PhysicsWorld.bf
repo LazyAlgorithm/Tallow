@@ -746,8 +746,8 @@ class PhysicsWorld
 		delete entry;
 	}
 
-	/// Changes whenever a body is added or removed: an exact snapshot (SaveExact) can only be put back onto the same
-	/// set of bodies.
+	/// Changes whenever a body is added, removed or changes effective motion. Consumers must invalidate
+	/// interpolation/rollback history across those changes; exact snapshots require the same body configuration.
 	public uint32 BodyGeneration { get; private set; }
 
 	/// Every body's state, its contacts and its constraints, exactly, into `reuse` (or a new snapshot when null). Put
@@ -844,6 +844,38 @@ class PhysicsWorld
 	}
 
 	// ---- layers and world states ----
+
+	/// Coordinator preparation only, between fixed steps. Changes the backend and facade tracking together,
+	/// without changing authored Rigidbody data, acknowledging pending Transform edits or publishing a pose.
+	/// A real transition clears backend velocities/forces and advances BodyGeneration for history invalidation.
+	/// Characters and bodies outside the active world cannot be enrolled. Failure leaves tracking untouched.
+	PhysicsMotionError SetStepMotion(uint32 bodyId, PhysicsMotion motion)
+	{
+		if (motion != .Static && motion != .Kinematic && motion != .Dynamic) return .InvalidMotion;
+		if (mStepPhase != .Idle) return .StepInProgress;
+		if (mBackend == null) return .UnknownBody;
+		if (!mByBody.TryGetValue(bodyId, let entry)) return .UnknownBody;
+		if (entry.external) return .ExternalBody;
+		if (entry.outOfWorld) return .OutOfWorld;
+		let previous = entry.dynamic ? PhysicsMotion.Dynamic : entry.kinematic ? PhysicsMotion.Kinematic : PhysicsMotion.Static;
+		let error = mBackend.SetBodyMotion(bodyId,motion);
+		if (error != .None || previous == motion) return error;
+		entry.dynamic = motion == .Dynamic;
+		entry.kinematic = motion == .Kinematic;
+		if (motion == .Static && entry.movingIndex >= 0)
+		{
+			mMoving.RemoveAtFast(entry.movingIndex);
+			if (entry.movingIndex < mMoving.Count) mMoving[entry.movingIndex].movingIndex = entry.movingIndex;
+			entry.movingIndex = -1;
+		}
+		else if (motion != .Static && entry.movingIndex < 0)
+		{
+			entry.movingIndex = (int32)mMoving.Count;
+			mMoving.Add(entry);
+		}
+		BodyGeneration++;
+		return .None;
+	}
 
 	Dictionary<void*, Transform> mCharacterOwners = new .() ~ delete _;
 
@@ -1172,6 +1204,20 @@ class PhysicsWorld
 		if (publishTransforms) PublishStepTransforms();
 		mStepPhase = .Idle;
 		mStepDeltaTime = 0;
+		return true;
+	}
+
+	/// After the coordinator's one shared Transform commit and backend follower refresh, acknowledge exactly
+	/// that published version before CompleteStep(false). Does not publish, move a body or consume late edits.
+	/// A late edit must remain unacknowledged for next prepare. Caller owns pose/refresh success validation;
+	/// this is not a substitute for the pending guarded Scene coordinator or backend rollback.
+	bool AcknowledgeStepTransform(uint32 bodyId, uint32 committedVersion)
+	{
+		if (mStepPhase != .Solved) return false;
+		if (!mByBody.TryGetValue(bodyId, let entry)) return false;
+		if (entry.external || entry.outOfWorld) return false;
+		if (entry.transform.Version != committedVersion) return false;
+		entry.lastVersion = committedVersion;
 		return true;
 	}
 

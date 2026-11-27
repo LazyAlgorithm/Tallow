@@ -112,6 +112,14 @@ and [reflected frames](docs/2d-suite/evidence/d3b/collider-frame.md).
 
 ## Planned mixed-dimension contract
 
+The 3D facade's internal `SetStepMotion` now updates effective motion and its
+moving-body list together, between steps, without changing saved Rigidbody data.
+Real transitions advance BodyGeneration for history invalidation. After a shared
+commit, `AcknowledgeStepTransform` can accept that exact Transform version during
+the solved phase before `CompleteStep(false)`; late edits remain pending. These
+are coordinator seams, not an installed Scene owner policy. See
+[facade motion coverage](docs/2d-suite/evidence/d3b/facade-motion.md).
+
 The accepted [D2 GameObject/ECS contract](docs/2d-suite/architecture.md) defines
 shared identity, typed planar components, pixel/render conventions, physics pose
 ownership, persistence migration and the D12 same-entity fixture. It is a design
