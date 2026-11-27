@@ -1,0 +1,64 @@
+diff --git a/src/geometry/collider.rs b/src/geometry/collider.rs
+index 6a7b965..605a828 100644
+--- a/src/geometry/collider.rs
++++ b/src/geometry/collider.rs
+@@ -265,7 +265,10 @@ impl Collider {
+     /// Controls how much this surface resists sliding. Higher values = more grip.
+     /// Works with other collider's friction via the combine rule.
+     pub fn set_friction(&mut self, coefficient: Real) {
+-        self.material.friction = coefficient
++        if self.material.friction != coefficient {
++            self.material.friction = coefficient;
++            self.changes |= ColliderChanges::MATERIAL;
++        }
+     }
+
+     /// The combine rule used by this collider to combine its friction
+@@ -279,7 +282,10 @@ impl Collider {
+     /// coefficient with the friction coefficient of the other collider it
+     /// is in contact with.
+     pub fn set_friction_combine_rule(&mut self, rule: CoefficientCombineRule) {
+-        self.material.friction_combine_rule = rule;
++        if self.material.friction_combine_rule != rule {
++            self.material.friction_combine_rule = rule;
++            self.changes |= ColliderChanges::MATERIAL;
++        }
+     }
+
+     /// The restitution coefficient of this collider (how "bouncy" it is).
+@@ -297,7 +303,10 @@ impl Collider {
+     /// Controls how much velocity is preserved after impact. Higher values = more bounce.
+     /// Works with other collider's restitution via the combine rule.
+     pub fn set_restitution(&mut self, coefficient: Real) {
+-        self.material.restitution = coefficient
++        if self.material.restitution != coefficient {
++            self.material.restitution = coefficient;
++            self.changes |= ColliderChanges::MATERIAL;
++        }
+     }
+
+     /// The combine rule used by this collider to combine its restitution
+@@ -311,7 +320,10 @@ impl Collider {
+     /// coefficient with the restitution coefficient of the other collider it
+     /// is in contact with.
+     pub fn set_restitution_combine_rule(&mut self, rule: CoefficientCombineRule) {
+-        self.material.restitution_combine_rule = rule;
++        if self.material.restitution_combine_rule != rule {
++            self.material.restitution_combine_rule = rule;
++            self.changes |= ColliderChanges::MATERIAL;
++        }
+     }
+
+     /// Sets the total force magnitude beyond which a contact force event can be emitted.
+diff --git a/src/geometry/collider_components.rs b/src/geometry/collider_components.rs
+index 35fc590..46f53bf 100644
+--- a/src/geometry/collider_components.rs
++++ b/src/geometry/collider_components.rs
+@@ -35,5 +35,7 @@ bitflags::bitflags! {
+         /// following its particles): BF & NF updates, no NF pair workspace invalidation, never
+         /// recycled.
+         const DEFORMED = 1 << 9;
++        /// User material edit: recompute combined coefficients, bypass contact recycling.
++        const MATERIAL = 1 << 10;
+     }
+ }

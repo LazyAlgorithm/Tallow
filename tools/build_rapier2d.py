@@ -36,6 +36,15 @@ def main():
     if head != pinned():
         raise SystemExit(f'{source} is at {head}, expected {pinned()}; use a fresh cache.')
     apply_bindings_changes(source)
+    # Planar-only provider fix: material edits must invalidate recycled contacts.
+    # Keep this separate from the shared binding-only patches and the 3D build.
+    for patch in sorted((ROOT / 'third_party/rapier2d/provider-changes').glob('*.patch')):
+        if subprocess.run(['git', '-C', source, 'apply', '--reverse', '--check', patch],
+                          capture_output=True).returncode:
+            run(['git', '-C', source, 'apply', '--check', patch])
+            run(['git', '-C', source, 'apply', patch])
+        else:
+            print(f'planar provider change already applied: {patch.name}')
     shutil.copyfile(ROOT / 'third_party/rapier2d/Cargo.lock', source / 'Cargo.lock')
     run(['cargo', 'build', '--locked', '--manifest-path', source / 'Cargo.toml',
          '-p', 'rapier2d-ffi', '--release', '--features', 'enhanced-determinism',

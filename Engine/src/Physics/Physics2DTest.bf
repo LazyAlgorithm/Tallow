@@ -20,6 +20,71 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void LiveMaterials(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D();
+		let peer = provider.CreateWorld2D();
+		Check(w != null && peer != null, "D3b material worlds");
+		defer { delete w; delete peer; }
+		if (w == null || peer == null) return;
+		PhysicsBodyDesc2D d = .(); d.halfExtents = .(100,0.5f);
+		PhysicsBodySettings2D settings = .(); settings.friction = 0; settings.freezeRotation = 1;
+		let floor = w.CreateConfiguredBody(d,.Zero,settings);
+		d.halfExtents = .(0.5f,0.5f); d.motion = .Dynamic; d.pose.position = .(0,1);
+		let b = w.CreateConfiguredBody(d,.Zero,settings);
+		let foreign = peer.CreateConfiguredBody(d,.Zero,settings);
+		Check(floor != 0 && b != 0 && foreign != 0, "D3b material bodies");
+		for (int i < 180) Check(w.Step(1.0f/60), "D3b material settle");
+		Check(w.PairTouching(floor,b,false), "D3b material existing contact");
+		PhysicsVelocity2D v = .(); v.linear = .(4,0);
+		Check(w.SetVelocity(b,v), "D3b material slide");
+		for (int i < 20) Check(w.Step(1.0f/60), "D3b material frictionless solve");
+		PhysicsVelocity2D actual;
+		Check(w.GetVelocity(b,out actual) && actual.linear.x > 3.99f, "D3b zero friction slides");
+		PhysicsPose2D pose = default, afterPose = default;
+		Check(w.GetPose(b,out pose), "D3b material input pose");
+		PhysicsPairEvent2D[8] events = default;
+		let count = w.PairEvents(events);
+		Check(w.SetFriction(floor,2) && w.SetFriction(b,2) &&
+			w.GetPose(b,out afterPose) && afterPose.position == pose.position &&
+			w.GetVelocity(b,out actual) && actual.linear.x > 3.99f && w.PairEvents(events) == count,
+			"D3b live friction retains pose velocity events");
+		Check(w.RefreshContacts() && w.PrepareQueries(), "D3b material refresh");
+		for (int i < 20) Check(w.Step(1.0f/60), "D3b material friction solve");
+		Check(w.GetVelocity(b,out actual) && Math.Abs(actual.linear.x) < 0.1f, "D3b live friction stops slide");
+		Check(w.SetFriction(floor,0) && w.SetFriction(b,0) && w.SetVelocity(b,v), "D3b remove friction");
+		for (int i < 20) Check(w.Step(1.0f/60), "D3b material resumed slide");
+		Check(w.GetVelocity(b,out actual) && actual.linear.x > 3.99f, "D3b zero friction restored");
+		for (int trial < 2)
+		{
+			Check(w.SetRestitution(floor,(float)trial) && w.SetRestitution(b,(float)trial), "D3b restitution edit");
+			Check(!w.SetRestitution(b,-1) && !w.SetRestitution(b,1.01f) && !w.SetFriction(b,-1),
+				"D3b invalid material coefficients rejected");
+			pose.position = .(0,3); pose.angle = 0; v.linear = .(0,-5);
+			Check(w.SetPose(b,pose) && w.SetVelocity(b,v), "D3b material reimpact");
+			float peak = 0;
+			for (int i < 60)
+			{
+				Check(w.Step(1.0f/60) && w.GetVelocity(b,out actual), "D3b material bounce solve");
+				peak = Math.Max(peak,actual.linear.y);
+			}
+			Check(trial == 0 ? peak < 0.1f : peak > 5, "D3b live restitution changes rebound");
+		}
+		Check(!w.SetFriction(foreign,1) && !w.SetRestitution(foreign,1) &&
+			!w.SetFriction(0,1) && !w.SetRestitution(0,1) && peer.PairEvents(events) == 0,
+			"D3b material world isolation");
+		Check(w.DestroyBody(b) && !w.SetFriction(b,1) && !w.SetRestitution(b,1), "D3b material teardown");
+		// Repeated component synchronization cannot wake an unchanged sleeper.
+		Check(w.SetGravity(.Zero), "D3b material sleep gravity");
+		let sleeper = Ball(w,10);
+		Check(w.Step(1.0f/60) && w.SleepOperation(sleeper,0), "D3b material sleeper");
+		for (int i < 180)
+			Check(w.SetFriction(sleeper,0.5f) && w.SetRestitution(sleeper,0) &&
+				w.Step(1.0f/60) && w.SleepOperation(sleeper,2), "D3b unchanged material preserves sleep");
+		Console.WriteLine(sFailed == before ? "D3b live-materials RESULT PASS" : "D3b live-materials RESULT FAIL");
+	}
+
 	static void LiveFilters(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -281,6 +346,7 @@ static class Physics2DTest
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
+		LiveMaterials((PhysicsBackend2D)provider);
 		LiveFilters((PhysicsBackend2D)provider);
 		ProviderSurface((PhysicsBackend2D)provider);
 		MotionTransitions((PhysicsBackend2D)provider);

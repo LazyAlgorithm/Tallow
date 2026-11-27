@@ -113,6 +113,13 @@ abstract class PhysicsWorld2D
 	/// a solve replaces the event buffer, whereas refresh appends to it.
 	/// Same-value calls preserve sleep. Main thread between solves only.
 	public abstract bool SetCollisionFilter(uint32 body, uint32 membership, uint32 mask);
+	/// Live coefficients, matching creation: finite friction >=0, restitution in
+	/// [0,1]. Independent edits retain the other coefficient and average combine
+	/// rule, bodies/joints/state and events. Next solve wakes existing contact peers
+	/// and updates combined coefficients. No-op preserves sleep.
+	/// Main thread between solves. False for invalid values/handles/provider failure.
+	public abstract bool SetFriction(uint32 body, float coefficient);
+	public abstract bool SetRestitution(uint32 body, float coefficient);
 	/// Effective motion transition retains handles, shape, settings and joints;
 	/// clears velocity, forces, torque and pending target. Same-type is a no-op.
 	/// The coordinator must invalidate interpolation/rollback history separately.

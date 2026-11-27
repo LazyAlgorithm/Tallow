@@ -42,6 +42,16 @@ uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t sha
    Same-value calls do not wake sleepers. Main thread, between solves only.
    Returns 1 on success, 0 for invalid/stale/foreign body or provider failure. */
 int32_t tn_physics2d_filter(void*, uint32_t body, uint32_t membership, uint32_t mask);
+/* Live material coefficients. Friction is finite >=0; restitution is finite
+   in [0,1], matching creation. Each call changes one coefficient, retaining the
+   other and the provider's default average combine rule. No body/joint rebuild,
+   integration or event publication. Same-value calls preserve sleep. Changes
+   take effect on contact evaluation; the next solve wakes existing contact
+   peers, including sleepers, through provider change tracking. Main thread,
+   between solves only.
+   Returns 0 for invalid coefficient/stale/foreign ID or provider failure. */
+int32_t tn_physics2d_friction(void*, uint32_t body, float coefficient);
+int32_t tn_physics2d_restitution(void*, uint32_t body, float coefficient);
 // Real motion changes clear velocity, forces, torque and pending target; same-type is a no-op.
 int32_t tn_physics2d_motion(void*, uint32_t, int32_t motion);
 /* Bit 0 sleeping, bit 1 CCD enabled, bit 2 dynamic, bit 3 kinematic, bit 4 fixed.

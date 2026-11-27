@@ -52,9 +52,10 @@ python3 tools/build_rapier2d.py --source /home/zerker24/rapier-src
 ```
 
 `--source` is optional; it is a read-only clone source. The builder creates
-`build/rapier2d-source`, checks the shared Rapier pin, applies only the existing
-binding patch, and runs Cargo with the committed lock. The selected f32,
-enhanced-determinism, four-lane default SIMD, serial build matches D3.
+`build/rapier2d-source`, checks the shared Rapier pin, applies the existing binding
+patch and the planar material-cache fix described in
+`third_party/rapier2d/README.md`, and runs Cargo with the committed lock. The
+selected f32, enhanced-determinism, four-lane default SIMD, serial build matches D3.
 Generated archive, headers and dependency/Rust-runtime notices go into ignored
 `third_party/rapier2d/prebuilt/linux-x86_64`. Rust docs must be installed to
 collect notices from the actual build toolchain. No upstream/source checkout is
@@ -104,6 +105,17 @@ solve wake its former contact peer. All 32 bits and zero are valid. Call only
 on the main thread between solves; stale/foreign handles fail. See
 [live filter verification](evidence/d3b/live-filters.md). Project layer-table
 mapping and authored component synchronization remain pending.
+
+`SetFriction` and `SetRestitution` edit independent live coefficients on existing
+colliders. Friction accepts finite nonnegative values; restitution accepts [0,1],
+matching creation. Other state, joints, queries and ordered events survive; the
+average combine rule is retained. Repeated equal assignments preserve sleep.
+Changed values force combined contact coefficient recomputation and wake existing
+contact peers on the next solve. This requires the planar provider's material
+change flag patch: the original pin could recycle stale contact coefficients.
+The patch is separate from the shared binding-only patch and does not change the
+Rapier3D build. See [live material verification](evidence/d3b/live-materials.md).
+Authored material assets, combine-rule authoring and managed APIs remain pending.
 
 `PhysicsWorld2D.PairEvents` exposes ordered start/stop transitions from the last
 successful solve plus subsequent contact refreshes. A swept sensor may start
