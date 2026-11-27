@@ -12,6 +12,21 @@ enum PhysicsJointCreationError2D
 /// Does not resolve authored ObjectRefs, publish ECS state or decide pose owners.
 static class PhysicsJointCreation2D
 {
+	/// Shared by creation and retained ownership. A follower/static pair cannot
+	/// keep a constraint that the same effective motion would refuse to create.
+	public static PhysicsJointCreationError2D ValidateEndpoints(Scene scene,
+		PhysicsBodyReference2D a, PhysicsBodyReference2D b)
+	{
+		if (scene == null || scene.Physics2D == null) return .ProviderUnavailable;
+		if (scene.World.IsDeferred) return .DeferredWorld;
+		if (!scene.Bodies2D.TryResolve(a,?) || !scene.Bodies2D.TryResolve(b,?)) return .InvalidEndpoint;
+		if (a.body == b.body) return .SameEndpoint;
+		let statusA = scene.Physics2D.BodyStatus(a.body), statusB = scene.Physics2D.BodyStatus(b.body);
+		if (statusA < 0 || statusB < 0) return .InvalidEndpoint;
+		if (((statusA | statusB) & 4) == 0) return .NoDynamicEndpoint;
+		return .None;
+	}
+
 	/// Both assignments must still belong to this scene/run. Effective provider
 	/// motion, rather than saved body type, determines constraint availability.
 	/// Normally failure clears joint. RollbackFailed instead returns the partial
@@ -21,12 +36,9 @@ static class PhysicsJointCreation2D
 		out uint32 joint)
 	{
 		joint = 0;
-		if (scene == null || scene.Physics2D == null) return .ProviderUnavailable;
-		if (scene.World.IsDeferred) return .DeferredWorld;
-		if (!scene.Bodies2D.TryResolve(a,?) || !scene.Bodies2D.TryResolve(b,?)) return .InvalidEndpoint;
-		if (a.body == b.body) return .SameEndpoint;
+		let endpoints = ValidateEndpoints(scene,a,b);
+		if (endpoints != .None) return endpoints;
 		let world = scene.Physics2D;
-		if (((world.BodyStatus(a.body) | world.BodyStatus(b.body)) & 4) == 0) return .NoDynamicEndpoint;
 		if ((int)p.kind < 0 || (int)p.kind > (int)PhysicsJointKind2D.Spring ||
 			((p.kind != .Hinge && p.kind != .Slider) && (p.controls.limitEnabled != 0 || p.controls.motorEnabled != 0)))
 			return .InvalidSettings;

@@ -165,9 +165,70 @@ static class PhysicsJointOwnership2DTest
 		scene.StopPlay(); Check(owner.Count == 0 && scene.Physics2D == null,"world retirement clears failed ownership");
 	}
 
+	static void EffectiveMotion()
+	{
+		let scene = scope Scene(); let a = Actor(scene), b = Actor(scene);
+		let joint = a.AddComponent<Joint2D>(); joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
+		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
+		scene.StartPlay(); spatial.EnsureBody(); delete scene.Physics2D;
+		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
+		let ra = Body(scene,a), rb = Body(scene,b);
+		let owner = scene.OwnedJoints2D;
+		let version = a.Transform.Version;
+		// Exercise every effective motion pair for every joint kind. Authored
+		// bodies remain dynamic: follower eligibility comes from the provider.
+		for (int kind < 5)
+		{
+			joint.kind = (.)kind;
+			for (int ma < 3) for (int mb < 3)
+			{
+				Check(world.SetMotion(ra.body,.Dynamic) && world.SetMotion(rb.body,.Dynamic),"restore dynamic endpoints");
+				PhysicsJointReference2D reference = default;
+				Check(owner.Create(a,out reference) == .None,"motion trial creation");
+				Check(world.SetMotion(ra.body,(.)ma) && world.SetMotion(rb.body,(.)mb),"apply effective motion pair");
+				let dynamicPair = (world.BodyStatus(ra.body) & 4) != 0 || (world.BodyStatus(rb.body) & 4) != 0;
+				let before = world.destroys;
+				Check(owner.Sweep() == .None,"motion sweep succeeds");
+				Check(owner.Count == (dynamicPair ? 1 : 0) && world.JointStatus(reference.joint) == (dynamicPair ? 1 : 0) &&
+					a.HasComponent<PhysicsOwnedJoint2D>() == dynamicPair && world.destroys == before + (dynamicPair ? 0 : 1),
+					"retain constraints with a dynamic endpoint; retire follower/static pairs");
+				if (dynamicPair) Check(owner.Release(reference) == .None,"release retained trial");
+				else
+				{
+					PhysicsJointReference2D refused = default;
+					Check(owner.Create(a,out refused) == .CreationFailed && owner.LastCreationError == .NoDynamicEndpoint &&
+						refused == default,"retired pair cannot recreate without effective dynamic motion");
+				}
+			}
+		}
+		Check(a.Transform.Version == version && a.Transform.Position == .(2,3,7) && spatial.HasBody,
+			"creation and motion sweeps never write the shared pose");
+		Check(world.SetMotion(ra.body,.Dynamic) && world.SetMotion(rb.body,.Dynamic),"recovery setup motion");
+		PhysicsJointReference2D first = default;
+		Check(owner.Create(a,out first) == .None && world.SetMotion(ra.body,.Kinematic) &&
+			world.SetMotion(rb.body,.Static),"recovery setup constraint");
+		world.refuseDestroy = true;
+		scene.FixedUpdate();
+		Check(owner.Count == 1 && world.steps == 0 && scene.Contacts2D.Tick == 0 && scene.OwnedBodies2D.Count == 2,
+			"motion retirement failure withholds solve and retains endpoints");
+		// A failed release is durable even if motion changes back before retry.
+		Check(world.SetMotion(ra.body,.Dynamic),"restore authority during failed release");
+		world.refuseDestroy = false; scene.FixedUpdate();
+		Check(owner.Count == 0 && world.steps == 1 && world.JointStatus(first.joint) == 0 &&
+			owner.Release(first) == .InvalidReference,"retry finishes retirement before one resumed solve");
+		PhysicsJointReference2D replacement = default;
+		Check(owner.Create(a,out replacement) == .None && replacement != first && owner.Release(first) == .InvalidReference &&
+			world.JointStatus(replacement.joint) == 1,"fresh explicit assignment after authority recovery");
+		Check(owner.Sweep() == .None && owner.Count == 1 && owner.Release(replacement) == .None,"stable dynamic follower pair retained");
+		Check(a.Transform.Position == .(2,3,7) && spatial.HasBody &&
+			scene.Bodies2D.TryResolve(ra,?) && scene.Bodies2D.TryResolve(rb,?) &&
+			a.GetComponent<Rigidbody2D>().bodyType == .Dynamic && b.GetComponent<Rigidbody2D>().bodyType == .Dynamic,
+			"motion policy preserves authored body types, assignments and shared 3D pose");
+	}
+
 	public static int Run()
 	{
-		sFailed = 0; Lifecycle(); Recovery();
+		sFailed = 0; Lifecycle(); Recovery(); EffectiveMotion();
 		Console.WriteLine(scope $"D3b joint-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic synchronization/pose coordinator pending)");
 		return sFailed;
 	}

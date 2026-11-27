@@ -110,10 +110,11 @@ class PhysicsJointOwnership2D
 		let obj = link != null ? link.gameObject : null;
 		PhysicsResolvedJoint2D resolved = default; PhysicsAuthoringError2D detail = .None;
 		return PhysicsJointResolution2D.Resolve(mScene,obj,out resolved,out detail) == .None &&
-			resolved.a == owned.a && resolved.b == owned.b && obj.GetComponent<Joint2D>().Data == owned.authored;
+			resolved.a == owned.a && resolved.b == owned.b && obj.GetComponent<Joint2D>().Data == owned.authored &&
+			PhysicsJointCreation2D.ValidateEndpoints(mScene,owned.a,owned.b) == .None;
 	}
 
-	/// Retire invalid authored links before body cleanup/solve. Edits cause release,
+	/// Retire invalid authored links/effective motion before body cleanup/solve. Edits cause release,
 	/// never implicit recreation. Cleanup failure withholds the planar world step.
 	public PhysicsJointOwnershipError2D Sweep(bool all = false)
 	{

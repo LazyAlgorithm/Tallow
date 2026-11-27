@@ -151,7 +151,11 @@ its owning scene, checks both active Rigidbody2D/Collider2D endpoints and their
 current scoped assignments, and prepares joint settings without mutations. Its
 snapshot composes with the creation transaction, which revalidates assignments
 and effective dynamic motion. Explicit retained ownership is provided by
-PhysicsJointOwnership2D. Automatic synchronization and pose policy remain pending. See
+PhysicsJointOwnership2D. Its pre-solve cleanup shares creation's effective-motion
+eligibility check: a constraint with no dynamic endpoint retires before solving;
+failed release retains ownership and withholds the planar step for retry. See
+[joint motion](docs/2d-suite/evidence/d3b/joint-motion.md).
+Automatic synchronization and pose policy remain pending. See
 [joint resolution](docs/2d-suite/evidence/d3b/joint-resolution.md).
 
 `Engine/src/Physics/PhysicsColliderTransform2D.bf` prepares local box, circle and
