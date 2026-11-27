@@ -92,6 +92,12 @@ abstract class PhysicsBackendWorld
 	public abstract void PrepareQuery(uint32 queryWorldGroups);
 	public abstract void BeginContactStep();
 	public abstract int CollectContacts(List<PhysicsContactEvent> into);
+	/// Endpoint geometry after follower pose updates; no integration or listener
+	/// dispatch. Includes sleepers and simulation filters, independent of query
+	/// masks. Total may exceed capacity; -1 means unsupported/invalid body.
+	/// Geometric only: does not evaluate contact listener validation/overrides.
+	/// Not a replacement for swept-event/contact-state reconciliation.
+	public virtual int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into) => -1;
 
 	/// Destroys everything. The bodies it made are forgotten, so a snapshot after it has none.
 	public void Clear()

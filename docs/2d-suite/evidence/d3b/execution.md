@@ -148,3 +148,9 @@ The [3D step-phase checkpoint](step-phases.md) separates facade preparation,
 solve, readback and optional legacy publication. Resume that checkpoint for the
 latest remaining work; Jolt follower contact refresh and the coordinator remain
 unimplemented.
+
+The [Jolt endpoint contact probe checkpoint](contact-probe.md) proves current-pose
+rigid pair geometry without integration, listener calls or solver-cache changes.
+It does not yet merge swept events, replace legacy contact state, refresh the
+solver cache or install follower coordination. Resume its exact remaining-work
+list with the prior step phases, effective-motion and pose math primitives.

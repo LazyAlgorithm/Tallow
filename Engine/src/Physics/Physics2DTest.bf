@@ -144,6 +144,7 @@ static class Physics2DTest
 		Check(PhysicsPoseTest.Run((PhysicsBackend2D)provider) == 0, "D3b shared pose mathematics");
 		Check(PhysicsMotionTest.Run() == 0, "D3b effective 3D body motion");
 		Check(PhysicsStepTest.Run() == 0, "D3b split 3D fixed-step facade");
+		Check(PhysicsContactProbeTest.Run() == 0, "D3b Jolt endpoint contact probe");
 		ProviderSurface((PhysicsBackend2D)provider);
 		MotionTransitions((PhysicsBackend2D)provider);
 		ProviderEvents((PhysicsBackend2D)provider);

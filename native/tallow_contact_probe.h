@@ -1,0 +1,30 @@
+#pragma once
+#include "joltc.h"
+
+// Endpoint geometry only: no integration, impulses, listener calls or solver
+// cache changes. Body A is the requested body; normal points from A to B.
+// One deepest shape hit per body pair, sorted by body B. Negative depth is a
+// speculative nonsensor contact within this world's configured tolerance.
+typedef struct TnBodyContact {
+    uint32_t bodyA, bodyB;
+    uint64_t objectA, objectB;
+    JPH_Vec3 point, normal;
+    float speed, depth;
+    int32_t sensor;
+} TnBodyContact;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+// Main thread, between Update calls, with structural mutations excluded.
+// Returns total count (may exceed capacity), -1 for invalid world/body/buffer.
+// Honors simulation layers/groups/motion/shape filters, independently of query
+// masks/debris exclusions. Includes sleeping rigid bodies; excludes soft bodies.
+// Listener validation/material overrides are not evaluated; this is geometric
+// endpoint data, not a contact constraint or a listener/cache refresh.
+// Does not reconcile swept events or replace tn_contacts_collect's state.
+int32_t tn_physics_probe_body_contacts(JPH_PhysicsSystem* world, uint32_t body,
+    TnBodyContact* contacts, int32_t capacity);
+#ifdef __cplusplus
+}
+#endif

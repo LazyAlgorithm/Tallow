@@ -132,8 +132,8 @@ add_library(tallow_collision_support OBJECT tallow_collision_profile.cpp tallow_
 target_compile_features(tallow_collision_support PRIVATE cxx_std_17)
 target_link_libraries(tallow_collision_support PRIVATE Jolt)
 
-# Soft bodies (cloth, jelly) reach Jolt's C++ soft body settings, which joltc does not cover.
-add_library(tallow_softbody OBJECT tallow_softbody.cpp)
+# Soft bodies and endpoint contact probes reach Jolt C++ APIs not covered by joltc.
+add_library(tallow_softbody OBJECT tallow_softbody.cpp tallow_contact_probe.cpp)
 target_compile_features(tallow_softbody PRIVATE cxx_std_17)
 target_include_directories(tallow_softbody PRIVATE ${TP}/joltc/include)
 target_link_libraries(tallow_softbody PRIVATE Jolt)

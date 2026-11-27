@@ -15,6 +15,18 @@ enum PhysicsMotion : int32
 /// A backend motion transition is separate from the authored Rigidbody type.
 enum PhysicsMotionError { None, InvalidMotion, UnknownBody, Unsupported }
 
+/// Internal endpoint geometry for follower reconciliation. No solver impulses
+/// or swept transitions. Normal points from the requested body A to body B.
+[CRepr]
+struct PhysicsBodyContact
+{
+	public uint32 bodyA, bodyB;
+	public uint64 objectA, objectB;
+	public Vector3 point, normal;
+	public float speed, depth;
+	public int32 sensor;
+}
+
 /// One raw ray hit a backend reports. Engine-facing RaycastHit adds the object, normal and part details.
 [CRepr]
 struct PhysicsRayHit

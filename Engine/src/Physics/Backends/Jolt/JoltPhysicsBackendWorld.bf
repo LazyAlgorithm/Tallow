@@ -252,6 +252,13 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 			Jolt.tn_contacts_begin_step(mSystem);
 	}
 
+	public override int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into)
+	{
+		PhysicsMotion motion;
+		if (mSystem == null || !GetBodyMotion(bodyId, out motion)) return -1;
+		return Jolt.tn_physics_probe_body_contacts(mSystem, bodyId, into.Ptr, (int32)into.Length);
+	}
+
 	public override int CollectContacts(List<PhysicsContactEvent> into)
 	{
 		into.Clear();

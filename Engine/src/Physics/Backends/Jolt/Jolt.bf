@@ -218,6 +218,8 @@ static class Jolt
 	[CLink] public static extern void tn_contacts_begin_step(void* world);
 	[CLink] public static extern int32 tn_contacts_collect(void* world);
 	[CLink] public static extern ContactEvent* tn_contacts_events();
+	[CLink] public static extern int32 tn_physics_probe_body_contacts(void* world, uint32 body,
+		PhysicsBodyContact* contacts, int32 capacity);
 	[CLink] public static extern void JPH_BodyCreationSettings_SetOverrideMassProperties(void* settings, int32 value);
 	[CLink] public static extern void JPH_BodyCreationSettings_SetMassPropertiesOverride(void* settings, MassProperties* properties);
 	[CLink] public static extern uint32 JPH_BodyInterface_CreateAndAddBody(void* bodyInterface, void* settings, int32 activation);
