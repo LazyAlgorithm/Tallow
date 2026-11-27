@@ -59,6 +59,8 @@ uint32_t tn_rapier_body_create(void* world, int32_t motion, const float position
 	return 0xffffffffu;
 }
 void tn_rapier_body_destroy(void* world, uint32_t body) { (void)world; (void)body; }
+int32_t tn_rapier_body_set_motion(void* world, uint32_t body, int32_t motion)
+{ (void)world; (void)body; (void)motion; return 0; }
 void tn_rapier_body_pose(void* world, uint32_t body, float position[3], float rotation[4])
 {
 	(void)world; (void)body;

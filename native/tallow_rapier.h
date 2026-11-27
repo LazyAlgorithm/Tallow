@@ -135,6 +135,9 @@ uint32_t tn_rapier_body_create(void* world, int32_t motion, const float position
 	int32_t continuousCollision, int32_t freezeRotation, int32_t overrideMass, float mass, uint64_t userData,
 	uint32_t wantedId);
 void tn_rapier_body_destroy(void* world, uint32_t body);
+// 1 on success, 0 for unknown bodies/invalid motion. Real transitions clear
+// velocities, targets and accumulated force/torque; unchanged types are no-ops.
+int32_t tn_rapier_body_set_motion(void* world, uint32_t body, int32_t motion);
 void tn_rapier_body_pose(void* world, uint32_t body, float position[3], float rotation[4]);
 void tn_rapier_body_set_pose(void* world, uint32_t body, const float position[3], const float rotation[4], int32_t wake);
 // A kinematic body moved by the next step, with the velocity that pushes what it meets.

@@ -12,6 +12,9 @@ enum PhysicsMotion : int32
 	Dynamic
 }
 
+/// A backend motion transition is separate from the authored Rigidbody type.
+enum PhysicsMotionError { None, InvalidMotion, UnknownBody, Unsupported }
+
 /// One raw ray hit a backend reports. Engine-facing RaycastHit adds the object, normal and part details.
 [CRepr]
 struct PhysicsRayHit

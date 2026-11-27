@@ -1,0 +1,35 @@
+D3b pose-math RESULT PASS (coordinator not installed)
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+FAIL: D3b body motion: same-type call preserves sleep and velocity
+D3b Rapier3D motion runtime SKIP (archive not linked).
+D3b body-motion RESULT FAIL (coordinator not installed)
+FAIL: D3b effective 3D body motion
+D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).
+D3b swept pair-event ABI checks executed.
+D3b contact-state RESULT PASS
+[error] 2D physics backend 'Missing2D' is unavailable; this scene has no 2D world. The project setting is retained.
+D3a tick30 y=1.763532
+D3a tick240 y=0.249930 enter=1 exit=1 peerY=7.000000
+D3a RESULT FAIL (1)

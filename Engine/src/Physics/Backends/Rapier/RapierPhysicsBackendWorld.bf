@@ -149,6 +149,7 @@ static class Rapier
 		float angularDamping, float gravityScale, int32 allowSleeping, int32 continuousCollision, int32 freezeRotation,
 		int32 overrideMass, float mass, uint64 userData, uint32 wantedId);
 	[CLink] public static extern void tn_rapier_body_destroy(void* world, uint32 body);
+	[CLink] public static extern int32 tn_rapier_body_set_motion(void* world, uint32 body, int32 motion);
 	[CLink] public static extern void tn_rapier_body_pose(void* world, uint32 body, float* position, float* rotation);
 	[CLink] public static extern void tn_rapier_body_set_pose(void* world, uint32 body, float* position, float* rotation, int32 wake);
 	[CLink] public static extern void tn_rapier_body_move_kinematic(void* world, uint32 body, float* position, float* rotation, float deltaTime);
@@ -613,6 +614,9 @@ class RapierPhysicsBackendWorld : PhysicsBackendWorld
 		if (mWorld != null)
 			Rapier.tn_rapier_body_destroy(mWorld, bodyId);
 	}
+
+	protected override bool SetBodyMotionCore(uint32 bodyId, PhysicsMotion motion) =>
+		mWorld != null && Rapier.tn_rapier_body_set_motion(mWorld, bodyId, (int32)motion) == 1;
 
 	public override void SetBodyPose(uint32 bodyId, Vector3 position, Quaternion rotation, bool activate)
 	{

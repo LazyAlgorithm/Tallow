@@ -103,6 +103,7 @@ static class Physics2DTest
 		let provider = PhysicsBackends.Find("Rapier2D", .Two);
 		if (provider == null) { Console.WriteLine("FAIL: Rapier2D is not linked on this target"); return 1; }
 		Check(PhysicsPoseTest.Run((PhysicsBackend2D)provider) == 0, "D3b shared pose mathematics");
+		Check(PhysicsMotionTest.Run() == 0, "D3b effective 3D body motion");
 		ProviderSurface((PhysicsBackend2D)provider);
 		ProviderEvents((PhysicsBackend2D)provider);
 		Check(PhysicsBackends.Find("Rapier2D", .Three) == null, "provider is planar only");

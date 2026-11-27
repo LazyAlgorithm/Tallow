@@ -411,6 +411,10 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 		var position = desc.position;
 		var rotation = desc.rotation;
 		let settings = Jolt.JPH_BodyCreationSettings_Create3(shape, &position, &rotation, motion, desc.objectCode);
+		// Convex static bodies can become effective followers without replacing
+		// their IDs, shapes or constraints. Mesh/static-only shapes stay static.
+		let canMove = !Jolt.JPH_Shape_MustBeStatic(shape);
+		Jolt.JPH_BodyCreationSettings_SetAllowDynamicOrKinematic(settings, canMove);
 		Jolt.JPH_BodyCreationSettings_SetUserData(settings, desc.userData);
 		if (desc.sensor)
 		{
@@ -427,7 +431,7 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 			Jolt.JPH_BodyCreationSettings_SetMotionQuality(settings, 1);
 		if (desc.freezeRotation)
 			Jolt.JPH_BodyCreationSettings_SetAllowedDOFs(settings, 0b000111);
-		if (motion == Jolt.MotionDynamic && desc.overrideMass)
+		if (canMove && desc.overrideMass)
 		{
 			Jolt.MassProperties mass = default;
 			mass.mass = Math.Max(desc.mass, 0.001f) * massScale;
@@ -464,7 +468,7 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 			Jolt.JPH_Shape_Destroy(shape);
 			return bodyId;
 		}
-		if (motion == Jolt.MotionDynamic && massScale > 1)
+		if (canMove && massScale > 1)
 			Jolt.tn_physics_rescale_body_mass(mSystem, bodyId, Math.Max(desc.mass, 0.001f));
 		mShapes[bodyId] = shape;
 		if (desc.debris)
@@ -485,6 +489,9 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 		Jolt.JPH_BodyInterface_RemoveAndDestroyBody(mBodyInterface, bodyId);
 		mBroadPhaseDirty = true;
 	}
+
+	protected override bool SetBodyMotionCore(uint32 bodyId, PhysicsMotion motion) =>
+		mSystem != null && Jolt.tn_physics_body_set_motion(mSystem, bodyId, (int32)motion);
 
 	public override void SetBodyPose(uint32 bodyId, Vector3 position, Quaternion rotation, bool activate)
 	{

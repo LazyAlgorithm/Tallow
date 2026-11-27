@@ -161,6 +161,9 @@ static class Jolt
 	[CLink] public static extern void JPH_PhysicsSystem_SetGravity(void* system, Vector3* gravity);
 	[CLink] public static extern void tn_physics_scale_tolerances(void* system, float ratio);
 	[CLink] public static extern void tn_physics_rescale_body_mass(void* system, uint32 bodyId, float mass);
+	[CLink] public static extern bool tn_physics_body_set_motion(void* system, uint32 bodyId, int32 motion);
+	[CLink] public static extern bool JPH_Shape_MustBeStatic(void* shape);
+	[CLink] public static extern void JPH_BodyCreationSettings_SetAllowDynamicOrKinematic(void* settings, bool value);
 	[CLink] public static extern void JPH_Shape_Destroy(void* shape);
 	[CLink] public static extern void JPH_ShapeSettings_Destroy(void* settings);
 	[CLink] public static extern void* JPH_BoxShape_Create(Vector3* halfExtent, float convexRadius);

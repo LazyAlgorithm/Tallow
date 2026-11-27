@@ -1,0 +1,9 @@
++ c++ -std=c++20 -O1 -g -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Ithird_party/joltc/include native/tallow_physics.cpp tests/physics-motion/jolt.cpp build/native/joltc/libjoltc.a build/native/_deps/joltphysics-build/libJolt.a -Wl,--gc-sections -lpthread -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/jolt-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/jolt-test
+D3b Jolt native motion failures/static-only/lifetime PASS
++ cc -std=c11 -Wall -Wextra -Werror -Inative native/tallow_rapier_stub.c tests/physics-motion/stub.c -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/stub-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/stub-test
+D3b absent Rapier3D motion stub PASS
++ c++ -std=c++20 -O1 -g -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-parameter -Inative -Ithird_party/rapier/prebuilt/linux-x86_64/include -DRAPIER_STATIC -DRAPIER_DIM3 -DRAPIER_F32 native/tallow_rapier.cpp tests/physics-motion/rapier.cpp /home/zerker24/GitWorktrees/tallow-dev/third_party/rapier/prebuilt/linux-x86_64/librapier3d_ffi.a -Wl,--gc-sections -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/rapier-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/rapier-test
+D3b Rapier3D native motion/mass/force/target/lifetime PASS

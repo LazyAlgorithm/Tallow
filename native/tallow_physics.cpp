@@ -593,12 +593,42 @@ extern "C" void tn_physics_rescale_body_mass(JPH_PhysicsSystem* system, uint32_t
     const auto* locks = JPH_PhysicsSystem_GetBodyLockInterface(system);
     JPH_BodyLockWrite lock{};
     JPH_BodyLockInterface_LockWrite(locks, bodyId, &lock);
-    if (lock.body && JPH_Body_GetMotionType(lock.body) == JPH_MotionType_Dynamic) {
-        auto* properties = JPH_Body_GetMotionProperties(lock.body);
+    if (lock.body && JPH_Body_CanBeKinematicOrDynamic(lock.body)) {
+        auto* properties = JPH_Body_GetMotionPropertiesUnchecked(lock.body);
         if (properties && JPH_MotionProperties_GetInverseMassUnchecked(properties) > 0)
             JPH_MotionProperties_ScaleToMass(properties, mass);
     }
     JPH_BodyLockInterface_UnlockWrite(locks, &lock);
+}
+
+// Called between steps, never from a physics job. BodyInterface owns activation
+// and deactivation; direct Body::SetMotionType would leave active lists invalid.
+extern "C" bool tn_physics_body_set_motion(JPH_PhysicsSystem* system, uint32_t bodyId, int32_t motion) {
+    if (!system || motion < 0 || motion > 2) return false;
+    const auto* locks = JPH_PhysicsSystem_GetBodyLockInterface(system);
+    JPH_BodyLockWrite lock{};
+    JPH_BodyLockInterface_LockWrite(locks, bodyId, &lock);
+    if (!lock.body || (motion != 0 && !JPH_Body_CanBeKinematicOrDynamic(lock.body))) {
+        JPH_BodyLockInterface_UnlockWrite(locks, &lock);
+        return false;
+    }
+    const auto previous = JPH_Body_GetMotionType(lock.body);
+    if (previous == static_cast<JPH_MotionType>(motion)) {
+        JPH_BodyLockInterface_UnlockWrite(locks, &lock);
+        return true;
+    }
+    if (previous != JPH_MotionType_Static) JPH_Body_ResetMotion(lock.body);
+    JPH_BodyLockInterface_UnlockWrite(locks, &lock);
+    auto* bodies = JPH_PhysicsSystem_GetBodyInterface(system);
+    JPH_BodyInterface_SetMotionType(bodies, bodyId, static_cast<JPH_MotionType>(motion), JPH_Activation_Activate);
+    // Static bodies retain allocated motion properties; clear them after making
+    // the body movable, including velocities derived by an earlier follower.
+    if (motion != 0) {
+        JPH_BodyLockInterface_LockWrite(locks, bodyId, &lock);
+        if (lock.body) JPH_Body_ResetMotion(lock.body);
+        JPH_BodyLockInterface_UnlockWrite(locks, &lock);
+    }
+    return true;
 }
 
 // Revolute bearing with a real single-axis Jolt constraint. Kept behind the C ABI.

@@ -30,6 +30,13 @@ are unchanged; reuse these verified primitives when implementing them.
 
 ## Changes and executed gates
 
+The subsequent [effective 3D body-motion checkpoint](body-motion.md) implements
+the missing motion-transition primitive in Jolt and Rapier3D, including typed
+errors, retained mass/handles/joints and cleared transition state. Post-solve
+contact refresh and the shared-pose coordinator remain missing; this narrows
+item 2 below rather than completing the ownership gate. Resume from that
+checkpoint's remaining-work list, reusing the prior contacts and pose math.
+
 `PhysicsWorld2D.bf` and its Rapier adapter now expose the following through an
 additive native ABI. Existing D3a calls remain available. Configuration structs
 and output buffers use fixed-layout, dimension-specific values; no Rapier type

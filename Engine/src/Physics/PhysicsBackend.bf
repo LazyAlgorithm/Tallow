@@ -62,6 +62,7 @@ abstract class PhysicsBackendWorld
 	{
 		public uint32 id;
 		public PhysicsMotion motion;
+		public bool debris;
 	}
 
 	List<TrackedBody> mTrackedBodies = new .() ~ delete _;
@@ -108,7 +109,7 @@ abstract class PhysicsBackendWorld
 	{
 		let id = CreateBodyCore(desc, shape);
 		if (id != uint32.MaxValue)
-			mTrackedBodies.Add(.() { id = id, motion = desc.motion });
+			mTrackedBodies.Add(.() { id = id, motion = desc.motion, debris = desc.debris });
 		return id;
 	}
 
@@ -126,6 +127,39 @@ abstract class PhysicsBackendWorld
 	}
 
 	protected abstract void DestroyBodyCore(uint32 bodyId);
+
+	/// Effective motion for the pending shared-pose coordinator. Call between steps.
+	/// A real transition clears velocities and accumulated forces/torques; an
+	/// unchanged type is a no-op. Pose, body identity, shape and joints survive.
+	/// Failure leaves the body and its tracking unchanged. Static-only shapes may
+	/// refuse movement. This does not change the authored component or pose owner.
+	/// The coordinator must invalidate interpolation/rollback history when the
+	/// effective type changes; restoring history across transitions is not defined.
+	public PhysicsMotionError SetBodyMotion(uint32 bodyId, PhysicsMotion motion)
+	{
+		if (motion != .Static && motion != .Kinematic && motion != .Dynamic)
+			return .InvalidMotion;
+		for (int i < mTrackedBodies.Count)
+		{
+			let tracked = mTrackedBodies[i];
+			if (tracked.id != bodyId) continue;
+			if (tracked.motion == motion) return .None;
+			if (!SetBodyMotionCore(bodyId, motion)) return .Unsupported;
+			let code = GetObjectCode(bodyId);
+			let motionClass = motion == .Static ? PhysicsLayerTable.StaticClass :
+				tracked.debris ? PhysicsLayerTable.DebrisClass : PhysicsLayerTable.MovingClass;
+			SetObjectCode(bodyId, PhysicsLayerTable.ObjectCode(motionClass,
+				(int32)PhysicsLayerTable.Layer(code), PhysicsLayerTable.Group(code)));
+			mTrackedBodies[i].motion = motion;
+			return .None;
+		}
+		return .UnknownBody;
+	}
+
+	/// Current effective type, not a serialized authoring selection.
+	public bool GetBodyMotion(uint32 bodyId, out PhysicsMotion motion) => Tracked(bodyId, out motion);
+	protected virtual bool SetBodyMotionCore(uint32 bodyId, PhysicsMotion motion) => false;
+
 	public abstract void SetBodyPose(uint32 bodyId, Vector3 position, Quaternion rotation, bool activate);
 	public abstract void MoveKinematic(uint32 bodyId, Vector3 position, Quaternion rotation, float deltaTime);
 	public abstract void GetBodyPose(uint32 bodyId, out Vector3 position, out Quaternion rotation);
