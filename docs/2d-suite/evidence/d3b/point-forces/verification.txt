@@ -1,0 +1,152 @@
+PASS intended branch
+PASS intended root
+PASS baseline ancestry
+PASS append-only roadmap
+PASS all checklist lines byte identical
+PASS baseline bytes tests/fixtures/2d-suite-baseline/.gitignore
+PASS baseline bytes tests/fixtures/2d-suite-baseline/project.tallow
+PASS baseline bytes tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig
+PASS baseline bytes tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene
+PASS baseline bytes tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs
+PASS source worktree fingerprint unchanged
+PASS scene-test.txt point forces
+PASS scene-test.txt D3a
+PASS scene-test.txt no failing gate
+PASS scene-test.txt D3b project minimum-engine RESULT PASS
+PASS scene-test.txt D3b minimum-engine RESULT PASS
+PASS scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS scene-test.txt D3b scene-format RESULT PASS
+PASS scene-test.txt D3b world-save-io RESULT PASS
+PASS scene-test.txt D3b held-standins RESULT PASS
+PASS scene-test.txt D3b floating-origin-save RESULT PASS
+PASS scene-test.txt D3b held-folders RESULT PASS
+PASS scene-test.txt D3b unloaded-standins RESULT PASS
+PASS scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS scene-test.txt D3b offline-merges RESULT PASS
+PASS scene-test.txt D3b partial-transitions RESULT PASS
+PASS scene-test.txt D3b range-withdrawal RESULT PASS
+PASS scene-test.txt D3b source-changes RESULT PASS
+PASS scene-test.txt D3b world-save-preflight RESULT PASS
+PASS scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS scene-test.txt D3b destroyed-transient RESULT PASS
+PASS scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS scene-test.txt D3b joint-controls RESULT PASS
+PASS scene-test.txt D3b slider-axes RESULT PASS
+PASS scene-test.txt D3b live-sensor RESULT PASS
+PASS scene-test.txt D3b combine-rules RESULT PASS
+PASS scene-test.txt D3b live-materials RESULT PASS
+PASS scene-test.txt D3b live-continuous RESULT PASS
+PASS scene-test.txt D3b live-sleep-policy RESULT PASS
+PASS scene-test.txt D3b live-mass RESULT PASS
+PASS scene-test.txt D3b live-rotation-lock RESULT PASS
+PASS scene-test.txt D3b live-damping RESULT PASS
+PASS scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS scene-test.txt D3b live-filters RESULT PASS
+PASS scene-test.txt D3b contact-state RESULT PASS
+PASS scene-test.txt D3a RESULT PASS
+PASS packed-scene-test.txt point forces
+PASS packed-scene-test.txt D3a
+PASS packed-scene-test.txt no failing gate
+PASS packed-scene-test.txt D3b minimum-engine RESULT PASS
+PASS packed-scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS packed-scene-test.txt D3b scene-format RESULT PASS
+PASS packed-scene-test.txt D3b world-save-io RESULT PASS
+PASS packed-scene-test.txt D3b held-standins RESULT PASS
+PASS packed-scene-test.txt D3b floating-origin-save RESULT PASS
+PASS packed-scene-test.txt D3b held-folders RESULT PASS
+PASS packed-scene-test.txt D3b unloaded-standins RESULT PASS
+PASS packed-scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS packed-scene-test.txt D3b offline-merges RESULT PASS
+PASS packed-scene-test.txt D3b partial-transitions RESULT PASS
+PASS packed-scene-test.txt D3b range-withdrawal RESULT PASS
+PASS packed-scene-test.txt D3b source-changes RESULT PASS
+PASS packed-scene-test.txt D3b world-save-preflight RESULT PASS
+PASS packed-scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS packed-scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS packed-scene-test.txt D3b destroyed-transient RESULT PASS
+PASS packed-scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS packed-scene-test.txt D3b joint-controls RESULT PASS
+PASS packed-scene-test.txt D3b slider-axes RESULT PASS
+PASS packed-scene-test.txt D3b live-sensor RESULT PASS
+PASS packed-scene-test.txt D3b combine-rules RESULT PASS
+PASS packed-scene-test.txt D3b live-materials RESULT PASS
+PASS packed-scene-test.txt D3b live-continuous RESULT PASS
+PASS packed-scene-test.txt D3b live-sleep-policy RESULT PASS
+PASS packed-scene-test.txt D3b live-mass RESULT PASS
+PASS packed-scene-test.txt D3b live-rotation-lock RESULT PASS
+PASS packed-scene-test.txt D3b live-damping RESULT PASS
+PASS packed-scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS packed-scene-test.txt D3b live-filters RESULT PASS
+PASS packed-scene-test.txt D3b contact-state RESULT PASS
+PASS packed-scene-test.txt D3a RESULT PASS
+PASS baseline-headless.txt D1 baseline
+PASS baseline-headless.txt destroy
+PASS packed-baseline.txt D1 baseline
+PASS packed-baseline.txt destroy
+PASS native-test.txt point fixture
+PASS native-test.txt stub fixture
+PASS native-test.txt no errors
+PASS native-sanitize.txt point fixture
+PASS native-sanitize.txt stub fixture
+PASS native-sanitize.txt no errors
+PASS final extended sanitizer
+PASS binding generation unchanged ABI
+PASS full engine build completed
+PASS generated API unchanged
+PASS player build no errors
+PASS exporter build
+PASS packed export
+PASS C header
+PASS Python syntax
+PASS evidence link live-sensor.md
+PASS evidence link source-changes.md
+PASS evidence link point-forces/
+PASS evidence link point-forces/native-test.txt
+PASS evidence link point-forces/native-sanitize.txt
+PASS evidence link point-forces/point-sanitize-final.txt
+PASS evidence link point-forces/engine-build.txt
+PASS evidence link point-forces/scene-test.txt
+PASS evidence link point-forces/baseline-headless.txt
+PASS evidence link point-forces/player-build.txt
+PASS evidence link point-forces/exporter-build.txt
+PASS evidence link point-forces/export-packed.txt
+PASS evidence link point-forces/export-command.txt
+PASS evidence link point-forces/export-output.txt
+PASS evidence link point-forces/packed-scene-test.txt
+PASS evidence link point-forces/packed-baseline.txt
+PASS evidence link point-forces/c-header.txt
+PASS evidence link point-forces/verification.txt
+PASS evidence link point-forces/native-initial.txt
+PASS evidence link point-forces/build-initial.txt
+PASS evidence link source-changes.md
+PASS nonempty c-header.txt
+PASS nonempty export-command.txt
+PASS nonempty engine-build.txt
+PASS nonempty player-build.txt
+PASS nonempty packed-baseline.txt
+PASS nonempty native-initial.txt
+PASS nonempty native-sanitize.txt
+PASS nonempty packed-scene-test.txt
+PASS nonempty baseline-headless.txt
+PASS nonempty export-packed.txt
+PASS nonempty scene-test.txt
+PASS nonempty build-initial.txt
+PASS nonempty export-output.txt
+PASS nonempty exporter-build.txt
+PASS nonempty native-test.txt
+PASS nonempty point-sanitize-final.txt
+PASS source whitespace
+151 verification assertions PASS

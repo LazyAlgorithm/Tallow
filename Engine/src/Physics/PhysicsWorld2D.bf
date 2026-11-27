@@ -186,6 +186,13 @@ abstract class PhysicsWorld2D
 	public abstract bool SetVelocity(uint32 body, PhysicsVelocity2D velocity);
 	/// Force/torque last one tick; impulse changes momentum immediately. Rejects nondynamic bodies.
 	public abstract bool Push(uint32 body, int32 operation, Vector2 value);
+	/// World-space vector/point, operation 0 force (N), 1 impulse (Ns). Uses
+	/// current center of mass, including collider offset/rotation. Force and its
+	/// torque last one fixed tick; impulse changes velocity immediately. Wakes
+	/// dynamics and honors rotation locks. Rejects nondynamic/invalid bodies,
+	/// operations, nonfinite inputs and overflowing lever-arm arithmetic. Retains
+	/// settings, identity, joints and events. Main thread between solves only.
+	public abstract bool PushAtPoint(uint32 body, int32 operation, Vector2 value, Vector2 worldPoint);
 	public abstract bool SleepOperation(uint32 body, int32 operation);
 	public abstract bool SetKinematicTarget(uint32 body, PhysicsPose2D pose);
 	public abstract bool RaycastHit(Vector2 origin, Vector2 direction, float distance, uint32 mask,

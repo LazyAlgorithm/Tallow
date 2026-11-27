@@ -57,6 +57,8 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_velocity(void* world, uint32 body, out PhysicsVelocity2D velocity);
 	[CLink] public static extern int32 tn_physics2d_set_velocity(void* world, uint32 body, PhysicsVelocity2D* velocity);
 	[CLink] public static extern int32 tn_physics2d_push(void* world, uint32 body, int32 operation, float x, float y);
+	[CLink] public static extern int32 tn_physics2d_push_at_point(void* world, uint32 body, int32 operation,
+		float x, float y, float pointX, float pointY);
 	[CLink] public static extern int32 tn_physics2d_sleep(void* world, uint32 body, int32 operation);
 	[CLink] public static extern int32 tn_physics2d_target(void* world, uint32 body, PhysicsPose2D* pose);
 	[CLink] public static extern int32 tn_physics2d_ray_hit(void* world, float x, float y, float dx, float dy,
@@ -114,6 +116,8 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 		var v = velocity; return Rapier2DNative.tn_physics2d_set_velocity(mWorld, body, &v) == 1;
 	}
 	public override bool Push(uint32 body, int32 operation, Vector2 value) => Rapier2DNative.tn_physics2d_push(mWorld, body, operation, value.x, value.y) == 1;
+	public override bool PushAtPoint(uint32 body, int32 operation, Vector2 value, Vector2 worldPoint) =>
+		Rapier2DNative.tn_physics2d_push_at_point(mWorld,body,operation,value.x,value.y,worldPoint.x,worldPoint.y) == 1;
 	public override bool SleepOperation(uint32 body, int32 operation) => Rapier2DNative.tn_physics2d_sleep(mWorld, body, operation) == 1;
 	public override bool SetKinematicTarget(uint32 body, PhysicsPose2D pose)
 	{

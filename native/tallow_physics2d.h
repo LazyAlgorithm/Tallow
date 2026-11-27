@@ -119,6 +119,15 @@ int32_t tn_physics2d_velocity(void*, uint32_t, TnVelocity2D*);
 int32_t tn_physics2d_set_velocity(void*, uint32_t, const TnVelocity2D*);
 /* operation: force=0, impulse=1, torque=2, angular impulse=3. Forces last one tick. */
 int32_t tn_physics2d_push(void*, uint32_t, int32_t operation, float x, float y);
+/* World-space vector at a world-space point: operation 0 force (N), 1 impulse
+   (Ns). Torque uses the current center of mass, including collider offset and
+   body rotation. Force/torque accumulate for one fixed tick; impulse changes
+   velocity immediately. Wakes dynamics, honors rotation locks, retains identity,
+   settings, joints and events. Rejects nondynamic/stale/foreign bodies, invalid
+   operations, nonfinite inputs and overflowing lever-arm arithmetic without
+   mutation. Main thread between solves; 1 success, 0 failure. */
+int32_t tn_physics2d_push_at_point(void*, uint32_t body, int32_t operation,
+    float x, float y, float pointX, float pointY);
 /* operation: sleep=0, wake=1, is sleeping=2. */
 int32_t tn_physics2d_sleep(void*, uint32_t, int32_t operation);
 int32_t tn_physics2d_target(void*, uint32_t, const TnPose2D*);

@@ -786,6 +786,7 @@ static class Physics2DTest
 		Check(PhysicsContactProbeTest.Run() == 0, "D3b Jolt endpoint contact probe");
 		Check(PhysicsContactStreamTest.Run() == 0, "D3b Jolt ordered rigid pair stream");
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
+		Check(PhysicsPointForce2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b world-space point actions");
 		JointControls((PhysicsBackend2D)provider);
 		SliderAxes((PhysicsBackend2D)provider);
 		LiveSensor((PhysicsBackend2D)provider);

@@ -30,6 +30,7 @@ int main() {
     assert(!tn_physics2d_velocity(nullptr,1,&velocity) && velocity.x == 0);
     assert(!tn_physics2d_set_velocity(nullptr,1,&velocity));
     assert(!tn_physics2d_push(nullptr,1,0,1,1)); assert(!tn_physics2d_sleep(nullptr,1,1));
+    assert(!tn_physics2d_push_at_point(nullptr,1,0,1,2,3,4));
     assert(!tn_physics2d_target(nullptr,1,&p));
     TnQueryHit2D hit{1,2,3,4,5,6};
     assert(!tn_physics2d_ray_hit(nullptr,0,0,0,-1,10,UINT32_MAX,0,1,&hit) && hit.body == 0);

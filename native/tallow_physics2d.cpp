@@ -397,6 +397,20 @@ extern "C" int32_t tn_physics2d_push(void* ptr, uint32_t id, int32_t op, float x
     if (op == 3) return r2RigidBody_ApplyTorqueImpulse(b->body,x,1) == R2_OK;
     return 0;
 }
+extern "C" int32_t tn_physics2d_push_at_point(void* ptr, uint32_t id, int32_t op,
+    float x, float y, float px, float py) {
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b || b->motion != 2 || (op != 0 && op != 1) || !finite(x,y) || !finite(px,py)) return 0;
+    // Validate the provider's float lever-arm arithmetic before any force or
+    // impulse is applied. Finite input coordinates alone do not prevent overflow.
+    const auto center = r2RigidBody_CenterOfMass(b->body);
+    if (r2LastStatus() != R2_OK || !finite(center.x,center.y)) return 0;
+    const float rx = px-center.x, ry = py-center.y;
+    const float tx = rx*y, ty = ry*x;
+    if (!finite(rx,ry) || !finite(tx,ty) || !std::isfinite(tx-ty)) return 0;
+    return (op == 0 ? r2RigidBody_AddForceAtPoint(b->body,{x,y},{px,py},1) :
+                      r2RigidBody_ApplyImpulseAtPoint(b->body,{x,y},{px,py},1)) == R2_OK;
+}
 extern "C" int32_t tn_physics2d_sleep(void* ptr, uint32_t id, int32_t op) {
     auto b = find(static_cast<World*>(ptr),id); if (!b || b->motion != 2) return 0;
     if (op == 0) {
@@ -589,6 +603,7 @@ extern "C" int32_t tn_physics2d_status(void*,uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_velocity(void*,uint32_t,TnVelocity2D* v) { if(v) *v = {}; return 0; }
 extern "C" int32_t tn_physics2d_set_velocity(void*,uint32_t,const TnVelocity2D*) { return 0; }
 extern "C" int32_t tn_physics2d_push(void*,uint32_t,int32_t,float,float) { return 0; }
+extern "C" int32_t tn_physics2d_push_at_point(void*,uint32_t,int32_t,float,float,float,float) { return 0; }
 extern "C" int32_t tn_physics2d_sleep(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_target(void*,uint32_t,const TnPose2D*) { return 0; }
 extern "C" int32_t tn_physics2d_ray_hit(void*,float,float,float,float,float,uint32_t,uint32_t,int32_t,TnQueryHit2D* h) { if(h) *h = {}; return 0; }
