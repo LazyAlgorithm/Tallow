@@ -144,7 +144,7 @@ static class SceneSerializer
 		SaveObject(gameObject, text);
 	}
 
-	static void SaveObject(GameObject gameObject, String text, bool asRoot = false, HashSet<GameObject> skip = null)
+	static void SaveObject(GameObject gameObject, String text, bool asRoot = false, HashSet<GameObject> skip = null, Vector3 rootOffset = .Zero)
 	{
 		if (gameObject.Transient || (skip != null && skip.Contains(gameObject)))
 			return;
@@ -153,7 +153,8 @@ static class SceneSerializer
 		text.AppendF("object {} parent {} active {} name {}\n", gameObject.Id, parentId, gameObject.ActiveSelf ? 1 : 0, Quote(gameObject.Name, .. scope .()));
 		if (gameObject.IsFolder)
 			text.Append("folder\n");
-		let p = transform.LocalPosition;
+		// Streamed documents keep absolute root coordinates across origin shifts.
+		let p = transform.LocalPosition + (parentId == 0 ? rootOffset : Vector3.Zero);
 		let q = transform.LocalRotation;
 		let s = transform.LocalScale;
 		text.AppendF("transform {} {} {} {} {} {} {} {} {} {}\n", p.x, p.y, p.z, q.x, q.y, q.z, q.w, s.x, s.y, s.z);
@@ -215,7 +216,7 @@ static class SceneSerializer
 		// Data components ([Component] structs in the object's entity), after the scripts.
 		SaveData(gameObject, text);
 		for (let child in transform.Children)
-			SaveObject(child.GameObject, text, false, skip);
+			SaveObject(child.GameObject, text, false, skip, rootOffset);
 	}
 
 	/// An object's data components as "data" blocks: in scene files, and across a script reload (ScriptReloadStructural)
@@ -414,20 +415,21 @@ static class SceneSerializer
 	}
 
 	/// Writes the scene's settings and its objects but those in skip (and their children): the always-loaded part of
-	/// a streamed world.
-	public static void SaveExcept(Scene scene, HashSet<GameObject> skip, String text)
+	/// a streamed world. rootOffset restores absolute coordinates without changing live transforms.
+	public static void SaveExcept(Scene scene, HashSet<GameObject> skip, String text, Vector3 rootOffset = .Zero)
 	{
 		SaveSettings(scene, scene.Name, text);
 		for (let root in scene.Roots)
-			SaveObject(root, text, false, skip);
+			SaveObject(root, text, false, skip, rootOffset);
 	}
 
 	/// Writes objects (each with its children) keeping their parents: a streamed world's cell.
-	public static void SaveObjects(List<GameObject> objects, String text)
+	/// rootOffset applies only to scene roots; parented transforms retain their local coordinates.
+	public static void SaveObjects(List<GameObject> objects, String text, Vector3 rootOffset = .Zero)
 	{
 		if (objects.Count > 0) SceneFormat.Write(objects[0].Scene, text);
 		for (let object in objects)
-			SaveObject(object, text);
+			SaveObject(object, text, false, null, rootOffset);
 	}
 
 	public static bool LoadFromFile(Scene scene, StringView path)

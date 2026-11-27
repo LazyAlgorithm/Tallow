@@ -313,6 +313,66 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b held-standins RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void FloatingOrigin(StringView dir)
+	{
+		let scene = scope Scene();
+		scene.Environment.streaming = true;
+		scene.Environment.streamCellSize = 100;
+		let root = scene.CreateGameObject("Absolute cell root");
+		root.Transform.Position = .(12,3,14);
+		root.Transform.LocalScale = .(2,1,3);
+		let child = scene.CreateGameObject("Local child");
+		child.Transform.SetParent(root.Transform, false);
+		child.Transform.LocalPosition = .(2,1,3);
+		child.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
+		let anchor = scene.CreateGameObject("Always loaded anchor");
+		anchor.AlwaysLoaded = true; anchor.Transform.Position = .(7,8,9);
+		let rootId = root.Id; let childId = child.Id; let anchorId = anchor.Id;
+		let path = scope $"{dir}/origin.tscene";
+		Check(SceneSerializer.SaveToFile(scene, path), "save absolute origin reference");
+		let streamer = WorldStreaming.Of(scene);
+		let key = WorldStreamer.Key(0,0);
+		let cell = scope String(); File.ReadAllText(streamer.CellFile(key, .. scope .()), cell).IgnoreError();
+		let mesh = scope String(); File.ReadAllText(streamer.StandInFile(key, .. scope .()), mesh).IgnoreError();
+		let main = scope String(); File.ReadAllText(path, main).IgnoreError();
+		streamer.ShiftOrigin(scene, .(100,20,-200));
+		Check(SceneSerializer.SaveToFile(scene, path), "save loaded shifted world");
+		Bytes(streamer.CellFile(key, .. scope .()), cell);
+		Bytes(streamer.StandInFile(key, .. scope .()), mesh);
+		Bytes(path, main);
+		Check(root.Transform.Position == Vector3(-88,-17,214) && child.Transform.LocalPosition == Vector3(2,1,3),
+			"save does not mutate live shifted hierarchy");
+		streamer.Unload(scene, key, true);
+		let held = streamer.SaveState(); defer delete held;
+		Check(held.held[key] == cell, "hold after shift stores absolute root and local child");
+		streamer.ShiftOrigin(scene, .(-300,5,400));
+		let copy = scope $"{dir}/origin-copy.tscene";
+		Check(SceneSerializer.SaveToFile(scene, copy), "held Save As after another shift");
+		Bytes(streamer.CellFile(key, .. scope .()), cell);
+		Bytes(streamer.StandInFile(key, .. scope .()), mesh);
+		Check(scene.FindById(rootId) == null && streamer.Loaded.Count == 0, "shifted held save stays unloaded");
+		Check(streamer.LoadNow(scene, key), "reload canonical cell into shifted scene");
+		let loaded = scene.FindById(rootId);
+		Check(loaded != null && loaded.Transform.Position == Vector3(212,-22,-186) &&
+			scene.FindById(childId)?.Transform.LocalPosition == Vector3(2,1,3), "reload subtracts current origin once");
+		// Hold, change origin, then activate without any intervening disk save.
+		streamer.Unload(scene, key, true);
+		streamer.ShiftOrigin(scene, .(100,-25,-200));
+		Check(streamer.LoadNow(scene, key) && scene.FindById(rootId)?.Transform.Position == Vector3(112,3,14),
+			"held activation after origin change subtracts origin once");
+		Check(SceneSerializer.SaveToFile(scene, copy), "save after repeated held activation");
+		Bytes(streamer.CellFile(key, .. scope .()), cell);
+		Bytes(streamer.StandInFile(key, .. scope .()), mesh);
+		let reopened = scope Scene();
+		Check(SceneSerializer.LoadFromFile(reopened, copy), "reopen shifted world at zero origin");
+		Check(WorldStreaming.Of(reopened).LoadNow(reopened, key) &&
+			reopened.FindById(rootId)?.Transform.Position == Vector3(12,3,14) &&
+			reopened.FindById(anchorId)?.Transform.Position == Vector3(7,8,9) &&
+			reopened.FindById(childId)?.Transform.LocalPosition == Vector3(2,1,3),
+			"reopen preserves absolute cell and always-loaded poses and child local pose");
+		Console.WriteLine(scope $"D3b floating-origin-save RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -322,6 +382,7 @@ static class WorldSavePreflightTest
 		Saves(dir);
 		IOFailures(dir);
 		HeldStandIns(dir);
+		FloatingOrigin(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

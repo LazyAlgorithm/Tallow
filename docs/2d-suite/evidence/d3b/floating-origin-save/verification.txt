@@ -1,0 +1,11 @@
+scene-test.txt: new and prior corresponding host/player PASS markers, no FAIL/exception PASS
+packed-scene-test.txt: new and prior corresponding host/player PASS markers, no FAIL/exception PASS
+baseline-headless.txt: unchanged D1 baseline and Destroy PASS
+packed-baseline.txt: unchanged D1 baseline and Destroy PASS
+Full engine build and binding regeneration PASS; Player/exporter/export commands exit 0
+Every tracked baseline fixture byte matches HEAD PASS
+Source tracked binary-diff SHA256 unchanged 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d PASS
+Reviewed baseline ancestry PASS
+Checkpoint and architecture links PASS
+git diff --check PASS
+Verification initially compared packed markers with host-only project gate; corrected to corresponding prior packed log. Runtime tests unchanged.

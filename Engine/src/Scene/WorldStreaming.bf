@@ -300,7 +300,7 @@ class WorldStreamer
 			skip.Add(unit);
 		}
 
-		SceneSerializer.SaveExcept(scene, skip, text);
+		SceneSerializer.SaveExcept(scene, skip, text, Origin);
 		text.AppendF("nextid {}\n", scene.NextId);
 		if (File.Exists(folder) || Directory.CreateDirectory(folder) case .Err)
 		{
@@ -312,21 +312,22 @@ class WorldStreamer
 		{
 			let cellText = scope String();
 			cellText.AppendF("cell {} {}\n", KeyX(key), KeyZ(key));
-			SceneSerializer.SaveObjects(list, cellText);
+			SceneSerializer.SaveObjects(list, cellText, Origin);
 			if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", cellText) ||
-				!WriteStandIn(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh", list)) return false;
+				!WriteStandIn(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh", list, Origin)) return false;
 			cells.Add(key);
 		}
 		for (let (key, held) in mHeld)
 		{
 			// Bake from an isolated render-only projection. Loading the fragment into
 			// the live scene would consume held state and run unrelated validation.
+			// Held scene roots are already in absolute coordinates, independent of Origin.
 			let snapshot = scope Scene();
 			if (!SceneSerializer.LoadStandInObjects(snapshot, held)) return false;
 			let roots = scope List<GameObject>();
 			for (let root in snapshot.Roots) roots.Add(root);
 			if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", held) ||
-				!WriteStandIn(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh", roots)) return false;
+				!WriteStandIn(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh", roots, .Zero)) return false;
 			cells.Add(key);
 		}
 		for (let key in mCells)
@@ -403,7 +404,7 @@ class WorldStreamer
 
 	/// A cell's stand-in: its Mesh Renderers merged (in their colours), cut down, and written as a .tmesh drawn in
 	/// its place while it is not loaded.
-	bool WriteStandIn(StringView file, List<GameObject> units)
+	bool WriteStandIn(StringView file, List<GameObject> units, Vector3 origin)
 	{
 		let edit = scope EditMesh();
 		void Add(MeshRenderer renderer)
@@ -418,7 +419,7 @@ class WorldStreamer
 					return;
 				let first = (int32)edit.positions.Count;
 				for (let vertex in mesh.Vertices)
-					edit.positions.Add(world.TransformPoint(vertex.position) + Origin);
+					edit.positions.Add(world.TransformPoint(vertex.position) + origin);
 				for (int i = 0; i + 2 < mesh.Indices.Count; i += 3)
 				{
 					let face = edit.AddFace();
@@ -513,7 +514,7 @@ class WorldStreamer
 		{
 			let text = new String();
 			text.AppendF("cell {} {}\n", KeyX(key), KeyZ(key));
-			SceneSerializer.SaveObjects(units, text);
+			SceneSerializer.SaveObjects(units, text, Origin);
 			if (mHeld.GetAndRemove(key) case .Ok(let old))
 				delete old.value;
 			mHeld[key] = text;
