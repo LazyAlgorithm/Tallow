@@ -24,5 +24,14 @@ patches, Rapier3D builder and external source checkouts are unchanged. Recheck
 and retire this patch when updating the pin. Native and host coverage lives in
 `docs/2d-suite/evidence/d3b/live-materials.md`.
 
+`provider-changes/0002-live-sleep-policy.patch` adds planar-only C accessors for
+live automatic sleep policy, absent at this pin. They edit activation thresholds
+without replacing a body. Disabling wakes dynamics; enabling restores the
+provider defaults, preserving motion and existing sleep; equal assignments keep
+the settling timer. The engine adapter refuses explicit sleep while disabled.
+The extension is confined to the isolated planar build, leaving Rapier3D and
+external sources untouched. Retire/recheck it on pin updates. Coverage and
+limitations: `docs/2d-suite/evidence/d3b/live-sleep-policy.md`.
+
 See `docs/2d-suite/physics-world-integration.md` for the planar boundary,
 scene lifetime, host tests and limitations.

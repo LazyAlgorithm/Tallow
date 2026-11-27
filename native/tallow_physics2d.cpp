@@ -308,6 +308,11 @@ extern "C" int32_t tn_physics2d_mass(void* ptr, uint32_t id, float mass) {
         r2RigidBody_RecomputeMassPropertiesFromColliders(b->body) == R2_OK &&
         (b->motion != 2 || r2RigidBody_WakeUp(b->body,1) == R2_OK);
 }
+extern "C" int32_t tn_physics2d_allow_sleep(void* ptr, uint32_t id, int32_t enabled) {
+    auto b = find(static_cast<World*>(ptr),id);
+    return b && (enabled == 0 || enabled == 1) &&
+        r2RigidBody_SetCanSleep(b->body,enabled) == R2_OK;
+}
 extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || motion < 0 || motion > 2) return 0;
@@ -367,7 +372,10 @@ extern "C" int32_t tn_physics2d_push(void* ptr, uint32_t id, int32_t op, float x
 }
 extern "C" int32_t tn_physics2d_sleep(void* ptr, uint32_t id, int32_t op) {
     auto b = find(static_cast<World*>(ptr),id); if (!b || b->motion != 2) return 0;
-    if (op == 0) return r2RigidBody_Sleep(b->body) == R2_OK;
+    if (op == 0) {
+        const auto allowed = r2RigidBody_CanSleep(b->body);
+        return r2LastStatus() == R2_OK && allowed && r2RigidBody_Sleep(b->body) == R2_OK;
+    }
     if (op == 1) return r2RigidBody_WakeUp(b->body,1) == R2_OK;
     if (op == 2) return r2RigidBody_IsSleeping(b->body);
     return 0;
@@ -545,6 +553,7 @@ extern "C" int32_t tn_physics2d_angular_damping(void*,uint32_t,float) { return 0
 extern "C" int32_t tn_physics2d_continuous(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_freeze_rotation(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_mass(void*,uint32_t,float) { return 0; }
+extern "C" int32_t tn_physics2d_allow_sleep(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_motion(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_status(void*,uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_velocity(void*,uint32_t,TnVelocity2D* v) { if(v) *v = {}; return 0; }

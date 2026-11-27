@@ -20,6 +20,58 @@ static class Physics2DTest
 		return w.CreateBody(d);
 	}
 
+	static void LiveSleepPolicy(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D(), reference = provider.CreateWorld2D();
+		Check(w != null && reference != null, "D3b sleep-policy worlds");
+		defer { delete w; delete reference; }
+		if (w == null || reference == null) return;
+		Check(w.SetGravity(.Zero) && reference.SetGravity(.Zero), "D3b sleep-policy gravity");
+		PhysicsBodyDesc2D d = .(); d.motion = .Dynamic; d.pose.position = .(0,10);
+		PhysicsBodySettings2D settings = .(); settings.continuous = 1;
+		let b = w.CreateConfiguredBody(d,.Zero,settings);
+		settings.allowSleep = 0;
+		let other = reference.CreateConfiguredBody(d,.Zero,settings);
+		Check(w.SetAllowSleep(b,false), "D3b sleep-policy disable");
+		for (int i < 120)
+			Check(w.SetAllowSleep(b,false) && w.Step(1.0f/60) && reference.Step(1.0f/60) &&
+				!w.SleepOperation(b,2) && !reference.SleepOperation(other,2), "D3b sleep-policy creation equivalence");
+		Check(!w.SleepOperation(b,0) && !reference.SleepOperation(other,0) && w.SetAllowSleep(b,true),
+			"D3b sleep-policy explicit refusal/enable");
+		for (int i < 120)
+			Check(w.SetAllowSleep(b,true) && w.Step(1.0f/60), "D3b sleep-policy no-op timer");
+		Check(w.SleepOperation(b,2) && w.SetAllowSleep(b,true) && w.SleepOperation(b,2) &&
+			!w.SetAllowSleep(0,false) && !w.SetAllowSleep(other,false) && !reference.SetAllowSleep(b,false) &&
+			w.SleepOperation(b,2), "D3b sleep-policy no-op sleep/validation/isolation");
+		Check(w.SetAllowSleep(b,false) && !w.SleepOperation(b,2), "D3b sleep-policy disable wakes");
+		PhysicsVelocity2D initial = .() { linear = .(3,2), angular = 4 }, v = default;
+		Check(w.SetVelocity(b,initial) && w.Push(b,0,.(12,6)) && w.Push(b,2,.(5,0)) &&
+			w.SetAllowSleep(b,true) && w.GetVelocity(b,out v) && v.linear == initial.linear && v.angular == initial.angular &&
+			w.Step(1.0f/60) && w.GetVelocity(b,out v) && v.linear.x > 3 && v.angular > 4 &&
+			w.BodyStatus(b) == 6, "D3b sleep-policy retains forces/motion/CCD");
+		PhysicsPose2D pose = default;
+		Check(w.SetMotion(b,.Kinematic) && w.SetKinematicTarget(b,.() { position = .(5,7), angle = 0.8f }) &&
+			w.SetAllowSleep(b,false) && w.Step(1.0f/60) && w.GetPose(b,out pose) &&
+			pose.position == Vector2(5,7) && Math.Abs(pose.angle-0.8f) < 0.0001f && w.SetMotion(b,.Static) &&
+			w.SetAllowSleep(b,true) && w.SetAllowSleep(b,false) && w.SetMotion(b,.Dynamic),
+			"D3b sleep-policy target/type transitions");
+		for (int i < 120) Check(w.Step(1.0f/60), "D3b sleep-policy transitioned solve");
+		Check(!w.SleepOperation(b,2) && !w.SleepOperation(b,0), "D3b sleep-policy stored through transitions");
+		d.motion = .Static; d.sensor = 1; d.pose = pose;
+		let sensor = w.CreateBody(d);
+		PhysicsPairEvent2D[4] events = default;
+		Check(w.Step(1.0f/60) && w.PairEvents(events) == 1 && events[0].started == 1 && events[0].sensor == 1 &&
+			w.SetAllowSleep(b,true) && w.PrepareQueries() && w.RefreshContacts() && w.PairEvents(events) == 1 &&
+			w.PairTouching(b,sensor,true), "D3b sleep-policy events/refresh");
+		PhysicsQueryHit2D hit = default;
+		Check(w.RaycastHit(.(2,7),.(1,0),6,uint32.MaxValue,0,false,out hit) && hit.body == b,
+			"D3b sleep-policy query identity");
+		Check(w.DestroyBody(b) && !w.SetAllowSleep(b,true) && w.DestroyBody(sensor) && reference.DestroyBody(other),
+			"D3b sleep-policy teardown");
+		Console.WriteLine(sFailed == before ? "D3b live-sleep-policy RESULT PASS" : "D3b live-sleep-policy RESULT FAIL");
+	}
+
 	static void LiveMass(PhysicsBackend2D provider)
 	{
 		let before = sFailed;
@@ -625,6 +677,7 @@ static class Physics2DTest
 		SliderAxes((PhysicsBackend2D)provider);
 		LiveMaterials((PhysicsBackend2D)provider);
 		LiveContinuous((PhysicsBackend2D)provider);
+		LiveSleepPolicy((PhysicsBackend2D)provider);
 		LiveMass((PhysicsBackend2D)provider);
 		LiveRotationLock((PhysicsBackend2D)provider);
 		LiveDamping((PhysicsBackend2D)provider);

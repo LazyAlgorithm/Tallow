@@ -154,6 +154,12 @@ abstract class PhysicsWorld2D
 	/// static/kinematic transitions. Main thread between solves; false on invalid
 	/// input/handle/provider failure. Compound authoring mass distribution is pending.
 	public abstract bool SetMass(uint32 body, float mass);
+	/// Live sleep policy, stored through static/kinematic transitions. Disabling
+	/// wakes dynamics; enabling preserves motion/sleep and uses default thresholds.
+	/// Equal values preserve the sleep timer. Retains pose, queued forces/targets,
+	/// joints, settings, identity and events. Explicit SleepOperation(0) fails while
+	/// disabled. Main thread between solves; false on invalid handle/provider failure.
+	public abstract bool SetAllowSleep(uint32 body, bool enabled);
 	/// Effective motion transition retains handles, shape, settings and joints;
 	/// clears velocity, forces, torque and pending target. Same-type is a no-op.
 	/// The coordinator must invalidate interpolation/rollback history separately.
