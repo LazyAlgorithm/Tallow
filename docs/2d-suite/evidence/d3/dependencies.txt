@@ -1,0 +1,122 @@
+rapier2d-ffi v0.36.1 (<isolated-rapier-source>/bindings/c/rapier2d-ffi) Apache-2.0
+bincode v1.3.3 MIT
+serde v1.0.229 MIT OR Apache-2.0
+serde_core v1.0.229 MIT OR Apache-2.0
+serde_derive v1.0.229 (proc-macro) MIT OR Apache-2.0
+proc-macro2 v1.0.107 MIT OR Apache-2.0
+unicode-ident v1.0.27 (MIT OR Apache-2.0) AND Unicode-3.0
+quote v1.0.47 MIT OR Apache-2.0
+proc-macro2 v1.0.107 MIT OR Apache-2.0 (*)
+syn v3.0.10 MIT OR Apache-2.0
+proc-macro2 v1.0.107 MIT OR Apache-2.0 (*)
+quote v1.0.47 MIT OR Apache-2.0 (*)
+unicode-ident v1.0.27 (MIT OR Apache-2.0) AND Unicode-3.0
+rapier-c-macros v0.36.1 (proc-macro) (<isolated-rapier-source>/bindings/c/rapier-c-macros) Apache-2.0
+rapier2d v0.36.1 (<isolated-rapier-source>/crates/rapier2d) Apache-2.0
+approx v0.5.1 Apache-2.0
+num-traits v0.2.19 MIT OR Apache-2.0
+libm v0.2.16 MIT
+autocfg v1.5.1 Apache-2.0 OR MIT
+arrayvec v0.7.8 MIT OR Apache-2.0
+serde v1.0.229 MIT OR Apache-2.0 (*)
+bitflags v2.13.2 MIT OR Apache-2.0
+serde_core v1.0.229 MIT OR Apache-2.0
+glamx v0.3.1 MIT OR Apache-2.0
+approx v0.5.1 Apache-2.0 (*)
+glam v0.33.12 MIT OR Apache-2.0
+approx v0.5.1 Apache-2.0 (*)
+libm v0.2.16 MIT
+serde_core v1.0.229 MIT OR Apache-2.0
+nalgebra v0.35.0 Apache-2.0
+approx v0.5.1 Apache-2.0 (*)
+glam v0.33.12 MIT OR Apache-2.0 (*)
+matrixmultiply v0.3.11 MIT/Apache-2.0
+rawpointer v0.2.1 MIT/Apache-2.0
+autocfg v1.5.1 Apache-2.0 OR MIT
+nalgebra-macros v0.3.0 (proc-macro) Apache-2.0
+proc-macro2 v1.0.107 MIT OR Apache-2.0 (*)
+quote v1.0.47 MIT OR Apache-2.0 (*)
+syn v2.0.119 MIT OR Apache-2.0
+proc-macro2 v1.0.107 MIT OR Apache-2.0 (*)
+quote v1.0.47 MIT OR Apache-2.0 (*)
+unicode-ident v1.0.27 (MIT OR Apache-2.0) AND Unicode-3.0
+num-complex v0.4.6 MIT OR Apache-2.0
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+serde v1.0.229 MIT OR Apache-2.0 (*)
+num-rational v0.4.2 MIT OR Apache-2.0
+num-integer v0.1.47 MIT OR Apache-2.0
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+serde v1.0.229 MIT OR Apache-2.0 (*)
+simba v0.10.2 Apache-2.0
+approx v0.5.1 Apache-2.0 (*)
+libm v0.2.16 MIT
+num-complex v0.4.6 MIT OR Apache-2.0 (*)
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+wide v1.7.1 Zlib OR Apache-2.0 OR MIT
+bytemuck v1.25.2 Zlib OR Apache-2.0 OR MIT
+safe_arch v1.2.0 Zlib OR Apache-2.0 OR MIT
+bytemuck v1.25.2 Zlib OR Apache-2.0 OR MIT
+typenum v1.20.1 MIT OR Apache-2.0
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+serde v1.0.229 MIT OR Apache-2.0 (*)
+simba v0.10.2 Apache-2.0 (*)
+log v0.4.35 MIT OR Apache-2.0
+nalgebra v0.35.0 Apache-2.0 (*)
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+parry2d v0.31.1 Apache-2.0
+approx v0.5.1 Apache-2.0 (*)
+arrayvec v0.7.8 MIT OR Apache-2.0 (*)
+bitflags v2.13.2 MIT OR Apache-2.0 (*)
+downcast-rs v2.0.2 MIT OR Apache-2.0
+either v1.19.0 MIT OR Apache-2.0
+ena v0.14.4 MIT OR Apache-2.0
+log v0.4.35 MIT OR Apache-2.0
+foldhash v0.2.0 Zlib
+glamx v0.3.1 MIT OR Apache-2.0 (*)
+hashbrown v0.17.2 MIT OR Apache-2.0
+foldhash v0.2.0 Zlib
+serde_core v1.0.229 MIT OR Apache-2.0
+indexmap v2.14.2 Apache-2.0 OR MIT
+equivalent v1.0.3 Apache-2.0 OR MIT
+hashbrown v0.17.2 MIT OR Apache-2.0 (*)
+serde_core v1.0.229 MIT OR Apache-2.0
+log v0.4.35 MIT OR Apache-2.0
+num-derive v0.5.1 (proc-macro) MIT OR Apache-2.0
+proc-macro2 v1.0.107 MIT OR Apache-2.0 (*)
+quote v1.0.47 MIT OR Apache-2.0 (*)
+syn v3.0.10 MIT OR Apache-2.0 (*)
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+ordered-float v5.5.1 MIT
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+serde v1.0.229 MIT OR Apache-2.0 (*)
+serde_arrays v0.2.0 MIT OR Apache-2.0
+serde v1.0.229 MIT OR Apache-2.0 (*)
+simba v0.10.2 Apache-2.0 (*)
+slab v0.4.12 MIT
+smallvec v1.16.6 MIT OR Apache-2.0
+spade v2.15.1 MIT OR Apache-2.0
+hashbrown v0.16.1 MIT OR Apache-2.0
+allocator-api2 v0.2.22 MIT OR Apache-2.0
+equivalent v1.0.3 Apache-2.0 OR MIT
+foldhash v0.2.0 Zlib
+num-traits v0.2.19 MIT OR Apache-2.0 (*)
+robust v1.2.0 MIT OR Apache-2.0
+serde v1.0.229 MIT OR Apache-2.0 (*)
+smallvec v1.16.6 MIT OR Apache-2.0
+thiserror v2.0.21 MIT OR Apache-2.0
+thiserror-impl v2.0.21 (proc-macro) MIT OR Apache-2.0
+proc-macro2 v1.0.107 MIT OR Apache-2.0 (*)
+quote v1.0.47 MIT OR Apache-2.0 (*)
+syn v3.0.10 MIT OR Apache-2.0 (*)
+profiling v1.0.18 MIT OR Apache-2.0
+profiling-procmacros v1.0.18 (proc-macro) MIT OR Apache-2.0
+quote v1.0.47 MIT OR Apache-2.0 (*)
+syn v2.0.119 MIT OR Apache-2.0 (*)
+serde v1.0.229 MIT OR Apache-2.0 (*)
+simba v0.10.2 Apache-2.0 (*)
+static_assertions v1.1.0 MIT OR Apache-2.0
+thiserror v2.0.21 MIT OR Apache-2.0 (*)
+wide v1.7.1 Zlib OR Apache-2.0 OR MIT (*)
+serde v1.0.229 MIT OR Apache-2.0 (*)

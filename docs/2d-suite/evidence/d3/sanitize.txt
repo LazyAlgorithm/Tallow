@@ -1,0 +1,175 @@
++ cmake -S /home/zerker24/GitWorktrees/tallow-2d-suite/build/d3-rapier-source/bindings/c -B /home/zerker24/GitWorktrees/tallow-2d-suite/build/d3-rapier -G Ninja -DCMAKE_BUILD_TYPE=Release -DRAPIER_DIMENSION=2 -DRAPIER_SHARED=OFF -DRAPIER_FEATURES=enhanced-determinism -DRAPIER_ENABLE_PARALLEL=OFF -DRAPIER_SIMD_LANES=4 -DRAPIER_BUILD_TESTS=OFF -DRAPIER_BUILD_EXAMPLES=OFF
+-- Rapier physics: release; SIMD 4 lanes; parallel OFF
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/zerker24/GitWorktrees/tallow-2d-suite/build/d3-rapier
++ cargo build --locked --manifest-path /home/zerker24/GitWorktrees/tallow-2d-suite/build/d3-rapier-source/Cargo.toml -p rapier2d-ffi --release --features enhanced-determinism --target-dir /home/zerker24/GitWorktrees/tallow-2d-suite/build/d3-rapier/cargo
+warning: unused workspace dependency `libc`
+   --> Cargo.toml:106:1
+    |
+106 | libc = "0.2"
+    | ^^^^
+    |
+    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `libc`
+warning: unused workspace dependency `rapier2d-f64`
+   --> Cargo.toml:135:1
+    |
+135 | rapier2d-f64 = { version = "0.36.1", path = "crates/rapier2d-f64" }
+    | ^^^^^^^^^^^^
+    |
+help: consider removing the workspace dependency `rapier2d-f64`
+warning: unused workspace dependency `rapier_testbed2d-f64`
+   --> Cargo.toml:139:1
+    |
+139 | rapier_testbed2d-f64 = { version = "0.36.1", path = "crates/rapier_testbed2d-f64" }
+    | ^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the workspace dependency `rapier_testbed2d-f64`
+warning: workspace (manifest) generated 3 warnings
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/mjcf-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+33 ~ tempfile.workspace = true
+34 + [lints]
+35 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+33 ~ tempfile.workspace = true
+34 + [lints]
+   |
+warning: `mjcf-rs` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> bindings/c/rapier-c-macros/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+10 ~ proc-macro = true
+11 + [lints]
+12 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+10 ~ proc-macro = true
+11 + [lints]
+   |
+warning: `rapier-c-macros` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/rapier3d-mjcf/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+36 ~ tempfile.workspace = true
+37 + [lints]
+38 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+36 ~ tempfile.workspace = true
+37 + [lints]
+   |
+warning: `rapier3d-mjcf` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> examples3d/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+52 ~ #path = "./all_examples3_wasm.rs"
+53 + [lints]
+54 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+52 ~ #path = "./all_examples3_wasm.rs"
+53 + [lints]
+   |
+warning: `rapier-examples-3d` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> bindings/c/testbed/tools/logo-mesh/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+10 ~ usvg = "0.14"
+11 + [lints]
+12 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+10 ~ usvg = "0.14"
+11 + [lints]
+   |
+warning: `rapier-c-logo-mesh` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/rapier3d-meshloader/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ rapier3d.workspace = true
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ rapier3d.workspace = true
+28 + [lints]
+   |
+warning: `rapier3d-meshloader` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> examples2d/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+33 ~ path = "./all_examples2.rs"
+34 + [lints]
+35 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+33 ~ path = "./all_examples2.rs"
+34 + [lints]
+   |
+warning: `rapier-examples-2d` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> examples3d-f64/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+35 ~ #path = "./all_examples3_wasm.rs"
+36 + [lints]
+37 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+35 ~ #path = "./all_examples3_wasm.rs"
+36 + [lints]
+   |
+warning: `rapier-examples-3d-f64` (manifest) generated 1 warning
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/rapier3d-urdf/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ rapier3d-meshloader = { workspace = true, optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ rapier3d-meshloader = { workspace = true, optional = true }
+31 + [lints]
+   |
+warning: `rapier3d-urdf` (manifest) generated 1 warning
+warning: patch `puffin_egui v0.29.0 (https://github.com/tedsteen/puffin.git?rev=11771ebe00fd257aedbb545df3339ad597b1cc34#11771ebe)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+    Finished `release` profile [optimized] target(s) in 0.06s
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -DRAPIER_DIM2 -DRAPIER_F32 -DRAPIER_STATIC -fsanitize=address,undefined -fno-omit-frame-pointer -g -I/home/zerker24/GitWorktrees/tallow-2d-suite/build/d3-rapier-source/bindings/c/include /home/zerker24/GitWorktrees/tallow-2d-suite/tests/spikes/rapier2d/bridge.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/tests/spikes/rapier2d/fixture.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/build/d3-rapier/cargo/release/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/d3-rapier/fixture-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/d3-rapier/fixture-sanitize
+fall tick=30 y=1.763532
+fixture PASS y=0.249930 trigger=1/1 trajectory=e83d3f79c7672d99 240_steps_queries_ms=0.660 snapshot_bytes=4526 refresh=PASS
+PASS: 100 worlds created, fixture replayed, snapshots freed, worlds disposed

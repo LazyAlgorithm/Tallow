@@ -80,3 +80,8 @@ shared identity, typed planar components, pixel/render conventions, physics pose
 ownership, persistence migration and the D12 same-entity fixture. It is a design
 for subsequent 2D suite milestones; the runtime described above remains the
 reviewed baseline until those milestones implement it.
+
+The [D3 physics backend selection](docs/2d-suite/physics-backend-selection.md)
+records the pinned Rapier2D native spike, host verification and integration
+constraints. Reproduce it with `python3 tools/spike_rapier2d.py`; it does not
+register a production provider or alter engine physics behavior.
