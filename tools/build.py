@@ -7,6 +7,7 @@ Cross-building Windows from Linux is handled by tools/windows/setup.sh instead.
 import argparse
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,40 @@ import dotnet_sdk  # noqa: E402,F401  (the released .NET SDK Tallow pins, when i
 
 NATIVE_TARGETS = ['tallow_native', 'bgfx', 'bimg', 'bimg_decode', 'bx', 'SDL3-static', 'joltc', 'Jolt', 'enet',
                   'shaderc', 'texturec', 'tallow_modelsettings', 'tallow_modelconv']
+
+
+def ensure_rapier(root, parser, windows):
+    """Build the pinned Rapier archives this checkout links when they are missing.
+
+    Both physics backends are part of a native build, so a source build must not silently drop one. Rust (cargo)
+    is needed only when an archive has to be made.
+    """
+    def have(path):
+        # A stand-in or half-written archive is not a provider.
+        return path.is_file() and path.stat().st_size > 100000
+
+    if windows:
+        archive = root / 'third_party/rapier/prebuilt/windows-x86_64/rapier3d_ffi.lib'
+        missing = [] if have(archive) else [
+            (archive, [sys.executable, root / 'tools/build_rapier.py', '--platform', 'windows'])]
+    else:
+        archive = root / 'third_party/rapier/prebuilt/linux-x86_64/librapier3d_ffi.a'
+        missing = [] if have(archive) else [
+            (archive, [sys.executable, root / 'tools/build_rapier.py', '--platform', 'linux'])]
+        # The planar provider is verified only on Linux x64, exactly the target tools/build_rapier2d.py builds.
+        if platform.machine() in ('x86_64', 'AMD64', 'amd64'):
+            planar = root / 'third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a'
+            if not have(planar):
+                missing.append((planar, [sys.executable, root / 'tools/build_rapier2d.py']))
+    if not missing:
+        return
+    if not shutil.which('cargo'):
+        parser.error('Physics provider archives are missing and cargo (Rust) is not installed:\n  '
+                     + '\n  '.join(str(path) for path, _ in missing)
+                     + '\nInstall Rust from https://rustup.rs and run this build again.')
+    for path, command in missing:
+        print(f'Rapier archive missing ({path}); building it now.', flush=True)
+        subprocess.run([str(part) for part in command], cwd=root, check=True)
 
 
 def main():
@@ -45,6 +80,7 @@ def main():
         subprocess.run(list(map(str, command)), cwd=root, check=True)
 
     if not args.skip_native:
+        ensure_rapier(root, parser, windows)
         run([sys.executable, root / 'tools/patch_textedit.py'])
         native = root / 'build' / ('native-win' if windows else 'native')
         configure = ['cmake', '-S', root / 'native', '-B', native, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release']

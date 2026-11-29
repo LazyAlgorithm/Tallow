@@ -183,9 +183,13 @@ set(TALLOW_MANAGED_HOST_SOURCE tallow_dotnet_host.cpp)
 # never run Rust. Without an archive for this target the stub keeps every symbol the Beef provider links, reports
 # tn_rapier_available() = 0, and the provider stays unlisted.
 option(TALLOW_RAPIER "Link the Rapier3D C bindings when the prebuilt archive for this target is present" ON)
+# Native desktop builds must ship both physics backends: a missing archive is an error, not a silent downgrade to
+# Jolt only. Cross builds (Android, iOS, web, a Windows cross-compile) may still use the stub.
+option(TALLOW_RAPIER_REQUIRED "Fail when the Rapier3D archive is missing for a native desktop build" ON)
 set(TALLOW_RAPIER_AVAILABLE OFF)
 set(TALLOW_RAPIER_SOURCE tallow_rapier_stub.c)
 set(TALLOW_RAPIER_LIBRARY "")
+set(_tallow_rapier_build_platform "")
 if(TALLOW_RAPIER)
 	if(EMSCRIPTEN)
 		set(_tallow_rapier_platform "web-wasm32")
@@ -205,6 +209,7 @@ if(TALLOW_RAPIER)
 	elseif(WIN32)
 		set(_tallow_rapier_platform "windows-x86_64")
 		set(_tallow_rapier_library "rapier3d_ffi.lib")
+		set(_tallow_rapier_build_platform "windows")
 	elseif(APPLE)
 		if(CMAKE_OSX_ARCHITECTURES MATCHES "arm64" OR (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64"))
 			set(_tallow_rapier_platform "macos-arm64")
@@ -212,8 +217,15 @@ if(TALLOW_RAPIER)
 			set(_tallow_rapier_platform "macos-x86_64")
 		endif()
 		set(_tallow_rapier_library "librapier3d_ffi.a")
+		set(_tallow_rapier_build_platform "macos")
 	else()
-		set(_tallow_rapier_platform "linux-x86_64")
+		if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+			set(_tallow_rapier_platform "linux-x86_64")
+			set(_tallow_rapier_build_platform "linux")
+		else()
+			# No archive or build script for this Linux architecture yet: keep the stub rather than demanding one.
+			set(_tallow_rapier_platform "linux-${CMAKE_SYSTEM_PROCESSOR}")
+		endif()
 		set(_tallow_rapier_library "librapier3d_ffi.a")
 	endif()
 	set(_tallow_rapier_dir ${TP}/rapier/prebuilt/${_tallow_rapier_platform})
@@ -225,6 +237,13 @@ if(TALLOW_RAPIER)
 		set(TALLOW_RAPIER_LIBRARY ${CMAKE_BINARY_DIR}/rapier/${_tallow_rapier_library})
 		message(STATUS "Rapier3D: linking ${_tallow_rapier_dir}/${_tallow_rapier_library}")
 	else()
+		if(TALLOW_RAPIER_REQUIRED AND NOT CMAKE_CROSSCOMPILING AND NOT _tallow_rapier_build_platform STREQUAL "")
+			message(FATAL_ERROR "Rapier3D: no archive for ${_tallow_rapier_platform} at "
+				"${_tallow_rapier_dir}/${_tallow_rapier_library}. Build it with "
+				"`python3 tools/build_rapier.py --platform ${_tallow_rapier_build_platform}` "
+				"(Windows: `python tools/build_rapier.py --platform windows`), or configure with "
+				"-DTALLOW_RAPIER_REQUIRED=OFF for a provider-less build.")
+		endif()
 		message(STATUS "Rapier3D: no archive for ${_tallow_rapier_platform}; the provider stays unlisted")
 		# The Beef link lists, packaging and exported games name build/native[-win]/rapier/<archive> on every
 		# desktop build. Without an archive, an empty one with the same name keeps them valid (the stub above
@@ -296,34 +315,48 @@ add_library(tallow_native STATIC
 	tallow_network.c
 	$<TARGET_OBJECTS:opus>
 )
-# Rapier2D is independent of the Rapier3D option. Host support is gated to the verified Linux x64
-# archive; other targets keep the stub until their conformance/build matrix is executed.
-option(TALLOW_RAPIER2D "Link the optional Linux x64 Rapier2D archive" ON)
+# Rapier2D is independent of the Rapier3D option. Only the verified Linux x64 archive is produced by
+# tools/build_rapier2d.py; other targets keep the stub until their conformance/build matrix is executed.
+option(TALLOW_RAPIER2D "Link the Rapier2D C bindings (Linux x86_64)" ON)
+# A native Linux x64 build must ship the planar provider too: a missing archive is an error, not a silent downgrade.
+option(TALLOW_RAPIER2D_REQUIRED "Fail when the Rapier2D archive is missing for a native Linux x86_64 build" ON)
 set(_r2_dir ${TP}/rapier2d/prebuilt/linux-x86_64)
+set(_r2_supported OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID
+   AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+	set(_r2_supported ON)
+endif()
 target_sources(tallow_native PRIVATE tallow_physics2d.cpp)
-if(TALLOW_RAPIER2D AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID
-   AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$"
-   AND EXISTS ${_r2_dir}/librapier2d_ffi.a)
-	if(NOT EXISTS ${_r2_dir}/NOTICES.txt)
-		message(FATAL_ERROR "Rapier2D archive has no distribution notices; rebuild with tools/build_rapier2d.py")
+if(TALLOW_RAPIER2D AND _r2_supported)
+	if(NOT EXISTS ${_r2_dir}/librapier2d_ffi.a)
+		if(TALLOW_RAPIER2D_REQUIRED AND NOT CMAKE_CROSSCOMPILING)
+			message(FATAL_ERROR "Rapier2D: no archive at ${_r2_dir}/librapier2d_ffi.a. Build it with "
+				"`python3 tools/build_rapier2d.py` (Rust), or configure with -DTALLOW_RAPIER2D_REQUIRED=OFF "
+				"for a provider-less build.")
+		endif()
+		message(STATUS "Rapier2D: no archive; provider unlisted")
+	else()
+		if(NOT EXISTS ${_r2_dir}/NOTICES.txt)
+			message(FATAL_ERROR "Rapier2D archive has no distribution notices; rebuild with tools/build_rapier2d.py")
+		endif()
+		# Embed the Rust objects so all existing Beef/player/export link lists remain complete.
+		# Re-extract on archive changes (configure dependency), never from an existing source checkout.
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_r2_dir}/librapier2d_ffi.a)
+		set(_r2_objects ${CMAKE_BINARY_DIR}/rapier2d-objects)
+		file(REMOVE_RECURSE ${_r2_objects})
+		file(MAKE_DIRECTORY ${_r2_objects})
+		execute_process(COMMAND ${CMAKE_AR} x ${_r2_dir}/librapier2d_ffi.a
+			WORKING_DIRECTORY ${_r2_objects} COMMAND_ERROR_IS_FATAL ANY)
+		file(GLOB _r2_obj ${_r2_objects}/*.o)
+		set_source_files_properties(${_r2_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+		target_sources(tallow_native PRIVATE ${_r2_obj})
+		set_source_files_properties(tallow_physics2d.cpp PROPERTIES
+			COMPILE_DEFINITIONS "TALLOW_RAPIER2D;RAPIER_STATIC;RAPIER_DIM2;RAPIER_F32"
+			INCLUDE_DIRECTORIES ${_r2_dir}/include)
+		message(STATUS "Rapier2D: enabled (serial Linux x64)")
 	endif()
-	# Embed the Rust objects so all existing Beef/player/export link lists remain complete.
-	# Re-extract on archive changes (configure dependency), never from an existing source checkout.
-	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_r2_dir}/librapier2d_ffi.a)
-	set(_r2_objects ${CMAKE_BINARY_DIR}/rapier2d-objects)
-	file(REMOVE_RECURSE ${_r2_objects})
-	file(MAKE_DIRECTORY ${_r2_objects})
-	execute_process(COMMAND ${CMAKE_AR} x ${_r2_dir}/librapier2d_ffi.a
-		WORKING_DIRECTORY ${_r2_objects} COMMAND_ERROR_IS_FATAL ANY)
-	file(GLOB _r2_obj ${_r2_objects}/*.o)
-	set_source_files_properties(${_r2_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-	target_sources(tallow_native PRIVATE ${_r2_obj})
-	set_source_files_properties(tallow_physics2d.cpp PROPERTIES
-		COMPILE_DEFINITIONS "TALLOW_RAPIER2D;RAPIER_STATIC;RAPIER_DIM2;RAPIER_F32"
-		INCLUDE_DIRECTORIES ${_r2_dir}/include)
-	message(STATUS "Rapier2D: enabled (serial Linux x64)")
 else()
-	message(STATUS "Rapier2D: no supported archive; provider unlisted")
+	message(STATUS "Rapier2D: not built for this target; provider unlisted")
 endif()
 add_dependencies(tallow_native Jolt)
 target_compile_features(tallow_native PRIVATE cxx_std_20)

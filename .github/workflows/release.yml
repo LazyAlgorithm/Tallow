@@ -133,16 +133,32 @@ jobs:
           rustup update stable --no-self-update && rustup default stable
           cd tallow && python3 tools/build_rapier.py --platform linux
 
+      - name: Cache the Rapier2D library
+        id: rapier2d-cache
+        uses: actions/cache@v4
+        with:
+          path: tallow/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a
+          key: rapier2d-linux-${{ hashFiles('tallow/third_party/rapier2d/Cargo.lock', 'tallow/third_party/rapier2d/provider-changes/**', 'tallow/docs/2d-suite/evidence/d3/THIRD_PARTY_NOTICES.txt', 'tallow/tools/build_rapier2d.py') }}
+
+      # Rapier2D, the planar provider, is Rust too: built here so the downloads include it.
+      - name: Rapier2D library
+        if: steps.rapier2d-cache.outputs.cache-hit != 'true'
+        run: |
+          rustup update stable --no-self-update && rustup default stable
+          rustup component add rust-docs
+          cd tallow && python3 tools/build_rapier2d.py
+
       - name: Native libraries
         run: |
           [ "${{ steps.native-cache.outputs.cache-hit }}" = "true" ] && tallow/.github/scripts/native-deps.sh settle
           cd tallow
           python3 tools/patch_textedit.py
-          # Always configure: it is where the Rapier library is found and linked (a cached build folder predates it).
+          # Always configure: it is where the Rapier libraries are found and linked (a cached build folder predates them).
           cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/native -j "$(nproc)" --target $NATIVE_TARGETS
-          # The release must ship Rapier: stop if only the empty stand-in archive is there.
+          # The release must ship both Rapier providers: stop if only the empty stand-in archive is there.
           test "$(stat -c %s build/native/rapier/librapier3d_ffi.a)" -gt 100000
+          test "$(stat -c %s third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a)" -gt 100000
 
       - name: Keep the native libraries
         if: steps.native-cache.outputs.cache-hit != 'true'

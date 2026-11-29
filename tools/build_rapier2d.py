@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Build the selected serial Rapier2D provider for the verified Linux x64 host.
 
-Uses an isolated clone under ignored build storage; --source is read-only.
-Other targets remain unlisted until their build/conformance gates pass.
+Native Linux x64 builds require the archive: tools/build.py runs this script automatically when it is missing (Rust
+is needed only for that), and native/CMakeLists.txt fails rather than silently dropping the provider. Other targets
+keep the stub until their build/conformance gates pass. Uses an isolated clone under ignored build storage;
+--source is read-only.
 """
 import argparse
 from html.parser import HTMLParser

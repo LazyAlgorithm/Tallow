@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Builds the pinned Rapier C bindings into third_party/rapier/prebuilt/<platform>.
 
-Normal source builds do not need this: without an archive the engine builds without Rapier and lists only Jolt.
-The release workflow runs it (Rust required here only) so the downloads include Rapier. See
-third_party/rapier/VERSION.
+Native desktop builds require the archive: tools/build.py runs this script automatically when it is missing (Rust is
+needed only for that), and native/CMakeLists.txt fails rather than silently dropping the provider. The release
+workflow runs it too, so the downloads include Rapier. See third_party/rapier/VERSION.
 
   python3 tools/build_rapier.py --platform linux
   python3 tools/build_rapier.py --platform linux --source ~/rapier-src   # reuse a clone
