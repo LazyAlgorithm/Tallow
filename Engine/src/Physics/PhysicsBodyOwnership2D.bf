@@ -24,8 +24,8 @@ class PhysicsBodyOwnership2D
 	{
 		public Entity entity;
 		public PhysicsBodyReference2D reference;
-		public PhysicsPreparedBody2D prepared;
-		public bool recovery, releasePending;
+		public PhysicsPreparedBody2D prepared, applied;
+		public bool recovery, releasePending, settingsPending;
 	}
 	Scene mScene;
 	PhysicsWorld2D mProvider;
@@ -61,7 +61,7 @@ class PhysicsBodyOwnership2D
 		uint32 recovery = 0;
 		LastCreationError = PhysicsBodyCreation2D.Create(mScene,obj,prepared,effectiveMotion,out reference,out recovery);
 		if (LastCreationError != .None && recovery == 0) return .CreationFailed;
-		Owned owned = .() { entity = obj.Entity, reference = reference, prepared = prepared, recovery = recovery != 0 };
+		Owned owned = .() { entity = obj.Entity, reference = reference, prepared = prepared, applied = prepared, recovery = recovery != 0 };
 		if (owned.recovery)
 			owned.reference = .() { worldGeneration = mGeneration, body = recovery };
 		mOwned[owned.reference.body] = owned;
@@ -125,33 +125,67 @@ class PhysicsBodyOwnership2D
 		return Near(axisA,axisB) || Near(axisA,axisB * -1.0f);
 	}
 
-	bool GeometryCurrent(Owned owned)
+	bool PrepareCurrent(Owned owned, out PhysicsPreparedBody2D current)
 	{
 		let obj = mScene.World.Get<ObjectLink>(owned.entity).gameObject;
-		PhysicsPreparedBody2D current = default;
 		return PhysicsBodyPreparation2D.Prepare(obj.Transform,obj.GetComponent<Rigidbody2D>().Data,
 			obj.GetComponent<Collider2D>().Data,out current) == .None && SameGeometry(owned.prepared,current);
 	}
 
-	/// Retire removed/disabled bodies and stale prepared geometry before solve.
-	/// Compare to creation, so float roundoff cannot accumulate unbounded drift.
-	/// Does not recreate bodies or synchronize valid settings/pose edits.
+	// Apply independent live settings only. Keep the creation geometry snapshot:
+	// acknowledging a setting must not reset its cumulative-drift tolerance.
+	bool ApplySettings(Owned owned, PhysicsPreparedBody2D current)
+	{
+		let old = owned.applied; let id = owned.reference.body; let retry = owned.settingsPending;
+		if ((retry || old.settings.mass != current.settings.mass) && !mProvider.SetMass(id,current.settings.mass)) return false;
+		if ((retry || old.settings.gravityScale != current.settings.gravityScale) && !mProvider.SetGravityScale(id,current.settings.gravityScale)) return false;
+		if ((retry || old.settings.linearDamping != current.settings.linearDamping) && !mProvider.SetLinearDamping(id,current.settings.linearDamping)) return false;
+		if ((retry || old.settings.angularDamping != current.settings.angularDamping) && !mProvider.SetAngularDamping(id,current.settings.angularDamping)) return false;
+		if ((retry || old.settings.allowSleep != current.settings.allowSleep) && !mProvider.SetAllowSleep(id,current.settings.allowSleep != 0)) return false;
+		if ((retry || old.settings.continuous != current.settings.continuous) && !mProvider.SetContinuous(id,current.settings.continuous != 0)) return false;
+		if ((retry || old.settings.freezeRotation != current.settings.freezeRotation) && !mProvider.SetFreezeRotation(id,current.settings.freezeRotation != 0)) return false;
+		if ((retry || old.settings.membership != current.settings.membership || old.settings.mask != current.settings.mask) && !mProvider.SetCollisionFilter(id,current.settings.membership,current.settings.mask)) return false;
+		if ((retry || old.settings.friction != current.settings.friction) && !mProvider.SetFriction(id,current.settings.friction)) return false;
+		if ((retry || old.settings.restitution != current.settings.restitution) && !mProvider.SetRestitution(id,current.settings.restitution)) return false;
+		if ((retry || old.frictionCombine != current.frictionCombine) && !mProvider.SetFrictionCombine(id,current.frictionCombine)) return false;
+		if ((retry || old.restitutionCombine != current.restitutionCombine) && !mProvider.SetRestitutionCombine(id,current.restitutionCombine)) return false;
+		if ((retry || old.body.sensor != current.body.sensor) && !mProvider.SetSensor(id,current.body.sensor != 0)) return false;
+		return true;
+	}
+
+	/// Retire removed/disabled bodies and stale prepared geometry before solve;
+	/// synchronize validated live settings on retained assignments. Motion/pose
+	/// authority and automatic creation/replacement remain coordinator work.
 	public PhysicsBodyOwnershipError2D Sweep(bool all = false)
 	{
 		if (mScene.World.IsDeferred) return .DeferredWorld;
 		if (mOwned.Count != 0 && !Current) return .WorldChanged;
 		var error = PhysicsBodyOwnershipError2D.None;
 		let pending = scope List<Owned>();
-		for (let (id, owned) in mOwned)
+		for (let (id, owned) in mOwned) pending.Add(owned);
+		for (var owned in pending)
 		{
 			let data = mScene.World.IsAlive(owned.entity) ? mScene.World.Get<PhysicsOwnedBody2D>(owned.entity) : null;
+			PhysicsPreparedBody2D current = default;
 			if (all || owned.recovery || owned.releasePending || !Enabled(owned.entity) || data == null || !Same(data.reference,owned.reference) ||
-				!mScene.Bodies2D.TryResolve(owned.reference,?) || !GeometryCurrent(owned)) pending.Add(owned);
-		}
-		for (let owned in pending)
-		{
-			let result = ReleaseOwned(owned);
-			if (error == .None) error = result;
+				!mScene.Bodies2D.TryResolve(owned.reference,?) || !PrepareCurrent(owned,out current))
+			{
+				let result = ReleaseOwned(owned);
+				if (error == .None) error = result;
+				continue;
+			}
+			// Publish uncertainty before calls, which may fail after native mutation.
+			// Retry all current live values until a whole pass succeeds, even after
+			// an edit reversal. Individual setters are idempotent on equal values.
+			var uncertain = owned; uncertain.settingsPending = true;
+			mOwned[owned.reference.body] = uncertain;
+			if (!ApplySettings(owned,current))
+			{
+				if (error == .None) error = .ProviderFailure;
+				continue;
+			}
+			owned.applied = current; owned.settingsPending = false;
+			mOwned[owned.reference.body] = owned;
 		}
 		return error;
 	}

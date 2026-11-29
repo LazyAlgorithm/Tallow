@@ -22,15 +22,108 @@ static class PhysicsBodyOwnership2DTest
 	class FaultWorld : Rapier2DPhysicsWorld
 	{
 		public bool refuseDestroy, refuseCombine, refuseJointDestroy;
-		public int destroyCalls, stepCalls;
+		public int destroyCalls, stepCalls, settingsCalls;
+		public int failSetting = -1;
+		public bool failAfterSetting;
 		public this() : base(null,Rapier2DNative.tn_physics2d_new()) { }
 		public override bool DestroyBody(uint32 body)
 		{
 			destroyCalls++;
 			return !refuseDestroy && base.DestroyBody(body);
 		}
-		public override bool SetRestitutionCombine(uint32 body, PhysicsMaterialCombine rule) =>
-			!refuseCombine && base.SetRestitutionCombine(body,rule);
+		
+		public override bool SetMass(uint32 body, float value)
+		{
+			settingsCalls++;
+			if (failSetting == 0 && !failAfterSetting) return false;
+			let result = base.SetMass(body,value);
+			return result && failSetting != 0;
+		}
+		public override bool SetGravityScale(uint32 body, float value)
+		{
+			settingsCalls++;
+			if (failSetting == 1 && !failAfterSetting) return false;
+			let result = base.SetGravityScale(body,value);
+			return result && failSetting != 1;
+		}
+		public override bool SetLinearDamping(uint32 body, float value)
+		{
+			settingsCalls++;
+			if (failSetting == 2 && !failAfterSetting) return false;
+			let result = base.SetLinearDamping(body,value);
+			return result && failSetting != 2;
+		}
+		public override bool SetAngularDamping(uint32 body, float value)
+		{
+			settingsCalls++;
+			if (failSetting == 3 && !failAfterSetting) return false;
+			let result = base.SetAngularDamping(body,value);
+			return result && failSetting != 3;
+		}
+		public override bool SetAllowSleep(uint32 body, bool value)
+		{
+			settingsCalls++;
+			if (failSetting == 4 && !failAfterSetting) return false;
+			let result = base.SetAllowSleep(body,value);
+			return result && failSetting != 4;
+		}
+		public override bool SetContinuous(uint32 body, bool value)
+		{
+			settingsCalls++;
+			if (failSetting == 5 && !failAfterSetting) return false;
+			let result = base.SetContinuous(body,value);
+			return result && failSetting != 5;
+		}
+		public override bool SetFreezeRotation(uint32 body, bool value)
+		{
+			settingsCalls++;
+			if (failSetting == 6 && !failAfterSetting) return false;
+			let result = base.SetFreezeRotation(body,value);
+			return result && failSetting != 6;
+		}
+		public override bool SetCollisionFilter(uint32 body, uint32 membership, uint32 mask)
+		{
+			settingsCalls++;
+			if (failSetting == 7 && !failAfterSetting) return false;
+			let result = base.SetCollisionFilter(body,membership,mask);
+			return result && failSetting != 7;
+		}
+		public override bool SetFriction(uint32 body, float value)
+		{
+			settingsCalls++;
+			if (failSetting == 8 && !failAfterSetting) return false;
+			let result = base.SetFriction(body,value);
+			return result && failSetting != 8;
+		}
+		public override bool SetRestitution(uint32 body, float value)
+		{
+			settingsCalls++;
+			if (failSetting == 9 && !failAfterSetting) return false;
+			let result = base.SetRestitution(body,value);
+			return result && failSetting != 9;
+		}
+		public override bool SetFrictionCombine(uint32 body, PhysicsMaterialCombine value)
+		{
+			settingsCalls++;
+			if (failSetting == 10 && !failAfterSetting) return false;
+			let result = base.SetFrictionCombine(body,value);
+			return result && failSetting != 10;
+		}
+		public override bool SetRestitutionCombine(uint32 body, PhysicsMaterialCombine value)
+		{
+			settingsCalls++;
+			if (failSetting == 11 && !failAfterSetting) return false;
+			if (refuseCombine) return false;
+			let result = base.SetRestitutionCombine(body,value);
+			return result && failSetting != 11;
+		}
+		public override bool SetSensor(uint32 body, bool value)
+		{
+			settingsCalls++;
+			if (failSetting == 12 && !failAfterSetting) return false;
+			let result = base.SetSensor(body,value);
+			return result && failSetting != 12;
+		}
 		public override bool DestroyJoint(uint32 joint) => !refuseJointDestroy && base.DestroyJoint(joint);
 		public override bool Step(float dt) { stepCalls++; return base.Step(dt); }
 	}
@@ -329,9 +422,132 @@ static class PhysicsBodyOwnership2DTest
 		Console.WriteLine(sFailed == before ? "D3b body-geometry RESULT PASS" : "D3b body-geometry RESULT FAIL");
 	}
 
+	static void EditSetting(GameObject obj, int field)
+	{
+		let body = obj.GetComponent<Rigidbody2D>(); let collider = obj.GetComponent<Collider2D>();
+		switch (field)
+		{
+		case 0: body.mass = 2;
+		case 1: body.gravityScale = -2;
+		case 2: body.linearDamping = 3;
+		case 3: body.angularDamping = 4;
+		case 4: body.allowSleeping = false;
+		case 5: body.continuousCollision = true;
+		case 6: body.freezeRotation = true;
+		case 7: collider.membership = 4; collider.mask = 8;
+		case 8: collider.friction = 0.9f;
+		case 9: collider.bounciness = 0.8f;
+		case 10: collider.frictionCombine = .Maximum;
+		case 11: collider.restitutionCombine = .Minimum;
+		case 12: collider.isTrigger = true;
+		}
+	}
+
+	static void LiveSettings()
+	{
+		let before = sFailed;
+		// Every setter may fail either before or after changing native state.
+		for (int field < 13) for (int after < 2)
+		{
+			let scene = scope Scene(); let obj = Actor(scene); scene.StartPlay();
+			obj.GetComponent<Rigidbody>().EnsureBody();
+			delete scene.Physics2D; let world = new FaultWorld(); scene.[Friend]Physics2D = world;
+			let owner = scene.OwnedBodies2D; PhysicsBodyReference2D reference = default;
+			let originalBody = obj.GetComponent<Rigidbody2D>().Data, originalCollider = obj.GetComponent<Collider2D>().Data;
+			Check(owner.Create(obj,Prepare(obj),.Dynamic,out reference) == .None,"live settings setup");
+			let calls = world.settingsCalls;
+			Check(world.SleepOperation(reference.body,0) && owner.Sweep() == .None && world.settingsCalls == calls &&
+				world.SleepOperation(reference.body,2),"unchanged settings avoid provider calls and preserve sleep");
+			EditSetting(obj,field); world.failSetting = field; world.failAfterSetting = after != 0;
+			let tick = scene.Contacts2D.Tick;
+			scene.FixedUpdate();
+			Check(world.stepCalls == 0 && scene.Contacts2D.Tick == tick && owner.Count == 1 &&
+				scene.Bodies2D.TryResolve(reference,?),"failed settings withhold solve/capture and retain assignment");
+			// Reversing an edit must repair uncertain native state as well.
+			scene.World.Set<Rigidbody2DData>(obj.Entity,originalBody); scene.World.Set<Collider2DData>(obj.Entity,originalCollider);
+			let retryCalls = world.settingsCalls; scene.FixedUpdate();
+			Check(world.stepCalls == 0 && world.settingsCalls > retryCalls,"reversal retries uncertain settings");
+			world.failSetting = -1;
+			Check(owner.Sweep() == .None && owner.Count == 1 && scene.Bodies2D.TryResolve(reference,?),"settings recovery retains assignment");
+			let version = obj.Transform.Version;
+			EditSetting(obj,field); let editedBody = obj.GetComponent<Rigidbody2D>().Data, editedCollider = obj.GetComponent<Collider2D>().Data;
+			Check(owner.Sweep() == .None && world.settingsCalls > calls && owner.Count == 1,"latest live setting applied");
+			let settledCalls = world.settingsCalls;
+			Check(owner.Sweep() == .None && world.settingsCalls == settledCalls &&
+				obj.GetComponent<Rigidbody2D>().Data == editedBody && obj.GetComponent<Collider2D>().Data == editedCollider &&
+				obj.Transform.Version == version && obj.GetComponent<Rigidbody>().HasBody &&
+				scene.World.Get<PhysicsOwnedBody2D>(obj.Entity).reference == reference,
+				"acknowledged edit avoids calls and preserves authoring/shared pose/real 3D body");
+			if (field == 0)
+			{
+				PhysicsVelocity2D velocity = default;
+				Check(world.SetVelocity(reference.body,.()) && world.Push(reference.body,1,.(2,0)) &&
+					world.GetVelocity(reference.body,out velocity) && Math.Abs(velocity.linear.x-1) < 0.001f,"live mass affects native impulse");
+			}
+			if (field == 1)
+			{
+				PhysicsVelocity2D velocity = default;
+				Check(world.SetVelocity(reference.body,.()) && world.Step(1.0f/60) && world.GetVelocity(reference.body,out velocity) &&
+					velocity.linear.y > 0.3f,"live signed gravity reverses native acceleration");
+			}
+			if (field == 2 || field == 3)
+			{
+				PhysicsVelocity2D velocity = default; world.SetGravity(.Zero);
+				Check(world.SetVelocity(reference.body,.() { linear = .(6,0), angular = 6 }) && world.Step(1.0f/60) &&
+					world.GetVelocity(reference.body,out velocity) &&
+					(field == 2 ? velocity.linear.x < 5.9f && velocity.angular > 5.99f : velocity.angular < 5.9f && velocity.linear.x > 5.99f),
+					"live damping affects only its native velocity channel");
+			}
+			if (field == 4) Check(!world.SleepOperation(reference.body,0),"live sleep prohibition reaches native world");
+			if (field == 5) Check((world.BodyStatus(reference.body)&2) != 0,"live CCD reaches native world");
+			if (field == 6)
+			{
+				PhysicsVelocity2D velocity = default;
+				Check(world.SetVelocity(reference.body,.() { angular = 5 }) && world.GetVelocity(reference.body,out velocity) &&
+					velocity.angular == 0,"live rotation lock clamps native spin");
+			}
+			if (field == 7 || field == 12)
+			{
+				PhysicsQueryHit2D hit = default;
+				Check(!world.RaycastHit(.(2,10),.(0,-1),20,1,0,false,out hit),"live filter/trigger changes query visibility");
+				Check(world.RaycastHit(.(2,10),.(0,-1),20,uint32.MaxValue,0,true,out hit) && hit.body == reference.body,"live settings preserve dimension-local query identity");
+			}
+			// A second edit is held while deferred, then superseded by removal.
+			obj.GetComponent<Rigidbody2D>().mass = 3; let deferredCalls = world.settingsCalls;
+			scene.World.DeferBegin();
+			Check(owner.Sweep() == .DeferredWorld && world.settingsCalls == deferredCalls,"deferred settings refused");
+			scene.World.DeferEnd(); world.failSetting = 0;
+			Check(owner.Sweep() == .ProviderFailure,"second settings failure");
+			obj.GetComponent<Collider2D>().enabled = false; world.refuseDestroy = true;
+			Check(owner.Sweep() == .ProviderFailure && owner.Count == 1,"removal supersedes settings but retains failed release");
+			world.refuseDestroy = false;
+			Check(owner.Sweep() == .None && owner.Count == 0 && world.BodyStatus(reference.body) < 0,"removal recovery releases uncertain body");
+		}
+		// Acknowledging settings must not move the creation geometry baseline.
+		let scene = scope Scene(); let obj = Actor(scene); scene.StartPlay();
+		let world = scene.Physics2D; let owner = scene.OwnedBodies2D;
+		PhysicsBodyReference2D reference = default;
+		Check(owner.Create(obj,Prepare(obj),.Dynamic,out reference) == .None,"combined settings setup");
+		for (int i = 1; i <= 6; i++)
+		{
+			obj.GetComponent<Collider2D>().halfExtents = .(0.5f+i*0.000001f,0.5f);
+			obj.GetComponent<Rigidbody2D>().mass = 1+i;
+			Check(owner.Sweep() == .None && owner.Count == 1,"settings with geometry roundoff retain assignment");
+		}
+		obj.GetComponent<Collider2D>().halfExtents = .(0.500012f,0.5f);
+		Check(owner.Sweep() == .None && owner.Count == 0,"settings acknowledgements do not conceal cumulative shape drift");
+		obj.GetComponent<Collider2D>().halfExtents = .(0.5f,0.5f);
+		Check(owner.Create(obj,Prepare(obj),.Dynamic,out reference) == .None,"combined fresh assignment");
+		for (int field < 13) EditSetting(obj,field);
+		Check(owner.Sweep() == .None && owner.Count == 1 && scene.Bodies2D.TryResolve(reference,?),"simultaneous valid settings retain assignment");
+		obj.GetComponent<Rigidbody2D>().mass = float.NaN;
+		Check(owner.Sweep() == .None && owner.Count == 0,"invalid settings retire through ordinary cleanup");
+		Console.WriteLine(sFailed == before ? "D3b body-live-settings RESULT PASS" : "D3b body-live-settings RESULT FAIL");
+	}
+
 	public static int Run()
 	{
-		sFailed = 0; Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry();
+		sFailed = 0; Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry(); LiveSettings();
 		Console.WriteLine(scope $"D3b body-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic creation/coordinator pending)");
 		return sFailed;
 	}
