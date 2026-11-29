@@ -106,11 +106,24 @@ struct VoxelObject : ComponentHandle<VoxelObjectData>
 	public void OnValidate() => Runtime.OnValidate();
 	public bool IsEmpty => Runtime.IsEmpty;
 	public float GridSize => Runtime.GridSize;
+	/// The volume of its own remaining mesh, in cubic world units.
+	public float OwnVolume => Runtime.OwnVolume;
+	/// The volume it had before any carving, in cubic world units.
+	public float OriginalVolume => Runtime.OriginalVolume;
+	/// Its own volume plus every piece that broke off and is still there, in cubic world units.
+	public float RemainingVolume => Runtime.RemainingVolume;
+	/// What is left, 0 (all gone) to 1 (untouched). Loose pieces count as still there.
+	public float RemainingFraction => Runtime.RemainingFraction;
+	/// What has been carved away, 0 (untouched) to 1 (all gone). Loose pieces count as still there.
+	public float RemovedFraction => Runtime.RemovedFraction;
 	public void ResetShape() => Runtime.ResetShape();
 	public void Fill() => Runtime.Fill();
 	public void Rebuild() => Runtime.Rebuild();
 	public bool Carve(Vector3 worldPoint, float radius) => Runtime.Carve(worldPoint, radius);
 	public bool CarveLocal(Vector3 objectPoint, float radius) => Runtime.CarveLocal(objectPoint, radius);
+	/// A ray against the voxel grid itself, not the collider (so it stays right the frame it is carved, and in the
+	/// editor). True with where it hit, in world space.
+	public bool Raycast(Ray worldRay, float maxDistance, out Vector3 point) => Runtime.Raycast(worldRay, maxDistance, out point);
 
 	/// What OnFrame did, in edit mode as well as play (from Scene.RunOnFrames). One not built yet (just added, copied
 	/// or read) is built whether or not it is switched on, as OnRegister built it.
@@ -285,6 +298,156 @@ class VoxelObjectState
 	static bool sMakingPiece;
 	/// Ids of the pieces that broke off this object, so a reset can clean them up.
 	List<uint32> mPieces = new .() ~ delete _;
+	/// The enclosed volume of this object's own mesh, in the object's own units (before its scale).
+	float mOwnVolume;
+	/// The volume it had before any carving, in its own units; -1 until the first build.
+	float mOriginalVolume = -1;
+
+	/// The volume of this object's own remaining mesh, in cubic world units.
+	public float OwnVolume => mOwnVolume * ScaleCubed;
+	/// The volume it had before any carving, in cubic world units.
+	public float OriginalVolume => mOriginalVolume > 0 ? mOriginalVolume * ScaleCubed : 0;
+	/// Everything still there: this object plus every piece that broke off, and their pieces, in cubic world units.
+	public float RemainingVolume => TotalLocalVolume() * ScaleCubed;
+	/// What is left, 0 (all gone) to 1 (untouched). Loose pieces count as still there.
+	public float RemainingFraction => mOriginalVolume > 0
+		? Math.Clamp(TotalLocalVolume() / mOriginalVolume, 0, 1) : 1;
+	/// What has been carved away, 0 (untouched) to 1 (all gone). Loose pieces count as still there.
+	public float RemovedFraction => 1 - RemainingFraction;
+
+	/// The object's uniform scale, cubed, to turn its own volume into world volume.
+	float ScaleCubed
+	{
+		get
+		{
+			float scale = Transform.LocalToWorld.Right.Length;
+			return scale * scale * scale;
+		}
+	}
+
+	/// This object's mesh plus every piece that broke off it (and pieces of those), in its own units.
+	float TotalLocalVolume()
+	{
+		float total = mOwnVolume;
+		let scene = mGameObject.Scene;
+		if (scene == null)
+			return total;
+		for (let id in mPieces)
+		{
+			let piece = scene.FindById(id);
+			if (piece == null || piece.IsDestroyed)
+				continue;
+			let voxels = piece.GetComponent<VoxelObject>();
+			if (!voxels.IsValid)
+				continue;
+			total += voxels.Runtime.TotalLocalVolume();
+		}
+		return total;
+	}
+
+	/// The enclosed volume of the current mesh, from its triangles (object units).
+	float MeasureVolume()
+	{
+		if (mMesh == null || mMesh.Indices.Count < 3)
+			return 0;
+		double sum = 0;
+		let vertices = mMesh.Vertices;
+		let indices = mMesh.Indices;
+		for (int i = 0; i + 2 < indices.Count; i += 3)
+		{
+			let a = vertices[(int)indices[i]].position;
+			let b = vertices[(int)indices[i + 1]].position;
+			let c = vertices[(int)indices[i + 2]].position;
+			sum += Vector3.Dot(a, Vector3.Cross(b, c));
+		}
+		return (float)Math.Abs(sum / 6.0);
+	}
+
+	static bool Finite(Vector3 v) => v.x.IsFinite && v.y.IsFinite && v.z.IsFinite;
+
+	/// The signed density at a point of the object's own space, interpolated between the grid's samples (more than
+	/// zero is solid); false outside the grid.
+	bool SampleDensity(Vector3 point, out float density)
+	{
+		density = 0;
+		if (mDensity == null)
+			return false;
+		let cell = CellSize;
+		let offset = Vector3(GridSize * 0.5f) - mCenter;
+		let grid = (point + offset) / cell;
+		let last = mSamples - 1;
+		if (grid.x < 0 || grid.y < 0 || grid.z < 0 || grid.x > last || grid.y > last || grid.z > last)
+			return false;
+		let x = Math.Min((int)grid.x, last - 1), y = Math.Min((int)grid.y, last - 1), z = Math.Min((int)grid.z, last - 1);
+		let tx = grid.x - x, ty = grid.y - y, tz = grid.z - z;
+		float S(int ix, int iy, int iz) => (float)mDensity[Index(ix, iy, iz)];
+		let c00 = S(x, y, z) + (S(x + 1, y, z) - S(x, y, z)) * tx;
+		let c10 = S(x, y + 1, z) + (S(x + 1, y + 1, z) - S(x, y + 1, z)) * tx;
+		let c01 = S(x, y, z + 1) + (S(x + 1, y, z + 1) - S(x, y, z + 1)) * tx;
+		let c11 = S(x, y + 1, z + 1) + (S(x + 1, y + 1, z + 1) - S(x, y + 1, z + 1)) * tx;
+		let c0 = c00 + (c10 - c00) * ty;
+		let c1 = c01 + (c11 - c01) * ty;
+		density = c0 + (c1 - c0) * tz;
+		return true;
+	}
+
+	/// A ray against the voxel grid itself, not the collider: true and where it hits, in world space, within
+	/// maxDistance (world units). It stays right the frame the object is carved and works in the editor, where a
+	/// collider may still be waiting to be rebuilt.
+	public bool Raycast(Ray worldRay, float maxDistance, out Vector3 point)
+	{
+		point = default;
+		if (mDensity == null || !maxDistance.IsFinite || maxDistance <= 0 ||
+			!Finite(worldRay.origin) || !Finite(worldRay.direction))
+			return false;
+		let toLocal = Transform.WorldToLocal;
+		let origin = toLocal.TransformPoint(worldRay.origin);
+		let direction = toLocal.TransformDirection(worldRay.direction);
+		if (direction.LengthSquared < 1.0e-12f)
+			return false;
+		let unit = direction.Normalized;
+		// The ray walks in the object's own units; maxDistance is in world ones.
+		let scale = Transform.LocalToWorld.Right.Length;
+		let localMax = maxDistance / Math.Max(scale, 1.0e-4f);
+		let step = CellSize * 0.5f;
+		float previous = 0;
+		bool started = false;
+		float t = 0;
+		while (true)
+		{
+			let at = Math.Min(t, localMax);
+			float density;
+			if (!SampleDensity(origin + unit * at, out density))
+				started = false;
+			else if (density > 0)
+			{
+				if (!started)
+					return false; // The ray starts inside the object.
+				// Bisect between the last empty sample and this solid one.
+				float lo = previous, hi = at;
+				for (int i < 6)
+				{
+					let mid = (lo + hi) * 0.5f;
+					float d;
+					if (SampleDensity(origin + unit * mid, out d) && d > 0)
+						hi = mid;
+					else
+						lo = mid;
+				}
+				point = Transform.TransformPoint(origin + unit * hi);
+				return true;
+			}
+			else
+			{
+				previous = at;
+				started = true;
+			}
+			if (at >= localMax)
+				break;
+			t += step;
+		}
+		return false;
+	}
 
 	/// Restores the untouched shape and removes every piece that broke off (and pieces of those pieces).
 	public void ResetShape()
@@ -347,6 +510,9 @@ class VoxelObjectState
 	/// Resets the grid to the untouched shape.
 	public void Fill()
 	{
+		// A fresh start: the volumes are measured when it is rebuilt.
+		mOriginalVolume = -1;
+		mOwnVolume = 0;
 		mSamples = Math.Max(8, Math.Min(resolution, 48)) + 1;
 		delete mDensity;
 		delete mCarved;
@@ -645,6 +811,8 @@ class VoxelObjectState
 		mBuiltHash = LookHash;
 		if (mMesh == null)
 			mMesh = new Mesh();
+		// Rebuilt on every carve: a clustered or simplified copy would show the shape from before the cut, then pop.
+		mMesh.NoAutoLod = true;
 		mMesh.Clear();
 		let renderer = GetComponent<MeshRenderer>();
 		// With a material inside, the inside's own colour comes from that material and its vertices stay white.
@@ -655,6 +823,10 @@ class VoxelObjectState
 		March(insideMaterial != null, outsideIndices, insideIndices);
 		mMesh.Upload();
 		MakeParts(insideMaterial, outsideIndices, insideIndices);
+		// How much material is here: the first build after Fill is the original volume.
+		mOwnVolume = MeasureVolume();
+		if (mOriginalVolume < 0)
+			mOriginalVolume = mOwnVolume;
 
 		// The renderer may not exist yet while a scene or prefab is still loading this object's
 		// components, so attaching (or creating) it is finished in OnFrame.

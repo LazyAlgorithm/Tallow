@@ -94,6 +94,53 @@ static class CSharpWorld
 	public static bool HasVoxelObject(uint64 session, uint64 entity) =>
 		CSharpRuntime.PhysicsObject(session, entity)?.HasComponent<VoxelObject>() ?? false;
 
+	static VoxelObjectState VoxelState(uint64 session, uint64 entity)
+	{
+		let obj = CSharpRuntime.PhysicsObject(session, entity);
+		if (obj == null || !obj.HasComponent<VoxelObject>())
+			return null;
+		return obj.GetComponent<VoxelObject>().Runtime;
+	}
+
+	/// The volume of the object's own remaining mesh, in cubic world units.
+	[CSharpExpose]
+	public static float VoxelVolume(uint64 session, uint64 entity) => VoxelState(session, entity)?.OwnVolume ?? 0;
+
+	/// The volume it had before any carving, in cubic world units.
+	[CSharpExpose]
+	public static float VoxelOriginalVolume(uint64 session, uint64 entity) => VoxelState(session, entity)?.OriginalVolume ?? 0;
+
+	/// What is left of the object and every loose piece that broke off it, in cubic world units.
+	[CSharpExpose]
+	public static float VoxelRemainingVolume(uint64 session, uint64 entity) => VoxelState(session, entity)?.RemainingVolume ?? 0;
+
+	/// What is left, 0 (all gone) to 1 (untouched). Loose pieces count as still there.
+	[CSharpExpose]
+	public static float VoxelRemainingFraction(uint64 session, uint64 entity) => VoxelState(session, entity)?.RemainingFraction ?? 1;
+
+	/// What has been carved away, 0 (untouched) to 1 (all gone). Loose pieces count as still there.
+	[CSharpExpose]
+	public static float VoxelRemovedFraction(uint64 session, uint64 entity) => VoxelState(session, entity)?.RemovedFraction ?? 0;
+
+	/// A ray against the object's voxel grid itself, not its collider: the distance to the hit, or -1.
+	[CSharpExpose]
+	public static float VoxelRaycast(uint64 session, uint64 entity, Vector3 origin, Vector3 direction, float maxDistance, Span<float> point)
+	{
+		let voxels = VoxelState(session, entity);
+		if (voxels == null || direction.LengthSquared < 1e-12f || !(maxDistance > 0))
+			return -1;
+		Vector3 hit = default;
+		if (!voxels.Raycast(.(origin, direction.Normalized), maxDistance, out hit))
+			return -1;
+		if (point.Length >= 3)
+		{
+			point[0] = hit.x;
+			point[1] = hit.y;
+			point[2] = hit.z;
+		}
+		return Vector3.Distance(origin, hit);
+	}
+
 	/// The object with the scene's first VoxelTerrain, 0 without one.
 	[CSharpExpose]
 	public static uint64 FindVoxelTerrain(uint64 session)

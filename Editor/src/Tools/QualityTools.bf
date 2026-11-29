@@ -1,14 +1,48 @@
 using System;
+using System.IO;
 
 namespace Tallow.Editor;
 
 /// Window > Graphics Quality: the presets and each setting, applied at once to the Scene and Game views, to see what a
-/// player's Low or Ultra looks like (tallowengine.com/docs/quality). The editor's own choice is not saved as the player's.
+/// player's Low or Ultra looks like (tallowengine.com/docs/quality). The editor's own choice is kept for this user on
+/// this machine between runs, separately from the player's graphics.cfg.
 extension EditorApp
 {
 	bool mShowQuality;
+	/// Kept between runs (quality.cfg in the editor's config folder); written once a change is finished.
+	bool mQualityDirty;
 
 	protected override bool LoadsPlayerQuality => false;
+
+	const String EditorQualityFile = "quality.cfg";
+
+	/// The editor's saved quality settings, applied to the views (the engine's defaults when nothing was saved).
+	void LoadEditorQuality()
+	{
+		let file = scope String();
+		RecentProjects.GetConfigFolder(file);
+		file.Append(EditorQualityFile);
+		let text = scope String();
+		if (File.ReadAllText(file, text) case .Ok)
+		{
+			Quality.Current = Quality.Read(text, .());
+			Quality.Apply();
+		}
+	}
+
+	/// Remembers the editor's quality settings (not the player's).
+	void SaveEditorQuality()
+	{
+		let folder = scope String();
+		RecentProjects.GetConfigFolder(folder);
+		Directory.CreateDirectory(folder).IgnoreError();
+		let file = scope String(folder);
+		file.Append(EditorQualityFile);
+		let text = scope String();
+		Quality.Write(Quality.Current, text);
+		File.WriteAllText(file, text).IgnoreError();
+		mQualityDirty = false;
+	}
 
 	void DrawQualityWindow()
 	{
@@ -25,7 +59,10 @@ extension EditorApp
 				if (i > 0)
 					ImGui.SameLine();
 				if (ImGui.Selectable(scope String(Quality.Names[i]).CStr(), Quality.Level == level, 0, .(70, 0)))
+				{
 					Quality.Set(level);
+					mQualityDirty = true;
+				}
 			}
 			ImGui.TextDisabled(scope String()..AppendF("In use: {}   Suggested here: {}", Quality.Names[(int)Quality.Level], Quality.Names[(int)Quality.Recommended]).CStr());
 			ImGui.Separator();
@@ -67,6 +104,9 @@ extension EditorApp
 			ImGui.EndDisabled();
 			if (ImGui.IsItemHovered(ImGui.HoveredFlags.AllowWhenDisabled))
 				ImGui.SetTooltip(GpuDriven.Available ? "Draws big meshes from clusters picked on the graphics card, with the level of detail chosen per cluster." : "Needs compute shaders and indirect draws (Vulkan or Metal).");
+			changed |= ImGui.Checkbox("Auto LOD", ref v.autoLod);
+			if (ImGui.IsItemHovered())
+				ImGui.SetTooltip("Picks level of detail on its own: clusters big meshes, and simplifies Generated LOD Groups. Off, they keep full detail. Voxel objects and terrain chunks always keep full detail.");
 			let gpuTip = GpuDriven.Available ? "" : "Needs compute shaders and indirect draws (Vulkan or Metal).";
 			ImGui.BeginDisabled(!GpuDriven.Available);
 			changed |= ImGui.SliderFloat("Pixel Error", ref v.pixelError, 0.5f, 4, "%.1f px");
@@ -172,12 +212,19 @@ extension EditorApp
 			{
 				Quality.Current = v;
 				Quality.Apply();
+				mQualityDirty = true;
 			}
 			ImGui.Separator();
 			ImGui.TextWrapped("Applies to the Scene and Game views now (Texture Detail to textures loaded from then on). Games set it with Quality.Set, and the player's choice is saved with Quality.Save.");
 			ImGui.TextDisabled(scope String()..AppendF("Textures: {} made, {} compressed, {:0.0} MB", Textures.Made, Textures.Compressed, Textures.Bytes / (1024.0 * 1024.0)).CStr());
 			if (ImGui.Button("Back to High"))
+			{
 				Quality.Set(.High);
+				mQualityDirty = true;
+			}
+			// Written once the slider or field being dragged lets go, not on every frame of the drag.
+			if (mQualityDirty && !ImGui.IsAnyItemActive())
+				SaveEditorQuality();
 		}
 		ImGui.End();
 	}

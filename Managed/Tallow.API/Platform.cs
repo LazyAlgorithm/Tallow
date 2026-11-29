@@ -279,6 +279,10 @@ public static class Quality
     /// <summary>Draws big meshes from clusters picked on the graphics card, with the level of detail chosen per cluster
     /// (where the graphics card can: Vulkan and Metal; the setting has no effect elsewhere).</summary>
     public static bool GpuDriven { get => Flag("gpuDriven"); set => Change("gpuDriven", value ? "1" : "0"); }
+    /// <summary>Automatic level of detail: clusters big meshes and simplifies Generated LOD Groups by itself. Off, they
+    /// are drawn at full detail (a renderer's Virtual Geometry On and hand-made LOD levels still apply). Voxel objects
+    /// and terrain chunks always keep full detail.</summary>
+    public static bool AutoLod { get => Flag("autoLod"); set => Change("autoLod", value ? "1" : "0"); }
     /// <summary>How many pixels of error the clusters of GPU-driven meshes may have on screen (0.25-16): lower is
     /// sharper and costs more.</summary>
     public static float PixelError { get => Number("pixelError"); set => Change("pixelError", Text(value)); }

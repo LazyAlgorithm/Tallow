@@ -125,6 +125,8 @@ class EditorApp : Application
 		let codeThemeArg = scope String();
 		GetArg("--code-theme", codeThemeArg);
 		EditorTheme.Init(themeArg, codeThemeArg);
+		// The editor's own graphics quality (Window > Graphics Quality), kept for this user on this machine.
+		LoadEditorQuality();
 
 		// Test the two project-wide physics choices without editing the project file.
 		let physics3DArg = scope String();
@@ -482,6 +484,8 @@ class EditorApp : Application
 
 	protected override void OnShutdown()
 	{
+		if (mQualityDirty)
+			SaveEditorQuality();
 		// A rig being made is kept (RigEditor.bf).
 		StopRig();
 		// Builds do not outlive the editor that started them (their threads are joined when the list is deleted).

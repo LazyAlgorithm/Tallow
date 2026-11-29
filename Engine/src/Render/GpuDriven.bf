@@ -69,6 +69,9 @@ static class GpuDriven
 
 	/// The quality setting (Quality.Apply).
 	public static bool QualitySetting = true;
+	/// Automatic level of detail: clusters big meshes on its own (a renderer's Virtual Geometry Auto), rather than only
+	/// those set to On. Off, meshes keep being drawn the usual way. The quality setting (Quality.Apply).
+	public static bool AutoLod = true;
 	/// `--gpu-driven on|off`: -1 follows the setting.
 	public static int32 Override = -1;
 	/// --gpu-driven-caps-off: behave as if the backend lacked compute and indirect draws.
@@ -474,6 +477,13 @@ static class GpuDriven
 	/// not stalling the frame) when the mesh is big enough and has its vertices on the CPU.
 	public static MeshEntry Lookup(Mesh mesh, bool force = false)
 	{
+		// A mesh rebuilt while the game runs would have its clusters made again on every edit, and drawn with the
+		// shape from before it until they are: leave it out (virtual geometry set to On does not override this).
+		if (mesh.NoAutoLod)
+			return null;
+		// Automatic level of detail off: only a renderer that asked for it (Virtual Geometry On) is clustered.
+		if (!force && !AutoLod)
+			return null;
 		if (mesh.GpuEntry != null)
 			return mesh.GpuEntry;
 		if (mesh.GpuJob != 0 || mesh.GpuFailed)

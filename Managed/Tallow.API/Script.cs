@@ -1102,6 +1102,50 @@ public readonly partial record struct Scene(ulong SessionId)
         return found;
     }
 
+    /// <summary>
+    /// The first component of this type in the scene, or default. It looks through every object, so keep
+    /// what it finds rather than calling it every tick. C# scripts are matched by their full managed type
+    /// name ("Task_Master.Ball"); built-in components by their native name ("Tallow.Light").
+    /// </summary>
+    public T? FindComponent<T>() where T : IComponent
+    {
+        string? name = ComponentLookupName(typeof(T));
+        if (name is null)
+            return default;
+        ulong id = CSharpSceneObjects.FindWithComponent(SessionId, name);
+        return id == 0 ? default : new GameObject(SessionId, id).GetComponent<T>();
+    }
+
+    /// <summary>
+    /// Every object with a component of this type, active or not. It looks through every object, so keep what it
+    /// gives you rather than calling it every tick. C# scripts are matched by their full managed type name
+    /// ("Task_Master.Ball"); built-in components by their native name ("Tallow.Light").
+    /// </summary>
+    public GameObject[] FindComponents<T>() where T : IComponent
+    {
+        string? name = ComponentLookupName(typeof(T));
+        if (name is null)
+            return [];
+        Span<ulong> ids = stackalloc ulong[64];
+        int count = CSharpSceneObjects.FindAllWithComponent(SessionId, name, ids);
+        if (count > ids.Length)
+        {
+            ids = new ulong[count];
+            count = Math.Min(count, CSharpSceneObjects.FindAllWithComponent(SessionId, name, ids));
+        }
+        var found = new GameObject[Math.Max(count, 0)];
+        for (int i = 0; i < found.Length; i++)
+            found[i] = new GameObject(SessionId, ids[i]);
+        return found;
+    }
+
+    private static string? ComponentLookupName(Type type)
+    {
+        if (NativeComponentTypes.TryGet(type, out string native, out _))
+            return native;
+        return typeof(Script).IsAssignableFrom(type) ? type.FullName : null;
+    }
+
     /// <summary>Whether a network session (hosting or joined) is running.</summary>
     public bool IsNetworked => CSharpSceneObjects.NetworkRole(SessionId) != 0;
     /// <summary>True on the server or host, and in a game with no network session.</summary>

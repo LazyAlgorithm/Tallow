@@ -62,6 +62,40 @@ public readonly partial record struct VoxelObject(GameObject GameObject) : IComp
         if (!CSharpComponentActions.VoxelControl(GameObject.SceneId, GameObject.Id, 1))
             throw ActionText.Missing(GameObject, "Voxel Object");
     }
+
+    /// <summary>The volume of this object's own remaining mesh, in cubic world units.</summary>
+    public float Volume => CSharpWorld.VoxelVolume(GameObject.SceneId, GameObject.Id);
+
+    /// <summary>The volume it had before any carving, in cubic world units.</summary>
+    public float OriginalVolume => CSharpWorld.VoxelOriginalVolume(GameObject.SceneId, GameObject.Id);
+
+    /// <summary>
+    /// Everything still there, in cubic world units: this object plus every piece that broke off it and is
+    /// still around. A piece that was destroyed (or vanished for being too small) is gone from this.
+    /// </summary>
+    public float RemainingVolume => CSharpWorld.VoxelRemainingVolume(GameObject.SceneId, GameObject.Id);
+
+    /// <summary>0 (all gone) to 1 (untouched). Loose pieces still count as remaining.</summary>
+    public float RemainingFraction => CSharpWorld.VoxelRemainingFraction(GameObject.SceneId, GameObject.Id);
+
+    /// <summary>0 (untouched) to 1 (all gone). Loose pieces still count as remaining.</summary>
+    public float RemovedFraction => CSharpWorld.VoxelRemovedFraction(GameObject.SceneId, GameObject.Id);
+
+    /// <summary>
+    /// A ray against the voxel data itself, not its collider (so it stays right the frame the object is
+    /// carved, and works in the editor): true and where it hit within <paramref name="maxDistance"/>.
+    /// </summary>
+    public bool Raycast(Vector3 origin, Vector3 direction, float maxDistance, out Vector3 point)
+    {
+        Span<float> hit = stackalloc float[3];
+        float distance = CSharpWorld.VoxelRaycast(GameObject.SceneId, GameObject.Id, origin, direction, maxDistance, hit);
+        point = distance >= 0 ? new Vector3(hit[0], hit[1], hit[2]) : default;
+        return distance >= 0;
+    }
+
+    /// <summary>A ray against the voxel data itself, not its collider.</summary>
+    public bool Raycast(Ray ray, float maxDistance, out Vector3 point) =>
+        Raycast(ray.Origin, ray.Direction, maxDistance, out point);
 }
 
 /// <summary>Voxel terrain: dig and build with <see cref="ModifySphere"/>. <see cref="Find"/> gives the scene's.</summary>

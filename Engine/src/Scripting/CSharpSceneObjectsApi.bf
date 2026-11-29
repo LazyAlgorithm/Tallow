@@ -167,6 +167,90 @@ static class CSharpSceneObjects
         return (int32)found.Count;
     }
 
+    /// The first object with the component, or 0. typeName is a built-in's native name
+    /// ("Tallow.Light") or a C# script's full managed name ("Task_Master.Ball").
+    [CSharpExpose]
+    public static uint64 FindWithComponent(uint64 session, StringView typeName)
+    {
+        let scene = CSharpRuntime.PhysicsScene(session);
+        if (scene == null || typeName.IsEmpty)
+            return 0;
+        // A built-in component stored on the entity (Light, Rigidbody, VoxelObject...).
+        if (let handle = HandleComponents.Find(typeName))
+        {
+            for (let obj in scene.Objects)
+                if (obj.Scene.World.Has(obj.Entity, handle.index))
+                    return (uint64)obj.Id;
+            return 0;
+        }
+        // A built-in component class (Camera, Animator...). CSharpBehaviour is found below by script name.
+        let info = ComponentRegistry.Find(typeName);
+        if (info != null && info.type != typeof(CSharpBehaviour))
+        {
+            for (let obj in scene.Objects)
+                for (let candidate in obj.Components)
+                    if (candidate.GetType() == info.type)
+                        return (uint64)obj.Id;
+            return 0;
+        }
+        // A C# script: scriptType is the managed type's full name.
+        for (let obj in scene.Objects)
+            for (let candidate in obj.Components)
+                if (let behaviour = candidate as CSharpBehaviour)
+                    if (behaviour.scriptType == typeName)
+                        return (uint64)obj.Id;
+        return 0;
+    }
+
+    static int32 AddId(GameObject obj, Span<uint64> ids, int32 count)
+    {
+        if (count < ids.Length)
+            ids[(int)count] = (uint64)obj.Id;
+        return count + 1;
+    }
+
+    /// Fills ids with every object carrying the component (active or not) and returns how many there are, which may
+    /// exceed the buffer. typeName is a built-in's native name ("Tallow.Light") or a C# script's full managed name.
+    [CSharpExpose]
+    public static int32 FindAllWithComponent(uint64 session, StringView typeName, Span<uint64> ids)
+    {
+        let scene = CSharpRuntime.PhysicsScene(session);
+        if (scene == null || typeName.IsEmpty)
+            return 0;
+        int32 count = 0;
+        // A built-in component stored on the entity (Light, Rigidbody, VoxelObject...).
+        if (let handle = HandleComponents.Find(typeName))
+        {
+            for (let obj in scene.Objects)
+                if (obj.Scene.World.Has(obj.Entity, handle.index))
+                    count = AddId(obj, ids, count);
+            return count;
+        }
+        // A built-in component class (Camera, Animator...). CSharpBehaviour is found below by script name.
+        let info = ComponentRegistry.Find(typeName);
+        if (info != null && info.type != typeof(CSharpBehaviour))
+        {
+            for (let obj in scene.Objects)
+                for (let candidate in obj.Components)
+                    if (candidate.GetType() == info.type)
+                    {
+                        count = AddId(obj, ids, count);
+                        break;
+                    }
+            return count;
+        }
+        // A C# script: scriptType is the managed type's full name.
+        for (let obj in scene.Objects)
+            for (let candidate in obj.Components)
+                if (let behaviour = candidate as CSharpBehaviour)
+                    if (behaviour.scriptType == typeName)
+                    {
+                        count = AddId(obj, ids, count);
+                        break;
+                    }
+        return count;
+    }
+
     /// The physics layer, 0 to 31; -1 when stale.
     [CSharpExpose]
     public static int32 GetLayer(uint64 session, uint64 entity)

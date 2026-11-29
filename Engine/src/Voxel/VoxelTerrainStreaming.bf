@@ -366,6 +366,8 @@ extension VoxelTerrain
 		}
 		if (chunk.mesh == null)
 			chunk.mesh = new Mesh();
+		// Rebuilt as the terrain is edited: keep automatic level of detail off it (see Mesh.NoAutoLod).
+		chunk.mesh.NoAutoLod = true;
 		Swap!(chunk.mesh.Vertices, chunk.vertices);
 		Swap!(chunk.mesh.Indices, chunk.indices);
 		chunk.mesh.Upload();

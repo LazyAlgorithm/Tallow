@@ -1125,15 +1125,14 @@ extension EditorApp
 		return 0;
 	}
 
-	/// A component's serialized fields: a class component's or a built-in handle's, as the Inspector lists them. A C#
-	/// script's own fields are managed ones, read through the Inspector's target functions.
+	/// A component's serialized fields: a class component's or a built-in handle's, as the Inspector lists them.
+	/// A C# script's managed fields are read through the Inspector's target functions; its CSharpBehaviour fields
+	/// (scriptType, fieldOverrides, references) are read here, so editor scripts can tell which script an object has.
 	static bool SceneFields(GameObject gameObject, StringView fullName, List<FieldRef> fields)
 	{
 		fields.Clear();
 		if (let component = SceneClassComponent(gameObject, fullName))
 		{
-			if (component is CSharpBehaviour)
-				return false;
 			ComponentRegistry.GetFields(component, fields);
 			return true;
 		}

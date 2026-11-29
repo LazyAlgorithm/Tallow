@@ -50,6 +50,12 @@ class Mesh
 
 	/// True for meshes whose vertices are rewritten every frame (skinned characters).
 	public bool IsDynamic => VertexSource != null ? VertexSource.IsDynamic : mDynamicBuffer.Valid;
+
+	/// Keeps the mesh out of automatic level of detail: no cluster hierarchy is built for it (GpuDriven.Lookup) and a
+	/// LOD Group set to Generated never simplifies it; it is drawn in full at every level. Set on meshes rebuilt while
+	/// the game runs (voxel objects and terrain chunks): a cached or clustered copy would show the shape from before
+	/// the edit, then pop when it is rebuilt.
+	public bool NoAutoLod;
 	/// The graphics card's copy of the vertices, for a mesh uploaded with UploadDynamic.
 	public bgfx.DynamicVertexBufferHandle DynamicBuffer => VertexSource != null ? VertexSource.DynamicBuffer : mDynamicBuffer;
 
@@ -292,6 +298,9 @@ class Mesh
 	public void ReleaseGpu()
 	{
 		GpuDriven.Forget(this);
+		// Simplified copies (LOD Group Generated levels) were made from the vertices as they were; forget them so a
+		// rebuilt mesh is not drawn with the old shape.
+		MeshSimplifier.Forget(this);
 		if (!Gfx.Initialized)
 			return;
 		if (mVertexBuffer.Valid)
