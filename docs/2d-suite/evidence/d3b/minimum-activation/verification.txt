@@ -1,0 +1,24 @@
+D3b1c verification summary (Linux x64 Debug/JIT)
+
+- Source build: ./build.sh --config Debug --jobs 8 --skip-shaders exited 0; 739 native/C#
+  bindings at ABI 4600cc108391b7e5; no tracked generated API diff
+  (git status --short Managed/Tallow.API/Generated Engine/src/Scripting/CSharpBindings.Generated.bf empty).
+- Host conformance: 66 RESULT PASS, no FAIL, no exception trace; D3b project-metadata and
+  D3b scene-migrations PASS; D3a RESULT PASS. Output completed before the recorded
+  post-PASS static-teardown fault (exit 133/139); a gdb backtrace frees statics in
+  AssetLoader::__BfStaticDtor after the final D3a PASS. The same teardown issue was
+  recorded against unmodified builds in the D3b1a checkpoint.
+- D1 baseline: D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True
+  hierarchy=True starts=1.
+- Packed export: Tallow.Build export exited 0; packed conformance 65 RESULT PASS, no FAIL,
+  D3a PASS (the precompiled game has no editor project test); packed baseline D1 PASS.
+- Export attestation: a fake selected engine with EngineDataVersion.Current = 0 refuses a
+  revision-1 project; a fake source player built before EngineDataVersion.bf refuses export.
+- Managed exporter build: 0 warnings, 0 errors.
+- Debug and Release Player workspaces rebuilt after the Engine changes (exit 0).
+- tools/test_engine_data_version.py --player Player/build/Debug_Linux64/TallowPlayer/TallowPlayer:
+  16/16 cases PASS, packed manifest future/duplicate refusal PASS.
+- git diff --check empty (no whitespace errors). tests/fixtures tracked bytes restored; no
+  fixture diff.
+- No native, schema, physics owner, coordinator or binding ABI change. No other plan item
+  started.

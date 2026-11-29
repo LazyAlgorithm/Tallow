@@ -21,6 +21,15 @@ sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))  
 import dotnet_sdk  # noqa: E402,F401  (the released .NET SDK Tallow pins, when installed)
 
 
+def engine_data_revision(root):
+    """The data-compatibility revision this source tree implements (EngineDataVersion.Current)."""
+    text = (root / 'Engine/src/Core/EngineDataVersion.bf').read_text()
+    match = re.search(r'public const uint32 Current = (\d+);', text)
+    if not match:
+        raise ValueError('EngineDataVersion.Current is missing or malformed.')
+    return int(match.group(1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--platform', choices=('linux', 'windows', 'macos'), required=True)
@@ -186,7 +195,7 @@ def main():
         mac_arch = 'arm64' if platform.machine() in ('arm64', 'aarch64') else 'x64'
         (stage / 'tallow-version.json').write_text(json.dumps({
             'engine': 'Tallow', 'version': version, 'build': commit,
-            'project_format': 1, 'platform': args.platform,
+            'project_format': 1, 'data_revision': engine_data_revision(root), 'platform': args.platform,
             'architecture': mac_arch if macos else 'x64',
         }, indent=2) + '\n')
         (stage / 'tallow-package.txt').write_text(

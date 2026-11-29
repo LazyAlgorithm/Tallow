@@ -1,0 +1,191 @@
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib64/libthread_db.so.1".
+[Detaching after vfork from child process 287102]
+[Detaching after vfork from child process 287104]
+[error] This content requires minimumEngineDataVersion 2; this engine supports 1. Use a compatible engine; content was not opened or changed.
+[error] Project save refused; could not accept existing metadata: This content requires minimumEngineDataVersion 2; this engine supports 1. Use a compatible engine; content was not opened or changed.
+[error] Invalid or duplicate minimumEngineDataVersion; expected one unsigned decimal integer.
+[error] Project save refused; could not accept existing metadata: Invalid or duplicate minimumEngineDataVersion; expected one unsigned decimal integer.
+D3b project minimum-engine RESULT PASS
+D3b minimum-engine RESULT PASS
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-metadata-3738672611/missing/Refused.tscene; the destination was not replaced.
+D3b project-metadata RESULT PASS
+D3b scene-migrations RESULT PASS
+[warning] Scene uses component Missing.FormatProbe, which this build does not have. It is kept as saved and shown as missing in the Inspector.
+[error] Scene/prefab format rejected (UnsupportedMajor). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Scene/prefab format rejected (UnsupportedMinor). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Scene/prefab format rejected (InvalidHeader). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-format-3738677982/missing/atomic.tscene; the destination was not replaced.
+[error] Scene/prefab save refused: the path contains an embedded NUL.
+D3b atomic-scene-save RESULT PASS
+D3b scene-format RESULT PASS
+[error] Streamed world save refused: could not accept cell destination /tmp/tallow-d3b-world-preflight-3738689336/world.cells/0_0.tcell.
+[error] Streamed world save refused: could not accept cell destination /tmp/tallow-d3b-world-preflight-3738689336/copy.cells/0_0.tcell.
+[error] Streamed world save refused: could not read required cell /tmp/tallow-d3b-world-preflight-3738689336/world.cells/0_0.tcell.
+[error] Streamed world save refused: the path contains an embedded NUL.
+[error] Streamed world save failed: could not create cell folder /tmp/tallow-d3b-world-preflight-3738689336/io-copy.cells.
+[error] Streamed world save failed: could not delete /tmp/tallow-d3b-world-preflight-3738689336/io-copy.cells/0_0.standin.tmesh.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-3738689336/io-copy.cells/0_0.standin.tmesh; the destination was not replaced.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-3738689336/io-copy.tscene; the destination was not replaced.
+[error] Streamed world save failed: could not delete /tmp/tallow-d3b-world-preflight-3738689336/io-third.cells/0_0.standin.tmesh.
+D3b world-save-io RESULT PASS
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-3738689336/held-mesh-copy.cells/0_0.standin.tmesh; the destination was not replaced.
+D3b held-standins RESULT PASS
+D3b floating-origin-save RESULT PASS
+D3b held-folders max vertex delta 0
+D3b held-folders max vertex delta 1.9073486e-06
+D3b held-folders max vertex delta 0
+D3b held-folders RESULT PASS
+D3b held-folders max vertex delta 0
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-3738689336/unloaded-failed.cells/0_0.standin.tmesh; the destination was not replaced.
+D3b held-folders max vertex delta 0
+D3b held-folders max vertex delta 0
+D3b unloaded-standins RESULT PASS
+[error] Streamed cell refused: missing external parent 999999 for object 2.
+[error] Streamed cell refused: parent cycle at object 2.
+[error] Streamed cell refused: duplicate or live object id 2.
+[error] Streamed cell refused: duplicate or live object id 1.
+[error] Streamed cell refused: invalid object identity.
+[error] Streamed cell refused: invalid parent identity.
+[error] Streamed cell refused: missing external parent 1 for object 2.
+[error] Streamed cell refused: external parent 1 is outside the persistent folder hierarchy.
+D3b cell-hierarchy RESULT PASS
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-3738689336/merge-False.cells/0_0.standin.tmesh; the destination was not replaced.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-3738689336/merge-copy-False.cells/0_0.standin.tmesh; the destination was not replaced.
+D3b held-folders max vertex delta 7.6293945e-06
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-3738689336/merge-True.cells/0_0.standin.tmesh; the destination was not replaced.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-3738689336/merge-copy-True.cells/0_0.standin.tmesh; the destination was not replaced.
+D3b held-folders max vertex delta 7.6293945e-06
+D3b offline-merges RESULT PASS
+D3b partial-transitions RESULT PASS
+[New Thread 0x7ffff76a66c0 (LWP 287106)]
+[Thread 0x7ffff76a66c0 (LWP 287106) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287107)]
+[Thread 0x7ffff76a66c0 (LWP 287107) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287108)]
+[Thread 0x7ffff76a66c0 (LWP 287108) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287109)]
+[Thread 0x7ffff76a66c0 (LWP 287109) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287110)]
+[Thread 0x7ffff76a66c0 (LWP 287110) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287111)]
+[Thread 0x7ffff76a66c0 (LWP 287111) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287112)]
+[Thread 0x7ffff76a66c0 (LWP 287112) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287113)]
+[Thread 0x7ffff76a66c0 (LWP 287113) exited]
+D3b range-withdrawal RESULT PASS
+[New Thread 0x7ffff76a66c0 (LWP 287114)]
+[Thread 0x7ffff76a66c0 (LWP 287114) exited]
+[New Thread 0x7ffff6ea56c0 (LWP 287115)]
+[New Thread 0x7ffff66a46c0 (LWP 287116)]
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-3738689336/source-change-0.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[New Thread 0x7ffff76a66c0 (LWP 287117)]
+[Thread 0x7ffff76a66c0 (LWP 287117) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287118)]
+[Thread 0x7ffff76a66c0 (LWP 287118) exited]
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-3738689336/source-change-1.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[New Thread 0x7ffff76a66c0 (LWP 287119)]
+[Thread 0x7ffff76a66c0 (LWP 287119) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287120)]
+[Thread 0x7ffff76a66c0 (LWP 287120) exited]
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-3738689336/source-change-2.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[New Thread 0x7ffff76a66c0 (LWP 287121)]
+[Thread 0x7ffff76a66c0 (LWP 287121) exited]
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-3738689336/source-change-3.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[New Thread 0x7ffff76a66c0 (LWP 287122)]
+[Thread 0x7ffff76a66c0 (LWP 287122) exited]
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-3738689336/source-change-4.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-3738689336/source-change-5.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[New Thread 0x7ffff76a66c0 (LWP 287123)]
+[Thread 0x7ffff76a66c0 (LWP 287123) exited]
+D3b source-changes RESULT PASS
+D3b offline-reassignment RESULT PASS
+[New Thread 0x7ffff76a66c0 (LWP 287124)]
+[Thread 0x7ffff76a66c0 (LWP 287124) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287125)]
+[Thread 0x7ffff76a66c0 (LWP 287125) exited]
+[New Thread 0x7ffff5ea36c0 (LWP 287126)]
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-3738689336/race-writer.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[Thread 0x7ffff5ea36c0 (LWP 287126) exited]
+[New Thread 0x7ffff76a66c0 (LWP 287127)]
+[Thread 0x7ffff76a66c0 (LWP 287127) exited]
+D3b source-races RESULT PASS
+[error] Streamed world rollback failed: missing backup for /tmp/tallow-d3b-world-preflight-3738689336/tx-world.cells/0_0.tcell.
+[error] Streamed world rollback incomplete; retained /tmp/tallow-d3b-world-preflight-3738689336/tx-world.tscene.tallow-save-journal and /tmp/tallow-d3b-world-preflight-3738689336/tx-world.tscene.tallow-save-backup-recover-c for recovery.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-3738689336/tx-failed.tscene; the destination was not replaced.
+D3b world-save-transaction RESULT PASS
+D3b world-save-preflight RESULT PASS
+D3b pose-parent RESULT PASS (coordinator not installed)
+D3b pose-math RESULT PASS (coordinator not installed)
+D3b collider-transform RESULT PASS (authoring/coordinator not installed)
+[New Thread 0x7ffff76a66c0 (LWP 287128)]
+[New Thread 0x7ffff5ea36c0 (LWP 287129)]
+[New Thread 0x7ffff4ea16c0 (LWP 287130)]
+[New Thread 0x7ffff46a06c0 (LWP 287131)]
+[New Thread 0x7ffff449f6c0 (LWP 287132)]
+[New Thread 0x7ffff429e6c0 (LWP 287133)]
+[New Thread 0x7fffcffff6c0 (LWP 287134)]
+D3b body-motion RESULT PASS (coordinator not installed)
+D3b step-phases RESULT PASS (coordinator not installed)
+D3b facade-motion RESULT PASS (coordinator not installed)
+D3b follower-wake RESULT PASS (coordinator not installed)
+D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b native-rigid-membership RESULT PASS
+D3b destroyed-transient RESULT PASS
+D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+D3b point-forces RESULT PASS
+D3b ray-all RESULT PASS
+D3b joint-controls RESULT PASS
+D3b slider-axes RESULT PASS
+D3b fixed-frames RESULT PASS
+D3b live-sensor RESULT PASS
+D3b combine-rules RESULT PASS
+D3b live-materials RESULT PASS
+D3b live-continuous RESULT PASS
+D3b live-sleep-policy RESULT PASS
+D3b live-mass RESULT PASS
+D3b live-rotation-lock RESULT PASS
+D3b live-damping RESULT PASS
+D3b live-gravity-scale RESULT PASS
+D3b live-filters RESULT PASS
+D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).
+D3b planar motion transition ABI checks executed (coordinator not installed).
+D3b swept pair-event ABI checks executed.
+D3b authored-data RESULT PASS
+D3b body-preparation RESULT PASS (synchronizer/coordinator not installed)
+D3b body-creation RESULT PASS (synchronizer/coordinator not installed)
+[error] 2D physics body synchronization/teardown failed (ProviderFailure); world step withheld, ownership retained for retry.
+[error] 2D physics body synchronization/teardown failed (WorldChanged); retiring world.
+[error] 2D physics joint synchronization/teardown failed (ProviderFailure); world step withheld, ownership retained for retry.
+D3b body-geometry RESULT PASS
+D3b body-live-settings RESULT PASS
+D3b body-ownership RESULT PASS (automatic creation/coordinator pending)
+D3b joint-preparation RESULT PASS (synchronizer/coordinator not installed)
+D3b joint-creation RESULT PASS (synchronizer/coordinator not installed)
+[error] 2D physics joint synchronization/teardown failed (WorldChanged); retiring world.
+D3b joint-geometry RESULT PASS
+D3b joint-live-controls RESULT PASS
+D3b joint-ownership RESULT PASS (automatic synchronization/pose coordinator pending)
+D3b joint-resolution RESULT PASS (automatic synchronization/ownership pending)
+D3b contact-assignments RESULT PASS
+D3b binding-generation RESULT PASS
+D3b body-identity RESULT PASS (authored synchronizer not installed)
+D3b contact-validation RESULT PASS
+D3b contact-state RESULT PASS
+[error] 2D physics backend 'Missing2D' is unavailable; this scene has no 2D world. The project setting is retained.
+D3a tick30 y=1.763532
+D3a tick240 y=0.249930 enter=1 exit=1 peerY=7.000000
+D3a RESULT PASS
+
+Thread 1 "TallowLauncher" received signal SIGSEGV, Segmentation fault.
+0x00007ffff781a7ad in unlink_chunk.isra () from /lib64/libc.so.6
+#0  0x00007ffff781a7ad in unlink_chunk.isra () from /lib64/libc.so.6
+#1  0x00007ffff781a8e8 in _int_free_create_chunk () from /lib64/libc.so.6
+#2  0x00007ffff781ba76 in _int_free_merge_chunk () from /lib64/libc.so.6
+#3  0x00007ffff781bbd4 in _int_free_chunk () from /lib64/libc.so.6
+#4  0x0000000000774e55 in bf::Tallow::AssetLoader::__BfStaticDtor () at /home/zerker24/GitWorktrees/tallow-dev/Engine/src/Assets/AssetLoader.bf:83
+#5  0x0000000001264e42 in BfCallAllStaticDtors ()
+#6  0x00000000012654b6 in main ()

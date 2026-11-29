@@ -50,9 +50,26 @@ static class SceneFormat
 	public static bool Accept(StringView text, out int32 major)
 	{
 		let error = Read(text, out major);
-		if (error == .None) return true;
-		Log.Error(scope $"Scene/prefab format rejected ({error}). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.");
-		return false;
+		if (error != .None)
+		{
+			Log.Error(scope $"Scene/prefab format rejected ({error}). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.");
+			return false;
+		}
+		let migrationError = scope String();
+		if (!SceneMigrations.Validate(SceneMigrations.DocumentRevision(major), migrationError))
+		{
+			Log.Error(migrationError);
+			return false;
+		}
+		return true;
+	}
+
+	/// The data revision a serialized document declares. The format-1 envelope is
+	/// revision 1; unversioned legacy content is revision 0.
+	public static uint32 DataRevision(StringView text)
+	{
+		if (Read(text, var major) != .None) return 0;
+		return SceneMigrations.DocumentRevision(major);
 	}
 
 	public static void Write(Scene scene, String text)

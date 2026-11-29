@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace Tallow.ManagedBuild;
 
@@ -48,5 +49,55 @@ internal static class EngineDataVersion
     {
         string path = Path.Combine(project, "project.tallow");
         if (File.Exists(path)) Accept(File.ReadAllText(path));
+    }
+
+    /// <summary>The data revision the selected engine root implements: a source checkout states it in
+    /// EngineDataVersion.bf; a package states optional data_revision in tallow-version.json (missing is zero).</summary>
+    public static uint EngineRevision(string engineRoot)
+    {
+        string source = Path.Combine(engineRoot, "Engine", "src", "Core", "EngineDataVersion.bf");
+        if (File.Exists(source))
+        {
+            string text = File.ReadAllText(source);
+            int at = text.IndexOf("const uint32 Current", StringComparison.Ordinal);
+            int equals = at < 0 ? -1 : text.IndexOf('=', at);
+            int end = equals < 0 ? -1 : text.IndexOf(';', equals);
+            if (equals < 0 || end < 0)
+                return 0;
+            string value = text[(equals + 1)..end].Trim();
+            return uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out uint revision) ? revision : 0;
+        }
+        string manifest = Path.Combine(engineRoot, "tallow-version.json");
+        if (!File.Exists(manifest))
+            return 0;
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(manifest));
+        return document.RootElement.TryGetProperty("data_revision", out var key) && key.TryGetUInt32(out uint parsed) ? parsed : 0;
+    }
+
+    /// <summary>Refuses a selected engine root that does not implement the project's data revision.</summary>
+    public static void AttestEngine(string engineRoot, uint minimum)
+    {
+        if (minimum == 0)
+            return;
+        uint supported = EngineRevision(engineRoot);
+        if (supported < minimum)
+            throw new ArgumentException($"The selected engine {engineRoot} supports data revision {supported}; this project needs {minimum}. " +
+                "Use a matching engine build.");
+    }
+
+    /// <summary>Refuses a source checkout's precompiled player that was built before the revision-defining source.
+    /// A package's manifest already covers the player it ships; a missing player is reported by the exporter.</summary>
+    public static void AttestPlayer(string engineRoot, string player, uint minimum)
+    {
+        if (minimum == 0 || !File.Exists(player))
+            return;
+        string source = Path.Combine(engineRoot, "Engine", "src", "Core", "EngineDataVersion.bf");
+        if (!File.Exists(source))
+            return;
+        string log = player + ".build.txt";
+        if (!File.Exists(log))
+            throw new ArgumentException($"The precompiled player {player} has no build log; rebuild the Player workspace before exporting for data revision {minimum}.");
+        if (File.GetLastWriteTimeUtc(log) < File.GetLastWriteTimeUtc(source))
+            throw new ArgumentException($"The precompiled player {player} predates this engine's data revision {minimum}; rebuild the Player workspace before exporting.");
     }
 }

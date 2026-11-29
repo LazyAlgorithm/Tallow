@@ -13,13 +13,20 @@ static class ProjectDataVersionTest
 		let dir = scope $"{Path.GetTempPath(.. scope .())}tallow-d3b-project-version-{(uint32)Internal.GetTickCountMicro()}";
 		Directory.CreateDirectory(dir).IgnoreError();
 		let file = scope $"{dir}/project.tallow";
-		defer { File.Delete(file).IgnoreError(); Directory.Delete(dir).IgnoreError(); }
+		defer
+		{
+			ProjectMetadata.Unbind();
+			File.Delete(file).IgnoreError();
+			Directory.Delete(dir).IgnoreError();
+		}
 		let engine = scope String();
 		ProjectGenerator.FindEngineRoot(engine);
 		let text = scope $"minimumEngineDataVersion = 1\nname = VersionProbe\nengine = {engine}\n";
 		File.WriteAllText(file, text).IgnoreError();
 		let project = scope Project();
 		if (!project.Load(dir) || project.MinimumEngineDataVersion != 1) failed++;
+		// Loading binds the document later scene/prefab saves publish revisions to.
+		if (!ProjectMetadata.Bound || ProjectMetadata.Published != 1) failed++;
 		project.Name.Set("SavedProbe");
 		project.MinimumEngineDataVersion = 0; // A settings edit cannot lower an existing requirement.
 		project.Save();

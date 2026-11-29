@@ -1,5 +1,10 @@
 # D3b checkpoint: minimum engine data revision gate
 
+> Follow-up: [minimum activation](minimum-activation.md) (D3b1c) adds automatic
+> activation on scene/prefab/streamed saves, atomic project metadata publication,
+> selected-engine/player attestation and the shared ordered migration gate. This
+> checkpoint's floor propagation, grammar and refusal behavior are unchanged.
+
 Verified portion, 2026-11-27. **D3b remains open.** Resumes clean registered
 `feature/2d-suite` at `de37fb0b4ac11b124162b1f70f2c0d0881e5578e`, the
 [slider-axes checkpoint](slider-axes.md). Read the Desktop roadmap, source

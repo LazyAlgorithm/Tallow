@@ -135,6 +135,8 @@ class Project
 		Path.Replace('\\', '/');
 		while (Path.EndsWith('/') && Path.Length > 1)
 			Path.RemoveFromEnd(1);
+		// A failed load must not leave a previous project bound for saves.
+		ProjectMetadata.Unbind();
 		let text = scope String();
 		if (File.ReadAllText(scope $"{Path}/project.tallow" , text) case .Err)
 			return false;
@@ -188,7 +190,12 @@ class Project
 			}
 		}
 		if (!Name.IsEmpty)
+		{
 			RelocateEngine();
+			// Scene/prefab saves may need to publish a higher data revision before
+			// writing new semantics; they do that against this bound document.
+			ProjectMetadata.Bind(Path, MinimumEngineDataVersion);
+		}
 		return !Name.IsEmpty;
 	}
 
@@ -266,7 +273,10 @@ class Project
 			text.AppendF("scriptReload = {}\n", ReloadMode.ToString(.. scope .()));
 		if (ReloadMethodsInEdit)
 			text.Append("reloadMethodsInEdit = 1\n");
-		File.WriteAllText(scope $"{Path}/project.tallow" , text).IgnoreError();
+		// Project metadata is published atomically: a failed replacement leaves the
+		// previous settings document intact, never a truncated one.
+		if (AtomicFile.Write(scope $"{Path}/project.tallow", text, "project settings"))
+			ProjectMetadata.Bind(Path, MinimumEngineDataVersion);
 	}
 
 	/// Path of the executable BeefBuild produces for this project.

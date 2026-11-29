@@ -230,6 +230,10 @@ internal static class Exporter
         // A project copied from another machine names an engine folder that is not here: use the engine this tool belongs to.
         if (!Directory.Exists(Path.Combine(engine, "Engine", "src")))
             engine = ToolEngine();
+        // Attest the selected engine root (and the player it carries) before staging
+        // content whose data revision it does not implement.
+        try { EngineDataVersion.AttestEngine(engine, minimumDataVersion); }
+        catch (ArgumentException error) { throw new ExportException(error.Message, true); }
         if (BeefProject(project))
             throw new ExportException("This project has Beef gameplay scripts. This Tallow exports C# games only: convert the scripts to C#, " +
                 "or build the project with an older Tallow.", true);
@@ -288,6 +292,11 @@ internal static class Exporter
         bool bundle = !options.NoBundleDotNet && settings.Get("bundleDotNet", "1") != "0";
 
         string? player = web || android || ios ? null : Player(engine, options.Config, target);
+        if (player != null)
+        {
+            try { EngineDataVersion.AttestPlayer(engine, player, minimumDataVersion); }
+            catch (ArgumentException error) { throw new ExportException(error.Message, true); }
+        }
         // Nothing changed since the last build of this target? The game is already there: skip all of it. (Web,
         // Android and iOS have their own hosts and build files, so their exports always run.)
         string exportCache = Path.Combine(ExportCache.Root(project, target, options.Config), "export");

@@ -401,6 +401,21 @@ class WorldStreamer
 			Log.Error(scope $"Streamed world save failed: could not create cell folder {folder}.");
 			return false;
 		}
+		// Activate the project's data revision for every document this save writes
+		// before any destination changes; a failed transaction restores the floor.
+		uint32 revision = SceneFormat.DataRevision(text);
+		for (let (key, cellText) in prepared)
+		{
+			let cellRevision = SceneFormat.DataRevision(cellText);
+			if (cellRevision > revision) revision = cellRevision;
+		}
+		let activationError = scope String();
+		uint32 previous = 0;
+		if (!ProjectMetadata.Activate(revision, out previous, activationError))
+		{
+			Log.Error(activationError);
+			return false;
+		}
 		// Every destination this save can change is retained before the first write.
 		let tx = new WorldSaveTransaction(path, folder);
 		tx.Add(path);
@@ -416,9 +431,19 @@ class WorldStreamer
 			tx.Add(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell");
 			tx.Add(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh");
 		}
-		if (!tx.Begin()) { delete tx; return false; }
 		bool published = false;
-		defer { if (!published) tx.Rollback(); delete tx; }
+		defer
+		{
+			if (!published)
+			{
+				let rollbackError = scope String();
+				if (!ProjectMetadata.Restore(previous, rollbackError)) Log.Error(rollbackError);
+				tx.Rollback();
+			}
+			delete tx;
+		}
+
+		if (!tx.Begin()) return false;
 
 		if (Directory.CreateDirectory(folder) case .Err)
 		{

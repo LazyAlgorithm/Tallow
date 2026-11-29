@@ -15,7 +15,19 @@ static class Prefab
 		if (!SceneFormat.CanOverwrite(path)) return false;
 		let text = scope String();
 		SceneSerializer.SaveObjectTree(root, text);
-		if (!SceneDocumentFile.Write(path, text)) return false;
+		let activationError = scope String();
+		uint32 previous = 0;
+		if (!ProjectMetadata.Activate(SceneFormat.DataRevision(text), out previous, activationError))
+		{
+			Log.Error(activationError);
+			return false;
+		}
+		if (!SceneDocumentFile.Write(path, text))
+		{
+			let rollbackError = scope String();
+			if (!ProjectMetadata.Restore(previous, rollbackError)) Log.Error(rollbackError);
+			return false;
+		}
 		ClearCache();
 		return true;
 	}
