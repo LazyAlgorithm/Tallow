@@ -67,6 +67,9 @@ class WorldStreamer
 	Dictionary<int64, CellLoad> mLoading = new .() ~ DeleteDictionaryAndValues!(_);
 	/// The stand-in object shown for each cell that is not loaded, by id (the scene may have been reloaded since).
 	Dictionary<int64, uint32> mStandIns = new .() ~ delete _;
+	/// Cells whose stand-in geometry was baked through a folder pose that has since
+	/// changed: shown from authoritative text until the next save regenerates the files.
+	HashSet<int64> mStalePreviews = new .() ~ delete _;
 	bool mPrimed;
 
 	/// The floating origin's offset: a position in the scene plus Origin is where it is in the world as saved.
@@ -211,6 +214,7 @@ class WorldStreamer
 			delete load;
 		mLoading.Clear();
 		mStandIns.Clear();
+		mStalePreviews.Clear();
 		mFolder.Clear();
 		Origin = .Zero;
 		mPrimed = false;
@@ -294,31 +298,63 @@ class WorldStreamer
 
 		// Freeze all authoritative text before any destination IO. Merging through
 		// LoadNow would activate scripts/bodies and consume held edits on a failed save.
-		let prepared = new Dictionary<int64, String>();
+		// Offline documents are also regrouped by the cell each unit now occupies through
+		// moved always-loaded folders; that projection never activates anything.
 		let offline = new Dictionary<int64, String>();
-		defer { DeleteDictionaryAndValues!(prepared); DeleteDictionaryAndValues!(offline); }
-		let keys = scope HashSet<int64>();
-		for (let key in mCells) keys.Add(key);
-		for (let key in mHeld.Keys) keys.Add(key);
-		for (let key in groups.Keys) keys.Add(key);
-		for (let key in keys)
+		let write = new HashSet<int64>();
+		defer { DeleteDictionaryAndValues!(offline); delete write; }
+		let offlineKeys = scope HashSet<int64>();
+		for (let key in mCells) offlineKeys.Add(key);
+		for (let key in mHeld.Keys) offlineKeys.Add(key);
+		for (let key in offlineKeys)
 		{
-			if (mLoaded.Contains(key) && !groups.ContainsKey(key)) continue;
-			let cellText = new String();
-			prepared[key] = cellText;
-			if (!mLoaded.Contains(key) && (mCells.Contains(key) || mHeld.ContainsKey(key)))
+			// A loaded cell's objects are in the scene, not in an offline source.
+			if (mLoaded.Contains(key)) continue;
+			let fromHeld = mHeld.ContainsKey(key);
+			let sourceText = scope String();
+			if (fromHeld) sourceText.Set(mHeld[key]);
+			else if (AssetPack.ReadAllText(CellFile(key, .. scope .()), sourceText) case .Err)
 			{
-				if (mHeld.TryGetValue(key, let held)) cellText.Set(held);
-				else if (AssetPack.ReadAllText(CellFile(key, .. scope .()), cellText) case .Err)
+				Log.Error("Streamed world save failed: could not prepare an offline cell.");
+				return false;
+			}
+			if (!SceneSerializer.CanLoadCell(scene, sourceText)) return false;
+			let parts = new Dictionary<int64, String>();
+			if (!ReassignOffline(scene, key, sourceText, parts))
+			{
+				DeleteDictionaryAndValues!(parts);
+				return false;
+			}
+			for (let (newKey, part) in parts)
+			{
+				if (!offline.TryGetValue(newKey, var destination)) offline[newKey] = destination = new String();
+				if (!AppendCellText(destination, part))
 				{
-					Log.Error("Streamed world save failed: could not prepare an offline cell.");
+					DeleteDictionaryAndValues!(parts);
 					return false;
 				}
-				if (!SceneSerializer.CanLoadCell(scene, cellText)) return false;
-				// Only these objects may be activated later: the moved objects already
-				// exist in the live scene. Preserve the offline fragment until that load.
-				if (groups.ContainsKey(key)) offline[key] = new String(cellText);
+				// Unchanged in-place disk sources are not rewritten. A held source,
+				// Save As and any reassigned or live-merged destination are.
+				if (newKey != key || fromHeld || folder != mFolder || groups.ContainsKey(newKey))
+					write.Add(newKey);
 			}
+			DeleteDictionaryAndValues!(parts);
+		}
+		// A live-only cell whose offline residents moved away is still rewritten.
+		for (let key in groups.Keys) write.Add(key);
+
+		// The complete per-cell text: offline residents plus the live units now in it.
+		let prepared = new Dictionary<int64, String>();
+		defer { DeleteDictionaryAndValues!(prepared); }
+		let cells = scope HashSet<int64>();
+		let contentKeys = scope HashSet<int64>();
+		for (let key in groups.Keys) contentKeys.Add(key);
+		for (let key in offline.Keys) contentKeys.Add(key);
+		for (let key in contentKeys)
+		{
+			let cellText = new String();
+			prepared[key] = cellText;
+			if (offline.TryGetValue(key, let fragment)) cellText.Set(fragment);
 			if (groups.TryGetValue(key, let list))
 			{
 				let liveText = scope String();
@@ -326,14 +362,33 @@ class WorldStreamer
 				SceneSerializer.SaveObjects(list, liveText, Origin);
 				if (!AppendCellText(cellText, liveText)) return false;
 			}
+			if (cellText.IsEmpty)
+			{
+				prepared.Remove(key);
+				delete cellText;
+				continue;
+			}
+			cells.Add(key);
 		}
 
-		// Loaded cells left empty: their files go.
+		// Cells whose content moved away (or whose live units left) go.
 		let emptied = scope List<int64>();
-		for (let key in mLoaded)
-			if (!groups.ContainsKey(key)) emptied.Add(key);
-		let cells = scope HashSet<int64>();
-		for (let key in prepared.Keys) cells.Add(key);
+		let known = scope HashSet<int64>();
+		for (let key in mCells) known.Add(key);
+		for (let key in mHeld.Keys) known.Add(key);
+		for (let key in mLoaded) known.Add(key);
+		for (let key in known)
+			if (!prepared.ContainsKey(key)) emptied.Add(key);
+		// Reassigned destinations may be files this world does not know about yet.
+		for (let key in write)
+		{
+			let destination = scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell";
+			if (Directory.Exists(destination) || !SceneFormat.CanOverwrite(destination))
+			{
+				Log.Error(scope $"Streamed world save refused: could not accept cell destination {destination}.");
+				return false;
+			}
+		}
 
 		// The main document is immutable too: build it before the transaction starts.
 		SceneSerializer.SaveExcept(scene, skip, text, Origin);
@@ -352,7 +407,7 @@ class WorldStreamer
 		for (let (key, cellText) in prepared)
 		{
 			// Unchanged disk-only sources are not written for an in-place save.
-			if (groups.ContainsKey(key) || mHeld.ContainsKey(key) || folder != mFolder)
+			if (write.Contains(key))
 				tx.Add(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell");
 			tx.Add(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh");
 		}
@@ -373,7 +428,7 @@ class WorldStreamer
 		for (let (key, cellText) in prepared)
 		{
 			// Unchanged disk-only sources need not be writable for an in-place save.
-			if (groups.ContainsKey(key) || mHeld.ContainsKey(key) || folder != mFolder)
+			if (write.Contains(key))
 				if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", cellText)) return false;
 			let standIn = scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh";
 			if (groups.TryGetValue(key, let list) && !offline.ContainsKey(key))
@@ -395,18 +450,144 @@ class WorldStreamer
 		// text and the old source folder so a retry can still locate unloaded cells.
 		for (let key in mCells) HideStandIn(scene, key);
 		mFolder.Set(folder);
+		mLoaded.Clear();
 		for (let key in groups.Keys)
 			if (!offline.ContainsKey(key)) mLoaded.Add(key);
-		for (let key in emptied) mLoaded.Remove(key);
 		for (let held in mHeld.Values) delete held;
 		mHeld.Clear();
-		for (let (key, source) in offline)
-		{
-			mHeld[key] = new String(source);
+		// Only a partial cell keeps its offline residents after publication; the
+		// disk documents of the others are authoritative again.
+		for (let (key, fragment) in offline)
+			if (groups.ContainsKey(key))
+				mHeld[key] = new String(fragment);
+		// A pending read captured text that publication superseded or removed.
+		for (let key in write)
 			if (mLoading.GetAndRemove(key) case .Ok(let pending)) delete pending.value;
-		}
+		for (let key in emptied)
+			if (mLoading.GetAndRemove(key) case .Ok(let pending)) delete pending.value;
 		mCells.Clear();
 		for (let key in cells) mCells.Add(key);
+		mStalePreviews.Clear();
+		return true;
+	}
+
+	/// Regroups one offline cell document by the cell each of its units now occupies,
+	/// projecting external always-loaded folder ancestors without activating anything.
+	/// A document without external parents cannot move through a folder, and text the
+	/// projection cannot reach keeps its own cell; both keep their exact source text.
+	bool ReassignOffline(Scene scene, int64 sourceKey, StringView text, Dictionary<int64, String> parts)
+	{
+		if (!SceneFormat.Accept(text, var major)) return false;
+		let tokens = scope List<StringView>();
+		let storage = scope List<String>();
+		defer { for (let value in storage) delete value; }
+		let blocks = new Dictionary<uint32, String>();
+		defer { DeleteDictionaryAndValues!(blocks); }
+		let order = scope List<uint32>();
+		let parents = scope Dictionary<uint32, uint32>();
+		let declared = scope HashSet<uint32>();
+		uint32 current = 0;
+		bool inObjects = false;
+		for (let rawLine in text.Split('\n'))
+		{
+			tokens.Clear();
+			SceneSerializer.Tokenize(rawLine, tokens, storage);
+			if (tokens.Count > 0 && tokens[0] == "object")
+			{
+				if (tokens.Count < 4) return false;
+				uint32 id = 0, parent = 0;
+				if (uint32.Parse(tokens[1]) case .Ok(let parsedId)) id = parsedId;
+				else return false;
+				if (id == 0) return false;
+				if (uint32.Parse(tokens[3]) case .Ok(let parsedParent)) parent = parsedParent;
+				else return false;
+				if (blocks.ContainsKey(id)) return false;
+				let block = new String();
+				blocks[id] = block;
+				order.Add(id);
+				parents[id] = parent;
+				declared.Add(id);
+				block.Append(rawLine);
+				block.Append('\n');
+				current = id;
+				inObjects = true;
+			}
+			// Lines before the first object (format and cell headers) are rebuilt per
+			// destination, so they are not copied into a unit block.
+			else if (inObjects)
+			{
+				blocks[current].Append(rawLine);
+				blocks[current].Append('\n');
+			}
+		}
+		bool external = false;
+		for (let parent in parents.Values)
+			if (parent != 0 && !declared.Contains(parent)) external = true;
+		if (!external)
+		{
+			parts[sourceKey] = new String(text);
+			return true;
+		}
+		// Cell roots use canonical world coordinates, independent of Origin; the
+		// copied folders carry the same canonical pose the save projects through.
+		let snapshot = scope Scene();
+		CopyStandInFolders(scene, snapshot);
+		if (!SceneSerializer.CanLoadCell(snapshot, text) || !SceneSerializer.LoadStandInObjects(snapshot, text)) return false;
+		let units = scope List<GameObject>();
+		Units(snapshot, units);
+		let size = scene.Environment.streamCellSize;
+		let unitKeys = scope Dictionary<uint32, int64>();
+		bool moved = false;
+		for (let unit in units)
+		{
+			let position = unit.Transform.Position;
+			let key = Key((int32)Math.Floor(position.x / size), (int32)Math.Floor(position.z / size));
+			unitKeys[unit.Id] = key;
+			moved |= key != sourceKey;
+		}
+		if (!moved)
+		{
+			parts[sourceKey] = new String(text);
+			return true;
+		}
+		let children = new Dictionary<uint32, List<uint32>>();
+		defer { DeleteDictionaryAndValues!(children); }
+		for (let id in order)
+		{
+			let parent = parents[id];
+			if (parent == 0 || !declared.Contains(parent)) continue;
+			if (!children.TryGetValue(parent, var list)) children[parent] = list = new .();
+			list.Add(id);
+		}
+		void AppendTree(uint32 id, String destination)
+		{
+			destination.Append(blocks[id]);
+			if (children.TryGetValue(id, let list))
+				for (let child in list) AppendTree(child, destination);
+		}
+		let assigned = scope HashSet<uint32>();
+		for (let unit in units)
+		{
+			let key = unitKeys[unit.Id];
+			if (!parts.TryGetValue(key, var destination))
+			{
+				parts[key] = destination = new String();
+				if (major == 1) destination.Append("format 1 0\n");
+				destination.AppendF("cell {} {}\n", KeyX(key), KeyZ(key));
+			}
+			AppendTree(unit.Id, destination);
+			assigned.Add(unit.Id);
+		}
+		// A root the projection did not reach (a cell holding objects that no longer
+		// stream, for example) keeps the whole document in its saved cell.
+		for (let id in order)
+		{
+			if (parents[id] != 0 && declared.Contains(parents[id])) continue;
+			if (assigned.Contains(id)) continue;
+			DeleteDictionaryAndValues!(parts);
+			parts[sourceKey] = new String(text);
+			return true;
+		}
 		return true;
 	}
 
@@ -784,27 +965,57 @@ class WorldStreamer
 		}
 	}
 
+	/// An always-loaded folder moved: the cell each offline resident belongs to may have
+	/// changed and stand-ins baked through its old pose are wrong. Drops the cached
+	/// previews and rebuilds the visible ones now from current folder poses and
+	/// authoritative held/disk text, without activating anything or writing a file.
+	/// The next successful save reassigns the cells and regenerates the stand-in files.
+	public void InvalidatePreviews(Scene scene)
+	{
+		let visible = scope List<int64>();
+		for (let key in mStandIns.Keys) visible.Add(key);
+		for (let key in mCells) mStalePreviews.Add(key);
+		for (let key in mHeld.Keys) mStalePreviews.Add(key);
+		for (let key in visible)
+		{
+			HideStandIn(scene, key);
+			ShowStandIn(scene, key);
+		}
+	}
+
 	void ShowStandIn(Scene scene, int64 key)
 	{
 		if (mStandIns.TryGetValue(key, let id) && scene.FindById(id) != null)
 			return;
 		let file = StandInFile(key, .. scope .());
 		let offlineMesh = scope EditMesh();
-		bool partial = false;
+		bool project = mStalePreviews.Contains(key);
+		String text = null;
 		if (mHeld.TryGetValue(key, let held))
 		{
 			let live = scope List<GameObject>(); UnitsIn(scene, key, live);
-			partial = !live.IsEmpty;
 			// The saved mesh contains the whole cell; live newcomers already draw.
 			// Use only offline geometry, owned by the normal transient ModelMesh.
-			if (partial && (!ProjectStandIn(scene, held, offlineMesh) || offlineMesh.faces.IsEmpty)) return;
+			if (!live.IsEmpty) project = true;
+			if (project) text = held;
 		}
-		if (!partial && !AssetPack.Exists(file)) return;
+		if (project)
+		{
+			if (text == null)
+			{
+				let diskText = scope String();
+				if (AssetPack.ReadAllText(CellFile(key, .. scope .()), diskText) case .Err) return;
+				if (!ProjectStandIn(scene, diskText, offlineMesh)) return;
+			}
+			else if (!ProjectStandIn(scene, text, offlineMesh)) return;
+			if (offlineMesh.faces.IsEmpty) return;
+		}
+		else if (!AssetPack.Exists(file)) return;
 		let standIn = scene.CreateGameObject(scope $"Stand-in {KeyX(key)},{KeyZ(key)}");
 		standIn.Transient = true;
 		standIn.Transform.Position = -Origin;
 		let renderer = standIn.AddComponent<MeshRenderer>();
-		if (partial) standIn.AddComponent<ModelMesh>().Set(offlineMesh);
+		if (project) standIn.AddComponent<ModelMesh>().Set(offlineMesh);
 		else renderer.mesh.Set(Assets.MakeRelative(file, .. scope .()));
 		renderer.flatShading = false;
 		renderer.castShadows = false;
@@ -868,6 +1079,7 @@ class WorldStreamer
 			delete load;
 		mLoading.Clear();
 		mStandIns.Clear();
+		mStalePreviews.Clear();
 		Origin = state.origin;
 		mPrimed = false;
 	}

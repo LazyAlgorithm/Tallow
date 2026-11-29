@@ -691,23 +691,27 @@ extension EditorApp
 		var position = transform.LocalPosition;
 		var euler = transform.LocalEulerAngles;
 		var scale = transform.LocalScale;
+		bool folder = transform.GameObject.IsFolder;
 		BeginProperty("Position");
 		if (DrawVector3("pos", ref position, 0.05f))
 		{
 			transform.LocalPosition = position;
 			MarkDirty();
+			if (folder) StreamingFolderMoved();
 		}
 		BeginProperty("Rotation");
 		if (DrawVector3("rot", ref euler, 0.5f))
 		{
 			transform.LocalEulerAngles = euler;
 			MarkDirty();
+			if (folder) StreamingFolderMoved();
 		}
 		BeginProperty("Scale");
 		if (DrawVector3("scl", ref scale, 0.02f))
 		{
 			transform.LocalScale = scale;
 			MarkDirty();
+			if (folder) StreamingFolderMoved();
 		}
 		ImGui.EndTable();
 	}

@@ -872,33 +872,38 @@ static class WorldSavePreflightTest
 			scene.Environment.streamLoadRadius = 40; scene.Environment.floatingOrigin = 0;
 			let resident = scene.CreateGameObject("Changed resident");
 			resident.Transform.Position = .(1,2,1); resident.AddComponent<Rigidbody>();
+			resident.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
 			let id = resident.Id;
 			let path = scope $"{dir}/source-change-{mode}.tscene";
 			Check(SceneSerializer.SaveToFile(scene, path), "save source-change fixture");
 			let stream = WorldStreaming.Of(scene); let key = WorldStreamer.Key(0,0);
 			let file = stream.CellFile(key, .. scope .());
+			let meshPath = scope $"{dir}/source-change-{mode}.tmesh";
+			WriteMesh(meshPath);
 			let original = scope String(); File.ReadAllText(file, original).IgnoreError();
+			// A real model reference keeps completion waiting for actual decoding and adoption.
+			original.Replace("builtin:cube", meshPath);
+			Write(file, original);
 			resident.Transform.Position = .(1,9,1);
 			let units = scope List<GameObject>(); units.Add(resident);
 			let latest = scope String("cell 0 0\n"); SceneSerializer.SaveObjects(units, latest);
+			latest.Replace("builtin:cube", meshPath);
 			Check(original.Length == latest.Length && original != latest, "edit changes pose without changing file size");
 			stream.Unload(scene, key, false);
 			let fromHeld = mode == 3 || mode == 5;
 			if (fromHeld) stream.[Friend]mHeld[key] = new String(original);
 			let load = new CellLoad(file, fromHeld ? stream.[Friend]mHeld[key] : null);
-			load.[Friend]mThread?.Join();
-			Check(load.Text == original && !load.Failed, "real request captured original source");
-			// Use the normal Batch readiness gate without scheduling GPU work in headless tests.
-			load.[Friend]mBatch = new .();
-			let dependency = new AssetLoader.Job(); dependency.waiting = 1;
-			load.[Friend]mBatch.AddJob(dependency);
+			Check(ReadFinished(load) && load.Text == original && !load.Failed, "real request captured original source");
 			stream.[Friend]mLoading[key] = load;
 			let source = scene.CreateGameObject("Change source"); source.Transient = true;
 			source.AddComponent<StreamingSource>();
 			stream.[Friend]mPrimed = true;
-			let added = stream.CellsAdded; let removed = stream.CellsRemoved; let nextId = scene.NextId;
+			let added = stream.CellsAdded; let removed = stream.CellsRemoved;
 			stream.Update(scene);
-			Check(stream.Loading && scene.FindById(id) == null, "dependency wait defers activation");
+			Check(stream.Loading && load.[Friend]mBatch != null && !load.[Friend]mBatch.IsDone && scene.FindById(id) == null,
+				"real model adoption defers activation");
+			// Showing the stand-in is not activation; comparisons start after it.
+			let nextId = scene.NextId;
 			switch (mode)
 			{
 			case 0: Write(file, latest);
@@ -910,7 +915,14 @@ static class WorldSavePreflightTest
 				if (stream.[Friend]mHeld.GetAndRemove(key) case .Ok(let held)) delete held.value;
 				Write(file, latest);
 			}
-			dependency.adopted = true;
+			// Decode and adopt the real model; only then may completion compare sources.
+			for (int attempt < 2000)
+			{
+				AssetLoader.Update();
+				if (load.[Friend]mBatch.IsDone) break;
+				System.Threading.Thread.Sleep(1);
+			}
+			Check(load.[Friend]mBatch.IsDone, "real model batch completed");
 			stream.Update(scene);
 			Check(!stream.Loading && !stream.Loaded.Contains(key) && scene.FindById(id) == null &&
 				scene.Components<Rigidbody>(.. scope .()).IsEmpty && scene.NextId == nextId &&
@@ -935,8 +947,304 @@ static class WorldSavePreflightTest
 			stream.Update(scene);
 			Check(stream.CellsAdded == added + 1 && scene.Components<Rigidbody>(.. scope .()).Count == 1,
 				"source-change retry is idempotent");
+			// Release the real model's cache entry while the asset statics are alive.
+			Assets.Forget(meshPath);
 		}
 		Console.WriteLine(scope $"D3b source-changes RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
+	/// A real model the asset loader decodes on its own thread.
+	static void WriteMesh(StringView file)
+	{
+		let edit = scope EditMesh();
+		let a = edit.AddVertex(.Zero);
+		let b = edit.AddVertex(.(1,0,0));
+		let c = edit.AddVertex(.(0,1,0));
+		edit.AddFace(a, b, c);
+		let text = scope String();
+		edit.Write(text);
+		Write(file, text);
+	}
+
+	/// Current preview geometry of a cell: owned ModelMesh when it was projected, else
+	/// the stand-in file a save baked.
+	static void StandInVertices(Scene scene, WorldStreamer stream, int64 key, List<Vector3> into)
+	{
+		if (stream.[Friend]mStandIns.TryGetValue(key, let standInId))
+		{
+			let standIn = scene.FindById(standInId);
+			if (standIn != null)
+			{
+				let model = standIn.GetComponent<ModelMesh>();
+				if (model)
+					for (let position in model.Edit.positions)
+						into.Add(position);
+			}
+		}
+		if (!into.IsEmpty) return;
+		let text = scope String();
+		File.ReadAllText(stream.StandInFile(key, .. scope .()), text).IgnoreError();
+		let edit = scope EditMesh();
+		if (!edit.Read(text)) return;
+		for (let position in edit.positions)
+			into.Add(position);
+	}
+
+	/// Waits for a CellLoad's read thread without joining it twice (its destructor
+	/// joins once; a reused pthread id must not be joined again after a new batch
+	/// started the asset threads).
+	static bool ReadFinished(CellLoad load)
+	{
+		for (int attempt < 2000)
+		{
+			if (load.[Friend]mRead) return true;
+			System.Threading.Thread.Sleep(1);
+		}
+		return false;
+	}
+
+	/// Advances streaming until the cell's background request has built its real
+	/// asset batch but not had it adopted (so completion is genuinely pending).
+	static bool PendingCellLoad(WorldStreamer stream, Scene scene, int64 key)
+	{
+		for (int attempt < 2000)
+		{
+			stream.Update(scene);
+			if (stream.Loading && stream.[Friend]mLoading.TryGetValue(key, let load) && load.[Friend]mBatch != null)
+				return !load.[Friend]mBatch.IsDone;
+			System.Threading.Thread.Sleep(1);
+		}
+		return false;
+	}
+
+	/// Adopts the requested cell's real assets on the main thread, as the frame loop does.
+	static bool AdoptPending(WorldStreamer stream, int64 key)
+	{
+		for (int attempt < 2000)
+		{
+			AssetLoader.Update();
+			if (!stream.[Friend]mLoading.TryGetValue(key, let load) || load.[Friend]mBatch == null)
+				return false;
+			if (load.[Friend]mBatch.IsDone)
+				return true;
+			System.Threading.Thread.Sleep(1);
+		}
+		return false;
+	}
+
+	/// An always-loaded folder moves while its residents are offline. Their cell must be
+	/// reassigned without activation, and a visible preview must follow the new pose at
+	/// once, including a partially live cell.
+	static void OfflineReassignment(StringView dir)
+	{
+		for (int mode < 3)
+		{
+			let scene = scope Scene();
+			scene.Environment.streaming = true; scene.Environment.streamCellSize = 100;
+			let folder = scene.CreateGameObject("Moved folder"); folder.IsFolder = true;
+			folder.Transform.Position = .(10,2,10);
+			let resident = scene.CreateGameObject("Reassigned resident", folder.Transform);
+			resident.Transform.LocalPosition = .(2,3,2);
+			resident.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
+			resident.AddComponent<Rigidbody>();
+			let residentId = resident.Id;
+			let path = scope $"{dir}/reassign-{mode}.tscene";
+			Check(SceneSerializer.SaveToFile(scene, path), "save reassignment fixture");
+			let stream = WorldStreaming.Of(scene);
+			let old = WorldStreamer.Key(0,0);
+			let moved = WorldStreamer.Key(1,0);
+			let oldCell = scope String(stream.CellFile(old, .. scope .()));
+			let movedCell = scope String(stream.CellFile(moved, .. scope .()));
+			Check(File.Exists(oldCell) && !File.Exists(movedCell), "fixture begins in one cell");
+			stream.Unload(scene, old, mode != 1);
+			Check(!stream.Loaded.Contains(old) && scene.FindById(residentId) == null, "resident is offline");
+			Check(stream.IsHeld(old) == (mode != 1), "held or disk-only source");
+			uint32 newcomerId = 0;
+			if (mode == 2)
+			{
+				let newcomer = scene.CreateGameObject("Partial newcomer");
+				newcomer.Transform.Position = .(2,3,1);
+				newcomer.AddComponent<MeshRenderer>().mesh.Set("builtin:sphere");
+				newcomerId = newcomer.Id;
+			}
+			stream.ShowAllStandIns(scene);
+			Check(stream.HasStandIn(scene, old), "offline preview shown");
+			let before = scope List<Vector3>();
+			StandInVertices(scene, stream, old, before);
+			Check(before.Count > 0, "preview has geometry");
+			// The folder moves; nothing is activated and no file is written yet.
+			folder.Transform.LocalPosition += .(100,0,0);
+			stream.InvalidatePreviews(scene);
+			Check(stream.HasStandIn(scene, old), "moved folder rebuilds the visible preview");
+			let after = scope List<Vector3>();
+			StandInVertices(scene, stream, old, after);
+			Check(before.Count == after.Count && after.Count > 0, "preview topology retained");
+			float delta = 0;
+			for (int i < Math.Min(before.Count, after.Count))
+				delta = Math.Max(delta, ((after[i] - before[i]) - .(100,0,0)).Length);
+			Check(delta < 0.0001f, "preview follows the moved folder immediately");
+			Check(scene.FindById(residentId) == null && scene.Components<Rigidbody>(.. scope .()).IsEmpty,
+				"invalidation activates nothing");
+			if (mode == 2) Check(scene.FindById(newcomerId) != null, "live part of a partial cell stays live");
+			// Saving reassigns the offline residents between cell keys without activation.
+			let addedCells = stream.CellsAdded; let removedCells = stream.CellsRemoved;
+			Check(SceneSerializer.SaveToFile(scene, path), "save after folder movement");
+			Check(stream.Cells.Contains(moved) && stream.Cells.Contains(old) == (mode == 2),
+				"offline residents reassigned to the moved cell");
+			Check(scene.FindById(residentId) == null && scene.Components<Rigidbody>(.. scope .()).IsEmpty &&
+				stream.CellsAdded == addedCells && stream.CellsRemoved == removedCells, "reassignment activates nothing");
+			Check(!stream.HasStandIn(scene, old), "old preview retired after save");
+			if (mode == 2)
+			{
+				Check(stream.IsHeld(old) == false && stream.Loaded.Contains(old) && scene.FindById(newcomerId) != null,
+					"partial cell keeps its live newcomer in place");
+				let oldText = scope String(); File.ReadAllText(oldCell, oldText).IgnoreError();
+				let movedText = scope String(); File.ReadAllText(movedCell, movedText).IgnoreError();
+				Check(!oldText.Contains("Reassigned resident") && oldText.Contains("Partial newcomer") &&
+					movedText.Contains("Reassigned resident") && !movedText.Contains("Partial newcomer"),
+					"partial live and offline halves split into their current cells");
+			}
+			else
+			{
+				Check(!File.Exists(oldCell) && File.Exists(movedCell), "emptied source cell removed");
+				Check(stream.Loaded.IsEmpty && !stream.IsHeld(old) && !stream.IsHeld(moved),
+					"offline residents stay offline after reassignment");
+				let movedText = scope String(); File.ReadAllText(movedCell, movedText).IgnoreError();
+				Check(movedText.Contains("Reassigned resident"), "new cell holds the offline resident");
+			}
+			// The saved world opens with the residents in their new cell.
+			let reopened = scope Scene();
+			Check(SceneSerializer.LoadFromFile(reopened, path), "reopen reassigned world");
+			let reloaded = WorldStreaming.Of(reopened);
+			Check(reloaded.Cells.Contains(moved) && reloaded.Cells.Contains(old) == (mode == 2),
+				"main document lists the reassigned cells");
+			Check(reloaded.LoadNow(reopened, moved) && reopened.FindById(residentId)?.Transform.Position == Vector3(112,5,12) &&
+				reopened.Components<Rigidbody>(.. scope .()).Count == 1, "reassigned cell activates at the moved pose once");
+			Check(reopened.FindById(residentId)?.Transform.Parent?.GameObject.Id == folder.Id,
+				"external parent identity retained");
+			if (mode == 2)
+				Check(reloaded.LoadNow(reopened, old) && reopened.FindById(newcomerId)?.Transform.Position == Vector3(2,3,1) &&
+					reopened.Components<Rigidbody>(.. scope .()).Count == 1,
+					"live cell opens with its newcomer and no duplicate resident");
+		}
+		Console.WriteLine(scope $"D3b offline-reassignment RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
+	/// A real model keeps a background completion pending. A save that publishes new cell
+	/// text and an external writer changing the source in that window must never be
+	/// consumed by the stale request.
+	static void SourceRaces(StringView dir)
+	{
+		// A save merges a live newcomer into a cell whose request waits for a real model.
+		{
+			let scene = scope Scene();
+			scene.Environment.streaming = true; scene.Environment.streamCellSize = 100;
+			scene.Environment.streamLoadRadius = 40; scene.Environment.floatingOrigin = 0;
+			let resident = scene.CreateGameObject("Save-race resident");
+			resident.Transform.Position = .(1,2,1); resident.AddComponent<Rigidbody>();
+			resident.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
+			let id = resident.Id;
+			let path = scope $"{dir}/race-save.tscene";
+			Check(SceneSerializer.SaveToFile(scene, path), "save concurrent-save fixture");
+			let stream = WorldStreaming.Of(scene); let key = WorldStreamer.Key(0,0);
+			let file = scope String(stream.CellFile(key, .. scope .()));
+			let meshPath = scope $"{dir}/race-save.tmesh"; WriteMesh(meshPath);
+			let original = scope String(); File.ReadAllText(file, original).IgnoreError();
+			original.Replace("builtin:cube", meshPath);
+			Write(file, original);
+			stream.Unload(scene, key, false);
+			let source = scene.CreateGameObject("Save-race source"); source.Transient = true;
+			source.AddComponent<StreamingSource>();
+			stream.[Friend]mPrimed = true;
+			Check(PendingCellLoad(stream, scene, key), "waiting request holds an undecoded model");
+			// Created only now: a far live unit would be unloaded by the same Update.
+			let mover = scene.CreateGameObject("Save-race mover");
+			mover.Transform.Position = .(2,3,1);
+			mover.AddComponent<Rigidbody>();
+			Check(SceneSerializer.SaveToFile(scene, path), "concurrent save publishes the waiting cell");
+			Check(!stream.Loading && scene.FindById(id) == null, "save cancels the waiting request without activation");
+			Check(stream.IsHeld(key) && !stream.Loaded.Contains(key) && scene.FindById(mover.Id) == mover,
+				"save keeps the partial live/offline composition");
+			let added = stream.CellsAdded;
+			for (int attempt < 2000)
+			{
+				stream.Update(scene);
+				AssetLoader.Update();
+				if (stream.Loaded.Contains(key)) break;
+				System.Threading.Thread.Sleep(1);
+			}
+			Check(stream.Loaded.Contains(key) && scene.FindById(id)?.Transform.Position == Vector3(1,2,1) &&
+				scene.FindById(mover.Id) == mover && scene.Components<Rigidbody>(.. scope .()).Count == 2 &&
+				!stream.IsHeld(key) && stream.CellsAdded == added + 1, "fresh request loads the merged cell exactly once");
+			Assets.Forget(meshPath);
+		}
+		// An external writer changes the source while a real model decodes.
+		{
+			let scene = scope Scene();
+			scene.Environment.streaming = true; scene.Environment.streamCellSize = 100;
+			scene.Environment.streamLoadRadius = 40; scene.Environment.floatingOrigin = 0;
+			let resident = scene.CreateGameObject("Writer-race resident");
+			resident.Transform.Position = .(1,2,1); resident.AddComponent<Rigidbody>();
+			resident.AddComponent<MeshRenderer>().mesh.Set("builtin:cube");
+			let id = resident.Id;
+			let path = scope $"{dir}/race-writer.tscene";
+			Check(SceneSerializer.SaveToFile(scene, path), "save writer-race fixture");
+			let meshPath = scope $"{dir}/race-writer.tmesh"; WriteMesh(meshPath);
+			let stream = WorldStreaming.Of(scene); let key = WorldStreamer.Key(0,0);
+			let file = scope String(stream.CellFile(key, .. scope .()));
+			let units = scope List<GameObject>(); units.Add(resident);
+			resident.Transform.Position = .(1,9,1);
+			let stale = scope String("cell 0 0\n"); SceneSerializer.SaveObjects(units, stale);
+			stale.Replace("builtin:cube", meshPath);
+			resident.Transform.Position = .(1,5,1);
+			let latest = scope String("cell 0 0\n"); SceneSerializer.SaveObjects(units, latest);
+			latest.Replace("builtin:cube", meshPath);
+			resident.Transform.Position = .(1,2,1);
+			stream.Unload(scene, key, false);
+			Write(file, stale);
+			let load = new CellLoad(file, null);
+			Check(ReadFinished(load) && load.Text == stale && !load.Failed, "request captured the real model source");
+			stream.[Friend]mLoading[key] = load;
+			let source = scene.CreateGameObject("Writer-race source"); source.Transient = true;
+			source.AddComponent<StreamingSource>();
+			stream.[Friend]mPrimed = true;
+			stream.Update(scene);
+			Check(load.[Friend]mBatch != null && !load.[Friend]mBatch.IsDone && scene.FindById(id) == null,
+				"real model decode holds completion");
+			let writer = new System.Threading.Thread(new () =>
+				{
+					let deadline = Internal.GetTickCountMicro() + 150000;
+					while (Internal.GetTickCountMicro() < deadline)
+					{
+						File.WriteAllText(file, latest).IgnoreError();
+						System.Threading.Thread.Sleep(0);
+						File.WriteAllText(file, stale).IgnoreError();
+					}
+				});
+			writer.Start(false);
+			Check(AdoptPending(stream, key), "model adoption completes");
+			writer.Join();
+			delete writer;
+			Write(file, latest);
+			let added = stream.CellsAdded; let removed = stream.CellsRemoved; let nextId = scene.NextId;
+			stream.Update(scene);
+			Check(!stream.Loading && !stream.Loaded.Contains(key) && scene.FindById(id) == null &&
+				scene.Components<Rigidbody>(.. scope .()).IsEmpty && stream.CellsAdded == added &&
+				stream.CellsRemoved == removed && scene.NextId == nextId,
+				"external writer's captured source never activates");
+			Bytes(file, latest);
+			for (int attempt < 2000)
+			{
+				stream.Update(scene);
+				if (stream.Loaded.Contains(key)) break;
+				System.Threading.Thread.Sleep(1);
+			}
+			Check(stream.Loaded.Contains(key) && scene.FindById(id)?.Transform.Position == Vector3(1,5,1) &&
+				scene.Components<Rigidbody>(.. scope .()).Count == 1 && stream.CellsAdded == added + 1,
+				"fresh request activates the writer's latest source exactly once");
+			Assets.Forget(meshPath);
+		}
+		Console.WriteLine(scope $"D3b source-races RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
 	static void NoTransactionFiles(StringView mainPath, StringView what)
@@ -1086,6 +1394,8 @@ static class WorldSavePreflightTest
 		PartialTransitions(dir);
 		RangeWithdrawal(dir);
 		SourceChanges(dir);
+		OfflineReassignment(dir);
+		SourceRaces(dir);
 		Transactions(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;

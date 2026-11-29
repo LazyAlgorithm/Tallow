@@ -1,0 +1,66 @@
+$ git status --short --branch
+## dev...origin/dev [ahead 73]
+ M ARCHITECTURE.md
+ M Editor/src/App/EditorScene.bf
+ M Editor/src/Panels/HierarchyPanel.bf
+ M Editor/src/Panels/InspectorPanel.bf
+ M Engine/src/Scene/WorldSavePreflightTest.bf
+ M Engine/src/Scene/WorldStreaming.bf
+?? docs/2d-suite/evidence/d3b/offline-reassignment.md
+?? docs/2d-suite/evidence/d3b/offline-reassignment/
+
+$ git log -3 --oneline
+4039c45c Streamed world saves: whole-world transaction with rollback and recovery
+28a00ff3 2D physics: synchronize retained planar body live settings
+755dfb65 Build: require Rapier2D and Rapier3D in native builds
+
+$ git diff --check
+(exit 0)
+
+$ git merge-base --is-ancestor 4039c45c2cd14eaafb291a3929cbf37fdfd439f5 HEAD
+(exit 0)
+
+$ grep -c "RESULT PASS"/"FAIL:" scene-test.txt
+PASS=64 FAIL=0
+
+$ required gates
+D3b source-changes RESULT PASS
+D3b offline-reassignment RESULT PASS
+D3b source-races RESULT PASS
+D3b world-save-transaction RESULT PASS
+D3b world-save-preflight RESULT PASS
+D3a RESULT PASS
+
+$ tail scene-test.txt (pre-existing Debug teardown trap after the last PASS)
+D3a RESULT PASS
+timeout: the monitored command dumped core
+
+$ cat baseline-headless.txt
+D1 START y=3.0000
+D1 TRIGGER ENTER Trigger
+D1 TRIGGER EXIT Trigger
+D1 COLLISION Ground
+D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+D1 DESTROY
+
+$ cat exporter-build.txt
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.06
+
+$ git status --porcelain -- Engine/src/Scripting/CSharpBindings.Generated.bf Managed/Tallow.BindingGen | wc -l
+0
+
+$ git diff --stat -- tests/fixtures
+(empty above: launcher engine-path line removed)
+
+$ evidence files
+baseline-headless.txt
+engine-build.txt
+exporter-build.txt
+scene-test.txt
+shutdown-trap-stack.txt
+verification.txt

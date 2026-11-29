@@ -204,8 +204,10 @@ extension EditorApp
 				let dragged = mScene.FindById(*(uint32*)payload.data);
 				if (dragged != null && dragged != gameObject)
 				{
+					bool folders = dragged.IsFolder || gameObject.IsFolder;
 					dragged.Transform.SetParent(gameObject.Transform);
 					MarkDirty();
+					if (folders) StreamingFolderMoved();
 				}
 			}
 			// A C# source dragged from the Project panel attaches its managed

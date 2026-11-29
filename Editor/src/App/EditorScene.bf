@@ -15,6 +15,14 @@ extension EditorApp
 		mUndoPending = true;
 	}
 
+	/// A folder moved or was reparented: streamed-cell previews baked through its old
+	/// pose are stale. Rebuilds the visible ones now from authoritative held/disk text.
+	void StreamingFolderMoved()
+	{
+		if (mScene.Environment.streaming && mScene.Streamer != null && mPlay == .Edit)
+			mScene.Streamer.InvalidatePreviews(mScene);
+	}
+
 	/// checkMap: warn (the Map Warning window) when the game's MapRules.txt says the saved scene could not be a map.
 	/// Saves the user asks for check; saves made on the way to an export or a build do not.
 	void SaveScene(bool checkMap = true)
