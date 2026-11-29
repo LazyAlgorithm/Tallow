@@ -161,6 +161,9 @@ static class Jolt
 	[CLink] public static extern void JPH_PhysicsSystem_SetGravity(void* system, Vector3* gravity);
 	[CLink] public static extern void tn_physics_scale_tolerances(void* system, float ratio);
 	[CLink] public static extern void tn_physics_rescale_body_mass(void* system, uint32 bodyId, float mass);
+	[CLink] public static extern bool tn_physics_body_set_motion(void* system, uint32 bodyId, int32 motion);
+	[CLink] public static extern bool JPH_Shape_MustBeStatic(void* shape);
+	[CLink] public static extern void JPH_BodyCreationSettings_SetAllowDynamicOrKinematic(void* settings, bool value);
 	[CLink] public static extern void JPH_Shape_Destroy(void* shape);
 	[CLink] public static extern void JPH_ShapeSettings_Destroy(void* settings);
 	[CLink] public static extern void* JPH_BoxShape_Create(Vector3* halfExtent, float convexRadius);
@@ -213,14 +216,22 @@ static class Jolt
 
 	[CLink] public static extern void tn_contacts_enable(void* world, bool enabled);
 	[CLink] public static extern void tn_contacts_begin_step(void* world);
+	[CLink] public static extern void tn_contacts_stream_reset(void* world);
+	[CLink] public static extern void tn_contacts_stream_enable(void* world, bool enabled);
+	[CLink] public static extern int32 tn_contacts_stream_events(void* world, PhysicsRigidPairEvent* output, int32 capacity);
 	[CLink] public static extern int32 tn_contacts_collect(void* world);
 	[CLink] public static extern ContactEvent* tn_contacts_events();
+	[CLink] public static extern int32 tn_physics_probe_body_contacts(void* world, uint32 body,
+		PhysicsBodyContact* contacts, int32 capacity);
+	[CLink] public static extern int32 tn_physics_wake_rigid_bodies(void* world, uint32* ids, int32 count);
+	[CLink] public static extern int32 tn_physics_rigid_body_ids(void* world, uint32* ids, int32 capacity);
 	[CLink] public static extern void JPH_BodyCreationSettings_SetOverrideMassProperties(void* settings, int32 value);
 	[CLink] public static extern void JPH_BodyCreationSettings_SetMassPropertiesOverride(void* settings, MassProperties* properties);
 	[CLink] public static extern uint32 JPH_BodyInterface_CreateAndAddBody(void* bodyInterface, void* settings, int32 activation);
 	[CLink] public static extern void JPH_BodyInterface_RemoveAndDestroyBody(void* bodyInterface, uint32 bodyId);
 	[CLink] public static extern void JPH_BodyInterface_GetPosition(void* bodyInterface, uint32 bodyId, Vector3* result);
 	[CLink] public static extern void JPH_BodyInterface_GetRotation(void* bodyInterface, uint32 bodyId, Quaternion* result);
+	[CLink] public static extern void JPH_BodyInterface_InvalidateContactCache(void* bodyInterface, uint32 bodyId);
 	[CLink] public static extern void JPH_BodyInterface_SetPositionAndRotation(void* bodyInterface, uint32 bodyId, Vector3* position, Quaternion* rotation, int32 activation);
 	[CLink] public static extern void JPH_BodyInterface_SetPositionRotationAndVelocity(void* bodyInterface, uint32 bodyId, Vector3* position, Quaternion* rotation, Vector3* linear, Vector3* angular);
 	[CLink] public static extern void JPH_BodyInterface_GetLinearVelocity(void* bodyInterface, uint32 bodyId, Vector3* velocity);

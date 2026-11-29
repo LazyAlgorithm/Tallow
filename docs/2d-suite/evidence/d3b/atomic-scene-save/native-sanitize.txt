@@ -1,0 +1,2 @@
++ clang -std=c11 -O1 -g -Wall -Wextra -Werror -DTALLOW_ATOMIC_FILE_TESTING -fsanitize=address,undefined -fno-omit-frame-pointer native/tallow_atomic_file.c tests/atomic-scene-save/native.c -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/atomic-scene-save/sanitize
+D3b atomic-scene-save native RESULT PASS

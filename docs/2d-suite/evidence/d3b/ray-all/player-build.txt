@@ -1,0 +1,21 @@
+WARNING: BF4200: A variable named 'v' has already been declared in this scope at line 196:79 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+   case "f": data.Set(key, SaveNode.MakeFloat(float.Parse(value) case .Ok(let v) ? v : 0));
+                                                                              ^
+  > Previous declaration at line 196:79 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+    case "f": data.Set(key, SaveNode.MakeFloat(float.Parse(value) case .Ok(let v) ? v : 0));
+                                                                               ^
+WARNING(2): BF4200: A variable named 'v' has already been declared in this scope at line 198:77 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+   case "i": data.Set(key, SaveNode.MakeInt(int64.Parse(value) case .Ok(let v) ? v : 0));
+                                                                            ^
+  > Previous declaration at line 198:77 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+    case "i": data.Set(key, SaveNode.MakeInt(int64.Parse(value) case .Ok(let v) ? v : 0));
+                                                                             ^
+WARNING(3): BF4200: A variable named 'skyValue' has already been declared in this scope at line 254:69 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Render/LightProbes.bf
+     bakeSkyLuminance = Math.Max(float.Parse(parts[3]) case .Ok(let skyValue) ? skyValue : 0, 0);
+                                                                    ^
+  > Previous declaration at line 254:69 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Render/LightProbes.bf
+      bakeSkyLuminance = Math.Max(float.Parse(parts[3]) case .Ok(let skyValue) ? skyValue : 0, 0);
+                                                                     ^^^^^^^^
+WARNING(4): BF0162: Unreachable code at line 157:3 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Render/RenderViewTemporal.bf
+  let ratio = Math.Max((float)mOutWidth / Math.Max(mWidth, 1), 1.0f);
+  ^

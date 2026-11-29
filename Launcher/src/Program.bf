@@ -197,6 +197,7 @@ class LauncherApp : Application
 	/// The command-line version of the upgrade warning: --upgrade says yes to it.
 	public static bool PrepareProject(StringView path, bool upgrade, String error)
 	{
+		if (!EngineDataVersion.CheckProject(path, error)) return false;
 		let verdict = scope String();
 		let from = scope String();
 		let to = scope String();
@@ -251,6 +252,7 @@ class LauncherApp : Application
 	/// is explicit (for engine authors) and never occurs on the managed path.
 	public static bool OpenProject(StringView path, String error, bool buildOnly = false, bool nativeBuild = false)
 	{
+		if (!EngineDataVersion.CheckProject(path, error)) return false;
 		let project = scope Project();
 		if (!project.Load(path))
 		{
@@ -874,6 +876,12 @@ class LauncherApp : Application
 
 	void OpenPendingProject()
 	{
+		let compatibilityError = scope String();
+		if (!EngineDataVersion.CheckProject(mPendingOpen, compatibilityError))
+		{
+			SetMessage(compatibilityError, true);
+			return;
+		}
 		let verdict = scope String();
 		// Opening the precompiled editor never requires Beef toolchain discovery.
 		CheckProjectVersion(mPendingOpen, verdict, mUpgradeFrom, mUpgradeTo);

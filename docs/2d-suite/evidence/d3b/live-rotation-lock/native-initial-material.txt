@@ -1,0 +1,36 @@
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/native.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-test
+D3a native PASS: 100 independent world pairs, fixed-step contacts/triggers, follower refresh, stale handles, validation, disposal
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/surface.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/surface-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/surface-test
+CCD discrete=-0.0699999 continuous=-0.0699999
+PASS body surface: independent gravity, mass/forces, damping, sleep, types, targets, teleports, rotation lock
+PASS planar motion transitions: all initial types, repeated cycles, mass/handles/layers/CCD, cleared velocity/force/torque/targets, no-op sleep/target/force, stale/foreign IDs
+PASS queries/contacts/debug lines: masks, offsets, ray normals, sensor opt-in, exclude, overlap/cast, buffer sizing, dimension-local handles
+PASS pair events: swept sensor enter/exit, refresh preservation, follower transitions, no duplicate refresh events, removal/slot reuse, solid pairs, independent worlds, buffer/errors
+PASS materials/CCD: friction slows slide, restitution rebounds, fast circle stops at thin wall, capsule construction
+PASS joints: fixed/hinge/slider/rope/spring, local anchors, cross-world rejection, late insertion, remove and body teardown
+PASS joint controls: hinge/slider limits, velocity/position motors, live disable, transactional validation, wake, world isolation and teardown
+PASS slider axes: rotated local frames/anchors, signed travel, diagonal/reversed axes, motors/limits, extreme magnitudes, validation, contact policy and teardown
+PASS invalid settings, operations, stale handles and output initialization
+D3b provider surface PASS (ECS/managed/pose ownership gates separate)
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/filters.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/filters-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/filters-test
+D3b live-filters PASS: solid/sensor transitions, queries, sleep, retained state/joints, invalid handles and world isolation
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/materials.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/materials-test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/materials-test
+materials-test: tests/physics2d/materials.cpp:112: void {anonymous}::stateAndErrors(int, int): Assertion `velocity(w.p,b).x == 3 && velocity(w.p,b).angular == 2' failed.
+Traceback (most recent call last):
+  File "/home/zerker24/GitWorktrees/tallow-2d-suite/tools/test_physics2d_surface.py", line 56, in <module>
+    main()
+    ~~~~^^
+  File "/home/zerker24/GitWorktrees/tallow-2d-suite/tools/test_physics2d_surface.py", line 52, in main
+    run([binary], environment)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/zerker24/GitWorktrees/tallow-2d-suite/tools/test_physics2d_surface.py", line 19, in run
+    subprocess.run(list(map(str, command)), cwd=ROOT, env=env, check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['/home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/materials-test']' died with <Signals.SIGABRT: 6>.

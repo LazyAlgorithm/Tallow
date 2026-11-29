@@ -32,6 +32,7 @@ static class SceneSerializer
 
 	static void SaveSettings(Scene scene, StringView name, String text)
 	{
+		SceneFormat.Write(scene, text);
 		text.AppendF("scene {}\n", Quote(name, .. scope .()));
 		let env = scene.Environment;
 		WriteColor(text, "skyZenith", env.skyZenith);
@@ -155,9 +156,13 @@ static class SceneSerializer
 	}
 
 	/// Writes one object and its children; the text can be loaded with Instantiate or LoadObjects.
-	public static void SaveObjectTree(GameObject gameObject, String text) => SaveObject(gameObject, text);
+	public static void SaveObjectTree(GameObject gameObject, String text)
+	{
+		SceneFormat.Write(gameObject.Scene, text);
+		SaveObject(gameObject, text);
+	}
 
-	static void SaveObject(GameObject gameObject, String text, bool asRoot = false, HashSet<GameObject> skip = null)
+	static void SaveObject(GameObject gameObject, String text, bool asRoot = false, HashSet<GameObject> skip = null, Vector3 rootOffset = .Zero)
 	{
 		if (gameObject.Transient || (skip != null && skip.Contains(gameObject)))
 			return;
@@ -166,7 +171,8 @@ static class SceneSerializer
 		text.AppendF("object {} parent {} active {} name {}\n", gameObject.Id, parentId, gameObject.ActiveSelf ? 1 : 0, Quote(gameObject.Name, .. scope .()));
 		if (gameObject.IsFolder)
 			text.Append("folder\n");
-		let p = transform.LocalPosition;
+		// Streamed documents keep absolute root coordinates across origin shifts.
+		let p = transform.LocalPosition + (parentId == 0 ? rootOffset : Vector3.Zero);
 		let q = transform.LocalRotation;
 		let s = transform.LocalScale;
 		text.AppendF("transform {} {} {} {} {} {} {} {} {} {}\n", p.x, p.y, p.z, q.x, q.y, q.z, q.w, s.x, s.y, s.z);
@@ -228,7 +234,7 @@ static class SceneSerializer
 		// Data components ([Component] structs in the object's entity), after the scripts.
 		SaveData(gameObject, text);
 		for (let child in transform.Children)
-			SaveObject(child.GameObject, text, false, skip);
+			SaveObject(child.GameObject, text, false, skip, rootOffset);
 	}
 
 	/// An object's data components as "data" blocks: in scene files, and across a script reload (ScriptReloadStructural)
@@ -406,37 +412,42 @@ static class SceneSerializer
 
 	public static bool SaveToFile(Scene scene, StringView path)
 	{
+		if (!SceneFormat.CanOverwrite(path)) return false;
+		if (scene.Environment.streaming && !WorldStreaming.Of(scene).CanSave(scene, path)) return false;
 		for (let component in scene.Components)
 			component.OnBeforeSave();
 		let text = scope String();
 		// A streamed world: the scene file holds what is always loaded, and each cell goes in a file of its own.
 		if (scene.Environment.streaming)
-			WorldStreaming.Of(scene).SaveWorld(scene, path, text);
-		else
-			Save(scene, text);
-		if (File.WriteAllText(path, text) case .Err)
 		{
-			Log.Error(scope $"Could not write scene {path}");
-			return false;
+			if (!WorldStreaming.Of(scene).SaveWorld(scene, path, text)) return false;
 		}
+		else
+		{
+			Save(scene, text);
+			if (!SceneDocumentFile.Write(path, text)) return false;
+		}
+
 		scene.Path.Set(path);
 		return true;
 	}
 
 	/// Writes the scene's settings and its objects but those in skip (and their children): the always-loaded part of
-	/// a streamed world.
-	public static void SaveExcept(Scene scene, HashSet<GameObject> skip, String text)
+	/// a streamed world. rootOffset restores absolute coordinates without changing live transforms.
+	public static void SaveExcept(Scene scene, HashSet<GameObject> skip, String text, Vector3 rootOffset = .Zero)
 	{
 		SaveSettings(scene, scene.Name, text);
 		for (let root in scene.Roots)
-			SaveObject(root, text, false, skip);
+			SaveObject(root, text, false, skip, rootOffset);
 	}
 
 	/// Writes objects (each with its children) keeping their parents: a streamed world's cell.
-	public static void SaveObjects(List<GameObject> objects, String text)
+	/// rootOffset applies only to scene roots; parented transforms retain their local coordinates.
+	public static void SaveObjects(List<GameObject> objects, String text, Vector3 rootOffset = .Zero)
 	{
+		if (objects.Count > 0) SceneFormat.Write(objects[0].Scene, text);
 		for (let object in objects)
-			SaveObject(object, text);
+			SaveObject(object, text, false, null, rootOffset);
 	}
 
 	public static bool LoadFromFile(Scene scene, StringView path)
@@ -447,7 +458,7 @@ static class SceneSerializer
 			Log.Error(scope $"Could not read scene {path}");
 			return false;
 		}
-		Load(scene, text);
+		if (!Load(scene, text)) return false;
 		scene.Path.Set(path);
 		// A streamed world: which cells there are, read from the scene file; the cells near the view load next.
 		if (scene.Environment.streaming)
@@ -458,20 +469,117 @@ static class SceneSerializer
 	}
 
 	/// Replaces the contents of the scene with the serialized text.
-	public static void Load(Scene scene, StringView text) => LoadInternal(scene, text, true, false);
+	public static bool Load(Scene scene, StringView text)
+	{
+		if (!SceneFormat.Accept(text, var major)) return false;
+		LoadInternal(scene, text, major, true, false);
+		return true;
+	}
 
 	/// Adds the objects in the text to the scene, keeping their saved ids (the editor's undo uses this).
-	public static void LoadObjects(Scene scene, StringView text) => LoadInternal(scene, text, false, false);
+	public static bool LoadObjects(Scene scene, StringView text) => LoadObjects(scene, text, null);
 
 	/// LoadObjects, listing every object it made.
-	public static void LoadObjects(Scene scene, StringView text, List<GameObject> created) => LoadInternal(scene, text, false, false, created);
+	public static bool LoadObjects(Scene scene, StringView text, List<GameObject> created)
+	{
+		if (!SceneFormat.Accept(text, var major)) return false;
+		LoadInternal(scene, text, major, false, false, created);
+		return true;
+	}
+
+	/// Validate streamed hierarchy before creating any entities or waking components.
+	/// External parents must remain in the always-loaded folder tree used by baking.
+	public static bool CanLoadCell(Scene scene, StringView text)
+	{
+		if (!SceneFormat.Accept(text, var major)) return false;
+		let parents = scope Dictionary<uint32, uint32>();
+		let tokens = scope List<StringView>();
+		let storage = scope List<String>();
+		defer { for (let value in storage) delete value; }
+		for (let line in text.Split('\n'))
+		{
+			tokens.Clear();
+			Tokenize(line, tokens, storage);
+			if (tokens.IsEmpty || tokens[0] != "object") continue;
+			if (tokens.Count < 8 || tokens[2] != "parent")
+			{
+				Log.Error("Streamed cell refused: malformed object header.");
+				return false;
+			}
+			uint32 id = 0, parent = 0;
+			if (uint32.Parse(tokens[1]) case .Ok(let value)) id = value;
+			if (id == 0)
+			{
+				Log.Error("Streamed cell refused: invalid object identity.");
+				return false;
+			}
+			if (uint32.Parse(tokens[3]) case .Ok(let parentId)) parent = parentId;
+			else
+			{
+				Log.Error("Streamed cell refused: invalid parent identity.");
+				return false;
+			}
+			if (parents.ContainsKey(id) || scene.FindById(id) != null)
+			{
+				Log.Error(scope $"Streamed cell refused: duplicate or live object id {id}.");
+				return false;
+			}
+			parents[id] = parent;
+		}
+		for (let id in parents.Keys)
+		{
+			var cursor = id;
+			let visited = scope HashSet<uint32>();
+			while (cursor != 0)
+			{
+				if (!visited.Add(cursor))
+				{
+					Log.Error(scope $"Streamed cell refused: parent cycle at object {cursor}.");
+					return false;
+				}
+				if (parents.TryGetValue(cursor, let parent)) { cursor = parent; continue; }
+				let external = scene.FindById(cursor);
+				if (external == null)
+				{
+					Log.Error(scope $"Streamed cell refused: missing external parent {cursor} for object {id}.");
+					return false;
+				}
+				for (var ancestor = external.Transform; ancestor != null; ancestor = ancestor.Parent)
+				{
+					let folder = ancestor.GameObject;
+					if (!folder.IsFolder || folder.Transient || folder.IsDestroyed)
+					{
+						Log.Error(scope $"Streamed cell refused: external parent {cursor} is outside the persistent folder hierarchy.");
+						return false;
+					}
+				}
+				break;
+			}
+		}
+		return true;
+	}
+
+	/// Stand-in baking needs only hierarchy, pose and saved mesh settings. Never
+	/// instantiate scripts, physics or other components just to save held content.
+	public static bool LoadStandInObjects(Scene scene, StringView text)
+	{
+		if (!SceneFormat.Accept(text, var major)) return false;
+		LoadInternal(scene, text, major, false, false, null, true);
+		return true;
+	}
 
 	/// Adds a copy of saved objects with fresh ids and returns the first (root) object.
-	public static GameObject Instantiate(Scene scene, StringView text) => LoadInternal(scene, text, false, true);
+	public static GameObject Instantiate(Scene scene, StringView text)
+	{
+		if (!SceneFormat.Accept(text, var major)) return null;
+		return LoadInternal(scene, text, major, false, true);
+	}
 
 	/// Reads the environment lines of a serialized scene into the scene's settings.
 	public static void LoadEnvironment(Scene scene, StringView text)
 	{
+		if (!SceneFormat.Accept(text, var major)) return;
+		scene.SerializedFormat = Math.Max(scene.SerializedFormat, major);
 		List<StringView> tokens = scope .();
 		List<String> storage = scope .();
 		defer
@@ -490,7 +598,7 @@ static class SceneSerializer
 		}
 	}
 
-	static GameObject LoadInternal(Scene scene, StringView text, bool clear, bool remap, List<GameObject> made = null)
+	static GameObject LoadInternal(Scene scene, StringView text, int32 major, bool clear, bool remap, List<GameObject> made = null, bool standInOnly = false)
 	{
 		// During play, nothing read here wakes until every field and reference is in.
 		scene.HoldWakes();
@@ -509,6 +617,7 @@ static class SceneSerializer
 			// A scene file lists only the settings it changed from these.
 			scene.Environment.Reset();
 		}
+		scene.SerializedFormat = Math.Max(scene.SerializedFormat, major);
 		GameObject first = null;
 		Dictionary<uint32, GameObject> created = scope .();
 		GameObject current = null;
@@ -550,6 +659,7 @@ static class SceneSerializer
 			}
 		}
 
+		bool standInFields = false;
 		for (let rawLine in text.Split('\n'))
 		{
 			tokens.Clear();
@@ -557,6 +667,13 @@ static class SceneSerializer
 			if (tokens.Count == 0)
 				continue;
 			let key = tokens[0];
+			if (standInOnly)
+			{
+				if (key != "field")
+					standInFields = key == "component" && tokens.Count >= 4 && tokens[1] == "Tallow.MeshRenderer";
+				if (key != "object" && key != "transform" &&
+					!(key == "component" && standInFields) && !(key == "field" && standInFields)) continue;
+			}
 			if (missing != null)
 			{
 				if (key == "field")
@@ -578,14 +695,14 @@ static class SceneSerializer
 			}
 			else if (key == "object" && tokens.Count >= 8)
 			{
-				let id = (uint32)ParseInt(tokens[1]);
+				let id = ParseId(tokens[1]);
 				current = scene.CreateGameObjectWithId(tokens[7], remap ? 0 : id);
 				created[id] = current;
 				made?.Add(current);
 				if (first == null)
 					first = current;
 				current.SetActive(tokens[5] == "1");
-				parents.Add((current, (uint32)ParseInt(tokens[3])));
+				parents.Add((current, ParseId(tokens[3])));
 				component = null;
 				readingData = false;
 			}

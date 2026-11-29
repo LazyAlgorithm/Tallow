@@ -1,0 +1,110 @@
+PASS scene-test.txt new gate
+PASS scene-test.txt no failed gates/exceptions
+PASS scene-test.txt D3b project minimum-engine RESULT PASS
+PASS scene-test.txt D3b minimum-engine RESULT PASS
+PASS scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS scene-test.txt D3b scene-format RESULT PASS
+PASS scene-test.txt D3b world-save-io RESULT PASS
+PASS scene-test.txt D3b held-standins RESULT PASS
+PASS scene-test.txt D3b floating-origin-save RESULT PASS
+PASS scene-test.txt D3b held-folders RESULT PASS
+PASS scene-test.txt D3b unloaded-standins RESULT PASS
+PASS scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS scene-test.txt D3b offline-merges RESULT PASS
+PASS scene-test.txt D3b partial-transitions RESULT PASS
+PASS scene-test.txt D3b range-withdrawal RESULT PASS
+PASS scene-test.txt D3b source-changes RESULT PASS
+PASS scene-test.txt D3b world-save-preflight RESULT PASS
+PASS scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS scene-test.txt D3b destroyed-transient RESULT PASS
+PASS scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS scene-test.txt D3b joint-controls RESULT PASS
+PASS scene-test.txt D3b slider-axes RESULT PASS
+PASS scene-test.txt D3b contact-state RESULT PASS
+PASS scene-test.txt D3a RESULT PASS
+PASS packed-scene-test.txt new gate
+PASS packed-scene-test.txt no failed gates/exceptions
+PASS packed-scene-test.txt D3b minimum-engine RESULT PASS
+PASS packed-scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS packed-scene-test.txt D3b scene-format RESULT PASS
+PASS packed-scene-test.txt D3b world-save-io RESULT PASS
+PASS packed-scene-test.txt D3b held-standins RESULT PASS
+PASS packed-scene-test.txt D3b floating-origin-save RESULT PASS
+PASS packed-scene-test.txt D3b held-folders RESULT PASS
+PASS packed-scene-test.txt D3b unloaded-standins RESULT PASS
+PASS packed-scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS packed-scene-test.txt D3b offline-merges RESULT PASS
+PASS packed-scene-test.txt D3b partial-transitions RESULT PASS
+PASS packed-scene-test.txt D3b range-withdrawal RESULT PASS
+PASS packed-scene-test.txt D3b source-changes RESULT PASS
+PASS packed-scene-test.txt D3b world-save-preflight RESULT PASS
+PASS packed-scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS packed-scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS packed-scene-test.txt D3b destroyed-transient RESULT PASS
+PASS packed-scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS packed-scene-test.txt D3b joint-controls RESULT PASS
+PASS packed-scene-test.txt D3b slider-axes RESULT PASS
+PASS packed-scene-test.txt D3b contact-state RESULT PASS
+PASS packed-scene-test.txt D3a RESULT PASS
+PASS baseline-headless.txt D1 result
+PASS baseline-headless.txt lifecycle
+PASS packed-baseline.txt D1 result
+PASS packed-baseline.txt lifecycle
+PASS native-test.txt D3b live-filters PASS:
+PASS native-test.txt D3b provider surface PASS
+PASS native-test.txt D3b stub PASS
+PASS native-test.txt clean completion
+PASS native-sanitize.txt D3b live-filters PASS:
+PASS native-sanitize.txt D3b provider surface PASS
+PASS native-sanitize.txt D3b stub PASS
+PASS native-sanitize.txt clean completion
+PASS full build and generation
+PASS Player compilation
+PASS exporter build
+PASS export completion
+PASS cc -std=c11 -Wall -Wextra -Werror -Inative -x c -fsyntax-only -
+PASS git merge-base --is-ancestor 5ff2f02326d7a7eefa2e4d76b2f9fffceb408896 HEAD
+PASS tests/fixtures/2d-suite-baseline/.gitignore preserved
+PASS tests/fixtures/2d-suite-baseline/project.tallow preserved
+PASS tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig preserved
+PASS tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene preserved
+PASS tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs preserved
+PASS generated API unchanged
+PASS source dev fingerprint unchanged
+PASS roadmap append-only
+PASS all checklist lines identical
+PASS evidence link source-changes.md
+PASS evidence link live-filters/native-test.txt
+PASS evidence link live-filters/native-sanitize.txt
+PASS evidence link live-filters/engine-build.txt
+PASS evidence link live-filters/engine-build-final.txt
+PASS evidence link live-filters/scene-test.txt
+PASS evidence link live-filters/baseline-headless.txt
+PASS evidence link live-filters/player-build.txt
+PASS evidence link live-filters/exporter-build.txt
+PASS evidence link live-filters/export-packed.txt
+PASS evidence link live-filters/export-command.txt
+PASS evidence link live-filters/export-output.txt
+PASS evidence link live-filters/packed-scene-test.txt
+PASS evidence link live-filters/packed-baseline.txt
+PASS evidence link live-filters/verification.txt
+PASS evidence link source-changes.md
+PASS evidence link evidence/d3a/execution.md
+PASS evidence link evidence/d3b/live-filters.md
+PASS evidence link evidence/d3b/pair-events.md
+PASS evidence link evidence/d3b/execution.md
+PASS git diff --check
+109 verification assertions PASS

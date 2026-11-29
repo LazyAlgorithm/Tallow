@@ -1,0 +1,20 @@
++ c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/native.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-test
+native/tallow_physics2d.cpp: In function ‘int32_t tn_physics2d_continuous(void*, uint32_t, int32_t)’:
+native/tallow_physics2d.cpp:283:13: error: comparison of integer expressions of different signedness: ‘const unsigned int’ and ‘int32_t’ {aka ‘int’} [-Werror=sign-compare]
+  283 |     if (old == enabled) return 1;
+      |         ~~~~^~~~~~~~~~
+cc1plus: all warnings being treated as errors
+Traceback (most recent call last):
+  File "/home/zerker24/GitWorktrees/tallow-2d-suite/tools/test_physics2d_surface.py", line 56, in <module>
+    main()
+    ~~~~^^
+  File "/home/zerker24/GitWorktrees/tallow-2d-suite/tools/test_physics2d_surface.py", line 51, in main
+    run(command)
+    ~~~^^^^^^^^^
+  File "/home/zerker24/GitWorktrees/tallow-2d-suite/tools/test_physics2d_surface.py", line 19, in run
+    subprocess.run(list(map(str, command)), cwd=ROOT, env=env, check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['c++', '-std=c++20', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Inative', '-DTALLOW_RAPIER2D', '-DRAPIER_STATIC', '-DRAPIER_DIM2', '-DRAPIER_F32', '-I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include', 'native/tallow_physics2d.cpp', 'tests/physics2d/native.cpp', '/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a', '-ldl', '-lpthread', '-lm', '-o', '/home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-test']' returned non-zero exit status 1.

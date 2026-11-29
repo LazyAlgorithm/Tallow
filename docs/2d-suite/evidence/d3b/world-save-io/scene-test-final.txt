@@ -1,0 +1,48 @@
+[error] This content requires minimumEngineDataVersion 2; this engine supports 1. Use a compatible engine; content was not opened or changed.
+[error] Project save refused; could not accept existing metadata: This content requires minimumEngineDataVersion 2; this engine supports 1. Use a compatible engine; content was not opened or changed.
+[error] Invalid or duplicate minimumEngineDataVersion; expected one unsigned decimal integer.
+[error] Project save refused; could not accept existing metadata: Invalid or duplicate minimumEngineDataVersion; expected one unsigned decimal integer.
+D3b project minimum-engine RESULT PASS
+D3b minimum-engine RESULT PASS
+[warning] Scene uses component Missing.FormatProbe, which this build does not have. It is kept as saved and shown as missing in the Inspector.
+[error] Scene/prefab format rejected (UnsupportedMajor). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Scene/prefab format rejected (UnsupportedMinor). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Scene/prefab format rejected (InvalidHeader). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-format-773545349/missing/atomic.tscene; the destination was not replaced.
+[error] Scene/prefab save refused: the path contains an embedded NUL.
+D3b atomic-scene-save RESULT PASS
+D3b scene-format RESULT PASS
+[error] Streamed world save refused: could not accept cell destination /tmp/tallow-d3b-world-preflight-773559469/world.cells/0_0.tcell.
+[error] Streamed world save refused: could not accept cell destination /tmp/tallow-d3b-world-preflight-773559469/copy.cells/0_0.tcell.
+[error] Streamed world save refused: could not read required cell /tmp/tallow-d3b-world-preflight-773559469/world.cells/0_0.tcell.
+[error] Streamed world save refused: the path contains an embedded NUL.
+[error] Streamed world save failed: could not create cell folder /tmp/tallow-d3b-world-preflight-773559469/io-copy.cells.
+[error] Streamed world save failed: could not delete /tmp/tallow-d3b-world-preflight-773559469/io-copy.cells/0_0.standin.tmesh.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-773559469/io-copy.cells/0_0.standin.tmesh; the destination was not replaced.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-773559469/io-copy.tscene; the destination was not replaced.
+[error] Streamed world save failed: could not read /tmp/tallow-d3b-world-preflight-773559469/io.cells/2_0.standin.tmesh for copy.
+[error] Streamed world save failed: could not delete /tmp/tallow-d3b-world-preflight-773559469/io-third.cells/0_0.standin.tmesh.
+D3b world-save-io RESULT PASS
+D3b world-save-preflight RESULT PASS
+D3b pose-math RESULT PASS (coordinator not installed)
+D3b Rapier3D motion runtime SKIP (archive not linked).
+D3b body-motion RESULT PASS (coordinator not installed)
+D3b Rapier3D split facade runtime SKIP (archive not linked).
+D3b step-phases RESULT PASS (coordinator not installed)
+D3b follower-wake RESULT PASS (coordinator not installed)
+D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b native-rigid-membership RESULT PASS
+D3b destroyed-transient RESULT PASS
+D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+D3b joint-controls RESULT PASS
+D3b slider-axes RESULT PASS
+D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).
+D3b planar motion transition ABI checks executed (coordinator not installed).
+D3b swept pair-event ABI checks executed.
+D3b contact-state RESULT PASS
+[error] 2D physics backend 'Missing2D' is unavailable; this scene has no 2D world. The project setting is retained.
+D3a tick30 y=1.763532
+D3a tick240 y=0.249930 enter=1 exit=1 peerY=7.000000
+D3a RESULT PASS

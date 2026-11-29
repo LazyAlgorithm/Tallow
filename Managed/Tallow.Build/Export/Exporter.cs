@@ -218,6 +218,9 @@ internal static class Exporter
         string manifest = Path.Combine(project, "project.tallow");
         if (!File.Exists(manifest))
             throw new ExportException($"Missing {manifest}. Tallow projects require project.tallow; regenerate or update the project before building.", true);
+        uint minimumDataVersion;
+        try { minimumDataVersion = EngineDataVersion.Accept(File.ReadAllText(manifest)); }
+        catch (ArgumentException error) { throw new ExportException(error.Message, true); }
         var settings = ExportUtil.ReadSettings(manifest);
         Target target = options.Platform;
         bool windows = target == Target.Windows, web = target == Target.Web, macos = target == Target.MacOS, android = target == Target.Android, ios = target == Target.IOS;
@@ -543,6 +546,8 @@ internal static class Exporter
             // page fills the window, and the player chooses full screen.
             bool fullscreen = (settings.Get("fullscreen") == "1" || options.Fullscreen) && !options.Windowed && !web;
             var game = new StringBuilder($"name = {name}\nstartScene = {scene}\n");
+            if (minimumDataVersion > 0)
+                game.Append($"minimumEngineDataVersion = {minimumDataVersion}\n");
             if (steam.Length > 0)
                 game.Append($"steamAppId = {steam}\n");
             if (hrtf.Length > 0)

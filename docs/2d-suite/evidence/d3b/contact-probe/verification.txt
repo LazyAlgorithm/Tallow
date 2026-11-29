@@ -1,0 +1,70 @@
+native-gcc.txt: explicit PASS marker, no FAIL or API mismatch
+native-sanitize.txt: explicit PASS marker, no FAIL or API mismatch
+scene-test.txt: explicit PASS marker, no FAIL or API mismatch
+packed-scene-test.txt: explicit PASS marker, no FAIL or API mismatch
+baseline-headless.txt: explicit PASS marker, no FAIL or API mismatch
+packed-baseline.txt: explicit PASS marker, no FAIL or API mismatch
+Every tracked baseline fixture byte matches HEAD
+Changed local Markdown links PASS
+Reviewed baseline ancestry PASS
+Source tracked binary-diff SHA-256 unchanged: 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d
+Source status (read only):
+## dev...origin/dev [ahead 4]
+ M .gitignore
+ M ARCHITECTURE.md
+ M Editor/src/App/EditorApp.bf
+ M Editor/src/App/EditorBuild.bf
+ M Editor/src/App/EditorLayout.bf
+ M Editor/src/Panels/InspectorPanel.bf
+ M Editor/src/Panels/ProjectPanel.bf
+ M Editor/src/Project/BuildWindow.bf
+ M Editor/src/Project/Project.bf
+ M Editor/src/Project/SceneTemplates.bf
+ M Editor/src/Scripts/ScriptReloadEditor.bf
+ M Engine/assets/shaders/essl/cs_vfog_inject.bin
+ M Engine/assets/shaders/essl/fs_ssgi.bin
+ M Engine/assets/shaders/essl/fs_ssgi_apply.bin
+ M Engine/assets/shaders/glsl/cs_vfog_inject.bin
+ M Engine/assets/shaders/glsl/fs_ssgi.bin
+ M Engine/assets/shaders/glsl/fs_ssgi_apply.bin
+ M Engine/assets/shaders/metal/cs_vfog_inject.bin
+ M Engine/assets/shaders/metal/fs_ssgi.bin
+ M Engine/assets/shaders/metal/fs_ssgi_apply.bin
+ M Engine/assets/shaders/spirv/cs_vfog_inject.bin
+ M Engine/assets/shaders/spirv/fs_ssgi.bin
+ M Engine/assets/shaders/spirv/fs_ssgi_apply.bin
+ M Engine/assets/shaders/webgl/fs_ssgi.bin
+ M Engine/assets/shaders/webgl/fs_ssgi_apply.bin
+ M Engine/shaders/cs_vfog_inject.sc
+ M Engine/shaders/fs_ssgi.sc
+ M Engine/shaders/fs_ssgi_apply.sc
+ M Engine/src/Assets/PackFile.bf
+ M Engine/src/Core/Application.bf
+ M Engine/src/Lighting/DynamicGI.bf
+ M Engine/src/Render/GpuDriven.bf
+ M Engine/src/Render/GpuDrivenView.bf
+ M Engine/src/Render/RenderResources.bf
+ M Engine/src/Render/RenderView.bf
+ M Engine/src/Render/RenderViewEffects.bf
+ M Engine/src/Render/RenderViewVolumetric.bf
+ M Engine/src/Voxel/VoxelTerrain.bf
+ M Engine/src/Voxel/VoxelTerrainMeshing.bf
+ M Engine/src/Voxel/VoxelTerrainStreaming.bf
+ M Managed/Tallow.Build/Export/AssetCommands.cs
+ M Managed/Tallow.Build/Export/AssetPack.cs
+ M Managed/Tallow.Build/Export/ExportUtil.cs
+ M Managed/Tallow.Build/Export/Exporter.cs
+ M Managed/Tallow.Build/Export/Textures.cs
+?? .claude/
+?? .claudeignore
+?? .codex/
+?? AGENTS.md
+?? CLAUDE.md
+?? Editor/src/Panels/VolumetricFogSettings.bf
+?? Editor/src/Project/BuildJobs.bf
+?? Managed/Tallow.Build/Export/ExportCache.cs
+?? Managed/Tallow.Build/Export/ExportProgress.cs
+?? gpu-bench-closeup.json
+?? third_party/rapier/prebuilt/macos-x86_64/include/rapier.hpp
+?? third_party/rapier/prebuilt/macos-x86_64/include/rapier_helpers.h
+?? third_party/rapier/prebuilt/macos-x86_64/include/rapier_math.h

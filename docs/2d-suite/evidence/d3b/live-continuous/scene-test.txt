@@ -1,0 +1,89 @@
+[error] This content requires minimumEngineDataVersion 2; this engine supports 1. Use a compatible engine; content was not opened or changed.
+[error] Project save refused; could not accept existing metadata: This content requires minimumEngineDataVersion 2; this engine supports 1. Use a compatible engine; content was not opened or changed.
+[error] Invalid or duplicate minimumEngineDataVersion; expected one unsigned decimal integer.
+[error] Project save refused; could not accept existing metadata: Invalid or duplicate minimumEngineDataVersion; expected one unsigned decimal integer.
+D3b project minimum-engine RESULT PASS
+D3b minimum-engine RESULT PASS
+[warning] Scene uses component Missing.FormatProbe, which this build does not have. It is kept as saved and shown as missing in the Inspector.
+[error] Scene/prefab format rejected (UnsupportedMajor). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Scene/prefab format rejected (UnsupportedMinor). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Scene/prefab format rejected (InvalidHeader). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-format-2390411328/missing/atomic.tscene; the destination was not replaced.
+[error] Scene/prefab save refused: the path contains an embedded NUL.
+D3b atomic-scene-save RESULT PASS
+D3b scene-format RESULT PASS
+[error] Streamed world save refused: could not accept cell destination /tmp/tallow-d3b-world-preflight-2390424009/world.cells/0_0.tcell.
+[error] Streamed world save refused: could not accept cell destination /tmp/tallow-d3b-world-preflight-2390424009/copy.cells/0_0.tcell.
+[error] Streamed world save refused: could not read required cell /tmp/tallow-d3b-world-preflight-2390424009/world.cells/0_0.tcell.
+[error] Streamed world save refused: the path contains an embedded NUL.
+[error] Streamed world save failed: could not create cell folder /tmp/tallow-d3b-world-preflight-2390424009/io-copy.cells.
+[error] Streamed world save failed: could not delete /tmp/tallow-d3b-world-preflight-2390424009/io-copy.cells/0_0.standin.tmesh.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-2390424009/io-copy.cells/0_0.standin.tmesh; the destination was not replaced.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-2390424009/io-copy.tscene; the destination was not replaced.
+[error] Streamed world save failed: could not delete /tmp/tallow-d3b-world-preflight-2390424009/io-third.cells/0_0.standin.tmesh.
+D3b world-save-io RESULT PASS
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-2390424009/held-mesh-copy.cells/0_0.standin.tmesh; the destination was not replaced.
+D3b held-standins RESULT PASS
+D3b floating-origin-save RESULT PASS
+D3b held-folders max vertex delta 0
+D3b held-folders max vertex delta 1.9073486e-06
+D3b held-folders max vertex delta 0
+D3b held-folders RESULT PASS
+D3b held-folders max vertex delta 0
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-2390424009/unloaded-failed.cells/0_0.standin.tmesh; the destination was not replaced.
+D3b held-folders max vertex delta 0
+D3b held-folders max vertex delta 0
+D3b unloaded-standins RESULT PASS
+[error] Streamed cell refused: missing external parent 999999 for object 2.
+[error] Streamed cell refused: parent cycle at object 2.
+[error] Streamed cell refused: duplicate or live object id 2.
+[error] Streamed cell refused: duplicate or live object id 1.
+[error] Streamed cell refused: invalid object identity.
+[error] Streamed cell refused: invalid parent identity.
+[error] Streamed cell refused: missing external parent 1 for object 2.
+[error] Streamed cell refused: external parent 1 is outside the persistent folder hierarchy.
+D3b cell-hierarchy RESULT PASS
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-2390424009/merge-False.cells/0_0.standin.tmesh; the destination was not replaced.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-2390424009/merge-copy-False.cells/0_0.standin.tmesh; the destination was not replaced.
+D3b held-folders max vertex delta 7.6293945e-06
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-2390424009/merge-True.cells/0_0.standin.tmesh; the destination was not replaced.
+[error] Could not atomically replace scene/prefab document /tmp/tallow-d3b-world-preflight-2390424009/merge-copy-True.cells/0_0.standin.tmesh; the destination was not replaced.
+D3b held-folders max vertex delta 7.6293945e-06
+D3b offline-merges RESULT PASS
+D3b partial-transitions RESULT PASS
+D3b range-withdrawal RESULT PASS
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-2390424009/source-change-0.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-2390424009/source-change-1.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-2390424009/source-change-2.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-2390424009/source-change-3.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-2390424009/source-change-4.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+[warning] Streamed cell source changed or became unreadable before activation: /tmp/tallow-d3b-world-preflight-2390424009/source-change-5.cells/0_0.tcell. Discarding stale request; current data retained for retry.
+D3b source-changes RESULT PASS
+D3b world-save-preflight RESULT PASS
+D3b pose-math RESULT PASS (coordinator not installed)
+D3b Rapier3D motion runtime SKIP (archive not linked).
+D3b body-motion RESULT PASS (coordinator not installed)
+D3b Rapier3D split facade runtime SKIP (archive not linked).
+D3b step-phases RESULT PASS (coordinator not installed)
+D3b follower-wake RESULT PASS (coordinator not installed)
+D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b native-rigid-membership RESULT PASS
+D3b destroyed-transient RESULT PASS
+D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+D3b joint-controls RESULT PASS
+D3b slider-axes RESULT PASS
+D3b live-materials RESULT PASS
+D3b live-continuous RESULT PASS
+D3b live-damping RESULT PASS
+D3b live-gravity-scale RESULT PASS
+D3b live-filters RESULT PASS
+D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).
+D3b planar motion transition ABI checks executed (coordinator not installed).
+D3b swept pair-event ABI checks executed.
+D3b contact-state RESULT PASS
+[error] 2D physics backend 'Missing2D' is unavailable; this scene has no 2D world. The project setting is retained.
+D3a tick30 y=1.763532
+D3a tick240 y=0.249930 enter=1 exit=1 peerY=7.000000
+D3a RESULT PASS

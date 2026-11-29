@@ -1,0 +1,70 @@
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/native.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/native-sanitize
+D3a native PASS: 100 independent world pairs, fixed-step contacts/triggers, follower refresh, stale handles, validation, disposal
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/surface.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/surface-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/surface-sanitize
+CCD discrete=-0.0699999 continuous=-0.0699999
+PASS body surface: independent gravity, mass/forces, damping, sleep, types, targets, teleports, rotation lock
+PASS planar motion transitions: all initial types, repeated cycles, mass/handles/layers/CCD, cleared velocity/force/torque/targets, no-op sleep/target/force, stale/foreign IDs
+PASS queries/contacts/debug lines: masks, offsets, ray normals, sensor opt-in, exclude, overlap/cast, buffer sizing, dimension-local handles
+PASS pair events: swept sensor enter/exit, refresh preservation, follower transitions, no duplicate refresh events, removal/slot reuse, solid pairs, independent worlds, buffer/errors
+PASS materials/CCD: friction slows slide, restitution rebounds, fast circle stops at thin wall, capsule construction
+PASS joints: fixed/hinge/slider/rope/spring, local anchors, cross-world rejection, late insertion, remove and body teardown
+PASS joint controls: hinge/slider limits, velocity/position motors, live disable, transactional validation, wake, world isolation and teardown
+PASS slider axes: rotated local frames/anchors, signed travel, diagonal/reversed axes, motors/limits, extreme magnitudes, validation, contact policy and teardown
+PASS invalid settings, operations, stale handles and output initialization
+D3b provider surface PASS (ECS/managed/pose ownership gates separate)
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/filters.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/filters-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/filters-sanitize
+D3b live-filters PASS: solid/sensor transitions, queries, sleep, retained state/joints, invalid handles and world isolation
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/sensor.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/sensor-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/sensor-sanitize
+D3b live-sensor PASS: classification, ordered transitions, queries, response, state, isolation, teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/materials.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/materials-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/materials-sanitize
+D3b live-materials PASS: friction replacement, rebounds 0.000/8.106, state/joints/sleep/events, isolation/errors/teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/combine-rules.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/combine-rules-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/combine-rules-sanitize
+D3b combine-rules PASS: all 16 priorities, live friction/rebound, cached sleepers, state/joints/events, isolation/errors/teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/gravity-scale.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/gravity-scale-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/gravity-scale-sanitize
+D3b live-gravity-scale PASS: acceleration, sleep, state, contacts, worlds, validation, teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/damping.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/damping-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/damping-sanitize
+D3b live-damping PASS: integration, independent channels, retained state, sleep, targets, contacts, worlds, validation, teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/continuous.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/continuous-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/continuous-sanitize
+sweep motion=0 sensor=0 enabled=0 x=-0.2950 events=0
+sweep motion=0 sensor=0 enabled=1 x=-0.2950 events=0
+sweep motion=0 sensor=1 enabled=0 x=3.6667 events=2
+sweep motion=0 sensor=1 enabled=1 x=3.6667 events=2
+sweep motion=1 sensor=0 enabled=0 x=3.6667 events=0
+sweep motion=1 sensor=0 enabled=1 x=-0.2950 events=0
+sweep motion=1 sensor=1 enabled=0 x=3.6667 events=0
+sweep motion=1 sensor=1 enabled=1 x=3.6667 events=2
+sweep motion=2 sensor=0 enabled=0 x=3.6667 events=0
+sweep motion=2 sensor=0 enabled=1 x=-0.2950 events=0
+sweep motion=2 sensor=1 enabled=0 x=3.6667 events=0
+sweep motion=2 sensor=1 enabled=1 x=3.6667 events=2
+D3b live-continuous PASS: real sweeps, creation equivalence, retained state, sleep, targets, contacts, worlds, validation, teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/rotation-lock.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/rotation-lock-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/rotation-lock-sanitize
+D3b live-rotation-lock PASS: integration, creation equivalence, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/mass.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/mass-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/mass-sanitize
+D3b live-mass PASS: integration, creation equivalence, immediate impulses, inertia, forces, sleep, targets, events, queries, worlds, validation, teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/sleep-policy.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/sleep-policy-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/sleep-policy-sanitize
+D3b live-sleep-policy native RESULT PASS
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/point-forces.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/point-forces-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/point-forces-sanitize
+D3b point-forces PASS: world-space COM, torque, force reset, locks, sleep, validation and teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/collider-frame.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/collider-frame-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/collider-frame-sanitize
+D3b collider-frame PASS: orientation/offset/COM, motion/sensors, queries/teleports, isolation/errors/teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -DTALLOW_RAPIER2D -DRAPIER_STATIC -DRAPIER_DIM2 -DRAPIER_F32 -I/home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/include native/tallow_physics2d.cpp tests/physics2d/fixed-frames.cpp /home/zerker24/GitWorktrees/tallow-2d-suite/third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/fixed-frames-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/fixed-frames-sanitize
+D3b fixed-frames native RESULT PASS: relative pose, forces, kinematic anchor, reverse endpoints, contacts, errors and teardown
++ clang++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative native/tallow_physics2d.cpp tests/physics2d/stub.cpp -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/stub-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/rapier2d/stub-sanitize
+D3b stub PASS: unavailable provider, all ABI entrypoints link and fail safely

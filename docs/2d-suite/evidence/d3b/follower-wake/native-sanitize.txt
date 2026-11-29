@@ -1,0 +1,3 @@
++ clang++ -std=c++17 -O1 -g -fno-rtti -Wall -Wextra -Werror -DNDEBUG -DJPH_OBJECT_LAYER_BITS=32 -DJPH_CROSS_PLATFORM_DETERMINISTIC -DJPH_OBJECT_STREAM -DJPH_USE_CPU_COMPUTE -fsanitize=address,undefined -fno-omit-frame-pointer -Inative -Ithird_party/joltc/include -Ibuild/native/_deps/joltphysics-src native/tallow_contact_probe.cpp tests/physics-contact-probe/native.cpp build/native/joltc/libjoltc.a build/native/_deps/joltphysics-build/libJolt.a -lpthread -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-contact-probe/sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-contact-probe/sanitize
+D3b Jolt endpoint contact probe PASS (no event reconciliation/coordinator)

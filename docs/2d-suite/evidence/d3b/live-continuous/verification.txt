@@ -1,0 +1,154 @@
+PASS native-test.txt D3b live-continuous PASS
+PASS native-test.txt D3b live-damping PASS
+PASS native-test.txt D3b live-gravity-scale PASS
+PASS native-test.txt D3b live-materials PASS
+PASS native-test.txt D3b stub PASS
+PASS native-test.txt sweep 0/0/0
+PASS native-test.txt sweep 0/0/1
+PASS native-test.txt sweep 0/1/0
+PASS native-test.txt sweep 0/1/1
+PASS native-test.txt sweep 1/0/0
+PASS native-test.txt sweep 1/0/1
+PASS native-test.txt sweep 1/1/0
+PASS native-test.txt sweep 1/1/1
+PASS native-test.txt sweep 2/0/0
+PASS native-test.txt sweep 2/0/1
+PASS native-test.txt sweep 2/1/0
+PASS native-test.txt sweep 2/1/1
+PASS native-test.txt no runtime failure
+PASS native-sanitize.txt D3b live-continuous PASS
+PASS native-sanitize.txt D3b live-damping PASS
+PASS native-sanitize.txt D3b live-gravity-scale PASS
+PASS native-sanitize.txt D3b live-materials PASS
+PASS native-sanitize.txt D3b stub PASS
+PASS native-sanitize.txt sweep 0/0/0
+PASS native-sanitize.txt sweep 0/0/1
+PASS native-sanitize.txt sweep 0/1/0
+PASS native-sanitize.txt sweep 0/1/1
+PASS native-sanitize.txt sweep 1/0/0
+PASS native-sanitize.txt sweep 1/0/1
+PASS native-sanitize.txt sweep 1/1/0
+PASS native-sanitize.txt sweep 1/1/1
+PASS native-sanitize.txt sweep 2/0/0
+PASS native-sanitize.txt sweep 2/0/1
+PASS native-sanitize.txt sweep 2/1/0
+PASS native-sanitize.txt sweep 2/1/1
+PASS native-sanitize.txt no runtime failure
+PASS scene-test.txt D3b project minimum-engine RESULT PASS
+PASS scene-test.txt D3b minimum-engine RESULT PASS
+PASS scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS scene-test.txt D3b scene-format RESULT PASS
+PASS scene-test.txt D3b world-save-io RESULT PASS
+PASS scene-test.txt D3b held-standins RESULT PASS
+PASS scene-test.txt D3b floating-origin-save RESULT PASS
+PASS scene-test.txt D3b held-folders RESULT PASS
+PASS scene-test.txt D3b unloaded-standins RESULT PASS
+PASS scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS scene-test.txt D3b offline-merges RESULT PASS
+PASS scene-test.txt D3b partial-transitions RESULT PASS
+PASS scene-test.txt D3b range-withdrawal RESULT PASS
+PASS scene-test.txt D3b source-changes RESULT PASS
+PASS scene-test.txt D3b world-save-preflight RESULT PASS
+PASS scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS scene-test.txt D3b destroyed-transient RESULT PASS
+PASS scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS scene-test.txt D3b joint-controls RESULT PASS
+PASS scene-test.txt D3b slider-axes RESULT PASS
+PASS scene-test.txt D3b live-materials RESULT PASS
+PASS scene-test.txt D3b live-damping RESULT PASS
+PASS scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS scene-test.txt D3b live-filters RESULT PASS
+PASS scene-test.txt D3b contact-state RESULT PASS
+PASS scene-test.txt D3a RESULT PASS
+PASS scene-test.txt new CCD gate
+PASS scene-test.txt no failed assertions
+PASS scene-test.txt explicit Rapier3D limit
+PASS packed-scene-test.txt D3b minimum-engine RESULT PASS
+PASS packed-scene-test.txt D3b atomic-scene-save RESULT PASS
+PASS packed-scene-test.txt D3b scene-format RESULT PASS
+PASS packed-scene-test.txt D3b world-save-io RESULT PASS
+PASS packed-scene-test.txt D3b held-standins RESULT PASS
+PASS packed-scene-test.txt D3b floating-origin-save RESULT PASS
+PASS packed-scene-test.txt D3b held-folders RESULT PASS
+PASS packed-scene-test.txt D3b unloaded-standins RESULT PASS
+PASS packed-scene-test.txt D3b cell-hierarchy RESULT PASS
+PASS packed-scene-test.txt D3b offline-merges RESULT PASS
+PASS packed-scene-test.txt D3b partial-transitions RESULT PASS
+PASS packed-scene-test.txt D3b range-withdrawal RESULT PASS
+PASS packed-scene-test.txt D3b source-changes RESULT PASS
+PASS packed-scene-test.txt D3b world-save-preflight RESULT PASS
+PASS packed-scene-test.txt D3b pose-math RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b body-motion RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b step-phases RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b follower-wake RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS packed-scene-test.txt D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt D3b native-rigid-membership RESULT PASS
+PASS packed-scene-test.txt D3b destroyed-transient RESULT PASS
+PASS packed-scene-test.txt D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS packed-scene-test.txt D3b joint-controls RESULT PASS
+PASS packed-scene-test.txt D3b slider-axes RESULT PASS
+PASS packed-scene-test.txt D3b live-materials RESULT PASS
+PASS packed-scene-test.txt D3b live-damping RESULT PASS
+PASS packed-scene-test.txt D3b live-gravity-scale RESULT PASS
+PASS packed-scene-test.txt D3b live-filters RESULT PASS
+PASS packed-scene-test.txt D3b contact-state RESULT PASS
+PASS packed-scene-test.txt D3a RESULT PASS
+PASS packed-scene-test.txt new CCD gate
+PASS packed-scene-test.txt no failed assertions
+PASS packed-scene-test.txt explicit Rapier3D limit
+PASS baseline-headless.txt D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS baseline-headless.txt D1 DESTROY
+PASS packed-baseline.txt D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS packed-baseline.txt D1 DESTROY
+PASS bindings regenerated ABI unchanged
+PASS full build completed
+PASS full build no errors
+PASS Player build no errors
+PASS exporter build
+PASS packed export completed
+PASS no generated API diff
+PASS baseline bytes tests/fixtures/2d-suite-baseline/.gitignore
+PASS baseline bytes tests/fixtures/2d-suite-baseline/project.tallow
+PASS baseline bytes tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig
+PASS baseline bytes tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene
+PASS baseline bytes tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs
+PASS source worktree tracked fingerprint unchanged
+PASS intended branch
+PASS resumed checkpoint
+PASS reviewed baseline ancestry
+PASS append-only roadmap
+PASS all checklist lines identical
+PASS required D3b incomplete entry
+PASS evidence link live-damping.md
+PASS evidence link source-changes.md
+PASS evidence link live-continuous/
+PASS evidence link live-continuous/native-test.txt
+PASS evidence link live-continuous/native-sanitize.txt
+PASS evidence link live-continuous/engine-build.txt
+PASS evidence link live-continuous/scene-test.txt
+PASS evidence link live-continuous/baseline-headless.txt
+PASS evidence link live-continuous/player-build.txt
+PASS evidence link live-continuous/exporter-build.txt
+PASS evidence link live-continuous/export-packed.txt
+PASS evidence link live-continuous/export-command.txt
+PASS evidence link live-continuous/export-output.txt
+PASS evidence link live-continuous/packed-scene-test.txt
+PASS evidence link live-continuous/packed-baseline.txt
+PASS evidence link live-continuous/c-header.txt
+PASS evidence link live-continuous/verification.txt
+PASS evidence link live-continuous/native-initial-compile.txt
+PASS evidence link live-continuous/native-initial-refresh.txt
+PASS evidence link live-continuous/engine-initial-compile.txt
+PASS evidence link live-continuous/scene-initial-mass.txt
+PASS evidence link source-changes.md
+PASS source whitespace
+153 assertions passed.

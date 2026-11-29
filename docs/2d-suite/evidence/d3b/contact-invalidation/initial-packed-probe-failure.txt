@@ -1,0 +1,72 @@
++ /tmp/tallow-d3b-contact-invalidation-rm9wilvx/export/SuiteBaseline3D --headless --physics2d-test
+D3b pose-math RESULT PASS (coordinator not installed)
+D3b Rapier3D motion runtime SKIP (archive not linked).
+D3b body-motion RESULT PASS (coordinator not installed)
+D3b Rapier3D split facade runtime SKIP (archive not linked).
+D3b step-phases RESULT PASS (coordinator not installed)
+FAIL: D3b contact probe: native layout/count and disjoint simulation world groups
+FAIL: D3b contact probe: typed pair geometry and 64-bit object identity
+FAIL: D3b contact probe: query group selection cannot change physical probe
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: sleeping geometry remains available without waking
+FAIL: D3b contact probe: late follower move immediately removes endpoint overlap
+FAIL: D3b contact probe: late follower move immediately adds endpoint overlap
+FAIL: D3b contact probe: destroyed body and pair rejected
+FAIL: D3b contact probe: native layout/count and disjoint simulation world groups
+FAIL: D3b contact probe: typed pair geometry and 64-bit object identity
+FAIL: D3b contact probe: query group selection cannot change physical probe
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: repeat probe does not integrate
+FAIL: D3b contact probe: sleeping geometry remains available without waking
+FAIL: D3b contact probe: late follower move immediately removes endpoint overlap
+FAIL: D3b contact probe: late follower move immediately adds endpoint overlap
+FAIL: D3b contact probe: destroyed body and pair rejected
+D3b contact-probe RESULT FAIL (event reconciliation/coordinator not installed)
+FAIL: D3b Jolt endpoint contact probe
+D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).
+D3b planar motion transition ABI checks executed (coordinator not installed).
+D3b swept pair-event ABI checks executed.
+D3b contact-state RESULT PASS
+[error] 2D physics backend 'Missing2D' is unavailable; this scene has no 2D world. The project setting is retained.
+D3a tick30 y=1.763532
+D3a tick240 y=0.249930 enter=1 exit=1 peerY=7.000000
+D3a RESULT FAIL (1)

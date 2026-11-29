@@ -21,7 +21,7 @@ libraries = [
     ('bimg', 'Image library used by bgfx', tp / 'bgfx.cmake/bimg/LICENSE'),
     ('SDL 3', 'Windows, input and gamepads', tp / 'SDL/LICENSE.txt'),
     ('Jolt Physics', 'Physics', jolt_license),
-    ('Rapier3D', 'Physics (prebuilt C bindings)', tp / 'rapier/LICENSE'),
+    ('Rapier3D / Rapier2D', 'Physics (optional prebuilt C bindings)', tp / 'rapier/LICENSE'),
     ('Flecs', 'Entity component system', tp / 'flecs/LICENSE'),
     ('Recast Navigation', 'Polygon navigation baking and Detour path queries', tp / 'recastnavigation/License.txt'),
     ('meshoptimizer', 'Cluster LOD (meshoptimizer and its clusterlod example)', tp / 'bgfx.cmake/bgfx/3rdparty/meshoptimizer/LICENSE.md'),
@@ -46,6 +46,11 @@ libraries = [
     ('FidelityFX FSR 2', 'Upscaling (FSR temporal upscaler and Vulkan backend, AMD)', tp / 'fsr2/LICENSE.txt'),
     ('FidelityFX FSR 1', 'Upscaling (FSR 1 EASU and RCAS shaders, AMD)', root / 'Engine/shaders/licenses/FidelityFX-FSR-LICENSE.txt'),
 ]
+# Rapier2D's optional archive embeds Rust runtime objects. Its builder emits the notices for
+# that exact toolchain; export already copies this aggregate into every game.
+r2_notices = tp / 'rapier2d/prebuilt/linux-x86_64/NOTICES.txt'
+if r2_notices.is_file():
+    libraries.append(('Rapier2D dependencies', 'Locked dependencies and Rust standard library', r2_notices))
 out = ['Third-party software in Tallow', '=' * 31, '',
        'Tallow, and every game built with it, includes the libraries below. Their licences follow in full.', '']
 for name, purpose, _ in libraries:

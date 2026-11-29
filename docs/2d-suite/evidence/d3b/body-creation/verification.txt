@@ -1,0 +1,208 @@
+PASS scene-test.txt: D3a
+PASS scene-test.txt: D3b atomic-scene-save
+PASS scene-test.txt: D3b authored-data
+PASS scene-test.txt: D3b binding-generation
+PASS scene-test.txt: D3b body-creation
+PASS scene-test.txt: D3b body-identity
+PASS scene-test.txt: D3b body-motion
+PASS scene-test.txt: D3b body-preparation
+PASS scene-test.txt: D3b cell-hierarchy
+PASS scene-test.txt: D3b collider-transform
+PASS scene-test.txt: D3b combine-rules
+PASS scene-test.txt: D3b contact-assignments
+PASS scene-test.txt: D3b contact-invalidation
+PASS scene-test.txt: D3b contact-probe
+PASS scene-test.txt: D3b contact-state
+PASS scene-test.txt: D3b contact-stream
+PASS scene-test.txt: D3b contact-validation
+PASS scene-test.txt: D3b destroyed-transient
+PASS scene-test.txt: D3b facade-motion
+PASS scene-test.txt: D3b fixed-frames
+PASS scene-test.txt: D3b floating-origin-save
+PASS scene-test.txt: D3b follower-wake
+PASS scene-test.txt: D3b held-folders
+PASS scene-test.txt: D3b held-standins
+PASS scene-test.txt: D3b joint-controls
+PASS scene-test.txt: D3b joint-creation
+PASS scene-test.txt: D3b joint-preparation
+PASS scene-test.txt: D3b live-continuous
+PASS scene-test.txt: D3b live-damping
+PASS scene-test.txt: D3b live-filters
+PASS scene-test.txt: D3b live-gravity-scale
+PASS scene-test.txt: D3b live-mass
+PASS scene-test.txt: D3b live-materials
+PASS scene-test.txt: D3b live-rotation-lock
+PASS scene-test.txt: D3b live-sensor
+PASS scene-test.txt: D3b live-sleep-policy
+PASS scene-test.txt: D3b minimum-engine
+PASS scene-test.txt: D3b native-rigid-membership
+PASS scene-test.txt: D3b offline-merges
+PASS scene-test.txt: D3b partial-transitions
+PASS scene-test.txt: D3b point-forces
+PASS scene-test.txt: D3b pose-math
+PASS scene-test.txt: D3b pose-parent
+PASS scene-test.txt: D3b range-withdrawal
+PASS scene-test.txt: D3b ray-all
+PASS scene-test.txt: D3b rigid-reconciliation
+PASS scene-test.txt: D3b scene-format
+PASS scene-test.txt: D3b slider-axes
+PASS scene-test.txt: D3b source-changes
+PASS scene-test.txt: D3b step-phases
+PASS scene-test.txt: D3b unloaded-standins
+PASS scene-test.txt: D3b world-save-io
+PASS scene-test.txt: D3b world-save-preflight
+PASS scene-test.txt no failed gates
+PASS packed-scene-test.txt: D3a
+PASS packed-scene-test.txt: D3b atomic-scene-save
+PASS packed-scene-test.txt: D3b authored-data
+PASS packed-scene-test.txt: D3b binding-generation
+PASS packed-scene-test.txt: D3b body-creation
+PASS packed-scene-test.txt: D3b body-identity
+PASS packed-scene-test.txt: D3b body-motion
+PASS packed-scene-test.txt: D3b body-preparation
+PASS packed-scene-test.txt: D3b cell-hierarchy
+PASS packed-scene-test.txt: D3b collider-transform
+PASS packed-scene-test.txt: D3b combine-rules
+PASS packed-scene-test.txt: D3b contact-assignments
+PASS packed-scene-test.txt: D3b contact-invalidation
+PASS packed-scene-test.txt: D3b contact-probe
+PASS packed-scene-test.txt: D3b contact-state
+PASS packed-scene-test.txt: D3b contact-stream
+PASS packed-scene-test.txt: D3b contact-validation
+PASS packed-scene-test.txt: D3b destroyed-transient
+PASS packed-scene-test.txt: D3b facade-motion
+PASS packed-scene-test.txt: D3b fixed-frames
+PASS packed-scene-test.txt: D3b floating-origin-save
+PASS packed-scene-test.txt: D3b follower-wake
+PASS packed-scene-test.txt: D3b held-folders
+PASS packed-scene-test.txt: D3b held-standins
+PASS packed-scene-test.txt: D3b joint-controls
+PASS packed-scene-test.txt: D3b joint-creation
+PASS packed-scene-test.txt: D3b joint-preparation
+PASS packed-scene-test.txt: D3b live-continuous
+PASS packed-scene-test.txt: D3b live-damping
+PASS packed-scene-test.txt: D3b live-filters
+PASS packed-scene-test.txt: D3b live-gravity-scale
+PASS packed-scene-test.txt: D3b live-mass
+PASS packed-scene-test.txt: D3b live-materials
+PASS packed-scene-test.txt: D3b live-rotation-lock
+PASS packed-scene-test.txt: D3b live-sensor
+PASS packed-scene-test.txt: D3b live-sleep-policy
+PASS packed-scene-test.txt: D3b minimum-engine
+PASS packed-scene-test.txt: D3b native-rigid-membership
+PASS packed-scene-test.txt: D3b offline-merges
+PASS packed-scene-test.txt: D3b partial-transitions
+PASS packed-scene-test.txt: D3b point-forces
+PASS packed-scene-test.txt: D3b pose-math
+PASS packed-scene-test.txt: D3b pose-parent
+PASS packed-scene-test.txt: D3b range-withdrawal
+PASS packed-scene-test.txt: D3b ray-all
+PASS packed-scene-test.txt: D3b rigid-reconciliation
+PASS packed-scene-test.txt: D3b scene-format
+PASS packed-scene-test.txt: D3b slider-axes
+PASS packed-scene-test.txt: D3b source-changes
+PASS packed-scene-test.txt: D3b step-phases
+PASS packed-scene-test.txt: D3b unloaded-standins
+PASS packed-scene-test.txt: D3b world-save-io
+PASS packed-scene-test.txt: D3b world-save-preflight
+PASS packed-scene-test.txt no failed gates
+PASS baseline-headless.txt: D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS baseline-headless.txt: D1 DESTROY
+PASS packed-baseline.txt: D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS packed-baseline.txt: D1 DESTROY
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/.gitignore
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/project.tallow
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene
+PASS unchanged baseline tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs
+PASS regenerated bindings and ABI
+PASS generated API unchanged
+PASS native unchanged
+PASS reviewed-pin ancestry
+PASS source worktree tracked diff unchanged
+PASS roadmap append-only
+PASS all checklist lines identical
+PASS body-creation.md link joint-creation.md
+PASS body-creation.md link source-changes.md
+PASS body-creation.md link body-creation/
+PASS body-creation.md link body-creation/build-initial.txt
+PASS body-creation.md link body-creation/engine-build.txt
+PASS body-creation.md link body-creation/scene-test.txt
+PASS body-creation.md link body-creation/baseline-headless.txt
+PASS body-creation.md link body-creation/player-build.txt
+PASS body-creation.md link body-creation/exporter-build.txt
+PASS body-creation.md link body-creation/export-packed.txt
+PASS body-creation.md link body-creation/export-command.txt
+PASS body-creation.md link body-creation/export-output.txt
+PASS body-creation.md link body-creation/packed-scene-test.txt
+PASS body-creation.md link body-creation/packed-baseline.txt
+PASS body-creation.md link body-creation/verification.txt
+PASS body-creation.md link source-changes.md#exact-remaining-work
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/scene-format.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/atomic-scene-save.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/source-changes.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/range-withdrawal.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/partial-transitions.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/offline-merges.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/floating-origin-save.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/held-folders.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/unloaded-standins.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/cell-hierarchy.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/held-standins.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/world-save-preflight.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/world-save-io.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/minimum-engine.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/contact-validation.md
+PASS ARCHITECTURE.md link docs/2d-suite/physics-world-integration.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/contact-assignments.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/body-identity.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/binding-generation.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/point-forces.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/fixed-frames.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/pose-parent.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/live-sensor.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/live-materials.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/live-sleep-policy.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/combine-rules.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/live-gravity-scale.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/live-damping.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/live-continuous.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/live-mass.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/joint-controls.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/slider-axes.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/step-phases.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/contact-probe.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/contact-stream.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/contact-invalidation.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/follower-wake.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/native-rigid-membership.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/rigid-reconciliation.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/destroyed-transient.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/body-motion.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/authored-data.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/body-preparation.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/body-creation.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/joint-preparation.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/joint-creation.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/collider-transform.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/collider-frame.md
+PASS ARCHITECTURE.md link docs/2d-suite/evidence/d3b/facade-motion.md
+PASS ARCHITECTURE.md link docs/2d-suite/architecture.md
+PASS ARCHITECTURE.md link docs/2d-suite/physics-backend-selection.md
+PASS working diff whitespace
+PASS whitespace Engine/src/Physics/PhysicsBodyCreation2D.bf
+PASS whitespace Engine/src/Physics/PhysicsBodyCreation2DTest.bf
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation.md
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/export-command.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/engine-build.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/player-build.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/packed-baseline.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/verification.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/packed-scene-test.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/baseline-headless.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/export-packed.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/scene-test.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/build-initial.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/export-output.txt
+PASS whitespace docs/2d-suite/evidence/d3b/body-creation/exporter-build.txt
+207 checks; 0 failures

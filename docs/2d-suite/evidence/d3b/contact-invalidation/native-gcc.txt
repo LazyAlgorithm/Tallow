@@ -1,0 +1,5 @@
++ c++ -std=c++17 -O1 -g -fno-rtti -Wall -Wextra -Werror -DNDEBUG -DJPH_OBJECT_LAYER_BITS=32 -DJPH_CROSS_PLATFORM_DETERMINISTIC -DJPH_OBJECT_STREAM -DJPH_USE_CPU_COMPUTE -Inative -Ithird_party/joltc/include -Ibuild/native/_deps/joltphysics-src native/tallow_contact_probe.cpp tests/physics-contact-stream/native.cpp build/native/joltc/libjoltc.a build/native/_deps/joltphysics-build/libJolt.a -lpthread -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-contact-stream/test
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-contact-stream/test
+real CCD bounce retained enter/exit (same update: yes); independent world with aliasing IDs stayed empty
+D3b Jolt follower cache invalidation PASS (endpoint reconciliation/coordinator pending)
+D3b Jolt ordered rigid pair stream PASS (endpoint reconciliation/coordinator pending)

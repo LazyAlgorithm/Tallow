@@ -1,0 +1,82 @@
+WARNING: BF4200: A variable named 'v' has already been declared in this scope at line 196:79 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+   case "f": data.Set(key, SaveNode.MakeFloat(float.Parse(value) case .Ok(let v) ? v : 0));
+                                                                              ^
+  > Previous declaration at line 196:79 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+    case "f": data.Set(key, SaveNode.MakeFloat(float.Parse(value) case .Ok(let v) ? v : 0));
+                                                                               ^
+WARNING(2): BF4200: A variable named 'v' has already been declared in this scope at line 198:77 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+   case "i": data.Set(key, SaveNode.MakeInt(int64.Parse(value) case .Ok(let v) ? v : 0));
+                                                                            ^
+  > Previous declaration at line 198:77 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+    case "i": data.Set(key, SaveNode.MakeInt(int64.Parse(value) case .Ok(let v) ? v : 0));
+                                                                             ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 31:17 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Kinds(state,.(0),"reciprocal endpoints/duplicate starts produce one Enter");
+                ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 38:17 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Kinds(state,.(2),"boundary-persistent pair suppresses cache churn");
+                ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 41:17 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Kinds(state,.(2),"sleeping endpoint stays without raw events");
+                ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 43:17 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Kinds(state,.(1),"missing endpoint synthesizes one Exit");
+                ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 47:17 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Kinds(state,.(0,1,0,1),"transient starts/stops preserve order and unmatched start gets final Exit");
+                ^
+ERROR: Too many arguments, expected 1 fewer. Line 47:23 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Kinds(state,.(0,1,0,1),"transient starts/stops preserve order and unmatched start gets final Exit");
+                      ^
+  > See method declaration at line 42:10 in /home/zerker24/Beef/BeefLibs/corlib/src/Span.bf
+   public this(T[] array, int index, int length)
+          ^^^^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 52:17 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Kinds(state,.(0,1,0),"new pair retains intra-tick reentry without duplicate starts");
+                ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 58:58 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  state.[Friend]Publish(8,sensor,changed); Kinds(state,.(1,0),"sensor conversion is Exit then Enter");
+                                                         ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 124:87 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Step(world); Check(state.Capture(1) == .None,"capture actual solve"); Kinds(state,.(0),"actual trigger Enter");
+                                                                                      ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 136:18 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+   Kinds(state,.(2),"sleep/cache removal cannot become gameplay Exit");
+                 ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 140:77 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Check(state.Capture(181) == .None,"capture waking solver"); Kinds(state,.(2),"wake/cache rebuild stays");
+                                                                            ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 146:92 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Check(state.Capture(182) == .None,"capture post-solve follower endpoint"); Kinds(state,.(1),"post-solve follower leaves immediately");
+                                                                                           ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 151:84 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Check(state.Capture(184) == .None,"capture new follower overlap"); Kinds(state,.(0),"post-solve geometric Enter");
+                                                                                   ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 154:76 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Check(state.Capture(185) == .None,"capture removed body"); Kinds(state,.(1),"destroyed body Exit");
+                                                                           ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 158:75 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Check(state.Capture(186) == .None,"capture replacement"); Kinds(state,.(0),"replacement enters with new identity");
+                                                                          ^
+ERROR: Unable to implicitly cast 'int' to 'int32[]' at line 185:80 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+  Check(state.Capture(2) == .None,"failed tick may be retried"); Kinds(state,.(2),"retry has no phantom transitions");
+                                                                               ^
+WARNING(19): BF4200: A variable named 'skyValue' has already been declared in this scope at line 254:69 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Render/LightProbes.bf
+     bakeSkyLuminance = Math.Max(float.Parse(parts[3]) case .Ok(let skyValue) ? skyValue : 0, 0);
+                                                                    ^
+  > Previous declaration at line 254:69 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Render/LightProbes.bf
+      bakeSkyLuminance = Math.Max(float.Parse(parts[3]) case .Ok(let skyValue) ? skyValue : 0, 0);
+                                                                     ^^^^^^^^
+ERROR: Unable to implicitly cast 'int32' to 'bool' at line 108:24 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+   return mode == 3 && !into.IsEmpty ? count+1 : count;
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ERROR: Unable to implicitly cast 'bool' to 'int32' at line 108:11 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsRigidContactsTest.bf
+   return mode == 3 && !into.IsEmpty ? count+1 : count;
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+WARNING(22): BF0162: Unreachable code at line 157:3 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Render/RenderViewTemporal.bf
+  let ratio = Math.Max((float)mOutWidth / Math.Max(mWidth, 1), 1.0f);
+  ^
+WARNING(23): BF0472: The result of the expression is always 'true' since a value of type 'Tallow.MeshRenderer' can never be null at line 1273:129 in /home/zerker24/GitWorktrees/tallow-2d-suite/Editor/src/Panels/ProjectPanel.bf
+  if (Skybox.IsSkyboxAsset(relative) && !(IsImageFile(relative) && Selected != null && Selected.GetComponent<MeshRenderer>() != null))
+                                                                                                                                ^
+ERROR-SOFT: Compile failed. Total build time: 4.97s

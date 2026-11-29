@@ -2070,6 +2070,7 @@ internal static class Program
         {
             string project = Path.GetFullPath(RequiredOption(args, "--project"));
             string engine = Path.GetFullPath(RequiredOption(args, "--engine-root"));
+            EngineDataVersion.CheckProject(project);
             // One build of a project at a time: the editor, the launcher and a command line can all start one, and two
             // writing the same generated projects and obj folders would break each other. The next waits its turn.
             using FileStream buildLock = LockProject(project);

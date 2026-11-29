@@ -12,6 +12,32 @@ enum PhysicsMotion : int32
 	Dynamic
 }
 
+/// Effective motion is separate from the authored Rigidbody type. Facade-only errors also describe
+/// fixed-step phase and membership restrictions before reaching the backend.
+enum PhysicsMotionError { None, InvalidMotion, UnknownBody, Unsupported, StepInProgress, ExternalBody, OutOfWorld }
+
+/// Internal endpoint geometry for follower reconciliation. No solver impulses
+/// or swept transitions. Normal points from the requested body A to body B.
+[CRepr]
+struct PhysicsBodyContact
+{
+	public uint32 bodyA, bodyB;
+	public uint64 objectA, objectB;
+	public Vector3 point, normal;
+	public float speed, depth;
+	public int32 sensor;
+}
+
+/// Ordered rigid solver pair transitions; reconcile cache removal/sleep and
+/// refreshed endpoints before gameplay dispatch. No serialized runtime state.
+[CRepr]
+struct PhysicsRigidPairEvent
+{
+	public uint32 bodyA, bodyB;
+	public uint64 objectA, objectB;
+	public int32 started, sensor;
+}
+
 /// One raw ray hit a backend reports. Engine-facing RaycastHit adds the object, normal and part details.
 [CRepr]
 struct PhysicsRayHit

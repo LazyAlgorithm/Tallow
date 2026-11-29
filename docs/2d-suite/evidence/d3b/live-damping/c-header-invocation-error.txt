@@ -1,0 +1,4 @@
+native/tallow_physics2d.h:1:9: error: ‘#pragma once’ in main file [-Werror=pragma-once-outside-header]
+    1 | #pragma once
+      |         ^~~~
+cc1: all warnings being treated as errors

@@ -1,0 +1,89 @@
+D3b pose-math RESULT PASS (coordinator not installed)
+D3b Rapier3D motion runtime SKIP (archive not linked).
+D3b body-motion RESULT PASS (coordinator not installed)
+FAIL: D3b step phases: dynamic comparison reached real floor contacts
+step metrics tick=0 dp=0 ds=0 dv=0 dw=2.9067518e-05 tele=0/0
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+step metrics tick=1 dp=0 ds=0 dv=0 dw=3.3236523e-05 tele=0/0
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+step metrics tick=2 dp=2.3841858e-07 ds=0 dv=1.4305115e-05 dw=3.4167554e-06 tele=0/0
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+step metrics tick=3 dp=2.3841858e-07 ds=0 dv=0 dw=2.682209e-06 tele=0/0
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+FAIL: D3b step phases: 120-tick dynamic/kinematic pose, velocity, hierarchy and teleport equivalence
+D3b Rapier3D split facade runtime SKIP (archive not linked).
+D3b step-phases RESULT FAIL (coordinator not installed)
+FAIL: D3b split 3D fixed-step facade
+D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).
+D3b planar motion transition ABI checks executed (coordinator not installed).
+D3b swept pair-event ABI checks executed.
+D3b contact-state RESULT PASS
+[error] 2D physics backend 'Missing2D' is unavailable; this scene has no 2D world. The project setting is retained.
+D3a tick30 y=1.763532
+D3a tick240 y=0.249930 enter=1 exit=1 peerY=7.000000
+D3a RESULT FAIL (1)

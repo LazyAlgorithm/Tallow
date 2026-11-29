@@ -1,0 +1,43 @@
+ERROR: Expected ')' at line 44:11 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsContactProbeTest.bf
+  for (int repeat < 20)
+          ^
+ERROR: Expected expression at line 44:19 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsContactProbeTest.bf
+  for (int repeat < 20)
+                  ^
+ERROR: Expected 'while' at line 44:18 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsContactProbeTest.bf
+  for (int repeat < 20)
+                 ^
+ERROR: Semicolon expected at line 44:23 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsContactProbeTest.bf
+  for (int repeat < 20)
+                      ^
+ERROR: Expected expression at line 44:23 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsContactProbeTest.bf
+  for (int repeat < 20)
+                      ^
+WARNING(6): BF4200: A variable named 'v' has already been declared in this scope at line 196:79 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+   case "f": data.Set(key, SaveNode.MakeFloat(float.Parse(value) case .Ok(let v) ? v : 0));
+                                                                              ^
+  > Previous declaration at line 196:79 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+    case "f": data.Set(key, SaveNode.MakeFloat(float.Parse(value) case .Ok(let v) ? v : 0));
+                                                                               ^
+WARNING(7): BF4200: A variable named 'v' has already been declared in this scope at line 198:77 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+   case "i": data.Set(key, SaveNode.MakeInt(int64.Parse(value) case .Ok(let v) ? v : 0));
+                                                                            ^
+  > Previous declaration at line 198:77 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Scripting/CSharpGameDataApi.bf
+    case "i": data.Set(key, SaveNode.MakeInt(int64.Parse(value) case .Ok(let v) ? v : 0));
+                                                                             ^
+ERROR: Identifier not found at line 44:8 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Physics/PhysicsContactProbeTest.bf
+  for (int repeat < 20)
+       ^^^
+WARNING(9): BF4200: A variable named 'skyValue' has already been declared in this scope at line 254:69 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Render/LightProbes.bf
+     bakeSkyLuminance = Math.Max(float.Parse(parts[3]) case .Ok(let skyValue) ? skyValue : 0, 0);
+                                                                    ^
+  > Previous declaration at line 254:69 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Render/LightProbes.bf
+      bakeSkyLuminance = Math.Max(float.Parse(parts[3]) case .Ok(let skyValue) ? skyValue : 0, 0);
+                                                                     ^^^^^^^^
+WARNING(10): BF0162: Unreachable code at line 157:3 in /home/zerker24/GitWorktrees/tallow-2d-suite/Engine/src/Render/RenderViewTemporal.bf
+  let ratio = Math.Max((float)mOutWidth / Math.Max(mWidth, 1), 1.0f);
+  ^
+WARNING(11): BF0472: The result of the expression is always 'true' since a value of type 'Tallow.MeshRenderer' can never be null at line 1273:129 in /home/zerker24/GitWorktrees/tallow-2d-suite/Editor/src/Panels/ProjectPanel.bf
+  if (Skybox.IsSkyboxAsset(relative) && !(IsImageFile(relative) && Selected != null && Selected.GetComponent<MeshRenderer>() != null))
+                                                                                                                                ^
+ERROR-SOFT: Compile failed. Total build time: 4.87s

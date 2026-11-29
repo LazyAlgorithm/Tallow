@@ -1,0 +1,1 @@
+D3a stub PASS: unavailable provider, all ABI entrypoints link and fail safely

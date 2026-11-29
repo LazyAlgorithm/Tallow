@@ -1,0 +1,1 @@
+dotnet /home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.Build/bin/Debug/net11.0/Tallow.Build.dll export /tmp/tallow-d3b-body-identity-i5zb91p5/project --output /tmp/tallow-d3b-body-identity-i5zb91p5/export --platform linux --config Debug --csharp-runtime jit --engine-root /home/zerker24/GitWorktrees/tallow-2d-suite

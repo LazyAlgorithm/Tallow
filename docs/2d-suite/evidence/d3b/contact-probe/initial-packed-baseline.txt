@@ -1,0 +1,72 @@
+D1 START y=3.0000
+[Tallow C#] System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings.
+   at Tallow.GeneratedNativeApi.VerifyVersion()
+   at Tallow.GeneratedNativeApi.Resolve(String symbol)
+   at Tallow.CSharpSceneObjects.CopyName(UInt64 session, UInt64 entity, Span`1 buffer)
+   at Tallow.GameObject.get_Name()
+   at SuiteBaseline3D.BaselineProbe.OnTriggerEnter(GameObject other) in /home/zerker24/GitWorktrees/tallow-2d-suite/tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs:line 26
+   at Tallow.ManagedRuntime.NativeEntrypoints.Contact(Int32 instance, NativeContact* contact)
+[error] System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings. (in collision callback, SuiteBaseline3D.BaselineProbe.OnTriggerEnter(GameObject other) at BaselineProbe.cs:26)
+Calling a C# collision or trigger callback: System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings.
+   at Tallow.GeneratedNativeApi.VerifyVersion()
+   at Tallow.GeneratedNativeApi.Resolve(String symbol)
+   at Tallow.CSharpSceneObjects.CopyName(UInt64 session, UInt64 entity, Span`1 buffer)
+   at Tallow.GameObject.get_Name()
+   at SuiteBaseline3D.BaselineProbe.OnTriggerEnter(GameObject other) in /home/zerker24/GitWorktrees/tallow-2d-suite/tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs:line 26
+   at Tallow.ManagedRuntime.NativeEntrypoints.Contact(Int32 instance, NativeContact* contact)
+[Tallow C#] System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings.
+   at Tallow.GeneratedNativeApi.VerifyVersion()
+   at Tallow.GeneratedNativeApi.Resolve(String symbol)
+   at Tallow.CSharpSceneObjects.CopyName(UInt64 session, UInt64 entity, Span`1 buffer)
+   at Tallow.GameObject.get_Name()
+   at SuiteBaseline3D.BaselineProbe.OnTriggerExit(GameObject other) in /home/zerker24/GitWorktrees/tallow-2d-suite/tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs:line 31
+   at Tallow.ManagedRuntime.NativeEntrypoints.Contact(Int32 instance, NativeContact* contact)
+[error] System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings. (in collision callback, SuiteBaseline3D.BaselineProbe.OnTriggerExit(GameObject other) at BaselineProbe.cs:31)
+Calling a C# collision or trigger callback: System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings.
+   at Tallow.GeneratedNativeApi.VerifyVersion()
+   at Tallow.GeneratedNativeApi.Resolve(String symbol)
+   at Tallow.CSharpSceneObjects.CopyName(UInt64 session, UInt64 entity, Span`1 buffer)
+   at Tallow.GameObject.get_Name()
+   at SuiteBaseline3D.BaselineProbe.OnTriggerExit(GameObject other) in /home/zerker24/GitWorktrees/tallow-2d-suite/tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs:line 31
+   at Tallow.ManagedRuntime.NativeEntrypoints.Contact(Int32 instance, NativeContact* contact)
+[Tallow C#] System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings.
+   at Tallow.GeneratedNativeApi.VerifyVersion()
+   at Tallow.GeneratedNativeApi.Resolve(String symbol)
+   at Tallow.CSharpSceneObjects.CopyName(UInt64 session, UInt64 entity, Span`1 buffer)
+   at Tallow.GameObject.get_Name()
+   at SuiteBaseline3D.BaselineProbe.OnCollisionEnter(Collision collision) in /home/zerker24/GitWorktrees/tallow-2d-suite/tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs:line 21
+   at Tallow.ManagedRuntime.NativeEntrypoints.Contact(Int32 instance, NativeContact* contact)
+[error] System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings. (in collision callback, SuiteBaseline3D.BaselineProbe.OnCollisionEnter(Collision collision) at BaselineProbe.cs:21)
+Calling a C# collision or trigger callback: System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings.
+   at Tallow.GeneratedNativeApi.VerifyVersion()
+   at Tallow.GeneratedNativeApi.Resolve(String symbol)
+   at Tallow.CSharpSceneObjects.CopyName(UInt64 session, UInt64 entity, Span`1 buffer)
+   at Tallow.GameObject.get_Name()
+   at SuiteBaseline3D.BaselineProbe.OnCollisionEnter(Collision collision) in /home/zerker24/GitWorktrees/tallow-2d-suite/tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs:line 21
+   at Tallow.ManagedRuntime.NativeEntrypoints.Contact(Int32 instance, NativeContact* contact)
+[Tallow C#] System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings.
+   at Tallow.GeneratedNativeApi.VerifyVersion()
+   at Tallow.GeneratedNativeApi.Resolve(String symbol)
+   at Tallow.CSharpPhysicsQueries.CastAll(UInt64 session, Int32 kind, Vector3 point1, Vector3 point2, Single radius, Vector3 size, Vector4 orientation, Vector3 direction, Single maxDistance, UInt32 layerMask, UInt32 ignoreBody, Span`1 buffer)
+   at Tallow.Scene.<>c__DisplayClass13_0.<CastAll>b__0(Byte[] buffer)
+   at Tallow.Scene.ReadHits(Func`2 query)
+   at Tallow.Scene.CastAll(Int32 kind, Vector3 point1, Vector3 point2, Single radius, Vector3 size, Quaternion orientation, Vector3 direction, Single maxDistance, UInt32 layerMask, UInt32 ignoreBody)
+   at Tallow.Scene.RaycastAll(Vector3 origin, Vector3 direction, Single maxDistance, UInt32 layerMask, UInt32 ignoreBody)
+   at SuiteBaseline3D.BaselineProbe.FixedUpdate(Single deltaTime) in /home/zerker24/GitWorktrees/tallow-2d-suite/tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs:line 40
+   at Tallow.ManagedRuntime.NativeEntrypoints.DispatchScript(Int32 instance, Script script, ScriptEvent eventId, Single deltaTime)
+   at Tallow.ManagedRuntime.NativeEntrypoints.DispatchOne(Int32 instance, ScriptEvent eventId, Single deltaTime)
+   at Tallow.ManagedRuntime.NativeEntrypoints.Dispatch(Int32 instance, Int32 eventId, Single deltaTime)
+[error] System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings. (in callback, SuiteBaseline3D.BaselineProbe.FixedUpdate(Single deltaTime) at BaselineProbe.cs:40)
+Dispatching C# component event: System.InvalidOperationException: The precompiled native Tallow C# API does not match its managed bindings.
+   at Tallow.GeneratedNativeApi.VerifyVersion()
+   at Tallow.GeneratedNativeApi.Resolve(String symbol)
+   at Tallow.CSharpPhysicsQueries.CastAll(UInt64 session, Int32 kind, Vector3 point1, Vector3 point2, Single radius, Vector3 size, Vector4 orientation, Vector3 direction, Single maxDistance, UInt32 layerMask, UInt32 ignoreBody, Span`1 buffer)
+   at Tallow.Scene.<>c__DisplayClass13_0.<CastAll>b__0(Byte[] buffer)
+   at Tallow.Scene.ReadHits(Func`2 query)
+   at Tallow.Scene.CastAll(Int32 kind, Vector3 point1, Vector3 point2, Single radius, Vector3 size, Quaternion orientation, Vector3 direction, Single maxDistance, UInt32 layerMask, UInt32 ignoreBody)
+   at Tallow.Scene.RaycastAll(Vector3 origin, Vector3 direction, Single maxDistance, UInt32 layerMask, UInt32 ignoreBody)
+   at SuiteBaseline3D.BaselineProbe.FixedUpdate(Single deltaTime) in /home/zerker24/GitWorktrees/tallow-2d-suite/tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs:line 40
+   at Tallow.ManagedRuntime.NativeEntrypoints.DispatchScript(Int32 instance, Script script, ScriptEvent eventId, Single deltaTime)
+   at Tallow.ManagedRuntime.NativeEntrypoints.DispatchOne(Int32 instance, ScriptEvent eventId, Single deltaTime)
+   at Tallow.ManagedRuntime.NativeEntrypoints.Dispatch(Int32 instance, Int32 eventId, Single deltaTime)
+D1 DESTROY

@@ -393,6 +393,8 @@ class Application
 			GetArg("--cook-list", list);
 			return Skybox.Cook(skyboxStaging, list);
 		}
+		if (HasArg("--physics2d-test"))
+			return Physics2DTest.Run();
 		if (HasArg("--quality-test"))
 			return QualityTest.Run();
 		// The cloud settings check prints and round-trips every field with no window (C1b).

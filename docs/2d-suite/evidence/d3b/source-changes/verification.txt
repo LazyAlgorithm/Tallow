@@ -1,0 +1,94 @@
+PASS scene-test new gate
+PASS scene-test no failure/exception
+PASS scene-test six stale-source diagnostics
+PASS scene-test D3b project minimum-engine RESULT PASS
+PASS scene-test D3b minimum-engine RESULT PASS
+PASS scene-test D3b atomic-scene-save RESULT PASS
+PASS scene-test D3b scene-format RESULT PASS
+PASS scene-test D3b world-save-io RESULT PASS
+PASS scene-test D3b held-standins RESULT PASS
+PASS scene-test D3b floating-origin-save RESULT PASS
+PASS scene-test D3b held-folders RESULT PASS
+PASS scene-test D3b unloaded-standins RESULT PASS
+PASS scene-test D3b cell-hierarchy RESULT PASS
+PASS scene-test D3b offline-merges RESULT PASS
+PASS scene-test D3b partial-transitions RESULT PASS
+PASS scene-test D3b range-withdrawal RESULT PASS
+PASS scene-test D3b world-save-preflight RESULT PASS
+PASS scene-test D3b pose-math RESULT PASS (coordinator not installed)
+PASS scene-test D3b body-motion RESULT PASS (coordinator not installed)
+PASS scene-test D3b step-phases RESULT PASS (coordinator not installed)
+PASS scene-test D3b follower-wake RESULT PASS (coordinator not installed)
+PASS scene-test D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS scene-test D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test D3b native-rigid-membership RESULT PASS
+PASS scene-test D3b destroyed-transient RESULT PASS
+PASS scene-test D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS scene-test D3b joint-controls RESULT PASS
+PASS scene-test D3b slider-axes RESULT PASS
+PASS scene-test D3b contact-state RESULT PASS
+PASS scene-test D3a RESULT PASS
+PASS packed-scene-test new gate
+PASS packed-scene-test no failure/exception
+PASS packed-scene-test six stale-source diagnostics
+PASS packed-scene-test D3b minimum-engine RESULT PASS
+PASS packed-scene-test D3b atomic-scene-save RESULT PASS
+PASS packed-scene-test D3b scene-format RESULT PASS
+PASS packed-scene-test D3b world-save-io RESULT PASS
+PASS packed-scene-test D3b held-standins RESULT PASS
+PASS packed-scene-test D3b floating-origin-save RESULT PASS
+PASS packed-scene-test D3b held-folders RESULT PASS
+PASS packed-scene-test D3b unloaded-standins RESULT PASS
+PASS packed-scene-test D3b cell-hierarchy RESULT PASS
+PASS packed-scene-test D3b offline-merges RESULT PASS
+PASS packed-scene-test D3b partial-transitions RESULT PASS
+PASS packed-scene-test D3b range-withdrawal RESULT PASS
+PASS packed-scene-test D3b world-save-preflight RESULT PASS
+PASS packed-scene-test D3b pose-math RESULT PASS (coordinator not installed)
+PASS packed-scene-test D3b body-motion RESULT PASS (coordinator not installed)
+PASS packed-scene-test D3b step-phases RESULT PASS (coordinator not installed)
+PASS packed-scene-test D3b follower-wake RESULT PASS (coordinator not installed)
+PASS packed-scene-test D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS packed-scene-test D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test D3b native-rigid-membership RESULT PASS
+PASS packed-scene-test D3b destroyed-transient RESULT PASS
+PASS packed-scene-test D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS packed-scene-test D3b joint-controls RESULT PASS
+PASS packed-scene-test D3b slider-axes RESULT PASS
+PASS packed-scene-test D3b contact-state RESULT PASS
+PASS packed-scene-test D3a RESULT PASS
+PASS baseline-headless baseline
+PASS baseline-headless lifecycle/no failure
+PASS packed-baseline baseline
+PASS packed-baseline lifecycle/no failure
+PASS pre-fix six stale activations reproduced
+PASS pre-fix two held-edit losses reproduced
+PASS bindings regenerated unchanged ABI
+PASS generated API unchanged
+PASS baseline bytes tests/fixtures/2d-suite-baseline/.gitignore
+PASS baseline bytes tests/fixtures/2d-suite-baseline/project.tallow
+PASS baseline bytes tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig
+PASS baseline bytes tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene
+PASS baseline bytes tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs
+PASS source tracked diff intact 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d
+PASS reviewed-baseline ancestry
+PASS roadmap append only
+PASS all checklist lines/checkboxes unchanged
+PASS evidence link range-withdrawal.md
+PASS evidence link source-changes/build-regression.txt
+PASS evidence link source-changes/scene-regression.txt
+PASS evidence link source-changes/engine-build.txt
+PASS evidence link source-changes/scene-test.txt
+PASS evidence link source-changes/baseline-headless.txt
+PASS evidence link source-changes/player-build.txt
+PASS evidence link source-changes/exporter-build.txt
+PASS evidence link source-changes/export-packed.txt
+PASS evidence link source-changes/export-command.txt
+PASS evidence link source-changes/export-output.txt
+PASS evidence link source-changes/packed-scene-test.txt
+PASS evidence link source-changes/packed-baseline.txt
+PASS evidence link source-changes/verification.txt
+PASS evidence link minimum-engine.md
+PASS diff whitespace

@@ -1,0 +1,13 @@
+scene-test.txt: explicit PASS and no FAIL/exception PASS
+packed-scene-test.txt: explicit PASS and no FAIL/exception PASS
+baseline-headless.txt: unchanged D1 result and Destroy PASS
+packed-baseline.txt: unchanged D1 result and Destroy PASS
+native-test.txt: native, joint controls, stub, sanitizer/error assertions PASS
+native-sanitize.txt: native, joint controls, stub, sanitizer/error assertions PASS
+Every tracked baseline fixture byte matches HEAD: PASS
+cc -std=c11 -Wall -Wextra -Werror -Inative -x c -fsyntax-only -; 36-byte joint descriptor: PASS
+Reviewed baseline ancestry: PASS
+Source tallow-dev tracked binary diff SHA-256 unchanged: 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d PASS
+731 regenerated bindings; ABI 7d53a43cda9c2060; no tracked generated API diff: PASS
+Every checkpoint Markdown link resolves: PASS
+git diff --check: PASS; complete source diff reviewed

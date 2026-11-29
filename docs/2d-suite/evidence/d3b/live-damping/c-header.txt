@@ -1,0 +1,2 @@
+cc -std=c11 -Wall -Wextra -Werror -Inative -x c -fsyntax-only - (stdin: #include "tallow_physics2d.h")
+PASS

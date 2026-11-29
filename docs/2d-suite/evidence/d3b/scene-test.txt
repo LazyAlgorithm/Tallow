@@ -1,0 +1,5 @@
+D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).
+[error] 2D physics backend 'Missing2D' is unavailable; this scene has no 2D world. The project setting is retained.
+D3a tick30 y=1.763532
+D3a tick240 y=0.249930 enter=1 exit=1 peerY=7.000000
+D3a RESULT PASS

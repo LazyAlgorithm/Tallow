@@ -1,0 +1,16 @@
+D3b pose-math RESULT PASS (coordinator not installed)
+D3b Rapier3D motion runtime SKIP (archive not linked).
+D3b body-motion RESULT PASS (coordinator not installed)
+D3b Rapier3D split facade runtime SKIP (archive not linked).
+D3b step-phases RESULT PASS (coordinator not installed)
+D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b provider ABI checks executed (ECS/ownership/persistence gates remain separate).
+D3b planar motion transition ABI checks executed (coordinator not installed).
+D3b swept pair-event ABI checks executed.
+D3b contact-state RESULT PASS
+[error] 2D physics backend 'Missing2D' is unavailable; this scene has no 2D world. The project setting is retained.
+D3a tick30 y=1.763532
+D3a tick240 y=0.249930 enter=1 exit=1 peerY=7.000000
+D3a RESULT PASS

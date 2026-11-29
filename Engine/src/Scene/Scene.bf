@@ -381,6 +381,9 @@ class Scene
 	public String Name = new .("Untitled") ~ delete _;
 	/// The file the scene was loaded from, relative to the project's assets, or empty.
 	public String Path = new .() ~ delete _;
+	// Highest accepted serialized format among this scene and imported objects.
+	// Document metadata, not a physics owner or a backend/runtime handle.
+	public int32 SerializedFormat;
 	/// The scene's sky, lighting, fog and screen effects.
 	public SceneEnvironment Environment = new .() ~ delete _;
 	/// The ECS storage behind the scene's objects: one entity for each GameObject, parented with
@@ -864,6 +867,16 @@ class Scene
 
 	/// The scene's physics: bodies, rays and shape queries (made when play starts).
 	public PhysicsWorld Physics ~ delete _;
+	/// Independent planar world, created before Awake on play/load and disposed after stop callbacks.
+	public PhysicsWorld2D Physics2D { get; private set; }
+	/// Runtime body identities on this scene's GameObject entities.
+	public PhysicsBodies2D Bodies2D { get; private set; }
+	/// Owned planar body lifetimes; creation awaits the shared pose coordinator.
+	public PhysicsBodyOwnership2D OwnedBodies2D { get; private set; }
+	/// Owned planar joints, released before owned endpoint bodies.
+	public PhysicsJointOwnership2D OwnedJoints2D { get; private set; }
+	/// Transient planar pairs/transitions in this scene's existing ECS world.
+	public PhysicsContacts2D Contacts2D { get; private set; }
 	/// Set while a multiplayer session is running (see NetworkManager).
 	public NetworkManager Network ~ delete _;
 
@@ -981,6 +994,10 @@ class Scene
 	public this()
 	{
 		Physics = new PhysicsWorld();
+		Bodies2D = new PhysicsBodies2D(this);
+		OwnedBodies2D = new PhysicsBodyOwnership2D(this);
+		OwnedJoints2D = new PhysicsJointOwnership2D(this);
+		Contacts2D = new PhysicsContacts2D(World, Bodies2D);
 		AddSteps();
 	}
 
@@ -989,7 +1006,12 @@ class Scene
 		if (Active == this)
 			Active = null;
 		Network?.Stop();
+		StopPlay();
 		Clear();
+		delete Contacts2D;
+		delete OwnedJoints2D;
+		delete OwnedBodies2D;
+		delete Bodies2D;
 		if (Active == this)
 			Active = null;
 	}
@@ -1002,11 +1024,17 @@ class Scene
 		let wasPlaying = mPlaying;
 		if (wasPlaying)
 			StopPlay();
+		Contacts2D.Clear();
+		OwnedJoints2D.Retire();
+		OwnedBodies2D.Retire();
+		Bodies2D.Clear();
 		mClearing = true;
 		defer
 		{
 			mClearing = false;
 			mPlaying = wasPlaying;
+			if (wasPlaying)
+				Physics2D = PhysicsBackends.CreateWorld2D();
 		}
 		for (let slot in mReferenceSlots)
 			*slot.field = null;
@@ -1020,6 +1048,7 @@ class Scene
 		mRemoveQueue.Clear();
 		mPendingStart.Clear();
 		mNextId = 1;
+		SerializedFormat = 0;
 		// Object ids start again, so C# handles to the old objects must stop resolving.
 		CSharpRuntime.SceneCleared(this);
 		DayNightEvents.Forget(this);
@@ -1602,6 +1631,7 @@ class Scene
 			delete Physics;
 			Physics = new PhysicsWorld(selectedPhysics);
 		}
+		Physics2D = PhysicsBackends.CreateWorld2D();
 		mPlaying = true;
 		Active = this;
 		Time.Restart();
@@ -1662,6 +1692,16 @@ class Scene
 		ViewmodelPose.StopAll(this);
 		Joint.StopAll(this);
 		CharacterController.SyncAll(this);
+		Contacts2D.Clear();
+		let jointOwnershipError = OwnedJoints2D.Sweep(true);
+		if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); retiring world.");
+		let ownershipError = OwnedBodies2D.Sweep(true);
+		if (ownershipError != .None) Log.Error(scope $"2D physics body teardown failed ({ownershipError}); retiring world.");
+		OwnedJoints2D.Retire();
+		OwnedBodies2D.Retire();
+		Bodies2D.Clear();
+		delete Physics2D;
+		Physics2D = null;
 	}
 
 	void RunPendingStarts()
@@ -1850,7 +1890,19 @@ class Scene
 				using (sPhysicsMarker.Sample())
 				{
 					Water.Simulate(this, Time.FixedDeltaTime);
+					let jointOwnershipError = OwnedJoints2D.Sweep();
+					if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); world step withheld, ownership retained for retry.");
+					let ownershipError = jointOwnershipError == .None ? OwnedBodies2D.Sweep() : PhysicsBodyOwnershipError2D.None;
+					if (ownershipError != .None) Log.Error(scope $"2D physics body teardown failed ({ownershipError}); world step withheld, ownership retained for retry.");
 					Physics.Step(Time.FixedDeltaTime);
+					if (Physics2D != null && ownershipError == .None && jointOwnershipError == .None)
+					{
+						if (!Physics2D.Step(Time.FixedDeltaTime))
+							Log.Error("2D physics fixed step failed.");
+						else if (!Contacts2D.Capture(Physics2D))
+							Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
+						Bodies2D.Prune();
+					}
 					// Replayed steps (NetworkManager.ReplayPhysics) never report: only the real tick does.
 					Physics.DispatchContacts(this);
 					if (Network != null && Network.DesyncDebugger)

@@ -1,0 +1,9 @@
+scene-test.txt: explicit physics PASS/no-FAIL/no-exception assertions PASS
+packed-scene-test.txt: explicit physics PASS/no-FAIL/no-exception assertions PASS
+baseline-headless.txt: original D1 result and teardown PASS
+packed-baseline.txt: original D1 result and teardown PASS
+Full build/binding generation: 731 bindings ABI 7d53a43cda9c2060; no generated source diff
+All tracked baseline fixture bytes match HEAD; removed only generated local engine-path line
+Source dev reviewed pin and tracked binary-diff SHA-256 unchanged: 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d
+Reviewed baseline ancestry and git diff --check PASS
+New evidence Markdown links resolve (initial check preceded creation of verification.txt; rerun PASS)

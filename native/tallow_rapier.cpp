@@ -1599,11 +1599,13 @@ uint32_t tn_rapier_body_create(void* raw, int32_t motion, const float position[3
 	entry.sensor = sensor != 0;
 	entry.userData = userData;
 
-	const float perPartMass = (motion == 2 && overrideMass) ? std::max(mass, 0.001f) / (float)partCount : 0.0f;
+	// Retain authored mass on static/kinematic bodies too: an effective follower
+	// can later resume dynamic simulation without recreating its colliders.
+	const float perPartMass = overrideMass ? std::max(mass, 0.001f) / (float)partCount : 0.0f;
 	for (int32_t i = 0; i < partCount; i++)
 	{
 		R3ColliderDesc collider = MakeCollider(parts[i], entry, sensor != 0, friction, restitution, perPartMass,
-			motion == 2 && overrideMass);
+			overrideMass != 0);
 		const R3ColliderHandle colliderHandle = r3InsertCollider(handle, &collider);
 		if (!Valid(colliderHandle))
 			continue;
@@ -1687,6 +1689,44 @@ void tn_rapier_body_set_pose(void* raw, uint32_t id, const float position[3], co
 		r3RigidBody_SetPosition(body->handle, Pose(position, rotation), wake ? 1 : 0);
 		world->MarkQueryMoved(body->handle);
 	}
+}
+
+int32_t tn_rapier_body_set_motion(void* raw, uint32_t id, int32_t motion)
+{
+	World* world = static_cast<World*>(raw);
+	Body* body = world != nullptr ? world->Find(id) : nullptr;
+	if (body == nullptr || !Valid(body->handle) || motion < 0 || motion > 2) return 0;
+	if (body->motion == motion) return 1;
+	const uint32_t kind = motion == 2 ? R3_DYNAMIC : motion == 1 ? R3_KINEMATIC_POSITION_BASED : R3_FIXED;
+	const auto linear = r3RigidBody_Linvel(body->handle);
+	const auto angular = r3RigidBody_Angvel(body->handle);
+	// Rapier ignores velocity setters on position-based kinematics. Clear the
+	// departing dynamic owner before changing type, restoring on failure.
+	if (body->motion == 2) {
+		r3RigidBody_SetLinvel(body->handle, V(0, 0, 0), 0);
+		r3RigidBody_SetAngvel(body->handle, R3AngVector{0, 0, 0}, 0);
+	}
+	if (r3RigidBody_SetBodyType(body->handle, kind, 1) != R3_OK) {
+		if (body->motion == 2) {
+			r3RigidBody_SetLinvel(body->handle, linear, 0);
+			r3RigidBody_SetAngvel(body->handle, angular, 0);
+		}
+		return 0;
+	}
+	const auto pose = r3RigidBody_Position(body->handle);
+	r3RigidBody_SetLinvel(body->handle, V(0, 0, 0), 0);
+	r3RigidBody_SetAngvel(body->handle, R3AngVector{0, 0, 0}, 0);
+	r3RigidBody_ResetForces(body->handle, 0);
+	r3RigidBody_ResetTorques(body->handle, 0);
+	if (motion == 1) {
+		r3RigidBody_SetNextKinematicTranslation(body->handle, pose.translation);
+		r3RigidBody_SetNextKinematicRotation(body->handle, pose.rotation);
+	}
+	body->motion = motion;
+	body->hasStepForce = body->hasStepTorque = false;
+	body->prevLinear = body->prevAngular = body->prevPrevLinear = body->prevPrevPrevLinear = V(0, 0, 0);
+	world->MarkQueryFull();
+	return 1;
 }
 
 void tn_rapier_body_move_kinematic(void* raw, uint32_t id, const float position[3], const float rotation[4],

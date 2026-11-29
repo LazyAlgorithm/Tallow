@@ -1,0 +1,12 @@
+scene-test.txt: new and all prior corresponding PASS markers; no FAIL/exception PASS
+packed-scene-test.txt: new and all prior corresponding PASS markers; no FAIL/exception PASS
+baseline-headless.txt: complete unchanged D1 baseline PASS
+packed-baseline.txt: complete unchanged D1 baseline PASS
+Every tracked baseline fixture byte matches HEAD PASS
+Source tracked binary-diff SHA256 unchanged 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d PASS
+Reviewed baseline ancestry PASS
+Final engine/bindings, Player, exporter and fresh packed export commands exit 0; no generated API diff PASS
+Checkpoint/architecture evidence links and source diff review PASS
+Desktop roadmap append-only; all checklist lines and checkboxes identical PASS
+git diff --check PASS
+Staged source/evidence review and git diff --cached --check PASS

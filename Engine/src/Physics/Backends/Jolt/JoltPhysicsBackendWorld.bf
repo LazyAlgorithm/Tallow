@@ -252,6 +252,35 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 			Jolt.tn_contacts_begin_step(mSystem);
 	}
 
+	public override bool EnableRigidPairEvents(bool enabled)
+	{
+		if (mSystem == null) return false;
+		Jolt.tn_contacts_stream_enable(mSystem, enabled);
+		return true;
+	}
+
+	public override int32 RigidPairEvents(Span<PhysicsRigidPairEvent> into) =>
+		Jolt.tn_contacts_stream_events(mSystem, into.Ptr, (int32)into.Length);
+
+	public override int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into)
+	{
+		return Jolt.tn_physics_probe_body_contacts(mSystem, bodyId, into.Ptr, (int32)into.Length);
+	}
+
+	public override int32 RigidBodyIds(Span<uint32> into) =>
+		Jolt.tn_physics_rigid_body_ids(mSystem, into.Ptr, (int32)into.Length);
+
+	public override int32 WakeRigidBodies(Span<uint32> bodies) =>
+		Jolt.tn_physics_wake_rigid_bodies(mSystem, bodies.Ptr, (int32)bodies.Length);
+
+	public override bool InvalidateBodyContacts(uint32 bodyId)
+	{
+		PhysicsMotion motion;
+		if (mBodyInterface == null || !GetBodyMotion(bodyId, out motion)) return false;
+		Jolt.JPH_BodyInterface_InvalidateContactCache(mBodyInterface, bodyId);
+		return true;
+	}
+
 	public override int CollectContacts(List<PhysicsContactEvent> into)
 	{
 		into.Clear();
@@ -288,6 +317,7 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 			Jolt.JPH_Shape_Destroy(shape);
 		}
 		mShapes.Clear();
+		Jolt.tn_contacts_stream_reset(mSystem);
 		mBroadPhaseDirty = true;
 	}
 
@@ -411,6 +441,10 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 		var position = desc.position;
 		var rotation = desc.rotation;
 		let settings = Jolt.JPH_BodyCreationSettings_Create3(shape, &position, &rotation, motion, desc.objectCode);
+		// Convex static bodies can become effective followers without replacing
+		// their IDs, shapes or constraints. Mesh/static-only shapes stay static.
+		let canMove = !Jolt.JPH_Shape_MustBeStatic(shape);
+		Jolt.JPH_BodyCreationSettings_SetAllowDynamicOrKinematic(settings, canMove);
 		Jolt.JPH_BodyCreationSettings_SetUserData(settings, desc.userData);
 		if (desc.sensor)
 		{
@@ -427,7 +461,7 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 			Jolt.JPH_BodyCreationSettings_SetMotionQuality(settings, 1);
 		if (desc.freezeRotation)
 			Jolt.JPH_BodyCreationSettings_SetAllowedDOFs(settings, 0b000111);
-		if (motion == Jolt.MotionDynamic && desc.overrideMass)
+		if (canMove && desc.overrideMass)
 		{
 			Jolt.MassProperties mass = default;
 			mass.mass = Math.Max(desc.mass, 0.001f) * massScale;
@@ -464,7 +498,7 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 			Jolt.JPH_Shape_Destroy(shape);
 			return bodyId;
 		}
-		if (motion == Jolt.MotionDynamic && massScale > 1)
+		if (canMove && massScale > 1)
 			Jolt.tn_physics_rescale_body_mass(mSystem, bodyId, Math.Max(desc.mass, 0.001f));
 		mShapes[bodyId] = shape;
 		if (desc.debris)
@@ -485,6 +519,9 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 		Jolt.JPH_BodyInterface_RemoveAndDestroyBody(mBodyInterface, bodyId);
 		mBroadPhaseDirty = true;
 	}
+
+	protected override bool SetBodyMotionCore(uint32 bodyId, PhysicsMotion motion) =>
+		mSystem != null && Jolt.tn_physics_body_set_motion(mSystem, bodyId, (int32)motion);
 
 	public override void SetBodyPose(uint32 bodyId, Vector3 position, Quaternion rotation, bool activate)
 	{
@@ -1063,7 +1100,14 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 
 	public override void* SaveState(void* reuse) => mSystem != null ? Jolt.tn_physics_state_save(mSystem, reuse) : reuse;
 
-	public override bool RestoreState(void* state) => mSystem != null && state != null && Jolt.tn_physics_state_restore(mSystem, state);
+	public override bool RestoreState(void* state)
+	{
+		if (mSystem == null || state == null || !Jolt.tn_physics_state_restore(mSystem, state)) return false;
+		// Pair membership belongs to the abandoned solver timeline. Endpoint
+		// reconciliation must seed its own state; never reuse future transitions.
+		Jolt.tn_contacts_stream_reset(mSystem);
+		return true;
+	}
 
 	public override int StateSize(void* state) => state != null ? Jolt.tn_physics_state_size(state) : 0;
 

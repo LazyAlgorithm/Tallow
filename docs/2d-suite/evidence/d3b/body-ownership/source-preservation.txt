@@ -1,0 +1,3 @@
+git -C /home/zerker24/GitWorktrees/tallow-dev diff --binary | sha256sum
+Before 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d
+After  6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d

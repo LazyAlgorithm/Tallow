@@ -22,6 +22,9 @@
 - ECS storage and query access — `Engine/src/Ecs/World.bf`, `Engine/src/Ecs/Flecs.bf`, `Engine/src/Ecs/Query.bf`, `Engine/src/Ecs/ComponentId.bf`, `Engine/src/Ecs/ComponentRef.bf`, `native/tallow_ecs.c`.
 - Scene lifecycle, hierarchy and data — `Engine/src/Scene/Scene.bf`, `Engine/src/Scene/GameObject.bf`, `Engine/src/Scene/Transform.bf`, `Engine/src/Scene/Component.bf`, `Engine/src/Scene/DataComponents.bf`.
 - Scene loading, persistence and streaming — `Engine/src/Scene/SceneManager.bf`, `Engine/src/Scene/SceneLoader.bf`, `Engine/src/Scene/SceneSerializer.bf`, `Engine/src/Scene/Prefab.bf`, `Engine/src/Scene/WorldStreaming.bf`.
+- Scene/prefab format preflight — `Engine/src/Scene/SceneFormat.bf` accepts legacy unversioned content and `format 1 0`, retains version metadata through scene/object imports and saves, and refuses unsupported/malformed headers before loading or overwriting a document. Future minor versions are refused until unknown-field preservation exists. Scene/prefab file replacement uses `SceneDocumentFile.bf` and `native/tallow_atomic_file.c` (exclusive sibling temporary, flush, atomic rename; cache/path changes after success). Streamed-world multi-file transactions, minimum-engine metadata and persisted physics ownership remain pending; see the [format checkpoint](docs/2d-suite/evidence/d3b/scene-format.md) and [atomic document checkpoint](docs/2d-suite/evidence/d3b/atomic-scene-save.md).
+- Streamed saves — `WorldStreamer.CanSave` checks held/unloaded source formats and destination cells before callbacks or writes. Failed synchronous/background loads retain held text; `LoadNow` reports failure. Cell/stand-in writes and copies use individual atomic replacements; IO errors propagate, and folder/membership/held bookkeeping publishes after the main file succeeds. This is not a multi-file transaction: whole-world disk rollback and interruption-safe publication remain pending. Save preparation now captures loaded/held/disk cell text without activating moved-cell residents; partial live cells retain their offline fragments for explicit loading, unload and play snapshots. Failed in-place merges restore their source cell bytes for retry; this limited rollback does not cover the rest of the world. Partial-cell previews project only offline geometry through transient ModelMesh ownership. Unload cancels requests that captured an earlier offline fragment before retaining live residents; background completion must consume the current combined fragment. Update cancels pending reads outside every current source load radius before scheduling/completion, and clears pending reads when no source/camera remains; held bytes survive cancellation. Ready requests compare their captured source with the current authoritative held text or pack-aware disk text before activation; source edits, deletion or a held/disk authority change discard the stale request without consuming current data. Disk comparison performs one synchronous document reread; it does not lock out external writers. See [source changes](docs/2d-suite/evidence/d3b/source-changes.md). See [range withdrawal](docs/2d-suite/evidence/d3b/range-withdrawal.md). See [partial-cell transitions](docs/2d-suite/evidence/d3b/partial-transitions.md). See [offline cell merges](docs/2d-suite/evidence/d3b/offline-merges.md). Held cells regenerate stand-ins through an isolated hierarchy/Transform/MeshRenderer projection; unrelated components are excluded. Streamed main/cell saves and held unloads restore absolute root coordinates without modifying live transforms; held stand-ins use these coordinates without adding the current origin. Root-level held save/activation across origin shifts is covered in [floating-origin persistence](docs/2d-suite/evidence/d3b/floating-origin-save.md). Held stand-ins project the current always-loaded folder ancestors (pose and visibility only) before linking cell objects; loaded baking also respects external ancestor visibility. Nested folder edits, shifted Save As and reopen are covered in [held folder persistence](docs/2d-suite/evidence/d3b/held-folders.md). Disk-only cells now regenerate stand-ins from pack-aware authoritative cell bytes and current folders on Save/Save As; successful saves retire visible cached stand-ins. See [unloaded stand-ins](docs/2d-suite/evidence/d3b/unloaded-standins.md). Streamed save/activation now preflights complete cell identities and parent graphs before creating entities: duplicate/live IDs, cycles and missing or nonpersistent external folder ancestors are refused with held bytes retained for retry. Reparenting within the persistent folder tree remains supported; object/parent IDs use unsigned parsing. See [cell hierarchy validation](docs/2d-suite/evidence/d3b/cell-hierarchy.md). Automatic orphan repair, live invalidation before save and cell reassignment after folder movement remain pending; see [held stand-ins](docs/2d-suite/evidence/d3b/held-standins.md). See [preflight](docs/2d-suite/evidence/d3b/world-save-preflight.md) and [IO failure coverage](docs/2d-suite/evidence/d3b/world-save-io.md).
+- Minimum engine data revision — `Engine/src/Core/EngineDataVersion.bf` validates optional `minimumEngineDataVersion` in project/export manifests before open, relocation, build, upgrade and runtime startup. Project settings preserve its floor; managed export propagates it packed or loose. Managed/Python tool grammar mirrors the engine. Opt-in executing-tool compatibility only; automatic activation with new semantics, transactional project publication and selected-engine/player attestation remain pending. See the [checkpoint](docs/2d-suite/evidence/d3b/minimum-engine.md).
 - C# gameplay and ECS — `Managed/Tallow.API/Script.cs`, `Managed/Tallow.API/EcsData.cs`, `Managed/Tallow.API/EcsSystems.cs`, `Managed/Tallow.API/SceneLoading.cs`, `Engine/src/Scripting/CSharpEcsApi.bf`, `Engine/src/Scripting/CSharpEcsSystem.bf`.
 - Managed hosting — `Engine/src/Scripting/CSharpRuntime.bf`, `Engine/src/Scripting/CSharpBehaviour.bf`, `native/tallow_dotnet_host.cpp`, `Managed/Tallow.ManagedRuntime/NativeEntrypoints.cs`, `Managed/Tallow.ManagedRuntime/NativeHost.cs`, `Managed/Tallow.ManagedRuntime/WebHost.cs`.
 - Graphics device, mesh/material and camera — `Engine/src/Render/Gfx.bf`, `Engine/src/Platform/bgfx.bf`, `Engine/src/Render/RenderResources.bf`, `Engine/src/Render/Mesh.bf`, `Engine/src/Render/MeshRenderer.bf`, `Engine/src/Render/Material.bf`, `Engine/src/Render/Camera.bf`.
@@ -46,7 +49,31 @@
 - Cluster culling and indirect rendering shaders — `Engine/shaders/cs_clod_setup.sc`, `Engine/shaders/cs_clod_instances.sc`, `Engine/shaders/cs_clod_clusters.sc`, `Engine/shaders/cs_clod_stats.sc`, `Engine/shaders/include/clod.sh`, `Engine/shaders/vs_cluster.sc`, `Engine/shaders/vs_cluster_depth.sc`, `Engine/shaders/vs_cluster_shadow.sc`.
 - Hierarchical depth shaders — `Engine/shaders/cs_hzb_copy.sc`, `Engine/shaders/cs_hzb_reduce.sc`, `Engine/shaders/include/clod_hzb.sh`.
 - Physics facade and backends — `Engine/src/Physics/PhysicsWorld.bf` owns engine transforms, layer filtering and callbacks, and `Engine/src/Physics/PhysicsBackend.bf` owns the backend contract. Jolt is default (`Engine/src/Physics/Backends/Jolt/JoltPhysicsBackendWorld.bf`, `native/tallow_physics.cpp`). Rapier is optional (`Engine/src/Physics/Backends/Rapier/RapierPhysicsBackendWorld.bf`, `native/tallow_rapier.cpp`).
+- Planar physics — `Engine/src/Physics/PhysicsWorld2D.bf` defines the typed XY/scalar-angle world and provider contract. `Backends/Rapier/Rapier2DPhysicsBackend.bf` and `native/tallow_physics2d.cpp` implement the optional Linux x64 Rapier2D provider. Scene owns it from play/load through stop/unload and steps it in Tick.Physics. `PhysicsContacts2D.bf` reconciles ordered solver/refresh events and endpoint contacts into transient pair/transition entities in the scene's existing Flecs world, without gameplay dispatch or serialized backend IDs. Capture runs once per successful fixed step; the pending pose coordinator must place it after the last follower refresh. Contact publication validates complete provider buffers and aggregate impulses before changing ECS state; failures retain the last valid tick and expose a typed LastError in Scene diagnostics. See [validation coverage](docs/2d-suite/evidence/d3b/contact-validation.md). Build with `tools/build_rapier2d.py`; see [integration and limits](docs/2d-suite/physics-world-integration.md). ECS body authoring, pose ownership and managed callbacks remain D3b/c work.
 - Physics components and managed queries — `Engine/src/Physics/Rigidbody.bf`, `Engine/src/Physics/Colliders.bf`, `Engine/src/Physics/CharacterController.bf`, `Managed/Tallow.API/PhysicsComponents.cs`, `Managed/Tallow.API/PhysicsQueries.cs`, `Engine/src/Scripting/CSharpPhysicsQueriesApi.bf`.
+- Planar body identities — `PhysicsBodies2D.bf` binds borrowed provider bodies to runtime `PhysicsBodyBinding2D` data on the GameObject's existing entity beside 3D components. Scoped references reject other scenes/retired runs; assignment generations also reject delayed lookups/teardown after same-run unbind/rebind. Queries resolve through the scene registry and contact pairs/transitions snapshot entity and assignment generations (Exit retains the prior pair identity). A still-touching pair whose assignment changes emits Exit then Enter, including same-entity rebinding; idempotent binding retains Stay. See [contact assignment coverage](docs/2d-suite/evidence/d3b/contact-assignments.md). Stop/Clear clear bindings before provider disposal; fixed steps prune stale bindings after capture. This does not create/destroy bodies, enforce activation/pose authority or install authored synchronization. See [body identity coverage](docs/2d-suite/evidence/d3b/body-identity.md) and [binding generations](docs/2d-suite/evidence/d3b/binding-generation.md).
+- Planar owned lifetimes — `Scene.OwnedBodies2D` retains successful creation assignments and private failed-rollback bodies independently of removable ECS `PhysicsOwnedBody2D` state. Fixed-step cleanup releases removed/disabled/dead/unbound instances before solve; failures retain ownership and withhold the 2D step for retry. Borrowed registry reservations prevent reassignment of owned native bodies. Stop retires records before provider disposal. Creation still requires explicit prepared inputs/effective motion; automatic authored creation, settings synchronization and pose coordination remain pending. See [coverage and remaining work](docs/2d-suite/evidence/d3b/body-ownership.md).
+- Planar owned joints — `Scene.OwnedJoints2D` explicitly resolves/prepares/creates authored joints, publishes `PhysicsOwnedJoint2D` on the same entity, and retains scoped teardown records/private failed rollbacks independently of ECS state. Cleanup retires disabled, removed, edited or stale endpoint links before owned body cleanup. Failures retain ownership and withhold body cleanup, 2D integration/contact capture/pruning for retry. Read-only provider JointStatus distinguishes absent native joints from failure. Stop attempts joint release before bodies and retires records with world disposal. Automatic joint creation/recreation, live control edits, scale synchronization and pose/follower policy remain pending. See [joint lifetime coverage](docs/2d-suite/evidence/d3b/joint-ownership.md).
+- Planar point actions — `PhysicsWorld2D.PushAtPoint` applies world-space force or impulse about the current offset/rotated center of mass, respecting angular locks and one-tick force reset. Native input validation refuses invalid bodies/operations and overflowing lever arms before mutation. Authored follower authority and managed exposure remain pending. See [coverage](docs/2d-suite/evidence/d3b/point-forces.md).
+- Planar fixed joints — `PhysicsWorld2D.CreateFixedJoint` accepts independent body-local anchor poses in metres/radians, preserving a chosen relative body rotation. The original `CreateJoint(Fixed)` retains zero local angles. Neither changes body pose at creation; authored joints and managed exposure remain pending. See [coverage](docs/2d-suite/evidence/d3b/fixed-frames.md).
+- Shared physics pose adapters — `PhysicsPoseMath.CaptureTransform`/`CommitTransform` reject unusable parent inverses and overflowing local conversions before pose publication; successful commits use the shared Transform setter and preserve local scale. Scene ownership/coordinator integration and body error handling remain pending. See [parent-frame coverage](docs/2d-suite/evidence/d3b/pose-parent.md).
+- Planar live trigger type — `PhysicsWorld2D.SetSensor` changes solid/trigger behavior without rebuilding bodies or joints. Queries see the new sensor filter immediately; the next solve/contact refresh publishes the old-kind Exit and new-kind Enter. The existing Flecs contact reconciler retains dimension-local classification. Same-value updates preserve sleep. No authored synchronization or managed callbacks yet. [Coverage and remaining work](docs/2d-suite/evidence/d3b/live-sensor.md).
+- Planar live materials — `PhysicsWorld2D.SetFriction/SetRestitution` retain body/joint handles, state and events. Unchanged values preserve sleep; changed values recompute combined contact coefficients and wake existing peers on the next solve. The planar builder applies a separate provider material-cache patch in its isolated clone; Rapier3D remains unchanged. No authored material asset or managed API yet. [Coverage and remaining work](docs/2d-suite/evidence/d3b/live-materials.md).
+- Planar live sleep policy — `PhysicsWorld2D.SetAllowSleep` updates automatic sleeping without rebuilding bodies. Disabling wakes dynamics; enabling uses default thresholds and preserves motion/sleep; repeated values preserve the settling timer. Explicit sleep fails while disabled. A planar-only binding extension runs in the isolated provider clone. Authored synchronization remains pending. [Coverage and remaining work](docs/2d-suite/evidence/d3b/live-sleep-policy.md).
+- Planar material combine rules — `PhysicsWorld2D.SetFrictionCombine/SetRestitutionCombine` independently select Average, Minimum, Multiply or Maximum. A pair uses the higher-priority rule in that order. Live edits retain coefficients, body/joint identity, pending motion and events; no-ops preserve sleep, while changes invalidate material contact caches and wake peers at the next solve through the existing isolated provider patch. Authored materials/synchronization and managed APIs remain pending. [Coverage and remaining work](docs/2d-suite/evidence/d3b/combine-rules.md).
+- Planar live gravity — `PhysicsWorld2D.SetGravityScale` edits a finite signed per-body multiplier without rebuilding bodies/joints or clearing motion/forces/targets/events. Changed values wake dynamic bodies; equal values preserve sleep. Static/kinematic bodies retain the setting through dynamic transitions. [Provider/host coverage and remaining work](docs/2d-suite/evidence/d3b/live-gravity-scale.md); authored synchronization and managed APIs remain pending.
+- Planar live damping — `PhysicsWorld2D.SetLinearDamping/SetAngularDamping` independently edit finite nonnegative coefficients, retaining bodies/joints, motion/forces/targets and events. Changes wake dynamic bodies; equal values preserve sleep. Static/kinematic bodies retain coefficients for later dynamic transitions. No authored synchronization or managed API yet. [Coverage and remaining work](docs/2d-suite/evidence/d3b/live-damping.md).
+- Planar live CCD — `PhysicsWorld2D.SetContinuous` toggles full bullet CCD without rebuilding bodies/joints or clearing pose, motion, forces, targets or events. Changes wake dynamic bodies; equal values preserve sleep. The pinned provider always sweeps fast dynamics against fixed colliders; full CCD adds kinematic/dynamic non-bullets. Authored synchronization and managed APIs remain pending. [Coverage and remaining work](docs/2d-suite/evidence/d3b/live-continuous.md).
+- Planar live mass — `PhysicsWorld2D.SetMass` updates the current single collider’s finite positive mass and recomputes inertia immediately, retaining velocity, queued forces/targets, identity, joints and events. Changes wake dynamics; equal values preserve sleep. Static/kinematic settings survive dynamic transitions. Compound mass distribution, authored synchronization and managed APIs remain pending. [Coverage and remaining work](docs/2d-suite/evidence/d3b/live-mass.md).
+- Planar joint controls — `PhysicsWorld2D.ConfigureJoint` atomically replaces live hinge/slider limits and force-based position/velocity motors with typed errors. Successful edits queue waking at the next solve; no authored Joint2D or managed surface yet. [Coverage and remaining work](docs/2d-suite/evidence/d3b/joint-controls.md). `CreateSliderJoint` accepts independent body-local axis directions and anchors, retaining signed motor/limit coordinates; see [axis coverage](docs/2d-suite/evidence/d3b/slider-axes.md).
+- Internal 3D tick phases — `PhysicsWorld.Step` now composes prepare, solve and publication; `TryReadStepState` reads solved candidates without flushing Transform edits. Phase guards prevent repeated integration; Clear cancels pending phases and exact restore is allowed between ticks only. These are prerequisites for D3b, not the shared owner/follower coordinator or Jolt contact refresh. [Coverage and remaining work](docs/2d-suite/evidence/d3b/step-phases.md).
+- Jolt endpoint contact geometry — `PhysicsBackendWorld.ProbeBodyContacts` optionally reads rigid-body endpoint pairs through `native/tallow_contact_probe.cpp`, using simulation layers/groups/shape filters and current poses without integration, waking bodies, listener calls or cache changes. Includes sleepers and speculative nonsensor contacts. This is not follower event reconciliation or a solver-cache refresh; Rapier3D returns unsupported. [Coverage and remaining work](docs/2d-suite/evidence/d3b/contact-probe.md).
+- Jolt ordered rigid solver stream — optional `PhysicsBackendWorld.EnableRigidPairEvents/RigidPairEvents` records canonical body-pair starts/stops from the existing listener, retaining transient CCD events and compound subshape membership. It is independent of legacy gameplay collection and resets on Clear/exact restore. Cache removal due to sleep is a raw transition, requiring endpoint reconciliation before dispatch; the coordinator and reconciler remain pending. [Coverage and remaining work](docs/2d-suite/evidence/d3b/contact-stream.md).
+- Jolt follower cache invalidation — optional `InvalidateBodyContacts` marks a tracked Jolt body's solver cache invalid for the next active solve without waking, integrating or publishing events; other backends return unsupported. [Invalidation coverage and remaining work](docs/2d-suite/evidence/d3b/contact-invalidation.md).
+- Jolt follower contact activation — optional `WakeRigidBodies` validates all current broad-phase rigid IDs before waking sleeping dynamics. `WakeContactPeers` applies a conservative union of old/new nonsensor endpoints for changed followers, so removing support wakes peers too. Active bodies retain their sleep timers; probes remain read-only. This policy still awaits the Scene coordinator and listener semantics. [Coverage and remaining work](docs/2d-suite/evidence/d3b/follower-wake.md).
+- Internal rigid contact reconciliation — `PhysicsRigidContacts.bf` combines ordered 3D rigid events with `ProbeRigidContacts` endpoint snapshots using existing `PhysicsContactEvent` payloads. Boundary-persistent pairs emit one Stay despite sleep/cache churn; other pairs retain ordered swept transitions and final endpoint diffing. Reads fail transactionally and publication is guarded by tick. This geometric reducer is not installed in Scene or gameplay dispatch: listener validation/material policy, sleeper activation and the pose coordinator remain pending. World-wide Jolt rigid enumeration now includes native-created bodies; see [membership coverage and remaining work](docs/2d-suite/evidence/d3b/native-rigid-membership.md). [Coverage and remaining work](docs/2d-suite/evidence/d3b/rigid-reconciliation.md).
+- Destroyed rigid transients — the ordered provider stream owns copied lifecycle identities even after both bodies are removed. `PhysicsRigidContacts` validates event fields without requiring live membership, retaining transient Enter/Exit and rejecting malformed buffers transactionally. This remains internal geometric reconciliation, pending Scene coordination and listener policy. [Coverage and remaining work](docs/2d-suite/evidence/d3b/destroyed-transient.md).
+- Effective 3D motion — `PhysicsBackendWorld.SetBodyMotion` transitions tracked rigid bodies without replacing their handles, updates collision motion classes and clears motion on a real transition. Jolt and Rapier adapters implement it; static-only Jolt shapes refuse movement. The D3b pose coordinator is still pending and must supply kinematic targets every tick and invalidate interpolation/rollback history on transitions. [Host/native coverage and remaining work](docs/2d-suite/evidence/d3b/body-motion.md).
 - Math — `Engine/src/Math/Vectors.bf`, `Engine/src/Math/Matrix4.bf`, `Engine/src/Math/Quaternion.bf`, `Engine/src/Math/Geometry.bf`, `Engine/src/Math/Mathf.bf`, `Managed/Tallow.API/MathExtensions.cs`, `Managed/Tallow.API/Mathf.cs`.
 - Assets — `Engine/src/Assets/Assets.bf` resolves paths and caches meshes/textures, `Engine/src/Assets/AssetLoader.bf` decodes in the background and budgets main-thread GPU uploads, `Engine/src/Assets/AssetPack.bf` and `Engine/src/Assets/PackFile.bf` read loose or packed data, and `Editor/src/Assets/AssetDatabase.bf` and `native/tallow_modelimport.c` handle editor lookup and native model import. Export packs are written by `Managed/Tallow.Build/Export/AssetPack.cs`.
 
@@ -77,3 +104,110 @@
 - Keep managed output paths platform-independent (`Managed/Directory.Build.props`). Use pack-aware asset reads and project-relative asset paths in runtime code (`Engine/src/Assets/AssetPack.bf`, `Engine/src/Assets/Assets.bf`).
 - Coordinate system is left-handed with +X right, +Y up, +Z forward and clockwise mesh fronts. Native `Matrix4` is column-major with column vectors (`Projection * View * Model * v`). Managed gameplay uses `System.Numerics` and Tallow's math extensions (`Engine/src/Math/Matrix4.bf`, `Engine/src/Render/Mesh.bf`, `Managed/Tallow.API/MathExtensions.cs`).
 - GPU-driven drawing requires Vulkan or Metal, compute and indirect draw support, and loaded backend shaders. Retain ordinary rendering for pending clusters, unsupported materials, moving vertices, viewmodels, capture/planar views, and unsupported devices (`Engine/src/Render/GpuDriven.bf`, `Engine/src/Render/RenderViewGpu.bf`).
+
+## Planar collider preparation
+
+`Engine/src/Physics/PhysicsAuthoring2D.bf` adds configuration-only
+`Rigidbody2DData`, `Collider2DData` and `Joint2DData`, with ordinary component
+handles on the GameObject's existing entity. Shared reflection, enabled queries,
+scene/prefab serialization and ObjectRef remapping apply. Pure validation retains
+invalid fields for repair and rejects unsupported component revisions. These
+handles explicitly report `SynchronizationPending` for valid settings: they do
+not create bodies/joints, integrate, commit Transform or offer simulation actions.
+The authored synchronizer, managed API and transactional revision activation are
+still pending. See [authored data](docs/2d-suite/evidence/d3b/authored-data.md).
+
+`PhysicsBodyPreparation2D.bf` validates authored body/collider settings and adapts
+them through the full collider Transform helper into transient provider inputs,
+including collider-local angle, filters and material combine rules. It clears
+all output on failure and preserves the saved motion and shared pose. The pending
+synchronizer must resolve enabled/effective follower state, create the body,
+apply both combine rules before publication, and retain assignment references
+for teardown. Preparation itself installs no runtime membership or pose writer.
+See [body preparation](docs/2d-suite/evidence/d3b/body-preparation.md).
+
+`PhysicsBodyCreation2D.bf` consumes prepared body inputs and an explicit effective
+motion choice, applies both material combine rules, then publishes a complete
+same-entity assignment through Bodies2D. Configuration/binding failure destroys
+the partial body; rollback failure retains its unbound ID for caller recovery.
+The caller owns successful assignments and teardown. Automatic authored
+synchronization, enabled/owner policy and shared pose writes remain pending.
+See [body creation](docs/2d-suite/evidence/d3b/body-creation.md).
+Owned bodies now compare consumed primitive geometry against their prepared
+creation snapshot before solve; changed dimensions, signed offsets, local shape
+orientation or invalid preparation retire the assignment. Rigid movement and
+float roundoff retain it. Endpoint release first retires owned joints, including
+private rollback entries; failed joint/body release retains pending ownership and
+withholds the planar step. Recreation and live settings/pose synchronization remain
+pending. See [body geometry](docs/2d-suite/evidence/d3b/body-geometry.md).
+
+
+`PhysicsJointPreparation2D.bf` similarly prepares independent joint endpoint
+anchors, fixed frames and slider axes through the validated signed world bases.
+Hinge coordinates convert degrees to radians; distance/slider coordinates stay
+in world metres. Preparation clears all output on failure and performs no
+endpoint lookup, body/joint creation, binding or pose writes. See
+[joint preparation](docs/2d-suite/evidence/d3b/joint-preparation.md).
+
+`PhysicsJointCreation2D.bf` consumes those prepared inputs and full scene/run/body
+assignment references, rejects stale/self endpoints and constraints with no
+effective dynamic endpoint, dispatches dedicated fixed/slider creation and
+configures limits/motors before returning success. Failed configuration destroys
+the partial joint; typed rollback failure retains its ID for caller recovery.
+Authored reference resolution and explicit owned creation/publication/teardown
+compose through the helpers below. Automatic synchronization and owner policy
+remain pending. See
+[joint creation](docs/2d-suite/evidence/d3b/joint-creation.md).
+
+`PhysicsJointResolution2D.bf` resolves an enabled authored Joint2D's ObjectRef in
+its owning scene, checks both active Rigidbody2D/Collider2D endpoints and their
+current scoped assignments, and prepares joint settings without mutations. Its
+snapshot composes with the creation transaction, which revalidates assignments
+and effective dynamic motion. Explicit retained ownership is provided by
+PhysicsJointOwnership2D. Its pre-solve cleanup shares creation's effective-motion
+eligibility check: a constraint with no dynamic endpoint retires before solving;
+failed release retains ownership and withholds the planar step for retry. See
+[joint motion](docs/2d-suite/evidence/d3b/joint-motion.md).
+Retained joints also compare current prepared body-local anchors and consumed
+orientations with their creation snapshot; endpoint or ancestor geometry edits
+retire stale constraints through the same release recovery before solve. Rigid
+motion and float roundoff retain them. See [joint geometry](docs/2d-suite/evidence/d3b/joint-geometry.md).
+Retained hinge/slider limit and motor edits now configure the existing assignment
+before planar solving. Unchanged controls do not reconfigure/wake. Provider failure
+retains a controls retry even after edit reversal and withholds the 2D step/contact
+capture; removal or invalid authoring retires through ordinary release recovery.
+See [live joint controls](docs/2d-suite/evidence/d3b/joint-live-controls.md).
+Automatic creation/replacement, body synchronization and pose policy remain pending. See
+[joint resolution](docs/2d-suite/evidence/d3b/joint-resolution.md).
+
+`Engine/src/Physics/PhysicsColliderTransform2D.bf` prepares local box, circle and
+capsule geometry against the shared Transform without writing it. It validates
+the full world basis, scales primitive dimensions and signed offsets, and returns
+typed errors for invalid or unsupported frames/scales. It is a helper for the
+pending authored 2D synchronizer; it does not register or disable colliders or
+install pose ownership. The full preparation overload returns a collider-local
+angle for reflected/rotated ancestors; pass it to `CreateConfiguredBody` without
+changing the body frame or rotating its offset again. The original overload
+refuses frames requiring that angle. See [geometry coverage](docs/2d-suite/evidence/d3b/collider-transform.md)
+and [reflected frames](docs/2d-suite/evidence/d3b/collider-frame.md).
+
+## Planned mixed-dimension contract
+
+The 3D facade's internal `SetStepMotion` now updates effective motion and its
+moving-body list together, between steps, without changing saved Rigidbody data.
+Real transitions advance BodyGeneration for history invalidation. After a shared
+commit, `AcknowledgeStepTransform` can accept that exact Transform version during
+the solved phase before `CompleteStep(false)`; late edits remain pending. These
+are coordinator seams, not an installed Scene owner policy. See
+[facade motion coverage](docs/2d-suite/evidence/d3b/facade-motion.md).
+
+The accepted [D2 GameObject/ECS contract](docs/2d-suite/architecture.md) defines
+shared identity, typed planar components, pixel/render conventions, physics pose
+ownership, persistence migration and the D12 same-entity fixture. It is a design
+for subsequent 2D suite milestones; the runtime described above remains the
+reviewed baseline until those milestones implement it.
+
+The [D3 physics backend selection](docs/2d-suite/physics-backend-selection.md)
+records the pinned Rapier2D native spike, host verification and integration
+constraints. Reproduce it with `python3 tools/spike_rapier2d.py`; it does not
+register a production provider or alter engine physics behavior.

@@ -1,0 +1,9 @@
+/home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.Build/Export/Exporter.cs(468,17): error CS0841: Cannot use local variable 'game' before it is declared [/home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.Build/Tallow.Build.csproj]
+
+Build FAILED.
+
+/home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.Build/Export/Exporter.cs(468,17): error CS0841: Cannot use local variable 'game' before it is declared [/home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.Build/Tallow.Build.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:01.25

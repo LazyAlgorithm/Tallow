@@ -1,0 +1,75 @@
+diff --git a/bindings/c/src/handle_access.rs b/bindings/c/src/handle_access.rs
+--- a/bindings/c/src/handle_access.rs
++++ b/bindings/c/src/handle_access.rs
+@@ -708,6 +708,57 @@
+             (element as *mut RigidBody).cast(),
+             wake_up,
+         ))
++    })
++}
++
++/// Return whether automatic sleeping is enabled (Tallow planar extension).
++#[cfg(feature = "dim2")]
++#[rapier_export(rigid_body)]
++pub unsafe extern "C" fn rpr_rigid_body_can_sleep(handle: RprRigidBodyHandle) -> RprBool {
++    ffi_value(|out: *mut RprBool| {
++        ffi(|| unsafe {
++            let access = get(handle.world)?.read()?;
++            let element = (*access.raw()).0.bodies.get(handle.raw()).ok_or_else(missing)?;
++            *out = (element.activation().normalized_linear_threshold >= 0.0) as RprBool;
++            Ok(())
++        })
++    })
++}
++
++/// Change automatic sleeping without replacing the body or its motion.
++/// Enabling restores default thresholds; no-op preserves the sleep timer.
++#[cfg(feature = "dim2")]
++#[rapier_export(rigid_body)]
++pub unsafe extern "C" fn rpr_rigid_body_set_can_sleep(
++    handle: RprRigidBodyHandle,
++    enabled: RprBool,
++) -> RprStatus {
++    ffi(|| unsafe {
++        ensure(enabled == 0 || enabled == 1, "expected boolean")?;
++        let access = get(handle.world)?.write()?;
++        let element = (*access.raw()).0.bodies.get_mut(handle.raw()).ok_or_else(missing)?;
++        ensure(
++            element.soft_body().is_none(),
++            "mutate soft-body proxies through the soft-body API",
++        )?;
++        if (element.activation().normalized_linear_threshold >= 0.0) == (enabled != 0) {
++            return Ok(());
++        }
++        let activation = element.activation_mut();
++        activation.normalized_linear_threshold = if enabled != 0 {
++            rapier::dynamics::RigidBodyActivation::default_normalized_linear_threshold()
++        } else {
++            -1.0
++        };
++        activation.angular_threshold = if enabled != 0 {
++            rapier::dynamics::RigidBodyActivation::default_angular_threshold()
++        } else {
++            -1.0
++        };
++        if enabled == 0 && element.is_dynamic() {
++            element.wake_up(true);
++        }
++        Ok(())
+     })
+ }
+
+diff --git a/bindings/c/include/rapier.h b/bindings/c/include/rapier.h
+--- a/bindings/c/include/rapier.h
++++ b/bindings/c/include/rapier.h
+@@ -7600,6 +7600,10 @@
+  */
+ RAPIER_API R2Status RAPIER_CALL r2RigidBody_Sleep(struct R2RigidBodyHandle handle);
+
++/* Tallow planar extension: automatic sleep policy. */
++RAPIER_API R2Bool RAPIER_CALL r2RigidBody_CanSleep(struct R2RigidBodyHandle handle);
++RAPIER_API R2Status RAPIER_CALL r2RigidBody_SetCanSleep(struct R2RigidBodyHandle handle, R2Bool enabled);
++
+ /**
+  * Return the collider world-space pose.
+  * @ingroup colliders

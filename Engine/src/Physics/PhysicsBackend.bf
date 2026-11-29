@@ -3,7 +3,7 @@ using System.Collections;
 
 namespace Tallow;
 
-/// Which kind of world a backend makes. 2D is reserved until the 2D front end lands.
+/// Which kind of world a backend makes. Each dimension has its own typed world contract.
 [Reflect(.All)]
 enum PhysicsDimension : uint8
 {
@@ -62,6 +62,7 @@ abstract class PhysicsBackendWorld
 	{
 		public uint32 id;
 		public PhysicsMotion motion;
+		public bool debris;
 	}
 
 	List<TrackedBody> mTrackedBodies = new .() ~ delete _;
@@ -91,6 +92,104 @@ abstract class PhysicsBackendWorld
 	public abstract void PrepareQuery(uint32 queryWorldGroups);
 	public abstract void BeginContactStep();
 	public abstract int CollectContacts(List<PhysicsContactEvent> into);
+	/// Optional raw solver stream for follower reconciliation. Enable before the
+	/// first solve. Not a gameplay event API; reset after rollback/rebuild.
+	public virtual bool EnableRigidPairEvents(bool enabled) => false;
+	/// Nonconsuming; BeginContactStep replaces events, retaining membership.
+	/// Trusted world-local lifecycle records with full identities copied at contact
+	/// time, surviving removal of BOTH bodies. Current body membership is not
+	/// evidence for/against a historical event. Body IDs must be distinct and valid;
+	/// started/sensor are 0 or 1. Clear/restore/rebuild must reset abandoned events.
+	/// Total may exceed capacity; -1 means unsupported, disabled or invalid.
+	public virtual int32 RigidPairEvents(Span<PhysicsRigidPairEvent> into) => -1;
+	/// Endpoint geometry after follower pose updates; no integration or listener
+	/// dispatch. Includes sleepers and simulation filters, independent of query
+	/// masks. Total may exceed capacity; -1 means unsupported/invalid body.
+	/// Geometric only: does not evaluate contact listener validation/overrides.
+	/// Not a replacement for swept-event/contact-state reconciliation.
+	public virtual int32 ProbeBodyContacts(uint32 bodyId, Span<PhysicsBodyContact> into) => -1;
+	/// All broad-phase rigid bodies, including native-created bodies and sleepers.
+	/// Sorted full-generation IDs; same count/error convention as ProbeBodyContacts.
+	/// Main thread between solves with structural mutations excluded.
+	public virtual int32 RigidBodyIds(Span<uint32> into) => -1;
+	/// Complete world geometric snapshot and its rigid membership. Both outputs
+	/// remain unchanged on failed reads. Unsupported enumeration is an error;
+	/// never silently substitute the facade's incomplete tracked set.
+	public bool ProbeRigidContacts(List<PhysicsBodyContact> into, List<uint32> bodies)
+	{
+		let count = RigidBodyIds(.());
+		if (count < 0) return false;
+		let ids = scope List<uint32>(); ids.Resize(count);
+		if (RigidBodyIds(.(ids.Ptr,ids.Count)) != count) return false;
+		let snapshot = scope List<PhysicsBodyContact>();
+		let buffer = scope List<PhysicsBodyContact>();
+		for (let id in ids)
+		{
+			let hits = ProbeBodyContacts(id,.());
+			if (hits < 0) return false;
+			buffer.Resize(hits);
+			if (ProbeBodyContacts(id,.(buffer.Ptr,buffer.Count)) != hits) return false;
+			for (let contact in buffer) snapshot.Add(contact);
+		}
+		into.Clear(); for (let contact in snapshot) into.Add(contact);
+		bodies.Clear(); for (let id in ids) bodies.Add(id);
+		return true;
+	}
+	/// Complete geometric endpoint snapshot involving this facade's tracked rigid
+	/// bodies. Main thread between solves, without structural mutations. Reads
+	/// finish before replacing into; an unsupported/failed probe leaves it intact.
+	/// Native-only bodies (for example a ragdoll with no tracked peer) are outside
+	/// this set. Listener validation/material overrides are not evaluated.
+	public bool ProbeTrackedContacts(List<PhysicsBodyContact> into)
+	{
+		let snapshot = scope List<PhysicsBodyContact>();
+		let buffer = scope List<PhysicsBodyContact>();
+		for (let tracked in mTrackedBodies)
+		{
+			let count = ProbeBodyContacts(tracked.id, .());
+			if (count < 0) return false;
+			buffer.Resize(count);
+			if (ProbeBodyContacts(tracked.id, .(buffer.Ptr,buffer.Count)) != count) return false;
+			for (let contact in buffer) snapshot.Add(contact);
+		}
+		into.Clear();
+		for (let contact in snapshot) into.Add(contact);
+		return true;
+	}
+	/// Optional explicit activation after follower movement. Validate the full
+	/// batch before mutation; return sleeping dynamics awakened, or -1 for any
+	/// invalid/stale/removed/soft body or unsupported provider. Static/kinematic
+	/// and already-active bodies are unchanged, including their sleep timers.
+	/// Main thread between solves, excluding structural mutation; no integration,
+	/// contact dispatch or cache invalidation. Native-created rigids are supported.
+	public virtual int32 WakeRigidBodies(Span<uint32> bodies) => -1;
+
+	/// Conservative wake policy for contacts involving changed followers ONLY.
+	/// Supply before AND after endpoint snapshots: leaving support must wake a
+	/// sleeper just as entering overlap does. Sensors do not exert support.
+	/// Uses geometry, not listener validation; may wake a listener-rejected pair.
+	/// Caller must retain these bodies until completion; stale IDs fail the batch.
+	/// Call once after all snapshot reads succeed, then invalidate follower caches
+	/// separately. This is not a contact refresh or a Scene coordinator.
+	public int32 WakeContactPeers(Span<PhysicsBodyContact> before, Span<PhysicsBodyContact> after)
+	{
+		let ids = scope HashSet<uint32>();
+		for (let contact in before)
+			if (contact.sensor == 0) { ids.Add(contact.bodyA); ids.Add(contact.bodyB); }
+		for (let contact in after)
+			if (contact.sensor == 0) { ids.Add(contact.bodyA); ids.Add(contact.bodyB); }
+		let sorted = scope List<uint32>();
+		for (let id in ids) sorted.Add(id);
+		sorted.Sort();
+		return WakeRigidBodies(.(sorted.Ptr,sorted.Count));
+	}
+
+	/// Invalidates cached solver contacts involving a post-solve follower for
+	/// the next integration. Main thread, between steps only. No integration,
+	/// activation, event dispatch or endpoint reconciliation. Sleepers remain
+	/// asleep; the coordinator must separately choose activation for new overlaps.
+	/// False means unsupported or an untracked body (including stale IDs).
+	public virtual bool InvalidateBodyContacts(uint32 bodyId) => false;
 
 	/// Destroys everything. The bodies it made are forgotten, so a snapshot after it has none.
 	public void Clear()
@@ -108,7 +207,7 @@ abstract class PhysicsBackendWorld
 	{
 		let id = CreateBodyCore(desc, shape);
 		if (id != uint32.MaxValue)
-			mTrackedBodies.Add(.() { id = id, motion = desc.motion });
+			mTrackedBodies.Add(.() { id = id, motion = desc.motion, debris = desc.debris });
 		return id;
 	}
 
@@ -126,6 +225,39 @@ abstract class PhysicsBackendWorld
 	}
 
 	protected abstract void DestroyBodyCore(uint32 bodyId);
+
+	/// Effective motion for the pending shared-pose coordinator. Call between steps.
+	/// A real transition clears velocities and accumulated forces/torques; an
+	/// unchanged type is a no-op. Pose, body identity, shape and joints survive.
+	/// Failure leaves the body and its tracking unchanged. Static-only shapes may
+	/// refuse movement. This does not change the authored component or pose owner.
+	/// The coordinator must invalidate interpolation/rollback history when the
+	/// effective type changes; restoring history across transitions is not defined.
+	public PhysicsMotionError SetBodyMotion(uint32 bodyId, PhysicsMotion motion)
+	{
+		if (motion != .Static && motion != .Kinematic && motion != .Dynamic)
+			return .InvalidMotion;
+		for (int i < mTrackedBodies.Count)
+		{
+			let tracked = mTrackedBodies[i];
+			if (tracked.id != bodyId) continue;
+			if (tracked.motion == motion) return .None;
+			if (!SetBodyMotionCore(bodyId, motion)) return .Unsupported;
+			let code = GetObjectCode(bodyId);
+			let motionClass = motion == .Static ? PhysicsLayerTable.StaticClass :
+				tracked.debris ? PhysicsLayerTable.DebrisClass : PhysicsLayerTable.MovingClass;
+			SetObjectCode(bodyId, PhysicsLayerTable.ObjectCode(motionClass,
+				(int32)PhysicsLayerTable.Layer(code), PhysicsLayerTable.Group(code)));
+			mTrackedBodies[i].motion = motion;
+			return .None;
+		}
+		return .UnknownBody;
+	}
+
+	/// Current effective type, not a serialized authoring selection.
+	public bool GetBodyMotion(uint32 bodyId, out PhysicsMotion motion) => Tracked(bodyId, out motion);
+	protected virtual bool SetBodyMotionCore(uint32 bodyId, PhysicsMotion motion) => false;
+
 	public abstract void SetBodyPose(uint32 bodyId, Vector3 position, Quaternion rotation, bool activate);
 	public abstract void MoveKinematic(uint32 bodyId, Vector3 position, Quaternion rotation, float deltaTime);
 	public abstract void GetBodyPose(uint32 bodyId, out Vector3 position, out Quaternion rotation);
@@ -395,6 +527,8 @@ static class PhysicsBackends
 	static this()
 	{
 		Register(new JoltPhysicsBackend());
+		if (Rapier2DNative.tn_physics2d_available() == 1)
+			Register(new Rapier2DPhysicsBackend());
 		// The Rapier provider is listed only when this build linked the pinned archive and its ABI matches; a build
 		// without the archive keeps the stub (tn_rapier_available returns 0) and leaves it out.
 		if (Rapier.tn_rapier_available() == 1)
@@ -479,19 +613,23 @@ static class PhysicsBackends
 		}
 	}
 
-	/// The project's 2D choice, or null while no 2D provider ships. Never falls back to a 3D backend.
-	public static PhysicsBackend Selected2D
+	/// Empty selects the first planar provider. An unavailable explicit choice fails closed and is retained.
+	public static PhysicsBackend2D Selected2D
 	{
 		get
 		{
 			ProjectConfig.EnsureLoaded();
 			let id = sOverride2D.IsEmpty ? ProjectConfig.Physics2DBackendId : sOverride2D;
-			let found = Find(id, .Two);
-			if (found != null)
-				return found;
-			return First(.Two);
+			if (id.IsEmpty)
+				return First(.Two) as PhysicsBackend2D;
+			let found = Find(id, .Two) as PhysicsBackend2D;
+			if (found == null)
+				Log.Error(scope $"2D physics backend '{id}' is unavailable; this scene has no 2D world. The project setting is retained.");
+			return found;
 		}
 	}
+
+	public static PhysicsWorld2D CreateWorld2D() => Selected2D?.CreateWorld2D();
 
 	public static PhysicsWorld CreateWorld3D()
 	{

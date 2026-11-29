@@ -1,0 +1,12 @@
+Graphics: Vulkan (1600x900)
+D1 START y=3.0000
+Dynamic GI: probe grid 16x8x16, 2.5 m apart, 96 rays a probe
+GPU-driven drawing: available (Vulkan), on
+Dynamic GI: 24 triangles in the scene's BVH (0.0 ms)
+D1 TRIGGER ENTER Trigger
+D1 TRIGGER EXIT Trigger
+D1 COLLISION Ground
+D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+D1 DESTROY
+Reflections: 1 of the sky and 0 of probes captured
+Dynamic GI: stopped after 1458 steps, 23921711 rays

@@ -1,0 +1,102 @@
+PASS scene-test.txt new and scene integration gates
+PASS scene-test.txt no failures or exceptions
+PASS scene-test.txt preserves D3b project minimum-engine RESULT PASS
+PASS scene-test.txt preserves D3b minimum-engine RESULT PASS
+PASS scene-test.txt preserves D3b atomic-scene-save RESULT PASS
+PASS scene-test.txt preserves D3b scene-format RESULT PASS
+PASS scene-test.txt preserves D3b world-save-io RESULT PASS
+PASS scene-test.txt preserves D3b held-standins RESULT PASS
+PASS scene-test.txt preserves D3b floating-origin-save RESULT PASS
+PASS scene-test.txt preserves D3b held-folders RESULT PASS
+PASS scene-test.txt preserves D3b unloaded-standins RESULT PASS
+PASS scene-test.txt preserves D3b cell-hierarchy RESULT PASS
+PASS scene-test.txt preserves D3b offline-merges RESULT PASS
+PASS scene-test.txt preserves D3b world-save-preflight RESULT PASS
+PASS scene-test.txt preserves D3b pose-math RESULT PASS (coordinator not installed)
+PASS scene-test.txt preserves D3b body-motion RESULT PASS (coordinator not installed)
+PASS scene-test.txt preserves D3b step-phases RESULT PASS (coordinator not installed)
+PASS scene-test.txt preserves D3b follower-wake RESULT PASS (coordinator not installed)
+PASS scene-test.txt preserves D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS scene-test.txt preserves D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt preserves D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS scene-test.txt preserves D3b native-rigid-membership RESULT PASS
+PASS scene-test.txt preserves D3b destroyed-transient RESULT PASS
+PASS scene-test.txt preserves D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS scene-test.txt preserves D3b joint-controls RESULT PASS
+PASS scene-test.txt preserves D3b slider-axes RESULT PASS
+PASS scene-test.txt preserves D3b contact-state RESULT PASS
+PASS scene-test.txt preserves D3a RESULT PASS
+PASS packed-scene-test.txt new and scene integration gates
+PASS packed-scene-test.txt no failures or exceptions
+PASS packed-scene-test.txt preserves D3b minimum-engine RESULT PASS
+PASS packed-scene-test.txt preserves D3b atomic-scene-save RESULT PASS
+PASS packed-scene-test.txt preserves D3b scene-format RESULT PASS
+PASS packed-scene-test.txt preserves D3b world-save-io RESULT PASS
+PASS packed-scene-test.txt preserves D3b held-standins RESULT PASS
+PASS packed-scene-test.txt preserves D3b floating-origin-save RESULT PASS
+PASS packed-scene-test.txt preserves D3b held-folders RESULT PASS
+PASS packed-scene-test.txt preserves D3b unloaded-standins RESULT PASS
+PASS packed-scene-test.txt preserves D3b cell-hierarchy RESULT PASS
+PASS packed-scene-test.txt preserves D3b offline-merges RESULT PASS
+PASS packed-scene-test.txt preserves D3b world-save-preflight RESULT PASS
+PASS packed-scene-test.txt preserves D3b pose-math RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt preserves D3b body-motion RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt preserves D3b step-phases RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt preserves D3b follower-wake RESULT PASS (coordinator not installed)
+PASS packed-scene-test.txt preserves D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+PASS packed-scene-test.txt preserves D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt preserves D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+PASS packed-scene-test.txt preserves D3b native-rigid-membership RESULT PASS
+PASS packed-scene-test.txt preserves D3b destroyed-transient RESULT PASS
+PASS packed-scene-test.txt preserves D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+PASS packed-scene-test.txt preserves D3b joint-controls RESULT PASS
+PASS packed-scene-test.txt preserves D3b slider-axes RESULT PASS
+PASS packed-scene-test.txt preserves D3b contact-state RESULT PASS
+PASS packed-scene-test.txt preserves D3a RESULT PASS
+PASS regression reproduced stale-request loss in both unload modes
+PASS baseline-headless.txt D1 START y=3.0000
+PASS baseline-headless.txt D1 TRIGGER ENTER Trigger
+PASS baseline-headless.txt D1 TRIGGER EXIT Trigger
+PASS baseline-headless.txt D1 COLLISION Ground
+PASS baseline-headless.txt D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS baseline-headless.txt D1 DESTROY
+PASS baseline-headless.txt no failures or exceptions
+PASS packed-baseline.txt D1 START y=3.0000
+PASS packed-baseline.txt D1 TRIGGER ENTER Trigger
+PASS packed-baseline.txt D1 TRIGGER EXIT Trigger
+PASS packed-baseline.txt D1 COLLISION Ground
+PASS packed-baseline.txt D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS packed-baseline.txt D1 DESTROY
+PASS packed-baseline.txt no failures or exceptions
+PASS 731 regenerated bindings at unchanged ABI
+PASS full engine build completed
+PASS exporter build passed
+PASS packed Linux player export completed
+PASS fixture differs only by generated local engine path
+PASS tracked baseline byte equality tests/fixtures/2d-suite-baseline/.gitignore
+PASS tracked baseline byte equality tests/fixtures/2d-suite-baseline/project.tallow
+PASS tracked baseline byte equality tests/fixtures/2d-suite-baseline/src/ProjectConfig.tconfig
+PASS tracked baseline byte equality tests/fixtures/2d-suite-baseline/src/Scenes/Baseline3D.tscene
+PASS tracked baseline byte equality tests/fixtures/2d-suite-baseline/src/Scripts/BaselineProbe.cs
+PASS no generated API diff
+PASS reviewed baseline ancestry
+PASS intended suite branch
+PASS source tracked binary-diff SHA-256 unchanged
+PASS evidence link offline-merges.md
+PASS evidence link partial-transitions/build-regression.txt
+PASS evidence link partial-transitions/scene-regression.txt
+PASS evidence link partial-transitions/engine-build.txt
+PASS evidence link partial-transitions/scene-test.txt
+PASS evidence link partial-transitions/baseline-headless.txt
+PASS evidence link partial-transitions/player-build.txt
+PASS evidence link partial-transitions/exporter-build.txt
+PASS evidence link partial-transitions/export-packed.txt
+PASS evidence link partial-transitions/export-command.txt
+PASS evidence link partial-transitions/export-output.txt
+PASS evidence link partial-transitions/packed-scene-test.txt
+PASS evidence link partial-transitions/packed-baseline.txt
+PASS evidence link partial-transitions/verification.txt
+PASS evidence link minimum-engine.md
+PASS source diff whitespace checks
+PASS roadmap append-only; every checklist line/checkbox unchanged
+PASS staged diff whitespace checks

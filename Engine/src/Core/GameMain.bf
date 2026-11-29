@@ -47,6 +47,12 @@ static class GameMain
 			Console.WriteLine("Missing game.tallow (or game.tpak). Use --game <package folder>.");
 			return 1;
 		}
+		let compatibilityError = scope String();
+		if (!EngineDataVersion.Accept(manifest, var minimum, compatibilityError))
+		{
+			Console.WriteLine(compatibilityError);
+			return 1;
+		}
 #if BF_PLATFORM_WASM
 		// In a browser this function is left for good once the game starts (see WebPlatform.RunMainLoop) while the game
 		// keeps running, so the game must not live on its stack.

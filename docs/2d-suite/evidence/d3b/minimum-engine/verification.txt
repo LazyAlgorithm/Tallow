@@ -1,0 +1,14 @@
+scene-test-final.txt: new/prior PASS and no FAIL/exception PASS
+packed-scene-test.txt: new/prior PASS and no FAIL/exception PASS
+loose-scene-test.txt: new/prior PASS and no FAIL/exception PASS
+baseline-headless.txt: unchanged D1/Destroy PASS
+packed-baseline.txt: unchanged D1/Destroy PASS
+loose-baseline.txt: unchanged D1/Destroy PASS
+16 command refusal cases; directory/file preservation; valid managed generation; packed refusal PASS
+Full build: 731 regenerated bindings; ABI 7d53a43cda9c2060 PASS
+Packed and loose delivered game.tallow contain minimumEngineDataVersion = 1; packed checksum PASS
+Every tracked baseline fixture byte matches HEAD PASS
+Reviewed baseline ancestry PASS
+Source tallow-dev tracked binary diff SHA-256 unchanged: 6c80f126a3e49873efa86baa129fd48ca71375e5f552e584e0ecebe045c4af5d PASS
+Checkpoint/architecture Markdown links PASS
+git diff --check PASS

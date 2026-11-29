@@ -1,0 +1,16 @@
++ /usr/bin/python3 /home/zerker24/GitWorktrees/tallow-2d-suite/tools/patch_textedit.py
++ cmake -S /home/zerker24/GitWorktrees/tallow-2d-suite/native -B /home/zerker24/GitWorktrees/tallow-2d-suite/build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
+-- Rapier3D: no archive for linux-x86_64; the provider stays unlisted
++ cmake --build /home/zerker24/GitWorktrees/tallow-2d-suite/build/native --target tallow_native bgfx bimg bimg_decode bx SDL3-static joltc Jolt enet shaderc texturec tallow_modelsettings tallow_modelconv -j 8
++ /usr/bin/python3 /home/zerker24/GitWorktrees/tallow-2d-suite/tools/compile_shaders.py
++ /usr/bin/python3 /home/zerker24/GitWorktrees/tallow-2d-suite/tools/make_licenses.py
++ BeefBuild -workspace=/home/zerker24/GitWorktrees/tallow-2d-suite -config=Debug -platform=Linux64 -verbosity=minimal
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/Debug_Linux64/TallowLauncher/TallowLauncher --csharp-api-manifest /home/zerker24/GitWorktrees/tallow-2d-suite/build/csharp-api-manifest.tsv
+Generated [CSharpExpose] manifest: /home/zerker24/GitWorktrees/tallow-2d-suite/build/csharp-api-manifest.tsv
++ dotnet run --project /home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.BindingGen/Tallow.BindingGen.csproj -- --manifest /home/zerker24/GitWorktrees/tallow-2d-suite/build/csharp-api-manifest.tsv --engine-root /home/zerker24/GitWorktrees/tallow-2d-suite
++ BeefBuild -workspace=/home/zerker24/GitWorktrees/tallow-2d-suite -config=Debug -platform=Linux64 -verbosity=minimal
++ dotnet build /home/zerker24/GitWorktrees/tallow-2d-suite/Managed/Tallow.ManagedRuntime/Tallow.ManagedRuntime.csproj --configuration Debug --nologo
+Build succeeded.
++ /usr/bin/python3 /home/zerker24/GitWorktrees/tallow-2d-suite/tools/build_beef_language_service.py --platform linux
+Done. Launcher: /home/zerker24/GitWorktrees/tallow-2d-suite/build/Debug_Linux64/TallowLauncher/TallowLauncher
+Full initial source build exited 0. Full log retained at /tmp/tallow-d1-build.log (not required for reproduction).

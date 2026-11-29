@@ -1,0 +1,136 @@
+using System;
+
+namespace Tallow;
+
+/// Authored configuration only. Runtime synchronization/pose ownership is still
+/// pending; these handles deliberately expose no successful simulation actions.
+enum PhysicsAuthoringError2D
+{
+	None, UnsupportedSchema, InvalidMotion, InvalidMass, InvalidGravity,
+	InvalidDamping, InvalidShape, InvalidGeometry, InvalidMaterial, InvalidJoint,
+	InvalidAnchor, InvalidAxis, InvalidDistance, InvalidControls, SynchronizationPending,
+	InvalidTransform, InvalidParent, UnsupportedFrame, UnsupportedScale
+}
+
+/// Persistent planar settings on the same entity as RigidbodyData, if present.
+/// Provider handles, velocities and contact caches never belong in this data.
+[Component, HandleData]
+struct Rigidbody2DData
+{
+	[HideInInspector]
+	public int32 schemaVersion = 1;
+	public PhysicsMotion bodyType = .Dynamic;
+	public float mass = 1, gravityScale = 1, linearDamping = 0, angularDamping = 0;
+	public bool allowSleeping = true, continuousCollision = false, freezeRotation = false;
+	public this() { }
+}
+
+[Component, HandleFields]
+struct Rigidbody2D : ComponentHandle<Rigidbody2DData>
+{
+	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
+	public PhysicsAuthoringError2D SimulationStatus => ValidationError == .None ? .SynchronizationPending : ValidationError;
+}
+
+/// One primitive, in local metres. Capsule halfExtents.y is half the straight
+/// section, in addition to its radius. Filters are dimension-local bitsets.
+[Component, HandleData]
+struct Collider2DData
+{
+	[HideInInspector]
+	public int32 schemaVersion = 1;
+	public PhysicsShape2D shape = .Box;
+	public Vector2 center = .Zero, halfExtents = .(0.5f,0.5f);
+	public float radius = 0.5f;
+	public bool isTrigger = false;
+	public uint32 membership = 1, mask = uint32.MaxValue;
+	public float friction = 0.5f, bounciness = 0;
+	public PhysicsMaterialCombine frictionCombine = .Average, restitutionCombine = .Average;
+	public this() { }
+}
+
+[Component, HandleFields]
+struct Collider2D : ComponentHandle<Collider2DData>
+{
+	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
+	public PhysicsAuthoringError2D SimulationStatus => ValidationError == .None ? .SynchronizationPending : ValidationError;
+}
+
+/// Local anchors in metres. Hinge limits/targets use degrees and degrees/second;
+/// slider limits/targets use metres and metres/second. Native conversion is a
+/// preparation step, never a rewrite of these saved values.
+[Component, HandleData]
+struct Joint2DData
+{
+	[HideInInspector]
+	public int32 schemaVersion = 1;
+	public PhysicsJointKind2D kind = .Hinge;
+	public ObjectRef<Rigidbody2D> connectedTo = .();
+	public Vector2 anchor = .Zero, connectedAnchor = .Zero, axis = .(1,0), connectedAxis = .(1,0);
+	/// Fixed-joint local frame angles, in degrees.
+	public float angle = 0, connectedAngle = 0;
+	public float distance = 1, stiffness = 0, damping = 0;
+	public bool collideConnected = false, limitEnabled = false, motorEnabled = false;
+	public float minimum = 0, maximum = 0, targetPosition = 0, targetVelocity = 0, motorStiffness = 0, motorDamping = 0, maxForce = 0;
+	public this() { }
+}
+
+[Component, HandleFields]
+struct Joint2D : ComponentHandle<Joint2DData>
+{
+	public Rigidbody2D ConnectedTo
+	{
+		get => Tallow.GameObject.ComponentOn<Rigidbody2D>(connectedTo.Object(Scene));
+		set => connectedTo = value;
+	}
+	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
+	public PhysicsAuthoringError2D SimulationStatus => ValidationError == .None ? .SynchronizationPending : ValidationError;
+}
+
+/// Shared, side-effect-free configuration preflight. Invalid values are retained
+/// for editing/diagnosis, never clamped into a different authored configuration.
+static class PhysicsAuthoring2D
+{
+	static bool Finite(Vector2 v) => v.x.IsFinite && v.y.IsFinite;
+	static bool Nonnegative(float v) => v.IsFinite && v >= 0;
+	static bool Positive(float v) => v.IsFinite && v > 0;
+	static bool Combine(PhysicsMaterialCombine v) => (int32)v >= 0 && (int32)v <= 3;
+
+	public static PhysicsAuthoringError2D Validate(Rigidbody2DData data)
+	{
+		if (data.schemaVersion != 1) return .UnsupportedSchema;
+		if (data.bodyType != .Static && data.bodyType != .Dynamic && data.bodyType != .Kinematic) return .InvalidMotion;
+		if (!Positive(data.mass)) return .InvalidMass;
+		if (!data.gravityScale.IsFinite) return .InvalidGravity;
+		if (!Nonnegative(data.linearDamping) || !Nonnegative(data.angularDamping)) return .InvalidDamping;
+		return .None;
+	}
+
+	public static PhysicsAuthoringError2D Validate(Collider2DData data)
+	{
+		if (data.schemaVersion != 1) return .UnsupportedSchema;
+		if ((int32)data.shape < 0 || (int32)data.shape > 2) return .InvalidShape;
+		if (!Finite(data.center) || !Finite(data.halfExtents) || !Positive(data.radius) ||
+			data.halfExtents.x <= 0 || data.halfExtents.y < 0 ||
+			(data.shape == .Box && data.halfExtents.y == 0)) return .InvalidGeometry;
+		if (!Nonnegative(data.friction) || !Nonnegative(data.bounciness) || data.bounciness > 1 ||
+			!Combine(data.frictionCombine) || !Combine(data.restitutionCombine)) return .InvalidMaterial;
+		return .None;
+	}
+
+	public static PhysicsAuthoringError2D Validate(Joint2DData data)
+	{
+		if (data.schemaVersion != 1) return .UnsupportedSchema;
+		if ((int32)data.kind < 0 || (int32)data.kind > 4) return .InvalidJoint;
+		if (!Finite(data.anchor) || !Finite(data.connectedAnchor) || !data.angle.IsFinite || !data.connectedAngle.IsFinite) return .InvalidAnchor;
+		if (!Finite(data.axis) || !Finite(data.connectedAxis) ||
+			(data.kind == .Slider && (data.axis == .Zero || data.connectedAxis == .Zero))) return .InvalidAxis;
+		if (!Nonnegative(data.distance) || !Nonnegative(data.stiffness) || !Nonnegative(data.damping)) return .InvalidDistance;
+		if (!data.minimum.IsFinite || !data.maximum.IsFinite || data.minimum > data.maximum ||
+			!data.targetPosition.IsFinite || !data.targetVelocity.IsFinite ||
+			!Nonnegative(data.motorStiffness) || !Nonnegative(data.motorDamping) || !Nonnegative(data.maxForce)) return .InvalidControls;
+		// Motors and limits are available only on hinges/sliders at this pin.
+		if ((data.limitEnabled || data.motorEnabled) && data.kind != .Hinge && data.kind != .Slider) return .InvalidControls;
+		return .None;
+	}
+}

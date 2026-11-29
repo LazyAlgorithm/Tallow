@@ -1,0 +1,9 @@
++ clang++ -std=c++20 -O1 -g -ffunction-sections -fdata-sections -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Ithird_party/joltc/include native/tallow_physics.cpp tests/physics-motion/jolt.cpp build/native/joltc/libjoltc.a build/native/_deps/joltphysics-build/libJolt.a -Wl,--gc-sections -lpthread -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/jolt-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/jolt-sanitize
+D3b Jolt native motion failures/static-only/lifetime PASS
++ clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative native/tallow_rapier_stub.c tests/physics-motion/stub.c -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/stub-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/stub-sanitize
+D3b absent Rapier3D motion stub PASS
++ clang++ -std=c++20 -O1 -g -ffunction-sections -fdata-sections -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Wno-unused-parameter -Inative -Ithird_party/rapier/prebuilt/linux-x86_64/include -DRAPIER_STATIC -DRAPIER_DIM3 -DRAPIER_F32 native/tallow_rapier.cpp tests/physics-motion/rapier.cpp /home/zerker24/GitWorktrees/tallow-dev/third_party/rapier/prebuilt/linux-x86_64/librapier3d_ffi.a -Wl,--gc-sections -ldl -lpthread -lm -o /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/rapier-sanitize
++ /home/zerker24/GitWorktrees/tallow-2d-suite/build/physics-motion/rapier-sanitize
+D3b Rapier3D native motion/mass/force/target/lifetime PASS

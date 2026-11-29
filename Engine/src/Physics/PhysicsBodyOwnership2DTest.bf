@@ -1,0 +1,338 @@
+using System;
+
+namespace Tallow;
+
+static class PhysicsBodyOwnership2DTest
+{
+	static int sFailed;
+	static void Check(bool ok, StringView what)
+	{
+		if (!ok) { sFailed++; Console.WriteLine(scope $"FAIL: D3b body-ownership: {what}"); }
+	}
+
+	static PhysicsPreparedBody2D Prepare(GameObject obj)
+	{
+		let body = obj.GetComponent<Rigidbody2D>(); let collider = obj.GetComponent<Collider2D>();
+		PhysicsPreparedBody2D p = default;
+		Check(PhysicsBodyPreparation2D.Prepare(obj.Transform,body.Data,collider.Data,out p) == .None,"prepare");
+		return p;
+	}
+
+	// Real native world, deterministic failures only at the lifetime boundary.
+	class FaultWorld : Rapier2DPhysicsWorld
+	{
+		public bool refuseDestroy, refuseCombine, refuseJointDestroy;
+		public int destroyCalls, stepCalls;
+		public this() : base(null,Rapier2DNative.tn_physics2d_new()) { }
+		public override bool DestroyBody(uint32 body)
+		{
+			destroyCalls++;
+			return !refuseDestroy && base.DestroyBody(body);
+		}
+		public override bool SetRestitutionCombine(uint32 body, PhysicsMaterialCombine rule) =>
+			!refuseCombine && base.SetRestitutionCombine(body,rule);
+		public override bool DestroyJoint(uint32 joint) => !refuseJointDestroy && base.DestroyJoint(joint);
+		public override bool Step(float dt) { stepCalls++; return base.Step(dt); }
+	}
+
+	static GameObject Actor(Scene scene)
+	{
+		let obj = scene.CreateGameObject("owned mixed actor");
+		obj.Transform.Position = .(2,3,7);
+		obj.AddComponent<Rigidbody2D>(); obj.AddComponent<Collider2D>();
+		let spatial = obj.AddComponent<Rigidbody>(); spatial.useGravity = false; obj.AddComponent<BoxCollider>();
+		return obj;
+	}
+
+	static void Lifecycle()
+	{
+		let scene = scope Scene(), peer = scope Scene();
+		let obj = Actor(scene), other = Actor(peer);
+		let p = Prepare(obj);
+		let owner = scene.OwnedBodies2D;
+		PhysicsBodyReference2D reference = default;
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .NotPlaying && reference == default,"creation requires play");
+		scene.StartPlay(); peer.StartPlay();
+		let world = scene.Physics2D;
+		if (world == null) { Check(false,"provider"); return; }
+		Check(owner.Create(null,p,.Dynamic,out reference) == .InvalidComponents &&
+			owner.Create(other,p,.Dynamic,out reference) == .InvalidComponents,"null/foreign refused");
+		obj.GetComponent<Collider2D>().enabled = false;
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .InvalidComponents,"disabled component refused");
+		obj.GetComponent<Collider2D>().enabled = true; obj.SetActive(false);
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .InvalidComponents,"inactive object refused");
+		obj.SetActive(true);
+		obj.GetComponent<Rigidbody>().EnsureBody();
+		let version = obj.Transform.Version;
+		var invalid = p; invalid.frictionCombine = (.)99;
+		Check(owner.Create(obj,invalid,.Dynamic,out reference) == .CreationFailed && reference == default &&
+			owner.LastCreationError == .ProviderFailure && owner.Count == 0,"ordinary rollback retains no ownership");
+		scene.World.DeferBegin();
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .DeferredWorld && owner.Sweep() == .DeferredWorld,"deferred ownership refused");
+		scene.World.DeferEnd();
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .None && owner.Count == 1 &&
+			scene.World.Get<PhysicsOwnedBody2D>(obj.Entity).reference == reference,"owned state on same entity");
+		let first = reference;
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .AlreadyOwned && reference == default &&
+			owner.Release(default) == .InvalidReference,"duplicate/stale request preserves ownership");
+		scene.World.DeferBegin();
+		Check(owner.Release(first) == .DeferredWorld && world.BodyStatus(first.body) >= 0,"deferred release preserves body");
+		scene.World.DeferEnd();
+		Check(scene.Bodies2D.Bind(obj,first.body,out reference) == .None && reference == first,"owned idempotent binding");
+		let saved = scope String(); SceneSerializer.Save(scene,saved);
+		Check(!saved.Contains("PhysicsOwnedBody2D") && !saved.Contains("bindingGeneration") && saved.Contains("Rigidbody2D"),"ownership never serialized");
+		Check(owner.Release(first) == .None && owner.Count == 0 && scene.Bodies2D.Count == 0 &&
+			world.BodyStatus(first.body) < 0 && !obj.HasComponent<PhysicsOwnedBody2D>() &&
+			owner.Release(first) == .InvalidReference,"exact release clears provider/registry/runtime state once");
+		Check(obj.Transform.Version == version && obj.Transform.Position == .(2,3,7) && obj.GetComponent<Rigidbody>().HasBody,
+			"creation/release preserve shared Transform and real 3D body");
+		for (int reason < 9)
+		{
+			let actor = Actor(scene); let parent = scene.CreateGameObject("parent");
+			actor.Transform.SetParent(parent.Transform,true);
+			let prepared = Prepare(actor);
+			Check(owner.Create(actor,prepared,.Dynamic,out reference) == .None,"lifecycle creation");
+			let owned = reference;
+			if (reason == 0) actor.GetComponent<Rigidbody2D>().enabled = false;
+			if (reason == 1) actor.GetComponent<Collider2D>().enabled = false;
+			if (reason == 2) actor.RemoveComponent<Rigidbody2D>();
+			if (reason == 3) actor.RemoveComponent<Collider2D>();
+			if (reason == 4) parent.SetActive(false);
+			if (reason == 5) scene.Destroy(actor);
+			if (reason == 6) scene.DestroyImmediate(actor);
+			if (reason == 7) actor.RemoveComponent<PhysicsOwnedBody2D>();
+			if (reason == 8) Check(world.DestroyBody(owned.body),"external provider removal");
+			scene.FixedUpdate();
+			Check(owner.Count == 0 && world.BodyStatus(owned.body) < 0 && !scene.Bodies2D.TryResolve(owned,?) &&
+				owner.Release(owned) == .InvalidReference,"fixed pipeline releases removed/disabled/dead/missing state before solve");
+			if (reason < 2)
+			{
+				actor.GetComponent<Rigidbody2D>().enabled = true; actor.GetComponent<Collider2D>().enabled = true;
+				Check(owner.Create(actor,prepared,.Dynamic,out reference) == .None && reference != owned &&
+					owner.Release(owned) == .InvalidReference && scene.Bodies2D.TryResolve(reference,?),"reenable explicit creation rejects old teardown");
+				Check(owner.Release(reference) == .None,"reenabled teardown");
+			}
+		}
+		// External unbind cannot transfer a native body still owned by the scene.
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .None,"reserved creation");
+		let reserved = reference; let replacement = scene.CreateGameObject("replacement");
+		Check(scene.Bodies2D.Unbind(obj.Entity,reserved) &&
+			scene.Bodies2D.Bind(replacement,reserved.body,out reference) == .BodyOwned && reference == default &&
+			scene.Bodies2D.Bind(obj,reserved.body,out reference) == .BodyOwned,"reservation prevents reassignment after unbind");
+		Check(owner.Sweep() == .None && world.BodyStatus(reserved.body) < 0,"unbound ownership cleaned without native leak");
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .None,"stop creation");
+		let retired = reference;
+		scene.StopPlay();
+		Check(owner.Count == 0 && scene.Physics2D == null && !obj.HasComponent<PhysicsOwnedBody2D>() &&
+			owner.Release(retired) == .InvalidReference,"stop clears ownership before world retirement");
+		scene.StartPlay();
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .None && reference.worldGeneration != retired.worldGeneration &&
+			owner.Release(retired) == .InvalidReference && scene.Bodies2D.TryResolve(reference,?),"restart assignment protected from retired teardown");
+		scene.Clear();
+		Check(scene.IsPlaying && scene.Physics2D != null && owner.Count == 0 && scene.World.Count<PhysicsOwnedBody2D>() == 0,
+			"clear during play retires ownership and creates independent fresh world");
+	}
+
+	static void Recovery()
+	{
+		let scene = scope Scene(); let obj = Actor(scene); let p = Prepare(obj); scene.StartPlay();
+		delete scene.Physics2D;
+		let world = new FaultWorld(); scene.[Friend]Physics2D = world;
+		let owner = scene.OwnedBodies2D;
+		PhysicsBodyReference2D reference = default;
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .None,"fault world creation");
+		let owned = reference;
+		world.refuseDestroy = true;
+		Check(owner.Release(owned) == .ProviderFailure && owner.Count == 1 && world.BodyStatus(owned.body) >= 0 &&
+			scene.Bodies2D.TryResolve(owned,?) && obj.HasComponent<PhysicsOwnedBody2D>(),"provider failure retains complete ownership for retry");
+		scene.FixedUpdate();
+		Check(world.stepCalls == 0 && owner.Count == 1 && scene.Contacts2D.Tick == 0,
+			"failed explicit release retries while enabled and withholds integration/contact publication");
+		world.refuseDestroy = false;
+		Check(owner.Release(owned) == .None && owner.Count == 0,"release retry succeeds");
+		world.refuseCombine = true; world.refuseDestroy = true;
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .RollbackPending && reference == default &&
+			owner.LastCreationError == .RollbackFailed && owner.Count == 1 && scene.Bodies2D.Count == 0 &&
+			!obj.HasComponent<PhysicsOwnedBody2D>(),"partial rollback retained privately, never published as active");
+		PhysicsQueryHit2D hit = default;
+		Check(world.RaycastHit(.(2,10),.(0,-1),20,uint32.MaxValue,0,true,out hit),"partial body still exists");
+		Check(scene.Bodies2D.Bind(obj,hit.body,out reference) == .BodyOwned && owner.Sweep() == .ProviderFailure &&
+			owner.Count == 1 && owner.Create(obj,p,.Dynamic,out reference) == .AlreadyOwned,"partial cannot be adopted or duplicated and failed retry retained");
+		scene.FixedUpdate();
+		Check(world.stepCalls == 0 && scene.Contacts2D.Tick == 0,"partial rollback failure never participates in another solve");
+		world.refuseDestroy = false;
+		scene.FixedUpdate();
+		Check(world.stepCalls == 1 && scene.Contacts2D.Tick == 1 && owner.Count == 0 && world.BodyStatus(hit.body) < 0,
+			"fixed pipeline destroys recovered partial and resumes exactly one solve");
+		world.refuseCombine = false;
+		Check(owner.Create(obj,p,.Dynamic,out reference) == .None,"creation after recovery");
+		let current = reference;
+		// A borrowed-registry reset retires authority, even if the provider lives.
+		scene.Bodies2D.Clear();
+		let replacement = scene.CreateGameObject("new assignment after registry retirement");
+		Check(scene.Bodies2D.Bind(replacement,current.body,out reference) == .None,"replacement in new registry scope");
+		let calls = world.destroyCalls;
+		Check(owner.Release(current) == .WorldChanged && owner.Sweep(true) == .WorldChanged &&
+			world.destroyCalls == calls && world.BodyStatus(current.body) >= 0 && scene.Bodies2D.TryResolve(reference,?),
+			"retired ownership never destroys replacement assignment or touches provider");
+		scene.StopPlay(); // Reports WorldChanged, then whole-world disposal is authoritative.
+		Check(owner.Count == 0 && scene.Physics2D == null && !obj.HasComponent<PhysicsOwnedBody2D>(),"failed cleanup retires safely with provider disposal");
+	}
+
+	static void ContactsAndBorrowedBodies()
+	{
+		for (int edit < 2)
+		{
+			let scene = scope Scene(); scene.StartPlay();
+			let world = scene.Physics2D;
+			if (world == null) { Check(false,"contact provider"); return; }
+			world.SetGravity(.Zero);
+			let obj = Actor(scene); let p = Prepare(obj);
+			let sensorObject = scene.CreateGameObject("borrowed sensor");
+			PhysicsBodyDesc2D desc = .(); desc.pose.position = p.body.pose.position; desc.sensor = 1;
+			let sensor = world.CreateBody(desc);
+			PhysicsBodyReference2D borrowed = default, owned = default;
+			Check(scene.Bodies2D.Bind(sensorObject,sensor,out borrowed) == .None &&
+				scene.OwnedBodies2D.Create(obj,p,.Dynamic,out owned) == .None,"borrowed and owned endpoints");
+			let joint = world.CreateJoint(sensor,owned.body,.Hinge,.Zero,.Zero,0,0,0,true);
+			Check(joint != 0,"connected native joint");
+			scene.FixedUpdate();
+			Check(scene.Contacts2D.PairCount == 1 && scene.Contacts2D.TransitionCount == 1,"owned Enter published");
+			if (edit == 0) obj.GetComponent<Collider2D>().enabled = false;
+			else obj.GetComponent<Collider2D>().center = .(2,0);
+			scene.FixedUpdate();
+			Check(scene.Contacts2D.PairCount == 0 && scene.Contacts2D.TransitionCount == 1,"owned teardown publishes one Exit");
+			if (scene.Contacts2D.TransitionCount == 1)
+			{
+				let exit = scene.World.Get<PhysicsContactTransition2D>(scene.Contacts2D.TransitionAt(0));
+				let reference = exit.contact.bodyA == owned.body ? exit.entities.referenceA : exit.entities.referenceB;
+				Check(exit.phase == .Exit && exit.removed && reference == owned && !scene.Bodies2D.TryResolve(reference,?),
+					"Exit retains historical complete owned assignment after release");
+			}
+			Check(world.ConfigureJoint(joint,.()) == .InvalidJoint && world.BodyStatus(sensor) >= 0 &&
+				scene.Bodies2D.TryResolve(borrowed,?) && scene.Bodies2D.Count == 1 && scene.OwnedBodies2D.Count == 0,
+				"owned endpoint releases its native joint without claiming borrowed peer");
+			Check(scene.OwnedBodies2D.Sweep(true) == .None && world.BodyStatus(sensor) >= 0,"ownership sweep never destroys borrowed provider bodies");
+		}
+	}
+
+	static void Geometry()
+	{
+		let before = sFailed;
+		let scene = scope Scene(); scene.StartPlay(); delete scene.Physics2D;
+		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
+		let owner = scene.OwnedBodies2D;
+		// Every primitive must retire stale dimensions, offsets and invalid frames.
+		for (int shape < 3) for (int edit < 10)
+		{
+			let obj = Actor(scene), parent = scene.CreateGameObject("geometry parent");
+			obj.Transform.SetParent(parent.Transform,true);
+			let collider = obj.GetComponent<Collider2D>(); collider.shape = (.)shape;
+			collider.center = .(0.3f,0.2f);
+			obj.GetComponent<Rigidbody>().EnsureBody();
+			PhysicsBodyReference2D reference = default;
+			Check(owner.Create(obj,Prepare(obj),.Dynamic,out reference) == .None,"geometry creation");
+			for (int move < 12)
+			{
+				parent.Transform.LocalPosition = .(move,-move,move+7);
+				parent.Transform.LocalRotation = PhysicsPoseMath.PlanarRotation(move*0.7f);
+				Check(owner.Sweep() == .None && owner.Count == 1,"rigid world movement/depth retain geometry");
+			}
+			if (edit == 0) obj.Transform.LocalScale = .(2,2,1);
+			if (edit == 1) parent.Transform.LocalScale = .(2,2,1);
+			if (edit == 2) collider.center = .(0.7f,0.2f);
+			if (edit == 3) { if (shape == 0) collider.halfExtents = .(2,3); else collider.radius = 2; }
+			if (edit == 4) obj.Transform.LocalScale = .(-1,1,1);
+			if (edit == 5) parent.Transform.LocalScale = .(0,1,1);
+			if (edit == 6) collider.shape = (.)((shape+1)%3);
+			if (edit == 7) obj.Transform.LocalRotation = Quaternion.Euler(20,0,0);
+			if (edit == 8) { parent.Transform.LocalScale = .(2,3,1); obj.Transform.LocalRotation = PhysicsPoseMath.PlanarRotation(0.5f); }
+			if (edit == 9) collider.center = .(float.NaN,0);
+			let version = obj.Transform.Version, position = obj.Transform.Position;
+			let calls = world.destroyCalls;
+			Check(owner.Sweep() == .None && owner.Count == 0 && world.BodyStatus(reference.body) < 0 &&
+				!scene.Bodies2D.TryResolve(reference,?) && !obj.HasComponent<PhysicsOwnedBody2D>(),
+				"changed shape/scale/offset/reflection or invalid frame retires body");
+			Check(owner.Sweep() == .None && world.destroyCalls == calls+1 && obj.Transform.Version == version &&
+				obj.Transform.Position == position && obj.GetComponent<Rigidbody>().HasBody,"geometry retirement exactly once preserves shared pose/3D body");
+			// Independent cleanup makes pre-fix failures diagnostic rather than cascading.
+			if (owner.Count != 0) Check(owner.Release(reference) == .None,"geometry trial cleanup");
+			scene.DestroyImmediate(obj); scene.DestroyImmediate(parent);
+		}
+		for (int shape < 3)
+		{
+			let obj = Actor(scene), parent = scene.CreateGameObject("reflected frame");
+			parent.Transform.LocalScale = .(-1,1,1);
+			obj.Transform.SetParent(parent.Transform,false); obj.Transform.LocalRotation = PhysicsPoseMath.PlanarRotation(0.5f);
+			obj.GetComponent<Collider2D>().shape = (.)shape;
+			PhysicsBodyReference2D reference = default;
+			Check(owner.Create(obj,Prepare(obj),.Dynamic,out reference) == .None,"reflected local angle setup");
+			obj.Transform.LocalRotation = PhysicsPoseMath.PlanarRotation(0.8f);
+			Check(owner.Sweep() == .None && owner.Count == (shape == 1 ? 1 : 0),
+				"collider-local direction change retires box/capsule but preserves circle");
+			if (owner.Count != 0) Check(owner.Release(reference) == .None,"reflected trial cleanup");
+			scene.DestroyImmediate(obj); scene.DestroyImmediate(parent);
+		}
+		let obj = Actor(scene); let collider = obj.GetComponent<Collider2D>();
+		PhysicsBodyReference2D first = default;
+		Check(owner.Create(obj,Prepare(obj),.Dynamic,out first) == .None,"tolerance creation");
+		for (int edit < 40)
+		{
+			obj.Transform.LocalScale = .(1+edit*1.0e-6f,1,1);
+			Check(owner.Sweep() == .None,"tolerance sweep");
+			if (edit < 5) Check(owner.Count == 1,"roundoff retains original body assignment");
+		}
+		Check(owner.Count == 0,"small geometry edits cannot accumulate unlimited drift");
+		if (owner.Count != 0) Check(owner.Release(first) == .None,"tolerance cleanup");
+		obj.Transform.LocalScale = .One;
+		// Unconsumed shape fields and equivalent reflected centered boxes retain geometry.
+		Check(owner.Create(obj,Prepare(obj),.Dynamic,out first) == .None,"unused fields creation");
+		collider.radius = 3; obj.Transform.LocalScale = .(-1,-1,2);
+		Check(owner.Sweep() == .None && owner.Count == 1,"unused radius/Z scale and symmetric reflection retain box");
+		Check(owner.Release(first) == .None,"unused fields cleanup");
+		obj.Transform.LocalScale = .One; collider.shape = .Capsule;
+		Check(owner.Create(obj,Prepare(obj),.Dynamic,out first) == .None,"capsule segment creation");
+		collider.halfExtents = .(collider.halfExtents.x,2);
+		Check(owner.Sweep() == .None && owner.Count == 0,"capsule straight segment edit retires geometry");
+		if (owner.Count != 0) Check(owner.Release(first) == .None,"capsule cleanup");
+		collider.shape = .Box;
+		let peer = Actor(scene); peer.Transform.Position = .(20,3,7); PhysicsBodyReference2D other = default;
+		Check(owner.Create(obj,Prepare(obj),.Dynamic,out first) == .None &&
+			owner.Create(peer,Prepare(peer),.Dynamic,out other) == .None,"connected geometry setup");
+		let joint = obj.AddComponent<Joint2D>(); joint.ConnectedTo = peer.GetComponent<Rigidbody2D>();
+		PhysicsJointReference2D link = default;
+		Check(scene.OwnedJoints2D.Create(obj,out link) == .None,"owned joint before geometry edit");
+		collider.halfExtents = .(3,3); world.refuseDestroy = true;
+		scene.FixedUpdate();
+		Check(world.stepCalls == 0 && scene.Contacts2D.Tick == 0 && owner.Count == 2 &&
+			scene.OwnedJoints2D.Count == 0 && world.JointStatus(link.joint) == 0,
+			"body release failure retains endpoints after connected joint retirement and withholds solve");
+		collider.halfExtents = .(0.5f,2); world.refuseDestroy = false;
+		scene.FixedUpdate();
+		Check(world.stepCalls == 1 && scene.Contacts2D.Tick == 1 && owner.Count == 1 &&
+			owner.Release(first) == .InvalidReference && scene.Bodies2D.TryResolve(other,?),
+			"pending geometry retirement survives edit reversal and preserves peer");
+		PhysicsBodyReference2D replacement = default;
+		Check(owner.Create(obj,Prepare(obj),.Dynamic,out replacement) == .None && replacement != first &&
+			owner.Sweep() == .None && owner.Count == 2,"fresh explicit creation uses current geometry");
+		Check(scene.OwnedJoints2D.Create(obj,out link) == .None,"replacement joint creation");
+		// Direct endpoint release must honor the joint ledger too, including failures.
+		world.refuseJointDestroy = true;
+		let calls = world.destroyCalls;
+		Check(owner.Release(replacement) == .ProviderFailure && world.destroyCalls == calls &&
+			scene.OwnedJoints2D.Count == 1 && owner.Count == 2,"failed connected joint release prevents endpoint destruction");
+		scene.FixedUpdate();
+		Check(world.stepCalls == 1 && owner.Count == 2,"connected release failure withholds solve");
+		world.refuseJointDestroy = false; scene.FixedUpdate();
+		Check(world.stepCalls == 2 && owner.Count == 1 && scene.OwnedJoints2D.Count == 0 &&
+			world.JointStatus(link.joint) == 0 && world.BodyStatus(replacement.body) < 0,"joint retry precedes endpoint release and one resumed solve");
+		Console.WriteLine(sFailed == before ? "D3b body-geometry RESULT PASS" : "D3b body-geometry RESULT FAIL");
+	}
+
+	public static int Run()
+	{
+		sFailed = 0; Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry();
+		Console.WriteLine(scope $"D3b body-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic creation/coordinator pending)");
+		return sFailed;
+	}
+}
