@@ -174,7 +174,10 @@ static class PhysicsStepTest
 					Near(contactsA[i].point,contactsB[i].point) && Near(contactsA[i].normal,contactsB[i].normal),
 					"split preserves solver contact transitions and geometry");
 		}
-		Check(contactTicks > 0 && Math.Abs(a.Position.y-0.48f) < 0.01f, "dynamic comparison reached floor rest");
+		// Provider-neutral rest: both worlds stop on the floor top; the exact centre differs by each provider's
+		// contact skin (Jolt settles at about 0.48, Rapier at about 0.50).
+		Check(contactTicks > 0 && Near(a.Position,b.Position) &&
+			a.Position.y > 0.45f && a.Position.y < 0.55f, "dynamic comparison reached floor rest");
 		Check(legacy.IsSleeping(idA) && split.IsSleeping(idB), "contact comparison reached matching sleep states");
 	}
 
