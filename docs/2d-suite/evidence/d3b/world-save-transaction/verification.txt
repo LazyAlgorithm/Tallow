@@ -1,0 +1,45 @@
+== worktree ==
+## dev...origin/dev [ahead 72]
+ M ARCHITECTURE.md
+ M Engine/src/Scene/SceneManager.bf
+ M Engine/src/Scene/SceneSerializer.bf
+ M Engine/src/Scene/WorldSavePreflightTest.bf
+ M Engine/src/Scene/WorldStreaming.bf
+?? Engine/src/Scene/WorldSaveTransaction.bf
+?? docs/2d-suite/evidence/d3b/world-save-transaction.md
+?? docs/2d-suite/evidence/d3b/world-save-transaction/
+
+== head ==
+28a00ff3 2D physics: synchronize retained planar body live settings
+755dfb65 Build: require Rapier2D and Rapier3D in native builds
+19b6cfbd 2D physics: provider-neutral rest check in the split-facade test
+
+== whitespace ==
+git diff --check: PASS
+
+== recorded conformance ==
+RESULT PASS lines: 62
+FAIL lines: 0
+exception lines: 0
+65:D3b world-save-transaction RESULT PASS
+122:D3a RESULT PASS
+
+== baseline ==
+5:D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+
+== fixture bytes ==
+project.tallow unchanged
+
+== evidence ==
+baseline-headless.txt
+baseline-shutdown-trap.txt
+engine-build.txt
+exporter-build.txt
+gameplay-build.txt
+scene-test-shutdown-trap.txt
+scene-test.txt
+verification.txt
+
+== links ==
+26:- Streamed saves — `WorldStreamer.CanSave` checks held/unloaded source formats and destination cells before callbacks
+checkpoint exists

@@ -452,6 +452,8 @@ static class SceneSerializer
 
 	public static bool LoadFromFile(Scene scene, StringView path)
 	{
+		// Finish or undo an interrupted streamed-world save before its main document is read.
+		if (!WorldSaveTransaction.Recover(path)) return false;
 		let text = scope String();
 		if (AssetPack.ReadAllText(path, text) case .Err)
 		{

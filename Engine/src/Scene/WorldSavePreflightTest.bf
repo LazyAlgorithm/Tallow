@@ -4,7 +4,7 @@ using System.IO;
 
 namespace Tallow;
 
-/// D3b streamed persistence prerequisite; this is not a multi-file transaction test.
+/// D3b streamed persistence prerequisite; includes whole-world save rollback/recovery.
 static class WorldSavePreflightTest
 {
 	static int sFailed;
@@ -939,6 +939,136 @@ static class WorldSavePreflightTest
 		Console.WriteLine(scope $"D3b source-changes RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 	}
 
+	static void NoTransactionFiles(StringView mainPath, StringView what)
+	{
+		let journal = scope String(); WorldSaveTransaction.JournalPath(mainPath, journal);
+		Check(!File.Exists(journal), scope $"no journal remains: {what}");
+		let parent = scope String(); Path.GetDirectoryPath(mainPath, parent).IgnoreError();
+		let prefix = scope String(); Path.GetFileName(mainPath, prefix); prefix.Append(".tallow-save-backup-");
+		let search = scope String(); search.Set(parent.IsEmpty ? "." : parent);
+		for (let entry in Directory.Enumerate(search))
+		{
+			let name = scope String(); entry.GetFileName(name);
+			Check(!name.StartsWith(prefix), scope $"no backup folder remains: {what}");
+		}
+	}
+
+	static void Transactions(StringView dir)
+	{
+		let scene = scope Scene();
+		scene.Environment.streaming = true;
+		scene.Environment.streamCellSize = 10;
+		let first = scene.CreateGameObject("Tx first"); first.Transform.Position = .(1,2,1);
+		let second = scene.CreateGameObject("Tx second"); second.Transform.Position = .(21,3,-19);
+		let path = scope $"{dir}/tx-world.tscene";
+		Check(SceneSerializer.SaveToFile(scene, path), "transaction creates a two-cell world");
+		let streamer = WorldStreaming.Of(scene);
+		let key = WorldStreamer.Key(0,0);
+		let other = WorldStreamer.Key(2,-2);
+		let folder = scope String(streamer.Folder);
+		let cell = scope String(streamer.CellFile(key, .. scope .()));
+		let peer = scope String(streamer.CellFile(other, .. scope .()));
+		let standIn = scope String(streamer.StandInFile(key, .. scope .()));
+		let originalMain = scope String(); File.ReadAllText(path, originalMain, true).IgnoreError();
+		let originalCell = scope String(); File.ReadAllText(cell, originalCell, true).IgnoreError();
+		let originalPeer = scope String(); File.ReadAllText(peer, originalPeer, true).IgnoreError();
+		let originalStandIn = scope String(); File.ReadAllText(standIn, originalStandIn, true).IgnoreError();
+		NoTransactionFiles(path, "successful save");
+
+		// An interrupted save before the commit marker: every destination is restored from
+		// the retained backups, including documents the interrupted save had already replaced.
+		let backupA = scope $"{path}.tallow-save-backup-recover-a";
+		Check(Directory.CreateDirectory(backupA) case .Ok, "create interrupted-save backups");
+		Check(File.Copy(path, scope $"{backupA}/0", true) case .Ok, "retain interrupted main document");
+		Check(File.Copy(cell, scope $"{backupA}/1", true) case .Ok, "retain interrupted first cell");
+		Check(File.Copy(peer, scope $"{backupA}/2", true) case .Ok, "retain interrupted second cell");
+		let journalA = scope String(); WorldSaveTransaction.JournalPath(path, journalA);
+		let textA = scope String();
+		textA.AppendF("tallow-save-journal 1\nstate prepared\nfolder {}\nhadfolder 1\nbackup {}\n", folder, backupA);
+		textA.AppendF("item 1 {}\nitem 1 {}\nitem 1 {}\n", path, cell, peer);
+		Write(journalA, textA);
+		Write(path, "uncommitted main");
+		Write(cell, "uncommitted first cell");
+		File.Delete(peer).IgnoreError();
+		Check(WorldSaveTransaction.Recover(path), "recovery rolls an interrupted save back");
+		Bytes(path, originalMain);
+		Bytes(cell, originalCell);
+		Bytes(peer, originalPeer);
+		Check(!Directory.Exists(backupA), "recovery removes rolled-back backups");
+		NoTransactionFiles(path, "after rollback recovery");
+		let reopened = scope Scene();
+		Check(SceneSerializer.LoadFromFile(reopened, path) && WorldStreaming.Of(reopened).LoadNow(reopened, key),
+			"rolled-back world still opens");
+
+		// An interrupted save after the commit marker keeps the published documents and
+		// only discards the retained backups.
+		let backupB = scope $"{path}.tallow-save-backup-recover-b";
+		Check(Directory.CreateDirectory(backupB) case .Ok, "create committed-save backups");
+		Check(File.Copy(cell, scope $"{backupB}/0", true) case .Ok, "retain committed-save original");
+		let textB = scope String();
+		textB.AppendF("tallow-save-journal 1\nstate committed\nfolder {}\nhadfolder 1\nbackup {}\n", folder, backupB);
+		textB.AppendF("item 1 {}\n", cell);
+		Write(journalA, textB);
+		Write(cell, originalCell);
+		Check(WorldSaveTransaction.Recover(path), "recovery completes a committed save");
+		Bytes(cell, originalCell);
+		Check(!Directory.Exists(backupB), "committed recovery discards backups");
+		NoTransactionFiles(path, "after committed recovery");
+
+		// A missing backup cannot silently corrupt the world: recovery reports failure and
+		// retains the journal and backup for a later retry.
+		let backupC = scope $"{path}.tallow-save-backup-recover-c";
+		Check(Directory.CreateDirectory(backupC) case .Ok, "create incomplete backups");
+		let textC = scope String();
+		textC.AppendF("tallow-save-journal 1\nstate prepared\nfolder {}\nhadfolder 1\nbackup {}\n", folder, backupC);
+		textC.AppendF("item 1 {}\n", cell);
+		Write(journalA, textC);
+		Write(cell, "newer cell bytes");
+		Check(!WorldSaveTransaction.Recover(path), "incomplete recovery reports failure");
+		Check(File.Exists(journalA) && Directory.Exists(backupC), "failed recovery retains its journal and backup");
+		Write(cell, originalCell);
+		File.Delete(journalA).IgnoreError();
+		Directory.DelTree(backupC).IgnoreError();
+
+		// Backups left before a journal was published are orphans and are cleaned.
+		let orphan = scope $"{path}.tallow-save-backup-orphan";
+		Check(Directory.CreateDirectory(orphan) case .Ok, "create orphan backup");
+		Check(WorldSaveTransaction.Recover(path), "recovery cleans orphan backups");
+		Check(!Directory.Exists(orphan), "orphan backup removed");
+
+		// A real Save As that fails at the final main rename restores every destination the
+		// save already changed, including the destination folder's previous documents.
+		let failed = scope $"{dir}/tx-failed.tscene";
+		let failedFolder = scope $"{dir}/tx-failed.cells";
+		Check(Directory.CreateDirectory(failedFolder) case .Ok, "create failed-save destination folder");
+		let stale = scope $"{failedFolder}/2_-2.tcell";
+		Write(stale, "stale destination cell");
+		let staleStandIn = scope $"{failedFolder}/0_0.standin.tmesh";
+		Write(staleStandIn, "stale destination stand-in");
+		Check(Directory.CreateDirectory(failed) case .Ok, "block the final main replacement");
+		Check(!SceneSerializer.SaveToFile(scene, failed), "failed Save As reports refusal");
+		Bytes(stale, "stale destination cell");
+		Bytes(staleStandIn, "stale destination stand-in");
+		Check(!File.Exists(scope $"{failedFolder}/0_0.tcell") && !File.Exists(scope $"{failedFolder}/2_-2.standin.tmesh"),
+			"failed Save As removes documents it created");
+		Bytes(path, originalMain);
+		Bytes(cell, originalCell);
+		NoTransactionFiles(failed, "failed Save As");
+		Check(scene.Path == path && streamer.Folder == folder, "failed Save As retains source bookkeeping");
+		Directory.Delete(failed).IgnoreError();
+		let retry = scope $"{dir}/tx-retry.tscene";
+		Check(SceneSerializer.SaveToFile(scene, retry), "retry after rollback publishes the world");
+		let retryFolder = scope $"{dir}/tx-retry.cells";
+		let retryReopen = scope Scene();
+		Check(SceneSerializer.LoadFromFile(retryReopen, retry) &&
+			WorldStreaming.Of(retryReopen).LoadNow(retryReopen, key) &&
+			WorldStreaming.Of(retryReopen).LoadNow(retryReopen, other), "retried world opens both cells");
+		NoTransactionFiles(retry, "retried save");
+		Check(Directory.Exists(retryFolder) && File.Exists(scope $"{retryFolder}/0_0.tcell") &&
+			File.Exists(scope $"{retryFolder}/2_-2.tcell"), "retried save wrote every cell");
+		Console.WriteLine(scope $"D3b world-save-transaction RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -956,6 +1086,7 @@ static class WorldSavePreflightTest
 		PartialTransitions(dir);
 		RangeWithdrawal(dir);
 		SourceChanges(dir);
+		Transactions(dir);
 		Console.WriteLine(scope $"D3b world-save-preflight RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

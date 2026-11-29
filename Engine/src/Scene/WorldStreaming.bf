@@ -85,7 +85,7 @@ class WorldStreamer
 
 	public bool IsHeld(int64 key) => mHeld.ContainsKey(key);
 
-	static void FolderFor(StringView scenePath, String outFolder)
+	public static void FolderFor(StringView scenePath, String outFolder)
 	{
 		outFolder.Append(scenePath);
 		if (outFolder.EndsWith(".tscene"))
@@ -217,7 +217,8 @@ class WorldStreamer
 		CellsAdded = CellsRemoved = 0;
 	}
 
-	/// Read-only preflight of the whole save footprint before callbacks, cell loads or writes.
+	/// Preflight of the whole save footprint before callbacks, cell loads or writes. Also
+	/// completes or rolls back an interrupted transaction for this destination first.
 	/// Main-document preflight alone cannot protect newer cell formats during Save/Save As.
 	public bool CanSave(Scene scene, StringView path)
 	{
@@ -226,6 +227,7 @@ class WorldStreamer
 			Log.Error("Streamed world save refused: the path contains an embedded NUL.");
 			return false;
 		}
+		if (!WorldSaveTransaction.Recover(path)) return false;
 		let folder = FolderFor(path, .. scope .());
 		let keys = scope HashSet<int64>();
 		for (let key in mCells) keys.Add(key);
@@ -267,8 +269,8 @@ class WorldStreamer
 	/// Writes the world: into text the scene's settings, what is always loaded and the list of cells; and each cell
 	/// whose objects are loaded (or held) into its own file, with its stand-in. Cells not loaded are left as they are
 	/// on disk (copied, if the world is saved under a new name); their stand-ins are regenerated.
-	/// Publishes bookkeeping only after the main file.
-	/// Individual replacements are atomic; this is not a multi-file transaction or merge rollback.
+	/// Every written or removed destination is backed up first; a failure restores all of them, and an interrupted
+	/// save rolls back (or completes, if committed) on the next preflight/open.
 	public bool SaveWorld(Scene scene, StringView path, String text)
 	{
 		if (!CanSave(scene, path)) return false;
@@ -326,79 +328,67 @@ class WorldStreamer
 			}
 		}
 
-		// Until whole-world publication is transactional, a failed in-place merge
-		// must restore its source cell. Otherwise retry would read newcomers back
-		// from disk and reject their already-live IDs. Preserve raw bytes, including BOM.
-		let sourceBackups = new Dictionary<int64, String>();
-		defer { DeleteDictionaryAndValues!(sourceBackups); }
-		if (folder == mFolder)
-		{
-			for (let key in offline.Keys)
-			{
-				let file = CellFile(key, .. scope .());
-				if (!File.Exists(file)) { sourceBackups[key] = null; continue; }
-				let bytes = scope List<uint8>();
-				if (File.ReadAll(file, bytes) case .Err)
-				{
-					Log.Error("Streamed world save refused: could not retain merge source for retry.");
-					return false;
-				}
-				sourceBackups[key] = new String(StringView((char8*)bytes.Ptr, bytes.Count));
-			}
-		}
-		let replaced = scope HashSet<int64>();
-		bool published = false;
-		defer
-		{
-			if (!published)
-				for (let (key, original) in sourceBackups)
-				{
-					if (!replaced.Contains(key)) continue;
-					let file = CellFile(key, .. scope .());
-					let restored = original != null ? SceneDocumentFile.Write(file, original) : DeleteDocument(file);
-					if (!restored) Log.Error(scope $"Streamed world merge source rollback failed: {file}. Restore from backup before retrying.");
-				}
-		}
+		// Loaded cells left empty: their files go.
+		let emptied = scope List<int64>();
+		for (let key in mLoaded)
+			if (!groups.ContainsKey(key)) emptied.Add(key);
+		let cells = scope HashSet<int64>();
+		for (let key in prepared.Keys) cells.Add(key);
 
+		// The main document is immutable too: build it before the transaction starts.
 		SceneSerializer.SaveExcept(scene, skip, text, Origin);
 		text.AppendF("nextid {}\n", scene.NextId);
-		if (File.Exists(folder) || Directory.CreateDirectory(folder) case .Err)
+		for (let key in cells)
+			text.AppendF("streamcell {} {}\n", KeyX(key), KeyZ(key));
+
+		if (File.Exists(folder))
 		{
 			Log.Error(scope $"Streamed world save failed: could not create cell folder {folder}.");
 			return false;
 		}
-		let cells = scope HashSet<int64>();
+		// Every destination this save can change is retained before the first write.
+		let tx = new WorldSaveTransaction(path, folder);
+		tx.Add(path);
+		for (let (key, cellText) in prepared)
+		{
+			// Unchanged disk-only sources are not written for an in-place save.
+			if (groups.ContainsKey(key) || mHeld.ContainsKey(key) || folder != mFolder)
+				tx.Add(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell");
+			tx.Add(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh");
+		}
+		for (let key in emptied)
+		{
+			tx.Add(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell");
+			tx.Add(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh");
+		}
+		if (!tx.Begin()) { delete tx; return false; }
+		bool published = false;
+		defer { if (!published) tx.Rollback(); delete tx; }
+
+		if (Directory.CreateDirectory(folder) case .Err)
+		{
+			Log.Error(scope $"Streamed world save failed: could not create cell folder {folder}.");
+			return false;
+		}
 		for (let (key, cellText) in prepared)
 		{
 			// Unchanged disk-only sources need not be writable for an in-place save.
 			if (groups.ContainsKey(key) || mHeld.ContainsKey(key) || folder != mFolder)
-			{
 				if (!SceneDocumentFile.Write(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell", cellText)) return false;
-				replaced.Add(key);
-			}
 			let standIn = scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh";
 			if (groups.TryGetValue(key, let list) && !offline.ContainsKey(key))
 			{
 				if (!WriteStandIn(standIn, list, Origin)) return false;
 			}
 			else if (!WriteProjectedStandIn(scene, standIn, cellText)) return false;
-			cells.Add(key);
-		}
-		// Loaded cells left empty: their files go.
-		let emptied = scope List<int64>();
-		for (let key in mLoaded)
-		{
-			if (!groups.ContainsKey(key))
-				emptied.Add(key);
 		}
 		for (let key in emptied)
 		{
 			if (!DeleteDocument(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.tcell") ||
 				!DeleteDocument(scope $"{folder}/{KeyX(key)}_{KeyZ(key)}.standin.tmesh")) return false;
 		}
-		for (let key in cells)
-			text.AppendF("streamcell {} {}\n", KeyX(key), KeyZ(key));
 		if (!SceneDocumentFile.Write(path, text)) return false;
+		if (!tx.Commit()) return false;
 		published = true;
 
 		// No fallible IO after publishing the main document. Failed writes retain held

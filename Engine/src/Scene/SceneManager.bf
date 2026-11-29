@@ -47,6 +47,9 @@ static class SceneManager
 		}
 		let full = scope String();
 		Assets.ResolvePath(path, full);
+		// Finish or undo an interrupted streamed-world save before reading the main document.
+		if (!WorldSaveTransaction.Recover(full))
+			return null;
 		let text = scope String();
 		if (AssetPack.ReadAllText(full, text) case .Err)
 		{
@@ -87,6 +90,9 @@ static class SceneManager
 		sPending.Clear();
 		let full = scope String();
 		Assets.ResolvePath(path, full);
+		// Finish or undo an interrupted streamed-world save before reading the main document.
+		if (!WorldSaveTransaction.Recover(full))
+			return false;
 		let text = scope String();
 		if (AssetPack.ReadAllText(full, text) case .Err)
 		{
@@ -351,6 +357,15 @@ class SceneLoad
 				if (!AssetPack.SceneReady(Path))
 				{
 					AssetPack.Request(Path);
+					return false;
+				}
+				// Finish or undo an interrupted streamed-world save before the read starts.
+				let full = scope String();
+				Assets.ResolvePath(Path, full);
+				if (!WorldSaveTransaction.Recover(full))
+				{
+					mReadFailed = true;
+					mRead = true;
 					return false;
 				}
 #if BF_PLATFORM_WASM
