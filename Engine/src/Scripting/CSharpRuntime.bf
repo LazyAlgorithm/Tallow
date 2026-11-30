@@ -431,6 +431,8 @@ static class CSharpRuntime
 	{
 		if (!sStarted || scene == null)
 			return false;
+		// Snapshots belong to the previous scene's physics world.
+		PhysicsSnapshots.Forget(sScene);
 		sScene = scene;
 		// A new play session reports its failures afresh.
 		for (let entry in sFailureCounts)
@@ -480,6 +482,7 @@ static class CSharpRuntime
 	{
 		if (sScene != scene)
 			return;
+		PhysicsSnapshots.Forget(scene);
 		sScene = null;
 		sSession++;
 	}
@@ -492,6 +495,8 @@ static class CSharpRuntime
 	{
 		if (sScene != scene || scene == null)
 			return;
+		// The scene's objects (and so most of its bodies) are about to go, and ids start over.
+		PhysicsSnapshots.Forget(scene);
 		sSession++;
 		if (sSession == 0)
 			sSession++;

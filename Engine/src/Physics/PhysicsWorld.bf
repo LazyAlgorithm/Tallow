@@ -274,6 +274,8 @@ class PhysicsWorld
 	public int ControllersVersion;
 	public SoftCharacterGrid SoftCharacters = new .() ~ delete _;
 	Dictionary<uint32, Entry> mByBody = new .() ~ delete _;
+	/// ExactToBytes' copy of the backend's state form (kept between calls to avoid a fresh allocation each time).
+	List<uint8> mStateBytes = new .() ~ delete _;
 
 	/// Gravity, in metres a second squared.
 	public Vector3 Gravity = .(0, -9.81f, 0);
@@ -952,6 +954,28 @@ class PhysicsWorld
 	{
 		if (state != null && mBackend != null)
 			mBackend.FreeState(state);
+	}
+
+	/// Writes a snapshot from SaveExact in the backend's byte form into `into`, returning how many bytes the whole
+	/// snapshot needs: the first `into.Length` bytes are written when that is smaller. Keep them to restore the
+	/// snapshot later, on this machine or one whose physics backend uses the same form.
+	public int ExactToBytes(void* state, Span<uint8> into)
+	{
+		if (state == null || mBackend == null)
+			return 0;
+		mBackend.StateToBytes(state, mStateBytes);
+		let needed = mStateBytes.Count;
+		let count = Math.Min(needed, into.Length);
+		if (count > 0)
+			Internal.MemCpy(into.Ptr, mStateBytes.Ptr, count);
+		return needed;
+	}
+
+	/// A snapshot from bytes ExactToBytes wrote, or null when they are damaged or use another backend's form. Free
+	/// it with FreeExact (or put it back with RestoreExact first).
+	public void* ExactFromBytes(Span<uint8> data)
+	{
+		return mBackend != null && data.Length > 0 ? mBackend.StateFromBytes(data) : null;
 	}
 
 	void Track(Entry entry)

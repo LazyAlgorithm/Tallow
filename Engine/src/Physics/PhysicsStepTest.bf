@@ -181,14 +181,62 @@ static class PhysicsStepTest
 		Check(legacy.IsSleeping(idA) && split.IsSleeping(idB), "contact comparison reached matching sleep states");
 	}
 
+	// Exact snapshots survive the backend byte form (ExactToBytes/ExactFromBytes), and on a backend that records
+	// contacts (Jolt) stepping from the roundtripped snapshot repeats the tick.
+	static void BytesRoundtrip(PhysicsBackend provider, bool exactContinues)
+	{
+		let scene = scope Scene();
+		let world = scope PhysicsWorld(provider);
+		world.FollowsWorldStates = false;
+		let transform = scene.CreateGameObject("snapshot body").Transform;
+		transform.Position = .(0, 5, 0);
+		RigidbodyData desc = .(); desc.linearDamping = 0; desc.angularDamping = 0;
+		let body = world.CreateBody(transform, Box, &desc);
+		Check(body != uint32.MaxValue, "snapshot roundtrip body");
+		if (body == uint32.MaxValue) return;
+		let floor = scene.CreateGameObject("snapshot floor").Transform;
+		floor.Position = .(0, -0.5f, 0);
+		ShapeDesc ground = .() { kind = .Box, halfExtents = .(5, 0.5f, 5) };
+		Check(world.CreateBody(floor, ground, null) != uint32.MaxValue, "snapshot roundtrip floor");
+		world.SetLinearVelocity(body, .(2, 0, 0));
+		world.SetAngularVelocity(body, .(0.1f, 0.2f, 0.3f));
+		for (int tick < 30)
+			world.Step(Dt);
+
+		let state = world.SaveExact(null);
+		Check(state != null, "exact snapshot for the byte roundtrip");
+		if (state == null) return;
+		defer world.FreeExact(state);
+		let size = world.ExactSize(state);
+		Check(size > 0, "exact snapshot has a byte size");
+		if (size <= 0) return;
+		let bytes = scope uint8[size];
+		Check(world.ExactToBytes(state, bytes) == size, "ExactToBytes reports the whole snapshot");
+		let restored = world.ExactFromBytes(bytes);
+		Check(restored != null, "ExactFromBytes reads the backend form");
+		if (restored == null) return;
+		defer world.FreeExact(restored);
+		Check(world.ExactSize(restored) == size, "roundtripped snapshot keeps its size");
+
+		// The tick after the original snapshot, then the same tick after putting the roundtripped copy back.
+		world.Step(Dt);
+		let straight = world.GetState(body);
+		Check(world.RestoreExact(restored), "restore the roundtripped snapshot");
+		world.Step(Dt);
+		let replayed = world.GetState(body);
+		if (exactContinues)
+			Check(Near(straight.position, replayed.position) && Near(straight.linearVelocity, replayed.linearVelocity) &&
+				SameRotation(straight.rotation, replayed.rotation), "roundtripped snapshot steps identically");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
 		let provider = PhysicsBackends.Find("Jolt",.Three);
 		Check(provider != null, "Jolt available");
-		if (provider != null) { Phases(provider); Equivalence(provider,false); Equivalence(provider,true); Contacts(provider); }
+		if (provider != null) { Phases(provider); Equivalence(provider,false); Equivalence(provider,true); Contacts(provider); BytesRoundtrip(provider,true); }
 		let rapier = PhysicsBackends.Find("Rapier",.Three);
-		if (rapier != null) { Phases(rapier); Equivalence(rapier,false); Equivalence(rapier,true); Contacts(rapier); }
+		if (rapier != null) { Phases(rapier); Equivalence(rapier,false); Equivalence(rapier,true); Contacts(rapier); BytesRoundtrip(rapier,false); }
 		else Console.WriteLine("D3b Rapier3D split facade runtime SKIP (archive not linked).");
 		Console.WriteLine(scope $"D3b step-phases RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (coordinator not installed)");
 		return sFailed == 0 ? 0 : 1;

@@ -715,6 +715,13 @@ method	Tallow.Physics	SphereCastDetails	Tallow.PhysicsQueryHit	session:ulong	ori
 method	Tallow.Physics	SphereCastIgnoring	Tallow.PhysicsQueryHit	session:ulong	origin:System.Numerics.Vector3	radius:float	direction:System.Numerics.Vector3	maxDistance:float	layerMask:uint	ignoreBody:uint
 method	Tallow.Physics	Supports	bool	session:ulong	features:ulong
 method	Tallow.Physics	TeleportCharacter	bool	session:ulong	entity:ulong	position:System.Numerics.Vector3	velocity:System.Numerics.Vector3
+method	Tallow.PhysicsSnapshots	Capture	int	session:ulong
+method	Tallow.PhysicsSnapshots	Exists	bool	session:ulong	handle:int
+method	Tallow.PhysicsSnapshots	Free	void	session:ulong	handle:int
+method	Tallow.PhysicsSnapshots	FromBytes	int	session:ulong	data:System.Span<byte>
+method	Tallow.PhysicsSnapshots	Restore	bool	session:ulong	handle:int
+method	Tallow.PhysicsSnapshots	Size	int	session:ulong	handle:int
+method	Tallow.PhysicsSnapshots	WriteBytes	int	session:ulong	handle:int	into:System.Span<byte>
 method	Tallow.RotationMath	EulerDegrees	System.Numerics.Quaternion	degrees:System.Numerics.Vector3
 method	Tallow.RotationMath	LookRotation	System.Numerics.Quaternion	forward:System.Numerics.Vector3	up:System.Numerics.Vector3
 method	Tallow.RotationMath	ToEulerDegrees	System.Numerics.Vector3	rotation:System.Numerics.Quaternion
