@@ -96,7 +96,7 @@ class ImageLayer
 class ImageDocument
 {
 	public const uint16 FormatMajor = 1;
-	public const uint16 FormatMinor = 0;
+	public const uint16 FormatMinor = 1;
 	public const String Extension = ".timage";
 	public const int32 MaxSide = 16384;
 
@@ -109,6 +109,10 @@ class ImageDocument
 	/// D6b: canvas-sized selection coverage (0..255 per pixel), or null when nothing is selected (tools then act on
 	/// everything). Changed only through recorded edits; not saved in the document.
 	public List<uint8> selection ~ delete _;
+	/// D6c: export format/destination/texture metadata, saved in the document (`EXPT` chunk).
+	public ImageExportSettings exportSettings = new .() ~ delete _;
+	/// D6c: trailer chunks (and so fields of a newer minor version) this engine does not know, written back unchanged.
+	public List<ImageChunk> unknownChunks = new .() ~ DeleteContainerAndItems!(_);
 
 	public this() {}
 	public this(int32 width, int32 height) { this.width = width; this.height = height; }
@@ -149,7 +153,8 @@ class ImageDocument
 
 	/// Imports a PNG/JPG/TGA/BMP picture as a new raster layer with its decoded RGBA8 values kept exactly (no
 	/// premultiplication, colour-space change or resampling). The source file is only read.
-	public Result<ImageLayer> ImportRaster(StringView path, StringView name, String error, int index = -1)
+	/// `warning` (optional) gets a note when the source has more precision than the 8-bit layer keeps (16-bit PNG).
+	public Result<ImageLayer> ImportRaster(StringView path, StringView name, String error, int index = -1, String warning = null)
 	{
 		int32 w = 0, h = 0;
 		let decoded = Native.tn_image_load(path.ToScopeCStr!(), &w, &h);
@@ -168,7 +173,26 @@ class ImageDocument
 		layer.id = nextLayerId++; layer.name.Set(name); layer.kind = .Raster;
 		layer.width = w; layer.height = h; layer.importedFrom.Set(path);
 		layer.pixels.AddRange(Span<uint8>(decoded, w * h * 4));
+		let depth = SourceBitDepth(path);
+		if (depth > 8)
+		{
+			let note = scope $"{path} has {depth}-bit channels; the layer keeps 8 bits per channel (the source file is unchanged).";
+			Log.Warning(note);
+			warning?.AppendF("{}\n", note);
+		}
 		return InsertLayer(layer, index);
+	}
+
+	/// Bits per channel of a PNG source (IHDR), 8 for other formats or unreadable files.
+	public static int SourceBitDepth(StringView path)
+	{
+		let stream = scope FileStream();
+		if (stream.Open(path, .Read, .Read) case .Err) return 8;
+		uint8[26] head = default;
+		if (!(stream.TryRead(.(&head[0], 26)) case .Ok(26))) return 8;
+		let png = head[0] == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G' &&
+			head[12] == 'I' && head[13] == 'H' && head[14] == 'D' && head[15] == 'R';
+		return png ? head[24] : 8;
 	}
 
 	ImageLayer InsertLayer(ImageLayer layer, int index)
@@ -330,29 +354,8 @@ class ImageDocument
 		return result;
 	}
 
-	[CLink] static extern uint8* tn_image_encode_png(uint8* pixels, int32 width, int32 height, int32* size);
-	[CLink] static extern void tn_image_free_png(uint8* bytes);
-
 	/// Writes the flattened canvas as an ordinary 8-bit RGBA PNG, replacing the destination atomically.
-	public bool ExportPng(StringView path, String error)
-	{
-		let flat = scope List<uint8>();
-		Composite(flat);
-		int32 size = 0;
-		let png = tn_image_encode_png(flat.Ptr, width, height, &size);
-		if (png == null || size <= 0)
-		{
-			error.AppendF("Could not encode {} as PNG.", path);
-			return false;
-		}
-		defer tn_image_free_png(png);
-		if (!AtomicFile.Write(path, StringView((char8*)png, size), "image export"))
-		{
-			error.AppendF("Could not write {}.", path);
-			return false;
-		}
-		return true;
-	}
+	public bool ExportPng(StringView path, String error) => ExportAs(path, .Png, 0, error);
 
 	// ---- the .timage format ----
 	//
@@ -360,7 +363,9 @@ class ImageDocument
 	// guides {u8 vertical, f32 position}, u32 layerCount, layers bottom first {u32 id, u8 kind, u8 visible, u8 blend,
 	// u8 reserved(0), f32 opacity, i32 x, i32 y, i32 width, i32 height, str name, str importedFrom, str vectorSource,
 	// u64 pixelBytes, pixels}, then u32 CRC-32 of every earlier byte. str = u32 byte count + UTF-8.
-	// A future major or minor version is refused (no unknown-field preservation yet).
+	// 1.1 (D6c) appends, before the CRC: u32 chunkCount, chunks {u8[4] tag, u32 byteCount, bytes}. "EXPT" holds the
+	// export settings as UTF-8 `key = value` lines. Later minors add only chunks or keys; older readers keep unknown
+	// ones verbatim. A future major is refused; 1.0 files (no chunks) still load and are written back as 1.1.
 
 	static void Put8(List<uint8> data, uint8 v) => data.Add(v);
 	static void Put16(List<uint8> data, uint16 v) { data.Add((uint8)v); data.Add((uint8)(v >> 8)); }
@@ -370,6 +375,11 @@ class ImageDocument
 
 	public void Serialize(List<uint8> data)
 	{
+		// Reserve the exact size: growing a 64 MiB+ list by doubling would briefly hold old and new buffers.
+		int size = 28 + guides.Count * 5 + 4 + 8 + exportSettings.ToText(.. scope .()).Length + 4;
+		for (let layer in layers) size += 52 + layer.name.Length + layer.importedFrom.Length + layer.vectorSource.Length + layer.pixels.Count;
+		for (let chunk in unknownChunks) size += 8 + chunk.bytes.Count;
+		data.Reserve(data.Count + size);
 		data.Add((.)'T'); data.Add((.)'I'); data.Add((.)'M'); data.Add((.)'G');
 		Put16(data, FormatMajor); Put16(data, FormatMinor);
 		Put32(data, (uint32)width); Put32(data, (uint32)height); Put32(data, nextLayerId);
@@ -385,6 +395,15 @@ class ImageDocument
 			PutStr(data, layer.name); PutStr(data, layer.importedFrom); PutStr(data, layer.vectorSource);
 			Put32(data, (uint32)layer.pixels.Count); Put32(data, (uint32)((uint64)layer.pixels.Count >> 32));
 			data.AddRange(layer.pixels);
+		}
+		Put32(data, (uint32)(1 + unknownChunks.Count));
+		let settings = exportSettings.ToText(.. scope .());
+		data.Add((.)'E'); data.Add((.)'X'); data.Add((.)'P'); data.Add((.)'T');
+		Put32(data, (uint32)settings.Length); data.AddRange(Span<uint8>((uint8*)settings.Ptr, settings.Length));
+		for (let chunk in unknownChunks)
+		{
+			for (int i < 4) data.Add(chunk.tag[i]);
+			Put32(data, (uint32)chunk.bytes.Count); data.AddRange(chunk.bytes);
 		}
 		Put32(data, PackFile.Crc32(data));
 	}
@@ -439,9 +458,9 @@ class ImageDocument
 		var reader = Reader(data);
 		reader.at = 4;
 		let major = reader.U16(), minor = reader.U16();
-		if (major != FormatMajor || minor > FormatMinor)
+		if (major != FormatMajor)
 		{
-			error.AppendF("Image document format {}.{} is newer than this engine supports ({}.{}).", major, minor, FormatMajor, FormatMinor);
+			error.AppendF("Image document format {}.{} is not supported by this engine ({}.{}).", major, minor, FormatMajor, FormatMinor);
 			return false;
 		}
 		let stored = (uint32)data[data.Length - 4] | ((uint32)data[data.Length - 3] << 8) | ((uint32)data[data.Length - 2] << 16) | ((uint32)data[data.Length - 1] << 24);
@@ -491,11 +510,45 @@ class ImageDocument
 			layer.pixels.AddRange(Span<uint8>(reader.data.Ptr + reader.at, (int)pixelBytes));
 			reader.at += (int)pixelBytes;
 		}
+		let newSettings = scope ImageExportSettings();
+		let newChunks = scope List<ImageChunk>();
+		defer { if (newChunks.Count > 0) ClearAndDeleteItems!(newChunks); }
+		if (minor >= 1 && reader.ok)
+		{
+			let chunkCount = reader.U32();
+			bool sawSettings = false;
+			for (uint32 i < chunkCount)
+			{
+				if (!reader.ok || !reader.Has(8)) { reader.ok = false; break; }
+				uint8[4] tag = default;
+				for (int t < 4) tag[t] = reader.data[reader.at + t];
+				reader.at += 4;
+				let count = reader.U32();
+				if (!reader.Has(count)) break;
+				let bytes = Span<uint8>(reader.data.Ptr + reader.at, count);
+				reader.at += count;
+				if (tag[0] == 'E' && tag[1] == 'X' && tag[2] == 'P' && tag[3] == 'T')
+				{
+					if (sawSettings || !newSettings.Parse(StringView((char8*)bytes.Ptr, bytes.Length), error)) { reader.ok = false; break; }
+					sawSettings = true;
+				}
+				else
+				{
+					let chunk = new ImageChunk() { tag = tag };
+					chunk.bytes.AddRange(bytes);
+					newChunks.Add(chunk);
+				}
+			}
+		}
 		if (!reader.ok || reader.at != reader.data.Length)
 		{
 			error.Append("Image document is malformed.");
 			return false;
 		}
+		exportSettings.CopyFrom(newSettings);
+		ClearAndDeleteItems!(unknownChunks);
+		unknownChunks.AddRange(newChunks);
+		newChunks.Clear();
 		width = w; height = h; nextLayerId = nextId;
 		guides.Clear(); guides.AddRange(newGuides);
 		ClearAndDeleteItems!(layers);

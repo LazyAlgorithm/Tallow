@@ -206,7 +206,8 @@ static class ImageDocumentTest
 		void Recrc() { copy.Count -= 4; let crc = PackFile.Crc32(copy); for (int i < 4) copy.Add((uint8)(crc >> (i * 8))); }
 		Reset(); copy[0] = (.)'X'; Refused(copy, "wrong magic");
 		Reset(); copy[4] = 2; Recrc(); Refused(copy, "future major version");
-		Reset(); copy[6] = 1; Recrc(); Refused(copy, "future minor version");
+		// D6c: a future minor now loads (unknown fields preserved; covered by ImageExportTest).
+		Reset(); copy[6] = 9; Recrc(); Check(scope ImageDocument().Deserialize(copy, scope .()), "future minor version loads");
 		Reset(); copy.Count = copy.Count / 2; Refused(copy, "truncated document");
 		Reset(); copy[copy.Count - 10] ^= 0xFF; Refused(copy, "flipped pixel byte (checksum)");
 		Reset(); copy[8] = 0; copy[9] = 0; copy[10] = 0; copy[11] = 0; Recrc(); Refused(copy, "zero-width canvas");
@@ -390,7 +391,7 @@ static class ImageDocumentTest
 		Directory.CreateDirectory(sDir).IgnoreError();
 		Compositing(); UndoRedo(); SaveReopen(); Preflight(); InterruptedSave(); Import();
 		ReferenceCanvas();
-		let toolFailures = ImageToolsTest.Run(sDir);
+		let toolFailures = ImageToolsTest.Run(sDir) + ImageExportTest.Run(sDir);
 		for (let entry in Directory.EnumerateFiles(sDir)) File.Delete(entry.GetFilePath(.. scope .())).IgnoreError();
 		Directory.Delete(sDir).IgnoreError();
 		Console.WriteLine(scope $"D6a image-document RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");

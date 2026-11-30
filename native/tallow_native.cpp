@@ -290,6 +290,35 @@ TN_API uint8_t* tn_image_encode_png(const uint8_t* pixels, int width, int height
 
 TN_API void tn_image_free_png(uint8_t* bytes) { STBIW_FREE(bytes); }
 
+// RGBA pixels encoded in memory as 0 PNG, 1 TGA (RLE, with alpha), 2 BMP (32-bit with alpha) or 3 JPG (quality 1..100,
+// no alpha). Free the bytes with tn_image_free_encoded; null when encoding failed.
+TN_API uint8_t* tn_image_encode(const uint8_t* pixels, int width, int height, int format, int quality, int* size)
+{
+	*size = 0;
+	if (format == 0)
+		return stbi_write_png_to_mem(pixels, width * 4, width, height, 4, size);
+	std::vector<uint8_t> bytes;
+	auto append = [](void* context, void* data, int count) {
+		auto* out = (std::vector<uint8_t>*)context;
+		out->insert(out->end(), (uint8_t*)data, (uint8_t*)data + count);
+	};
+	int ok = 0;
+	if (format == 1)
+		ok = stbi_write_tga_to_func(append, &bytes, width, height, 4, pixels);
+	else if (format == 2)
+		ok = stbi_write_bmp_to_func(append, &bytes, width, height, 4, pixels);
+	else if (format == 3)
+		ok = stbi_write_jpg_to_func(append, &bytes, width, height, 4, pixels, quality < 1 ? 1 : (quality > 100 ? 100 : quality));
+	if (!ok || bytes.empty())
+		return nullptr;
+	uint8_t* result = (uint8_t*)malloc(bytes.size());
+	memcpy(result, bytes.data(), bytes.size());
+	*size = (int)bytes.size();
+	return result;
+}
+
+TN_API void tn_image_free_encoded(uint8_t* bytes) { free(bytes); }
+
 // ------------------------------------------------------------------------------------------
 // Dear ImGui backend
 // ------------------------------------------------------------------------------------------
