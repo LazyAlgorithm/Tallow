@@ -395,6 +395,8 @@ extension EditorApp
 				OpenImageFromPicture(entry.path);
 			if (ImGui.MenuItem("Import as Image Layer"))
 				ImportImageLayer(entry.path);
+			if (ImGui.MenuItem("Edit Sprites"))
+				ImportSpritePicture(entry.path);
 		}
 		if (ImGui.MenuItem("Rename", "F2"))
 			BeginRename(entry.path);
@@ -573,6 +575,8 @@ extension EditorApp
 		.(".tmask", .(0.56f, 0.58f, 0.20f, 1), "MASK"),
 		.(".tdialogue", .(0.72f, 0.40f, 0.48f, 1), "DIALOGUE"),
 		.(".timage", .(0.36f, 0.62f, 0.78f, 1), "IMAGE"),
+		.(".tsprites", .(0.82f, 0.55f, 0.28f, 1), "SPRITES"),
+		.(".tatlas", .(0.70f, 0.44f, 0.24f, 1), "ATLAS"),
 		.(".tsequence", .(0.80f, 0.36f, 0.30f, 1), "SEQUENCE"),
 		.(".tmat", .(0.62f, 0.36f, 0.66f, 1), "MATERIAL"),
 		.(".tdata", .(0.20f, 0.60f, 0.52f, 1), "DATA"),
@@ -864,6 +868,10 @@ extension EditorApp
 			OpenDialogue(entry.path);
 		else if (entry.name.EndsWith(".timage"))
 			OpenImageDocument(entry.path);
+		else if (entry.name.EndsWith(".tsprites"))
+			OpenSpriteSheet(entry.path);
+		else if (entry.name.EndsWith(".tatlas"))
+			OpenSpriteAtlas(entry.path);
 		else if (entry.name.EndsWith(".tsequence"))
 			OpenSequence(entry.path);
 		else if (entry.name.EndsWith(".tmat"))

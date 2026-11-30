@@ -550,6 +550,8 @@ class SpriteSheet
 
 		/// True when every token was read and none was malformed.
 		public bool Done => !bad && mAt == tokens.Count;
+		/// True while tokens are left to read.
+		public bool More => !bad && mAt < tokens.Count;
 
 		public StringView Word()
 		{

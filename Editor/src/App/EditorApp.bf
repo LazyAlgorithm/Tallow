@@ -269,6 +269,21 @@ class EditorApp : Application
 			if (GetArg("--image-editor-preview", preview))
 				ImageSession.ShowNormalPreview(preview == "lit" ? .Lit : .SideBySide);
 		}
+		// `--sprite-editor <.tsprites|picture|.tatlas>`, with `--sprite-editor-atlas <.tatlas>`, `--sprite-editor-select
+		// <region id>` and `--sprite-editor-view atlas`
+		if (AssetArg("--sprite-editor", full..Clear()) && File.Exists(full))
+		{
+			if (full.EndsWith(".tatlas")) OpenSpriteAtlas(full);
+			else if (full.EndsWith(".tsprites")) OpenSpriteSheet(full);
+			else ImportSpritePicture(full);
+			mSpriteFocusAfter = 30;
+			if (AssetArg("--sprite-editor-atlas", full..Clear()) && File.Exists(full))
+				OpenSpriteAtlas(full);
+			let option = scope String();
+			if (GetArg("--sprite-editor-select", option) && uint32.Parse(option) case .Ok(let id))
+				SpriteSession.Select(id);
+			mSpriteViewAtlas = GetArg("--sprite-editor-view", option..Clear()) && option == "atlas";
+		}
 		if (AssetArg("--behavior", full..Clear()) && File.Exists(full))
 		{
 			OpenBehavior(full);

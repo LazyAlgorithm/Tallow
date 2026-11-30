@@ -379,13 +379,17 @@ extension EditorApp
 		if (ImGui.SmallButton("Multiply")) s.AdjustAlpha(.Multiply, mImageAlphaValue);
 	}
 
+	/// The 2x2 transparency checker behind pictures, also used by the Sprite Editor.
+	void EnsureImageChecker()
+	{
+		if (mImageChecker.Valid) return;
+		uint8[16] checker = .(200, 200, 200, 255, 150, 150, 150, 255, 150, 150, 150, 255, 200, 200, 200, 255);
+		mImageChecker = bgfx.create_texture_2d(2, 2, false, 1, .RGBA8, Gfx.SamplerPoint, bgfx.copy(&checker[0], 16), 0);
+	}
+
 	void UploadImageTexture(ImageEditorSession s)
 	{
-		if (!mImageChecker.Valid)
-		{
-			uint8[16] checker = .(200, 200, 200, 255, 150, 150, 150, 255, 150, 150, 150, 255, 200, 200, 200, 255);
-			mImageChecker = bgfx.create_texture_2d(2, 2, false, 1, .RGBA8, Gfx.SamplerPoint, bgfx.copy(&checker[0], 16), 0);
-		}
+		EnsureImageChecker();
 		let w = s.document.width, h = s.document.height;
 		if (mImageTexture.Valid && (mImageTexWidth != w || mImageTexHeight != h))
 		{

@@ -30,6 +30,7 @@ namespace Tallow;
 ///   --gpu-driven-caps-off                              act as if compute shaders / indirect draws were missing (fallback test)
 ///   --gpu-driven-min-triangles N                       the fewest triangles a mesh needs to be drawn that way (2000)
 ///   --cook-streaming <staging> [--cook-kinds <file>]  the export's cooking step: .tmips/.tvt beside pictures, .tclod/.tclodp
+///   --sprite-script <file>                             runs Sprite Editor commands from a text file and exits
 ///   --cook-sprite-atlases <staging>                    the export's atlas step: .tatlasc beside each .tatlas under
 ///                                                      <staging>/Assets, no window
 ///   --cook-skyboxes <staging> --cook-list <file>  the export's skybox step: <skybox>.sky16.ktx beside each listed skybox
@@ -410,6 +411,11 @@ class Application
 			return SpriteAtlasTest.Run();
 		if (HasArg("--sprite-reference-test"))
 			return SpriteReferenceTest.Run();
+		let spriteScript = scope String();
+		if (GetArg("--sprite-script", spriteScript))
+			return SpriteEditorSession.RunScriptFile(spriteScript);
+		if (HasArg("--sprite-editor-test"))
+			return SpriteEditorTest.Run();
 		if (HasArg("--tileset-test"))
 			return TileSetTest.Run();
 		if (HasArg("--image2d-test"))

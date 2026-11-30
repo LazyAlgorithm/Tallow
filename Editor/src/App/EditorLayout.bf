@@ -58,6 +58,7 @@ extension EditorApp
 		DrawBehavior();
 		DrawDialogue();
 		DrawImageEditor();
+		DrawSpriteEditor();
 		DrawSequencer();
 		DrawAnimator();
 		DrawAnimation();
@@ -360,6 +361,8 @@ extension EditorApp
 			}
 			if (ImGui.MenuItem("Image Editor"))
 				ShowImageEditor();
+			if (ImGui.MenuItem("Sprite Editor"))
+				ShowSpriteEditor();
 			if (ImGui.MenuItem("Sequencer"))
 			{
 				mShowSequencer = true;

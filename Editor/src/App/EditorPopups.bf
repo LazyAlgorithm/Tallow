@@ -95,7 +95,7 @@ extension EditorApp
 		if (ctrl && ImGui.IsKeyPressed(ImGui.Key.Z))
 		{
 			let redo = ImGui.IsKeyDown(ImGui.Key.LeftShift);
-			if (!RigUndo(redo))
+			if (!SpriteUndo(redo) && !RigUndo(redo))
 			{
 				if (redo)
 					Redo();
@@ -103,7 +103,7 @@ extension EditorApp
 					Undo();
 			}
 		}
-		if (ctrl && ImGui.IsKeyPressed(ImGui.Key.Y) && !RigUndo(true))
+		if (ctrl && ImGui.IsKeyPressed(ImGui.Key.Y) && !SpriteUndo(true) && !RigUndo(true))
 			Redo();
 		// Only where objects are picked: the Project panel's Delete is for its assets, and the Inspector's must not
 		// take away the object it shows.
