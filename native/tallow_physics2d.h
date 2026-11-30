@@ -64,6 +64,18 @@ uint32_t tn_physics2d_create_rotated(void*, const TnPose2D*, int32_t motion, int
 int32_t tn_physics2d_add_collider(void*, uint32_t body, int32_t shape,
     float hx, float hy, float radius, int32_t sensor, float cx, float cy,
     float localAngle, const TnColliderSettings2D* settings);
+/* D5 additive ABI: polygon and edge-chain geometry. xy borrows count interleaved
+   x/y pairs in collider-local metres, and shape 3 is a polygon (convex hull of
+   the points) while 4 is an edge chain (an open strip of consecutive points).
+   Count must be at least 3 for a polygon and 2 for a chain; every coordinate
+   must be finite. Centre and collider-local angle follow the creation
+   conventions above. The original entrypoints reject these shapes. */
+uint32_t tn_physics2d_create_polygon(void*, const TnPose2D*, int32_t motion, int32_t shape,
+    const float* xy, int32_t count, int32_t sensor, float cx, float cy,
+    const TnBodySettings2D*, float localAngle);
+int32_t tn_physics2d_add_collider_polygon(void*, uint32_t body, int32_t shape,
+    const float* xy, int32_t count, int32_t sensor, float cx, float cy,
+    float localAngle, const TnColliderSettings2D*);
 /* Number of colliders on a body (>=1), or -1 for an invalid/stale/foreign body. */
 int32_t tn_physics2d_collider_count(void*, uint32_t body);
 /* Per-collider live edits. Index 0 is the body's own collider. Same validation,

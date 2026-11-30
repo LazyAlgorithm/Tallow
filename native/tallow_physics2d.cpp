@@ -296,6 +296,98 @@ extern "C" int32_t tn_physics2d_add_collider(void* ptr, uint32_t id, int32_t sha
     return addCollider(w,id,shape,hx,hy,radius,sensor,cx,cy,localAngle,settings)
         ? static_cast<int32_t>(b->colliders.size()-1) : -1;
 }
+namespace {
+// Borrowed polygon/chain points stay alive through the insert that reads them.
+bool polygonPoints(int32_t shape, const float* xy, int32_t count, std::vector<R2Vector>& points) {
+    if (!xy || (shape != 3 && shape != 4) || count < (shape == 3 ? 3 : 2) || count > 4096) return false;
+    points.resize(static_cast<size_t>(count));
+    for (int32_t i = 0; i < count; ++i) {
+        const float x = xy[2*i], y = xy[2*i+1];
+        if (!finite(x,y)) return false;
+        points[static_cast<size_t>(i)] = {x,y};
+    }
+    return true;
+}
+// The creation-convention collider desc for a polygon (convex hull) or chain (open strip).
+bool polygonCollider(R2ColliderDesc& c, int32_t shape, const std::vector<R2Vector>& points,
+    int32_t sensor, float cx, float cy, float localAngle) {
+    c = r2DefaultColliderDesc();
+    R2VectorView vertices{points.data(), points.size()};
+    if (shape == 3) {
+        if (r2ShapeDesc_SetConvexHull(&c.shape, vertices) != R2_OK) return false;
+    } else {
+        R2EdgeView edges{nullptr, 0};
+        if (r2ShapeDesc_SetPolyline(&c.shape, vertices, edges, 0) != R2_OK) return false;
+    }
+    c.position.translation = {cx,cy}; c.position.rotation.angle = localAngle;
+    c.isSensor = sensor != 0;
+    return true;
+}
+}
+extern "C" uint32_t tn_physics2d_create_polygon(void* ptr, const TnPose2D* pose, int32_t motion,
+    int32_t shape, const float* xy, int32_t count, int32_t sensor, float cx, float cy,
+    const TnBodySettings2D* settings, float localAngle) {
+    auto w = static_cast<World*>(ptr);
+    std::vector<R2Vector> points;
+    if (!w || !pose || !settings || (sensor != 0 && sensor != 1) || !finite(cx,cy) ||
+        !finite(pose->x,pose->y) || !std::isfinite(localAngle) || !std::isfinite(pose->angle) ||
+        motion < 0 || motion > 2 || !polygonPoints(shape, xy, count, points) ||
+        !std::isfinite(settings->mass) || settings->mass <= 0 || !std::isfinite(settings->gravityScale) ||
+        !finite(settings->linearDamping,settings->angularDamping) || settings->linearDamping < 0 || settings->angularDamping < 0 ||
+        !finite(settings->friction,settings->restitution) || settings->friction < 0 || settings->restitution < 0 ||
+        settings->restitution > 1) return 0;
+    const double co = std::cos(pose->angle), si = std::sin(pose->angle);
+    const double wx = pose->x + co*cx - si*cy, wy = pose->y + si*cx + co*cy;
+    if (std::abs(wx) > std::numeric_limits<float>::max() ||
+        std::abs(wy) > std::numeric_limits<float>::max()) return 0;
+    auto id = nextId.fetch_add(1); if (id > UINT32_MAX) return 0;
+    auto d = motion == 2 ? r2DynamicRigidBodyDesc() : motion == 1 ? r2KinematicPositionBasedRigidBodyDesc() : r2FixedRigidBodyDesc();
+    d.position.translation = {pose->x,pose->y}; d.position.rotation.angle = pose->angle;
+    d.gravityScale = settings->gravityScale; d.linearDamping = settings->linearDamping;
+    d.angularDamping = settings->angularDamping; d.canSleep = settings->allowSleep != 0;
+    d.ccdEnabled = settings->continuous != 0; d.lockedAxes = settings->freezeRotation ? R2_AXES_MASK_ANG_Z : 0;
+    R2ColliderDesc c{};
+    if (!polygonCollider(c,shape,points,sensor,cx,cy,localAngle)) return 0;
+    c.userData.low = id;
+    c.activeEvents = R2_COLLISION_EVENTS;
+    c.massMode = R2_MASS_TOTAL; c.mass = settings->mass;
+    c.friction = settings->friction; c.restitution = settings->restitution;
+    c.collisionGroups = {settings->membership,settings->mask,0};
+    c.activeCollisionTypes = (R2_COLLISION_TYPES_DEFAULT | R2_COLLISION_TYPES_KINEMATIC_KINEMATIC | R2_COLLISION_TYPES_KINEMATIC_FIXED | R2_COLLISION_TYPES_FIXED_FIXED);
+    auto bh = r2InsertRigidBody(w->raw,&d); if (r2LastStatus() != R2_OK) return 0;
+    auto ch = r2InsertCollider(bh,&c);
+    if (r2LastStatus() != R2_OK) { r2RemoveRigidBody(bh,1); return 0; }
+    w->bodies.emplace(static_cast<uint32_t>(id),Body{bh,{ch},motion});
+    w->colliderIds.emplace(colliderKey(ch),ColliderRef{static_cast<uint32_t>(id),0});
+    w->pendingInsert = true; return static_cast<uint32_t>(id);
+}
+extern "C" int32_t tn_physics2d_add_collider_polygon(void* ptr, uint32_t id, int32_t shape,
+    const float* xy, int32_t count, int32_t sensor, float cx, float cy,
+    float localAngle, const TnColliderSettings2D* settings) {
+    auto w = static_cast<World*>(ptr); auto b = find(w,id);
+    std::vector<R2Vector> points;
+    if (!b || b->colliders.size() > UINT32_MAX || !settings || (sensor != 0 && sensor != 1) ||
+        !finite(cx,cy) || !std::isfinite(localAngle) || !polygonPoints(shape, xy, count, points) ||
+        !std::isfinite(settings->mass) || settings->mass <= 0 ||
+        !finite(settings->friction,settings->restitution) || settings->friction < 0 ||
+        settings->restitution < 0 || settings->restitution > 1) return -1;
+    R2ColliderDesc c{};
+    if (!polygonCollider(c,shape,points,sensor,cx,cy,localAngle)) return -1;
+    c.userData.low = id;
+    c.activeEvents = R2_COLLISION_EVENTS;
+    c.massMode = R2_MASS_TOTAL; c.mass = settings->mass;
+    c.friction = settings->friction; c.restitution = settings->restitution;
+    c.collisionGroups = {settings->membership,settings->mask,0};
+    c.activeCollisionTypes = (R2_COLLISION_TYPES_DEFAULT | R2_COLLISION_TYPES_KINEMATIC_KINEMATIC | R2_COLLISION_TYPES_KINEMATIC_FIXED | R2_COLLISION_TYPES_FIXED_FIXED);
+    auto ch = r2InsertCollider(b->body,&c);
+    if (r2LastStatus() != R2_OK) return -1;
+    auto recompute = r2RigidBody_RecomputeMassPropertiesFromColliders(b->body);
+    if (recompute != R2_OK) { r2RemoveCollider(ch,1); return -1; }
+    w->colliderIds.emplace(colliderKey(ch),ColliderRef{id,static_cast<uint32_t>(b->colliders.size())});
+    b->colliders.push_back(ch);
+    w->pendingInsert = true;
+    return static_cast<int32_t>(b->colliders.size()-1);
+}
 extern "C" int32_t tn_physics2d_collider_count(void* ptr, uint32_t id) {
     auto b = find(static_cast<World*>(ptr),id);
     return b && b->colliders.size() <= INT32_MAX ? static_cast<int32_t>(b->colliders.size()) : -1;
@@ -803,6 +895,8 @@ extern "C" uint32_t tn_physics2d_ray(void*,float,float,float,float,float,float* 
 extern "C" uint32_t tn_physics2d_create_rotated(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*,float) { return 0; }
 extern "C" uint32_t tn_physics2d_create(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*) { return 0; }
 extern "C" int32_t tn_physics2d_add_collider(void*,uint32_t,int32_t,float,float,float,int32_t,float,float,float,const TnColliderSettings2D*) { return -1; }
+extern "C" uint32_t tn_physics2d_create_polygon(void*,const TnPose2D*,int32_t,int32_t,const float*,int32_t,int32_t,float,float,const TnBodySettings2D*,float) { return 0; }
+extern "C" int32_t tn_physics2d_add_collider_polygon(void*,uint32_t,int32_t,const float*,int32_t,int32_t,float,float,float,const TnColliderSettings2D*) { return -1; }
 extern "C" int32_t tn_physics2d_collider_count(void*,uint32_t) { return -1; }
 extern "C" int32_t tn_physics2d_collider_mass(void*,uint32_t,uint32_t,float) { return 0; }
 extern "C" int32_t tn_physics2d_collider_friction(void*,uint32_t,uint32_t,float) { return 0; }
