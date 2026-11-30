@@ -119,6 +119,11 @@ their validation error. They still never write Transform or offer pose/force
 actions. The managed API and transactional revision activation remain pending.
 See [authored data](docs/2d-suite/evidence/d3b/authored-data.md).
 
+`PhysicsDebug2D.bf` draws the live planar provider's debug lines (colliders,
+axes, joints, contacts) per frame: `InScene` → `Gizmos.Lines`, `InGame` →
+`DebugDraw.Lines`; editor View > Physics 2D Debug, player `--physics2d-debug`.
+See [physics debug](docs/2d-suite/evidence/d5/physics-debug.md).
+
 `PhysicsBodyPreparation2D.bf` validates authored body/collider settings and adapts
 them through the full collider Transform helper into transient provider inputs,
 including collider-local angle, filters and material combine rules. It clears

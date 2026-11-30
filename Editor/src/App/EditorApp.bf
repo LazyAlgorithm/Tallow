@@ -610,6 +610,8 @@ class EditorApp : Application
 		UpdateModelShowOnly();
 		mSceneView.shading = mSceneShading;
 		SyncModelReferences();
+		// Live planar physics debug lines (View > Physics 2D Debug); nothing outside play.
+		PhysicsDebug2D.Frame(mScene);
 		if (mSceneVisible || AnyModelViewVisible)
 			BuildGizmos();
 		if (mSceneVisible)

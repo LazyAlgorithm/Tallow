@@ -47,6 +47,9 @@ class GameApp : Application
 		{
 			mGui = ImGui.tn_imgui_init(Window, null, 1.0f);
 		}
+		// --physics2d-debug: draw the planar provider's debug lines over the game (D5f).
+		if (HasArg("--physics2d-debug"))
+			PhysicsDebug2D.InGame = true;
 		mScene.StartPlay();
 		return true;
 	}
@@ -143,6 +146,7 @@ class GameApp : Application
 			view.AllowPostAa = true;
 			mViews.Add(view);
 		}
+		PhysicsDebug2D.Frame(mScene);
 		// The window starts black: a camera covers only its viewport (Camera.viewport).
 		bgfx.set_view_clear(0, Gfx.ClearColor | Gfx.ClearDepth, 0x000000ff, 1.0f, 0);
 		bgfx.touch(0);

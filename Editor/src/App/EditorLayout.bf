@@ -407,6 +407,25 @@ extension EditorApp
 				mResetLayout = true;
 			if (ImGui.MenuItem("Scene Grid", null, mShowGrid))
 				mShowGrid = !mShowGrid;
+			// The 2D provider's live bodies, colliders, joints and contacts while playing (D5f).
+			if (ImGui.BeginMenu("Physics 2D Debug"))
+			{
+				if (ImGui.MenuItem("Scene View", null, PhysicsDebug2D.InScene))
+					PhysicsDebug2D.InScene = !PhysicsDebug2D.InScene;
+				if (ImGui.MenuItem("Game View", null, PhysicsDebug2D.InGame))
+					PhysicsDebug2D.InGame = !PhysicsDebug2D.InGame;
+				ImGui.Separator();
+				PhysicsDebugCategory2D[4] categories = .(.Colliders, .BodyAxes, .Joints, .Contacts);
+				StringView[4] names = .("Colliders", "Body Axes", "Joints", "Contacts");
+				for (int k < 4)
+				{
+					let on = PhysicsDebug2D.Categories.HasFlag(categories[k]);
+					if (ImGui.MenuItem(scope String(names[k]).CStr(), null, on))
+						PhysicsDebug2D.Categories = on ? (.)((uint32)PhysicsDebug2D.Categories & ~(uint32)categories[k]) :
+							(.)((uint32)PhysicsDebug2D.Categories | (uint32)categories[k]);
+				}
+				ImGui.EndMenu();
+			}
 			if (ImGui.MenuItem("Scene Occlusion Culling", null, mSceneOcclusion))
 				mSceneOcclusion = !mSceneOcclusion;
 			if (ImGui.MenuItem("Occlusion Picture", null, mShowOcclusionPicture))
