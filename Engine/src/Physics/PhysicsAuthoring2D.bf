@@ -11,7 +11,8 @@ enum PhysicsAuthoringError2D
 	None, UnsupportedSchema, InvalidMotion, InvalidMass, InvalidGravity,
 	InvalidDamping, InvalidShape, InvalidGeometry, InvalidMaterial, InvalidJoint,
 	InvalidAnchor, InvalidAxis, InvalidDistance, InvalidControls, SynchronizationPending,
-	InvalidTransform, InvalidParent, UnsupportedFrame, UnsupportedScale, Synchronized
+	InvalidTransform, InvalidParent, UnsupportedFrame, UnsupportedScale, UnsupportedConstraint,
+	Synchronized
 }
 
 /// Persistent planar settings on the same entity as RigidbodyData, if present.
@@ -136,7 +137,10 @@ static class PhysicsAuthoring2D
 	}
 
 	/// Joint diagnostics: valid data is Synchronized only while the scene's
-	/// automatic synchronizer holds a live owned joint on this same entity.
+	/// automatic synchronizer holds a live owned joint on this same entity. An
+	/// endpoint the shared pose coordinator drives as a follower reports
+	/// UnsupportedConstraint: the joint exists, but the commit owns that pose and
+	/// the planar solver cannot make the joint's limits authoritative.
 	public static PhysicsAuthoringError2D JointStatus(GameObject gameObject, PhysicsAuthoringError2D validation)
 	{
 		if (validation != .None) return validation;
@@ -146,6 +150,10 @@ static class PhysicsAuthoring2D
 		let entity = gameObject.Entity;
 		if (!scene.World.IsAlive(entity) || !scene.World.Has<PhysicsOwnedJoint2D>(entity))
 			return .SynchronizationPending;
+		let joint = gameObject.GetComponent<Joint2D>();
+		let target = joint.Data.connectedTo.Object(scene);
+		if (scene.PoseCoordinator.IsPlanarFollower(gameObject) || scene.PoseCoordinator.IsPlanarFollower(target))
+			return .UnsupportedConstraint;
 		return .Synchronized;
 	}
 

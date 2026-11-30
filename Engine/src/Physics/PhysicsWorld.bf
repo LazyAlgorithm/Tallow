@@ -228,6 +228,9 @@ class PhysicsWorld
 		public bool external;
 		/// Taken out of the simulation because its object is not in the active world state.
 		public bool outOfWorld;
+		/// The shared pose coordinator drives this body as an effective kinematic
+		/// follower. Its pose is committed, so gameplay actions are not authoritative.
+		public bool stepFollower;
 		/// Where it is in mEntries and in mMoving (-1: not there).
 		public int32 index;
 		public int32 movingIndex = -1;
@@ -877,6 +880,19 @@ class PhysicsWorld
 		return .None;
 	}
 
+	/// Coordinator-only: records that the shared commit owns this body's motion.
+	/// Never changes the backend, motion or authored data; the follower itself is
+	/// still moved through `SetStepFollowerPose`.
+	void SetStepFollower(uint32 bodyId, bool follower)
+	{
+		if (mByBody.TryGetValue(bodyId, let entry))
+			entry.stepFollower = follower;
+	}
+
+	/// Whether the shared pose coordinator currently drives this body as a
+	/// follower, so gameplay force/velocity writes are not authoritative.
+	public bool IsStepFollower(uint32 bodyId) => mByBody.TryGetValue(bodyId, let entry) && entry.stepFollower;
+
 	Dictionary<void*, Transform> mCharacterOwners = new .() ~ delete _;
 
 	uint32 CharacterLayer(void* character)
@@ -1382,52 +1398,78 @@ class PhysicsWorld
 	/// How fast a body moves, in metres a second.
 	public Vector3 GetLinearVelocity(uint32 bodyId) => mBackend != null && bodyId != uint32.MaxValue ? mBackend.GetLinearVelocity(bodyId) : .Zero;
 
-	/// Sets how fast a body moves (waking it).
-	public void SetLinearVelocity(uint32 bodyId, Vector3 velocity)
+	/// Sets how fast a body moves (waking it). A coordinated follower refuses the
+	/// write: its pose and velocity come from the owner's commit.
+	public PhysicsActionError SetLinearVelocity(uint32 bodyId, Vector3 velocity)
 	{
-		if (mBackend != null && bodyId != uint32.MaxValue)
-			mBackend.SetLinearVelocity(bodyId, velocity);
+		let error = ActionError(bodyId);
+		if (error != .None) return error;
+		mBackend.SetLinearVelocity(bodyId, velocity);
+		return .None;
 	}
 
 	/// How fast a body spins, in radians a second.
 	public Vector3 GetAngularVelocity(uint32 bodyId) => mBackend != null && bodyId != uint32.MaxValue ? mBackend.GetAngularVelocity(bodyId) : .Zero;
 
-	/// Sets how fast a body spins (waking it).
-	public void SetAngularVelocity(uint32 bodyId, Vector3 velocity)
+	/// Sets how fast a body spins (waking it). A coordinated follower refuses it.
+	public PhysicsActionError SetAngularVelocity(uint32 bodyId, Vector3 velocity)
 	{
-		if (mBackend != null && bodyId != uint32.MaxValue)
-			mBackend.SetAngularVelocity(bodyId, velocity);
+		let error = ActionError(bodyId);
+		if (error != .None) return error;
+		mBackend.SetAngularVelocity(bodyId, velocity);
+		return .None;
 	}
 
 	/// Pushes a body by a force, in newtons, through its centre over the next step.
-	public void AddForce(uint32 bodyId, Vector3 force)
+	/// A coordinated follower refuses it rather than being silently overwritten.
+	public PhysicsActionError AddForce(uint32 bodyId, Vector3 force)
 	{
-		if (mBackend != null && bodyId != uint32.MaxValue)
-			mBackend.AddForce(bodyId, force);
+		let error = ActionError(bodyId);
+		if (error != .None) return error;
+		mBackend.AddForce(bodyId, force);
+		return .None;
 	}
 
 	/// Turns a body by a torque, in newton metres about each world axis, over the next step.
-	public void AddTorque(uint32 bodyId, Vector3 torque)
+	/// A coordinated follower refuses it.
+	public PhysicsActionError AddTorque(uint32 bodyId, Vector3 torque)
 	{
-		if (mBackend != null && bodyId != uint32.MaxValue)
-			mBackend.AddTorque(bodyId, torque);
+		let error = ActionError(bodyId);
+		if (error != .None) return error;
+		mBackend.AddTorque(bodyId, torque);
+		return .None;
 	}
 
 	/// Pushes a body by a force at a point in the world, which also turns it.
-	public void AddForceAtPosition(uint32 bodyId, Vector3 force, Vector3 point)
+	/// A coordinated follower refuses the point action.
+	public PhysicsActionError AddForceAtPosition(uint32 bodyId, Vector3 force, Vector3 point)
 	{
-		if (mBackend != null && bodyId != uint32.MaxValue)
-			mBackend.AddForceAtPosition(bodyId, force, point);
+		let error = ActionError(bodyId);
+		if (error != .None) return error;
+		mBackend.AddForceAtPosition(bodyId, force, point);
+		return .None;
 	}
 
 	/// Velocity of the point on a body at a world position (linear plus rotational).
 	public Vector3 GetPointVelocity(uint32 bodyId, Vector3 point) => mBackend != null && bodyId != uint32.MaxValue ? mBackend.GetPointVelocity(bodyId, point) : .Zero;
 
-	/// Changes a body's momentum at once, through its centre.
-	public void AddImpulse(uint32 bodyId, Vector3 impulse)
+	/// Changes a body's momentum at once, through its centre. A coordinated
+	/// follower refuses it.
+	public PhysicsActionError AddImpulse(uint32 bodyId, Vector3 impulse)
 	{
-		if (mBackend != null && bodyId != uint32.MaxValue)
-			mBackend.AddImpulse(bodyId, impulse);
+		let error = ActionError(bodyId);
+		if (error != .None) return error;
+		mBackend.AddImpulse(bodyId, impulse);
+		return .None;
+	}
+
+	/// Refuses an action from the pose coordinator's perspective before the backend
+	/// sees it, so a follower never accepts a write the next commit would discard.
+	PhysicsActionError ActionError(uint32 bodyId)
+	{
+		if (mBackend == null || bodyId == uint32.MaxValue)
+			return .UnknownBody;
+		return IsStepFollower(bodyId) ? .NotAuthoritative : .None;
 	}
 
 	/// Floats a body in water whose surface passes through surfacePoint facing surfaceNormal, for one step. False

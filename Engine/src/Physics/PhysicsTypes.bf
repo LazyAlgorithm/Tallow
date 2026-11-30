@@ -16,6 +16,12 @@ enum PhysicsMotion : int32
 /// fixed-step phase and membership restrictions before reaching the backend.
 enum PhysicsMotionError { None, InvalidMotion, UnknownBody, Unsupported, StepInProgress, ExternalBody, OutOfWorld }
 
+/// A gameplay action refused before reaching the backend. Forces and velocities
+/// sent to an effective kinematic follower would be overwritten by the shared
+/// owner's single commit, so they report `NotAuthoritative` instead of silently
+/// succeeding. `UnknownBody` means the body left the world or the facade is closed.
+enum PhysicsActionError { None, NotAuthoritative, UnknownBody }
+
 /// Internal endpoint geometry for follower reconciliation. No solver impulses
 /// or swept transitions. Normal points from the requested body A to body B.
 [CRepr]

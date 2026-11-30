@@ -55,6 +55,25 @@ authored planar body or an explicit policy; a scene with none keeps the legacy
    `CompleteStepExcept`. A failed commit stays unacknowledged for the next
    preparation.
 
+Follower action authority is installed at the 3D facade. `PhysicsWorld` records
+the bodies the coordinator made effective kinematic followers
+(`SetStepFollower`, cleared when the authored motion comes back), and
+`SetLinearVelocity`, `SetAngularVelocity`, `AddForce`, `AddTorque`,
+`AddForceAtPosition` and `AddImpulse` now return the typed
+`PhysicsActionError.NotAuthoritative` for them instead of writing state the next
+commit would discard. Unavailable bodies return `UnknownBody`; every other body
+keeps the old behaviour and the existing managed `Tallow.Physics` actions turn
+the refusal into their existing `false`. A failed authored-motion restore keeps
+the follower marked, so a stuck kinematic body cannot accept gameplay actions.
+Planar `Rigidbody2D` still exposes no gameplay actions of its own; provider-level
+`Physics2D.SetVelocity`/`Push` remain engine-facing seams (D3b5 managed actions).
+
+Authored joints whose endpoint is a live planar follower report the new
+`PhysicsAuthoringError2D.UnsupportedConstraint` from `Joint2D.SimulationStatus`:
+the joint exists and the provider still holds it, but the shared commit owns
+that endpoint's pose, so its limits are not authoritative. Once the endpoint
+becomes the planar owner the same joint reports `Synchronized` again.
+
 When ownership changes, the new owner applies on the next fixed tick, follower
 velocities are cleared by the effective-motion transition, and both bodies are
 synchronized to the committed pose. Transform edits after capture naturally
@@ -62,20 +81,23 @@ become next-tick external edits.
 
 ## Limits
 
-- The deliberately strict `PhysicsColliderTransform2D` still refuses authored
-  colliders whose world frame is tilted or sheared. A tilted authored planar
-  body therefore never exists to preserve a residual tilt; the coordinator's
-  capture/merge keeps Z, residual tilt and scale for poses that reach it (the
-  [pose math](pose-math.md) gate covers that math). Reconciling authored
-  off-plane collision frames is not part of this checkpoint.
+- The deliberately strict `PhysicsColliderTransform2D` refuses authored
+  colliders whose world frame is tilted or sheared (`UnsupportedFrame`, and
+  `UnsupportedScale` for a non-box with unequal X/Y scale). That refusal is the
+  off-plane authored-frame policy: such a body is inspectable and editable but
+  never created, so the planar provider never receives a frame it cannot
+  represent. A pose that reaches the coordinator still keeps world Z, residual
+  tilt and scale through capture/merge (the [pose math](pose-math.md) gate covers
+  that math); reconciling authored off-plane collision frames remains out of
+  scope.
 - 3D follower recontact/waking and cache invalidation are installed for the Jolt
   host, and planar follower/teleported-owner sleeper wake for Rapier2D. Both
   report `FollowerContactFailed` when a provider cannot probe or wake a peer
-  instead of transferring authority. Listener/material policy, follower
-  point/force action rejection (typed non-authoritative errors) and
-  authored-joint pose/settings authority remain pending. Joints whose endpoint
-  becomes a follower keep their provider limits but are not given a separate
-  unsupported diagnostic. The planar probe reads the last detection only, so a
+  instead of transferring authority. Listener/material policy remains pending.
+  Follower force/velocity/point-action refusal is installed for the 3D facade and
+  a joint with a follower endpoint now reports `UnsupportedConstraint`; the joint
+  still keeps its provider limits, and planar gameplay actions do not exist yet
+  for `Rigidbody2D`. The planar probe reads the last detection only, so a
   coordinated tick that withholds the 2D step also withholds its wake.
 - Only the Jolt 3D world and the Rapier2D provider were exercised together.
   Rapier3D mixed-owner runtime conformance is not available on this host; the
@@ -105,9 +127,18 @@ coordinator wakes the sleeper, reports no failure and lets it fall off the
 departed support. `tests/physics2d/follower-contacts.cpp` covers the provider
 directly: ordered nonsensor peer probing, count-only/partial buffers, sensor
 exclusion, kinematic wake, post-move narrow-phase loss, sleeper wake and
-invalid/cross-world handles. Host conformance is 77 `RESULT PASS`, 0 `FAIL`; the
-runner exits 133 from the pre-existing Debug static-teardown trap after all PASS
-output. The unchanged 3D fixture still reports `D1 RESULT PASS y=0.4800`.
+invalid/cross-world handles.
+
+The `D3b pose-coordinator action authority` gate marks the 3D body of a
+planar-owned object as a follower and checks force, torque, point force, impulse,
+linear velocity and angular velocity all return `NotAuthoritative` and change
+nothing, while a 3D-owned object accepts the same calls and moves through the
+shared pose. The `D3b pose-coordinator follower joint` gate creates an authored
+rope from a planar follower to a planar dynamic body and checks `JointStatus` is
+`UnsupportedConstraint`, then switches the endpoint to planar ownership and sees
+`Synchronized`. Host conformance is 79 `RESULT PASS`, 0 `FAIL`; the runner exits
+133 from the pre-existing Debug static-teardown trap after all PASS output. The
+unchanged 3D fixture still reports `D1 RESULT PASS y=0.4800`.
 
 `python3 tools/test_physics2d_surface.py` passes all fixtures. Its `ray-all` and
 `stub` initializers were missing the `collider` field added by the compound-body
@@ -116,9 +147,9 @@ this change); only those two test initializers were corrected.
 
 | Command from the worktree root | Result/evidence |
 |---|---|
-| `./build.sh --config Debug --jobs 8 --skip-shaders` | PASS; native Rapier2D rebuilt and linked the new entrypoints; this checkpoint adds no managed/C# API, so it produces no tracked generated API diff |
-| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 77 `RESULT PASS`, 0 `FAIL`, including the new planar follower-contacts gate ([raw](pose-coordinator/planar-follower-contacts-scene-test.txt)); pre-existing Debug teardown exit 133 |
-| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters ([raw](pose-coordinator/planar-follower-contacts-baseline-headless.txt)) |
+| `./build.sh --config Debug --jobs 8 --skip-shaders` | PASS; no native or managed API change, so no tracked generated API diff from this checkpoint ([raw](pose-coordinator/action-authority-engine-build.txt)) |
+| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 79 `RESULT PASS`, 0 `FAIL`, including the new action-authority and follower-joint gates ([raw](pose-coordinator/action-authority-scene-test.txt)); pre-existing Debug teardown exit 133 |
+| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters ([raw](pose-coordinator/action-authority-baseline-headless.txt)) |
 | `python3 tools/test_physics2d_surface.py` | all native fixtures PASS, including `D3b planar follower-contacts native RESULT PASS` ([raw](pose-coordinator/planar-follower-contacts-native-surface.txt)) |
 
 ## Exact remaining work
@@ -127,11 +158,12 @@ Continue D3b4 from this checkpoint without repeating the installed owner
 resolution, persistence, follower motion, single commit, acknowledgement,
 teleport/parenting or contact-refresh work.
 
-1. Follower listener/material policy, typed non-authoritative errors for
-   follower forces/velocity/point actions, and authored-joint pose/settings
-   authority with unsupported-constraint diagnostics for follower endpoints.
-   The 3D endpoint wake/invalidate compose, planar follower/owner-teleport
-   sleeper wake and both provider-failure diagnostics are installed.
+1. Follower listener/material policy. 3D follower force/velocity/point/impulse
+   actions now refuse with `NotAuthoritative` and a joint with a planar follower
+   endpoint reports `UnsupportedConstraint`; managed typed diagnostics and
+   planar component actions remain D3b5. The 3D endpoint wake/invalidate
+   compose, planar follower/owner-teleport sleeper wake and both
+   provider-failure diagnostics are installed.
 2. Off-plane authored collision frames or an explicitly documented refusal
    policy, owner-transition history/rollback reset, provider failure recovery,
    a revision-2 advertisement/migration for owner-bearing documents (revision 1
@@ -141,5 +173,5 @@ teleport/parenting or contact-refresh work.
    replay/networking, packed standalone and the full supported matrix (D13a).
    D3c callback dispatch stays separate.
 
-D3b remains unchecked; managed APIs, listener/material and follower action
-authority and full mixed-provider conformance are not installed.
+D3b remains unchecked; managed APIs, listener/material policy, planar follower
+actions and full mixed-provider conformance are not installed.

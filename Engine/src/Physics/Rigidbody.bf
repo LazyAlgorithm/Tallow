@@ -177,56 +177,68 @@ struct Rigidbody : ComponentHandle<RigidbodyData>
 			state.DestroyBody();
 	}
 
+	/// Sets how fast the body moves and reports whether the write was authoritative.
+	/// A coordinated follower returns `NotAuthoritative` and applies nothing,
+	/// because the shared owner's commit owns this body's pose and velocity.
+	public PhysicsActionError SetVelocity(Vector3 velocity)
+	{
+		if (!HasBody) return .UnknownBody;
+		return Scene.Physics.SetLinearVelocity(BodyId, velocity);
+	}
+
+	/// Sets how fast the body spins and reports whether the write was authoritative.
+	public PhysicsActionError SetAngularVelocity(Vector3 velocity)
+	{
+		if (!HasBody) return .UnknownBody;
+		return Scene.Physics.SetAngularVelocity(BodyId, velocity);
+	}
+
 	/// How fast the body moves, in metres a second, in the world.
 	public Vector3 Velocity
 	{
 		get => HasBody ? Scene.Physics.GetLinearVelocity(BodyId) : .Zero;
-		set
-		{
-			if (HasBody)
-				Scene.Physics.SetLinearVelocity(BodyId, value);
-		}
+		set { SetVelocity(value); }
 	}
 
 	/// How fast the body spins, in radians a second about each world axis.
 	public Vector3 AngularVelocity
 	{
 		get => HasBody ? Scene.Physics.GetAngularVelocity(BodyId) : .Zero;
-		set
-		{
-			if (HasBody)
-				Scene.Physics.SetAngularVelocity(BodyId, value);
-		}
+		set { SetAngularVelocity(value); }
 	}
 
 	/// Pushes the body by a force (in newtons) through its centre, over the next physics step.
-	public void AddForce(Vector3 force)
+	/// A coordinated follower returns `NotAuthoritative` and applies nothing.
+	public PhysicsActionError AddForce(Vector3 force)
 	{
-		if (HasBody)
-			Scene.Physics.AddForce(BodyId, force);
+		if (!HasBody) return .UnknownBody;
+		return Scene.Physics.AddForce(BodyId, force);
 	}
 
 	/// Turns the body by a torque (newton metres about each world axis), over the next physics step.
-	public void AddTorque(Vector3 torque)
+	/// A coordinated follower returns `NotAuthoritative` and applies nothing.
+	public PhysicsActionError AddTorque(Vector3 torque)
 	{
-		if (HasBody)
-			Scene.Physics.AddTorque(BodyId, torque);
+		if (!HasBody) return .UnknownBody;
+		return Scene.Physics.AddTorque(BodyId, torque);
 	}
 
 	/// Pushes the body by a force at a point in the world, which also turns it.
-	public void AddForceAtPosition(Vector3 force, Vector3 worldPoint)
+	/// A coordinated follower refuses the point action.
+	public PhysicsActionError AddForceAtPosition(Vector3 force, Vector3 worldPoint)
 	{
-		if (HasBody)
-			Scene.Physics.AddForceAtPosition(BodyId, force, worldPoint);
+		if (!HasBody) return .UnknownBody;
+		return Scene.Physics.AddForceAtPosition(BodyId, force, worldPoint);
 	}
 
 	/// How fast a point of the body is moving, its spin included.
 	public Vector3 GetPointVelocity(Vector3 worldPoint) => HasBody ? Scene.Physics.GetPointVelocity(BodyId, worldPoint) : .Zero;
 	/// Changes the body's momentum at once (a hit, a jump), through its centre.
-	public void AddImpulse(Vector3 impulse)
+	/// A coordinated follower returns `NotAuthoritative` and applies nothing.
+	public PhysicsActionError AddImpulse(Vector3 impulse)
 	{
-		if (HasBody)
-			Scene.Physics.AddImpulse(BodyId, impulse);
+		if (!HasBody) return .UnknownBody;
+		return Scene.Physics.AddImpulse(BodyId, impulse);
 	}
 
 	/// Sleep until disturbed by physics; the body stays dynamic and collision-enabled.

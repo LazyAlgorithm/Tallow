@@ -91,6 +91,19 @@ class PhysicsPoseCoordinator
 		return .Transform;
 	}
 
+	/// Whether this object's planar body is currently an effective kinematic
+	/// follower, so the shared commit (not the planar solver) drives its pose.
+	/// Authored joints touching it still exist but cannot direct that motion.
+	public bool IsPlanarFollower(GameObject gameObject)
+	{
+		if (gameObject == null)
+			return false;
+		Entry entry;
+		if (!mEntries.TryGetValue(gameObject.Id, out entry))
+			return false;
+		return entry.seen && !entry.frozen && entry.follower2D;
+	}
+
 	/// Forgets all resolved history. Called before a physics world is replaced.
 	public void Retire()
 	{
@@ -272,6 +285,7 @@ class PhysicsPoseCoordinator
 				if (entry.follower3D)
 				{
 					mScene.Physics.[Friend]SetStepMotion(entry.body3DId, entry.motion3D);
+					mScene.Physics.[Friend]SetStepFollower(entry.body3DId, false);
 					entry.follower3D = false;
 				}
 				if (entry.follower2D)
@@ -310,11 +324,17 @@ class PhysicsPoseCoordinator
 						if (LastError == .None) LastError = .MotionFailed;
 						continue;
 					}
+					// Gameplay forces/velocities to a follower are refused with a typed
+					// non-authoritative error instead of being discarded by this commit.
+					mScene.Physics.[Friend]SetStepFollower(entry.body3DId, true);
 					entry.follower3D = true;
 				}
 				else if (entry.follower3D)
 				{
-					mScene.Physics.[Friend]SetStepMotion(entry.body3DId, entry.motion3D);
+					let restored = mScene.Physics.[Friend]SetStepMotion(entry.body3DId, entry.motion3D);
+					// If the authored motion could not be restored the body is still
+					// driven as a follower, so keep refusing its gameplay actions.
+					mScene.Physics.[Friend]SetStepFollower(entry.body3DId, restored != .None);
 					entry.follower3D = false;
 				}
 			}

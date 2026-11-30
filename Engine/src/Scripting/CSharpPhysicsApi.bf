@@ -92,8 +92,8 @@ static class Physics
 			body.EnsureBody();
 		if (!body.HasBody)
 			return false;
-		body.Velocity = velocity;
-		return true;
+		// A coordinated follower refuses the write: the owner's commit would discard it.
+		return body.SetVelocity(velocity) == .None;
 	}
 
 	[CSharpExpose]
@@ -105,8 +105,7 @@ static class Physics
 		let body = obj.GetComponent<Rigidbody>();
 		if (!body.HasBody)
 			return false;
-		body.AddForce(force);
-		return true;
+		return body.AddForce(force) == .None;
 	}
 
 	[CSharpExpose]
@@ -118,8 +117,7 @@ static class Physics
 		let body = obj.GetComponent<Rigidbody>();
 		if (!body.HasBody)
 			return false;
-		body.AddImpulse(impulse);
-		return true;
+		return body.AddImpulse(impulse) == .None;
 	}
 
 
@@ -149,8 +147,8 @@ static class Physics
 		let body = obj.GetComponent<Rigidbody>();
 		if (!body.HasBody)
 			return false;
-		body.AngularVelocity = velocity;
-		return true;
+		// A coordinated follower refuses the write: the owner's commit would discard it.
+		return body.SetAngularVelocity(velocity) == .None;
 	}
 
 	[CSharpExpose]
@@ -164,8 +162,7 @@ static class Physics
 		let body = obj.GetComponent<Rigidbody>();
 		if (!body.HasBody)
 			return false;
-		body.AddTorque(torque);
-		return true;
+		return body.AddTorque(torque) == .None;
 	}
 
 	[CSharpExpose]
@@ -180,8 +177,7 @@ static class Physics
 		let body = obj.GetComponent<Rigidbody>();
 		if (!body.HasBody)
 			return false;
-		body.AddForceAtPosition(force, worldPoint);
-		return true;
+		return body.AddForceAtPosition(force, worldPoint) == .None;
 	}
 
 	[CSharpExpose]

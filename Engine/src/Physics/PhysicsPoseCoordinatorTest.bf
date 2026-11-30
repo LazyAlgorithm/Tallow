@@ -291,6 +291,75 @@ static class PhysicsPoseCoordinatorTest
 		Console.WriteLine(sFailed == before ? "D3b pose-coordinator planar follower contacts RESULT PASS" : "D3b pose-coordinator planar follower contacts RESULT FAIL");
 	}
 
+	// Gameplay forces, velocities and point actions aimed at an effective
+	// kinematic follower are refused with a typed non-authoritative error instead
+	// of being silently overwritten by the owner's next commit. The owner itself
+	// accepts the same actions.
+	static void FollowerActionAuthority()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let obj = MixedActor(scene, .Zero, .Physics2D);
+		scene.StartPlay();
+		if (scene.Physics2D == null) { Check(false,"action authority provider"); return; }
+		scene.Physics2D.SetGravity(.Zero);
+		scene.Physics.Gravity = .Zero;
+		scene.FixedUpdate();
+		let body3 = obj.GetComponent<Rigidbody>();
+		Check(scene.Physics.IsStepFollower(body3.BodyId), "coordinator marks the 3D follower");
+		Check(body3.AddForce(.(10,0,0)) == .NotAuthoritative, "force on a follower is refused");
+		Check(body3.AddTorque(.(0,10,0)) == .NotAuthoritative, "torque on a follower is refused");
+		Check(body3.AddForceAtPosition(.(10,0,0), .Zero) == .NotAuthoritative, "point force on a follower is refused");
+		Check(body3.AddImpulse(.(5,0,0)) == .NotAuthoritative, "impulse on a follower is refused");
+		Check(body3.SetVelocity(.(5,0,0)) == .NotAuthoritative, "velocity write to a follower is refused");
+		Check(body3.SetAngularVelocity(.(0,0,5)) == .NotAuthoritative, "angular velocity write to a follower is refused");
+		Check(Near(scene.Physics.GetLinearVelocity(body3.BodyId), .Zero) &&
+			Near(scene.Physics.GetAngularVelocity(body3.BodyId), .Zero),
+			"refused follower actions are not applied");
+		scene.FixedUpdate();
+		Check(Near(obj.Transform.Position, .Zero, 5.0e-3f), "refused actions leave the follower pose on its owner");
+		// The authoring 3D owner accepts the same actions.
+		let owner = MixedActor(scene, .(20,0,0), .Physics3D);
+		scene.FixedUpdate();
+		let ownerBody = owner.GetComponent<Rigidbody>();
+		Check(!scene.Physics.IsStepFollower(ownerBody.BodyId), "the owner is not marked as a follower");
+		Check(ownerBody.SetVelocity(.(1,0,0)) == .None, "the 3D owner accepts velocity");
+		Check(ownerBody.AddForce(.(10,0,0)) == .None && ownerBody.AddImpulse(.(1,0,0)) == .None,
+			"the 3D owner accepts force and impulse");
+		for (int i < 10) scene.FixedUpdate();
+		Check(owner.Transform.Position.x > 20.05f, "owner actions move the shared pose");
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator action authority RESULT PASS" : "D3b pose-coordinator action authority RESULT FAIL");
+	}
+
+	// A joint whose endpoint the shared commit drives as a follower reports an
+	// unsupported constraint instead of claiming the planar solver is authoritative.
+	static void FollowerJointConstraint()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let anchor = MixedActor(scene, .Zero, .Physics3D);
+		let actor = scene.CreateGameObject("planar joint actor");
+		actor.Transform.Position = .(1,0,0);
+		actor.AddComponent<Rigidbody2D>().bodyType = .Dynamic;
+		actor.AddComponent<Collider2D>();
+		let joint = actor.AddComponent<Joint2D>(); joint.kind = .Rope; joint.distance = 1;
+		joint.ConnectedTo = anchor.GetComponent<Rigidbody2D>();
+		scene.StartPlay();
+		if (scene.Physics2D == null) { Check(false,"follower joint provider"); return; }
+		scene.Physics2D.SetGravity(.Zero);
+		scene.Physics.Gravity = .Zero;
+		scene.FixedUpdate();
+		Check(anchor.GetComponent<Rigidbody2D>().SimulationStatus == .Synchronized &&
+			scene.OwnedBodies2D.Includes(anchor.Entity, anchor.Entity), "follower body still owns its planar assignment");
+		Check(joint.SimulationStatus == .UnsupportedConstraint,
+			"joint to a follower reports an unsupported constraint");
+		// Once the planar body is the owner, the same joint is authoritative again.
+		anchor.Transform.physicsPoseOwner = .Physics2D;
+		scene.FixedUpdate();
+		Check(joint.SimulationStatus == .Synchronized, "joint to the planar owner is supported");
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator follower joint RESULT PASS" : "D3b pose-coordinator follower joint RESULT FAIL");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -300,6 +369,8 @@ static class PhysicsPoseCoordinatorTest
 		Persistence();
 		FollowerContactRefresh();
 		PlanarFollowerContactWake();
+		FollowerActionAuthority();
+		FollowerJointConstraint();
 		Console.WriteLine(sFailed == 0 ? "D3b pose-coordinator RESULT PASS" : scope $"D3b pose-coordinator RESULT FAIL ({sFailed})");
 		return sFailed;
 	}
