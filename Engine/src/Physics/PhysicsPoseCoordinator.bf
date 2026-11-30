@@ -7,7 +7,7 @@ enum PhysicsPoseCoordinatorError
 {
 	None, NotPlaying, DeferredWorld, InvalidPolicy, OwnerUnavailable, InvalidPose,
 	InvalidAngle, InvalidParent, ReadbackFailed, CommitFailed, FollowerFailed, MotionFailed,
-	FollowerContactFailed
+	FollowerContactFailed, UnsupportedProvider
 }
 
 /// Shared-pose coordinator for scenes that run both physics dimensions.
@@ -203,6 +203,19 @@ class PhysicsPoseCoordinator
 		if (!entry.live2D && !entry.live3D)
 		{
 			entry.seen = false;
+			return;
+		}
+		// A mixed owner whose 3D body would be a follower needs the provider's
+		// follower contact refresh; without it the shared commit would move a body
+		// whose sleepers and cached contacts it cannot update. Refuse that shared
+		// pose explicitly (freeze the Transform authority) rather than coordinate
+		// two worlds over stale contacts. Rapier3D is such a provider.
+		if (entry.live3D && entry.live2D && entry.source != .Physics3D &&
+			mScene.Physics != null && !mScene.Physics.SupportsFollowerContactRefresh)
+		{
+			entry.frozen = true;
+			entry.source = .Transform;
+			if (LastError == .None) LastError = .UnsupportedProvider;
 			return;
 		}
 		if (PhysicsPoseMath.CaptureTransform(transform, entry.hasAngle, entry.angle, out entry.snapshot) != .None)

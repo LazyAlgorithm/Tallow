@@ -1,10 +1,11 @@
 # D3b checkpoint: shared-pose coordinator
 
-Verified portion, 2026-11-29. **D3b remains open.** Resumed the clean registered
-worktree at `943cc5e2` and read the generated context, `ARCHITECTURE.md`,
-[automatic joint synchronization](automatic-joint-sync.md),
-[joint live controls](joint-live-controls.md) and
-[source changes](source-changes.md). No other item started.
+Verified portion, 2026-11-29. **D3b remains open.** This checkpoint resumed the
+worktree at `0c6639c7` and read the generated context, `ARCHITECTURE.md` and this
+document. It covers the Rapier3D mixed-owner policy only; earlier checkpoints in
+this file cover owner resolution, persistence, follower motion, the single
+commit, teleport/parenting, contact refresh and action authority. No other item
+started.
 
 ## Change and boundary
 
@@ -68,6 +69,20 @@ the follower marked, so a stuck kinematic body cannot accept gameplay actions.
 Planar `Rigidbody2D` still exposes no gameplay actions of its own; provider-level
 `Physics2D.SetVelocity`/`Push` remain engine-facing seams (D3b5 managed actions).
 
+Rapier3D is handled explicitly rather than limply. `PhysicsBackendWorld` gained
+`SupportsFollowerContactRefresh`, set by Jolt and left false by Rapier3D because
+it implements neither `ProbeBodyContacts`, `WakeRigidBodies` nor
+`InvalidateBodyContacts`. A mixed object (both a live 3D and a live planar body)
+whose 3D body would be a follower (`source != Physics3D`) is refused before any
+motion transition or commit with the new typed
+`PhysicsPoseCoordinatorError.UnsupportedProvider`: the coordinator freezes its
+Transform authority, installs no follower, leaves the planar body at its
+authored motion and lets neither solver publish the shared pose. The 3D-owned
+case is still fully coordinated on Rapier3D, because its only follower is the
+planar body whose Rapier2D peer probe and wake are installed. A 3D-only follower
+on Rapier3D (no mixed owner) keeps the previous `FollowerContactFailed`
+diagnostic; it is not a mixed-owner refusal.
+
 Authored joints whose endpoint is a live planar follower report the new
 `PhysicsAuthoringError2D.UnsupportedConstraint` from `Joint2D.SimulationStatus`:
 the joint exists and the provider still holds it, but the shared commit owns
@@ -99,10 +114,13 @@ become next-tick external edits.
   still keeps its provider limits, and planar gameplay actions do not exist yet
   for `Rigidbody2D`. The planar probe reads the last detection only, so a
   coordinated tick that withholds the 2D step also withholds its wake.
-- Only the Jolt 3D world and the Rapier2D provider were exercised together.
-  Rapier3D mixed-owner runtime conformance is not available on this host; the
-  facade code is provider-neutral. Managed APIs, bindings, replay/networking,
-  packed standalone runs and non-Linux targets stay D3b5/D13a work.
+- Both linked 3D hosts were exercised with the Rapier2D provider: Jolt coordinates
+  every mixed owner, and Rapier3D coordinates the 3D-owned case while explicitly
+  refusing a follower 3D body. Rapier3D still cannot probe, wake or invalidate a
+  moved 3D follower's contacts, so it is refused rather than partially supported;
+  giving it those seams would remove the refusal. Managed APIs, bindings,
+  replay/networking, packed standalone runs and non-Linux targets stay
+  D3b5/D13a work.
 
 ## Verification
 
@@ -136,9 +154,17 @@ nothing, while a 3D-owned object accepts the same calls and moves through the
 shared pose. The `D3b pose-coordinator follower joint` gate creates an authored
 rope from a planar follower to a planar dynamic body and checks `JointStatus` is
 `UnsupportedConstraint`, then switches the endpoint to planar ownership and sees
-`Synchronized`. Host conformance is 79 `RESULT PASS`, 0 `FAIL`; the runner exits
-133 from the pre-existing Debug static-teardown trap after all PASS output. The
-unchanged 3D fixture still reports `D1 RESULT PASS y=0.4800`.
+`Synchronized`. The `D3b pose-coordinator rapier3d` gate selects the linked
+Rapier3D host through `PhysicsBackends.Override3D`: a planar-owned mixed object
+reports `UnsupportedProvider` and `SupportsFollowerContactRefresh == false`,
+installs no 3D follower, leaves its planar body dynamic and keeps the shared
+Transform version and pose untouched while the planar solver still integrates
+internally; a 3D-owned mixed object reports no error, makes the planar body a
+kinematic follower and drives it through the shared pose from the Rapier3D
+owner's velocity. The gate restores the process-wide override when it leaves.
+Host conformance is 80 `RESULT PASS`, 0 `FAIL`; the runner exits 133 from the
+pre-existing Debug static-teardown trap after all PASS output. The unchanged 3D
+fixture still reports `D1 RESULT PASS y=0.4800`, and the headless run exits 0.
 
 `python3 tools/test_physics2d_surface.py` passes all fixtures. Its `ray-all` and
 `stub` initializers were missing the `collider` field added by the compound-body
@@ -147,10 +173,10 @@ this change); only those two test initializers were corrected.
 
 | Command from the worktree root | Result/evidence |
 |---|---|
-| `./build.sh --config Debug --jobs 8 --skip-shaders` | PASS; no native or managed API change, so no tracked generated API diff from this checkpoint ([raw](pose-coordinator/action-authority-engine-build.txt)) |
-| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 79 `RESULT PASS`, 0 `FAIL`, including the new action-authority and follower-joint gates ([raw](pose-coordinator/action-authority-scene-test.txt)); pre-existing Debug teardown exit 133 |
-| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters ([raw](pose-coordinator/action-authority-baseline-headless.txt)) |
-| `python3 tools/test_physics2d_surface.py` | all native fixtures PASS, including `D3b planar follower-contacts native RESULT PASS` ([raw](pose-coordinator/planar-follower-contacts-native-surface.txt)) |
+| `./build.sh --config Debug --jobs 8 --skip-shaders` | PASS; no native or managed API change, so no tracked generated API diff from this checkpoint ([raw](pose-coordinator/rapier3d-engine-build.txt)) |
+| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 80 `RESULT PASS`, 0 `FAIL`, including `D3b pose-coordinator rapier3d RESULT PASS` ([raw](pose-coordinator/rapier3d-scene-test.txt)); pre-existing Debug teardown exit 133 |
+| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters, exit 0 ([raw](pose-coordinator/rapier3d-baseline-headless.txt)) |
+| `python3 tools/test_physics2d_surface.py` | all native fixtures PASS from the previous checkpoint; unchanged here because no native code changed ([raw](pose-coordinator/planar-follower-contacts-native-surface.txt)) |
 
 ## Exact remaining work
 
@@ -165,13 +191,15 @@ teleport/parenting or contact-refresh work.
    compose, planar follower/owner-teleport sleeper wake and both
    provider-failure diagnostics are installed.
 2. Off-plane authored collision frames or an explicitly documented refusal
-   policy, owner-transition history/rollback reset, provider failure recovery,
-   a revision-2 advertisement/migration for owner-bearing documents (revision 1
-   deliberately does not advertise physics ownership), and Rapier3D mixed-owner
-   runtime conformance.
+   policy, owner-transition history/rollback reset, provider failure recovery
+   and a revision-2 advertisement/migration for owner-bearing documents
+   (revision 1 deliberately does not advertise physics ownership). Rapier3D
+   mixed-owner handling is now an explicit refusal; implementing its
+   probe/wake/invalidate seams would let it coordinate follower 3D bodies and
+   remove that refusal.
 3. Managed APIs/bindings, full authored-feature and both-body conformance,
    replay/networking, packed standalone and the full supported matrix (D13a).
    D3c callback dispatch stays separate.
 
 D3b remains unchecked; managed APIs, listener/material policy, planar follower
-actions and full mixed-provider conformance are not installed.
+actions and renderer-free full conformance are not installed.

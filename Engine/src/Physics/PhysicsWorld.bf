@@ -893,6 +893,12 @@ class PhysicsWorld
 	/// follower, so gameplay force/velocity writes are not authoritative.
 	public bool IsStepFollower(uint32 bodyId) => mByBody.TryGetValue(bodyId, let entry) && entry.stepFollower;
 
+	/// Coordinator-only: whether this provider can refresh a moved follower's
+	/// contacts (probe, wake peers, invalidate its cache) without a second solve.
+	/// A mixed owner whose 3D body would follow needs this; a provider without it
+	/// is explicitly refused rather than coordinated with stale contacts.
+	public bool SupportsFollowerContactRefresh => mBackend != null && mBackend.SupportsFollowerContactRefresh;
+
 	Dictionary<void*, Transform> mCharacterOwners = new .() ~ delete _;
 
 	uint32 CharacterLayer(void* character)

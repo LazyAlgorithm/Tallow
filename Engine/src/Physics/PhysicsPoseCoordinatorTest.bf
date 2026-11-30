@@ -360,6 +360,91 @@ static class PhysicsPoseCoordinatorTest
 		Console.WriteLine(sFailed == before ? "D3b pose-coordinator follower joint RESULT PASS" : "D3b pose-coordinator follower joint RESULT FAIL");
 	}
 
+	// A 3D provider that cannot refresh a moved follower's contacts (Rapier3D)
+	// refuses a mixed owner whose 3D body would follow instead of coordinating a
+	// shared pose over stale contacts. A 3D-owned mixed object needs only the
+	// planar follower refresh (Rapier2D) and stays fully coordinated.
+	static void RapierMixedOwners()
+	{
+		let before = sFailed;
+		if (PhysicsBackends.Find("Rapier", .Three) == null)
+		{
+			Console.WriteLine("D3b pose-coordinator rapier3d SKIP (archive not linked)");
+			return;
+		}
+		PhysicsBackends.Override3D("Rapier");
+		defer PhysicsBackends.Override3D("");
+		{
+			// Planar-owned mixed object: the 3D body would be a follower, which
+			// Rapier3D cannot refresh, so the shared pose is explicitly refused.
+			let scene = scope Scene();
+			let obj = MixedActor(scene, .(2,3,7), .Physics2D);
+			scene.StartPlay();
+			if (scene.Physics == null || scene.Physics2D == null || scene.Physics.BackendProvider.Id != "Rapier")
+				Check(false, "Rapier3D mixed-owner backend selected");
+			else
+			{
+				Check(!scene.Physics.SupportsFollowerContactRefresh,
+					"Rapier3D advertises no follower contact refresh");
+				scene.Physics2D.SetGravity(.Zero);
+				scene.Physics.Gravity = .Zero;
+				scene.FixedUpdate();
+				let body2 = PlanarId(scene, obj);
+				let body3 = obj.GetComponent<Rigidbody>().BodyId;
+				Check(scene.PoseCoordinator.LastError == .UnsupportedProvider,
+					"planar-owned mixed owner is explicitly refused");
+				Check(!scene.Physics.IsStepFollower(body3), "refused mixed owner installs no 3D follower");
+				Check((scene.Physics2D.BodyStatus(body2) & 8) == 0 && (scene.Physics2D.BodyStatus(body2) & 4) != 0,
+					"refused mixed owner leaves the planar body authored");
+				PhysicsPose2D start = default;
+				Check(scene.Physics2D.GetPose(body2, out start), "refused mixed owner keeps a readable planar pose");
+				let version = obj.Transform.Version;
+				let position = obj.Transform.Position;
+				if (scene.Physics2D.SetVelocity(body2, .() { linear = .(5,0) }))
+				{
+					for (int i < 10) scene.FixedUpdate();
+					PhysicsPose2D moved = default;
+					Check(scene.Physics2D.GetPose(body2, out moved) && moved.position.x > start.position.x + 0.1f,
+						"refused planar solver still integrates internally");
+					Check(obj.Transform.Version == version && Near(obj.Transform.Position, position),
+						"refused mixed owner has no shared pose writer");
+				}
+				else Check(false, "refused mixed owner planar body accepts its own velocity");
+			}
+		}
+		{
+			// 3D-owned mixed object: the planar body is the only follower and the
+			// planar provider refreshes it, so the same Rapier3D backend coordinates.
+			let scene = scope Scene();
+			let obj = MixedActor(scene, .(0,1,0), .Physics3D);
+			scene.StartPlay();
+			if (scene.Physics == null || scene.Physics2D == null || scene.Physics.BackendProvider.Id != "Rapier")
+				Check(false, "Rapier3D owner backend selected");
+			else
+			{
+				scene.Physics2D.SetGravity(.Zero);
+				scene.Physics.Gravity = .Zero;
+				scene.FixedUpdate();
+				let body2 = PlanarId(scene, obj);
+				let body3 = obj.GetComponent<Rigidbody>().BodyId;
+				Check(scene.PoseCoordinator.LastError == .None,
+					"3D-owned mixed owner is coordinated on Rapier3D");
+				Check((scene.Physics2D.BodyStatus(body2) & 8) != 0,
+					"planar body follows the Rapier3D owner");
+				Check(scene.Physics.SetLinearVelocity(body3, .(2,0,0)) == .None, "Rapier3D owner accepts velocity");
+				for (int i < 30) scene.FixedUpdate();
+				PhysicsPose2D follower = default;
+				Check(obj.Transform.Position.x > 0.5f &&
+					scene.Physics2D.GetPose(body2, out follower) &&
+					follower.position.x > 0.5f &&
+					Near(follower.position.x, obj.Transform.Position.x, 5.0e-3f) &&
+					Near(follower.position.y, obj.Transform.Position.y, 5.0e-3f),
+					"Rapier3D owner drives the planar follower through the shared pose");
+			}
+		}
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator rapier3d RESULT PASS" : "D3b pose-coordinator rapier3d RESULT FAIL");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -371,6 +456,7 @@ static class PhysicsPoseCoordinatorTest
 		PlanarFollowerContactWake();
 		FollowerActionAuthority();
 		FollowerJointConstraint();
+		RapierMixedOwners();
 		Console.WriteLine(sFailed == 0 ? "D3b pose-coordinator RESULT PASS" : scope $"D3b pose-coordinator RESULT FAIL ({sFailed})");
 		return sFailed;
 	}

@@ -281,6 +281,8 @@ class JoltPhysicsBackendWorld : PhysicsBackendWorld
 		return true;
 	}
 
+	public override bool SupportsFollowerContactRefresh => true;
+
 	public override int CollectContacts(List<PhysicsContactEvent> into)
 	{
 		into.Clear();

@@ -191,6 +191,12 @@ abstract class PhysicsBackendWorld
 	/// False means unsupported or an untracked body (including stale IDs).
 	public virtual bool InvalidateBodyContacts(uint32 bodyId) => false;
 
+	/// Whether the three coordinator seams above work together: a moved follower's
+	/// endpoint contacts can be probed, the peer union woken and its cached solver
+	/// contacts invalidated. A provider that cannot do all three is refused a mixed
+	/// shared pose rather than left with stale or sleeping contacts.
+	public virtual bool SupportsFollowerContactRefresh => false;
+
 	/// Destroys everything. The bodies it made are forgotten, so a snapshot after it has none.
 	public void Clear()
 	{
