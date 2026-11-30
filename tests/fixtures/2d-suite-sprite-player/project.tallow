@@ -1,0 +1,5 @@
+name = SpritePlayer2D
+startScene = Scenes/SpritePlayer.tscene
+windowWidth = 960
+windowHeight = 540
+csharpRuntime = jit

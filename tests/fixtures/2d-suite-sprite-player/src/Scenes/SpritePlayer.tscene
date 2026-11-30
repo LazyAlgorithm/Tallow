@@ -1,0 +1,63 @@
+scene "Sprite player"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -10 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field orthographic 1
+field nearClip 0.1
+field farClip 100
+field pixelPerfect 1
+field referenceWidth 320
+field referenceHeight 180
+field referencePixelsPerUnit 100
+object 2 parent 0 active 1 name "Alignment"
+transform -0.8 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/plain.png"
+field sourceSize 60 30
+field color 0 1 0 1
+object 3 parent 0 active 1 name "OverlapBlueTop"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/plain.png"
+field sourceSize 60 30
+field color 0 0 1 1
+field sortingLayer 2
+object 4 parent 0 active 1 name "OverlapGreen"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/plain.png"
+field sourceSize 60 30
+field color 0 1 0 1
+field sortingOrder 1
+object 5 parent 0 active 1 name "OverlapRed"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/plain.png"
+field sourceSize 60 30
+field color 1 0 0 1
+object 6 parent 0 active 1 name "IdTieRed"
+transform 0.8 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/plain.png"
+field sourceSize 60 30
+field color 1 0 0 1
+object 7 parent 0 active 1 name "IdTieBlue"
+transform 0.8 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/plain.png"
+field sourceSize 60 30
+field color 0 0 1 1
+object 8 parent 0 active 1 name "Culled"
+transform 100 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/plain.png"
+field sourceSize 60 30
+field color 1 0 1 1
+object 9 parent 0 active 1 name "TextureProof"
+transform -0.8 -0.6 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/plain.png"
+field sourceSize 60 30
