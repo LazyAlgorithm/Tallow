@@ -14,6 +14,9 @@ class TextureImportSettings
 	public bool mipmaps = true;
 	public bool compression = true;
 	public bool fullResolution;
+	/// Not edited here; kept so that Apply does not drop them.
+	public TextureKind? content;
+	public NormalYConvention? normalY;
 
 	/// The picture suffixes this applies to (the engine reads these as images).
 	public static bool IsPicture(StringView path)
@@ -37,6 +40,8 @@ class TextureImportSettings
 		mipmaps = options.Mipmaps;
 		compression = options.Compression;
 		fullResolution = options.FullResolution;
+		content = options.Content;
+		normalY = options.NormalY;
 	}
 
 	public void Write(StringView sourceFull)
@@ -46,6 +51,10 @@ class TextureImportSettings
 			filter == .Nearest ? "nearest" : "default",
 			wrap == .Clamp ? "clamp" : (wrap == .Mirror ? "mirror" : "repeat"),
 			mipmaps ? 1 : 0, compression ? 1 : 0, fullResolution ? 1 : 0);
+		if (let kind = content)
+			text.AppendF("textureKind = {}\n", kind == .Normal ? "normal" : (kind == .Data ? "data" : "color"));
+		if (let y = normalY)
+			text.AppendF("normalY = {}\n", y == .DirectX ? "directx" : "opengl");
 		File.WriteAllText(PathFor(sourceFull, .. scope .()), text).IgnoreError();
 	}
 }

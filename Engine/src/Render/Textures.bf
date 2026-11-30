@@ -63,12 +63,14 @@ static class Textures
 			sKinds[new String(path)] = kind;
 	}
 
-	/// What a texture holds: as hinted, else a normal map if its file is named so ("rock_normal.png", "NormalMap"),
+	/// What a texture holds: as hinted, else as its `.import` says, else a normal map if its file is named so ("rock_normal.png", "NormalMap"),
 	/// else a colour.
 	public static TextureKind KindOf(StringView path)
 	{
 		if (sKinds.TryGetValueAlt(path, let kind))
 			return kind;
+		if (let content = TextureOptionsFor.Of(path).Content)
+			return content;
 		var name = path;
 		let slash = name.LastIndexOf('/');
 		if (slash >= 0)

@@ -156,12 +156,12 @@ internal static class Textures
             // use a compressed copy then), is left as it is.
             if (patterns.Any(pattern => ExportUtil.FnMatch(relative, pattern, ExportUtil.HostWindows)) || normal.Contains(relative) ||
                 name.Contains("normal", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Lightmap-", StringComparison.Ordinal) ||
-                options.Get("compression") == "0" || options.Get("mipmaps") == "0")
+                options.Get("textureKind") == "normal" || options.Get("compression") == "0" || options.Get("mipmaps") == "0")
             {
                 skipped++;
                 continue;
             }
-            bool linear = data.Contains(relative);
+            bool linear = data.Contains(relative) || options.Get("textureKind") == "data";
             string cache = cacheFolder != null ? Path.Combine(cacheFolder, relative + ".ktx") : "";
             string stamp = cacheFolder != null
                 ? ExportCache.Hash(ExportCache.FileStamp(picture), ExportCache.FileStamp(picture + ".import"),

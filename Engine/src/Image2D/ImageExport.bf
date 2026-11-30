@@ -84,10 +84,14 @@ class ImageExportSettings
 			options.Filter == .Nearest ? "nearest" : "default",
 			options.Wrap == .Clamp ? "clamp" : (options.Wrap == .Mirror ? "mirror" : "repeat"),
 			options.Mipmaps ? 1 : 0, options.Compression ? 1 : 0, options.FullResolution ? 1 : 0, options.Virtual ? 1 : 0);
+		if (let content = options.Content)
+			outText.AppendF("textureKind = {}\n", content == .Normal ? "normal" : (content == .Data ? "data" : "color"));
+		if (let normalY = options.NormalY)
+			outText.AppendF("normalY = {}\n", normalY == .DirectX ? "directx" : "opengl");
 	}
 
 	static bool IsTextureKey(StringView key) =>
-		key == "filter" || key == "wrap" || key == "mipmaps" || key == "compression" || key == "fullResolution" || key == "virtual";
+		key == "filter" || key == "wrap" || key == "mipmaps" || key == "compression" || key == "fullResolution" || key == "virtual" || key == "textureKind" || key == "normalY";
 
 	/// Reads `ToText` output. Malformed values of known keys fail; unknown keys go to `extra`.
 	public bool Parse(StringView text, String error)
@@ -130,7 +134,9 @@ class ImageExportSettings
 			let equals = line.IndexOf('=');
 			var key = equals < 0 ? line : line.Substring(0, equals);
 			key.Trim();
-			if (!IsTextureKey(key)) outText.AppendF("{}\n", line);
+			// The optional keys are replaced only when `options` states them.
+			let unstated = (key == "textureKind" && options.Content == null) || (key == "normalY" && options.NormalY == null);
+			if (!IsTextureKey(key) || unstated) outText.AppendF("{}\n", line);
 		}
 		TextureImportText(options, outText);
 	}

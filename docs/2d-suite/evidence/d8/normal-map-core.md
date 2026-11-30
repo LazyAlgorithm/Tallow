@@ -57,3 +57,13 @@ through save, reopen, PNG export and reimport.
 - Convention detection returns Unknown for flat, one-directional or ambiguous maps, and cannot tell a map generated
   with inverted height from a correct one.
 - No editor controls, lit preview or runtime use yet.
+
+## D8b partial: import keys (2026-11-30)
+
+- Optional `textureKind = color|data|normal` and `normalY = opengl|directx` in `TextureOptions`, saved with a document's
+  export settings and written to `.import`; omitted when unset, and then existing lines are kept on re-export. The
+  texture inspector preserves them. A material's slot hint still wins over `textureKind`, which wins over the file name.
+- The build skips compression for `textureKind = normal` and compresses `data` as linear.
+- `normalY` is recorded only; nothing converts or diagnoses it yet.
+- Linux x64: Debug BeefBuild, `--image2d-test` (D8a gate now 190 checks), `Tallow.Build` compile and D1 baseline PASS.
+  The C# compression change has no runtime check yet.

@@ -432,10 +432,34 @@ static class NormalMapTest
 		Check(Textures.KindOf(picture) == .Normal, "the engine reads a *_normal picture as a normal map");
 	}
 
+	static void ImportKeys(StringView folder)
+	{
+		let options = TextureOptions.Parse("textureKind = normal\nnormalY = directx\n");
+		Check(options.Content == .Normal && options.NormalY == .DirectX, "normal .import keys parse");
+		let kept = ImageExportSettings.MergeImportText("textureKind = normal\nnormalY = directx\n", TextureOptions(), .. scope .());
+		let keptOptions = TextureOptions.Parse(kept);
+		Check(keptOptions.Content == .Normal && keptOptions.NormalY == .DirectX, "unstated keys are kept in an existing .import");
+
+		let error = scope String();
+		let doc = scope ImageDocument(4, 4);
+		Check(doc.exportSettings.Parse("textureKind = normal\nnormalY = opengl\n", error), "export settings accept the keys");
+		let path = scope $"{folder}/import-keys.timage";
+		let reopened = scope ImageDocument();
+		Check(doc.exportSettings.Parse("textureKind = normal\nnormalY = opengl\n", error) && doc.Save(path, error) &&
+			reopened.Load(path, error) && reopened.exportSettings.texture.Content == .Normal &&
+			reopened.exportSettings.texture.NormalY == .OpenGL, scope $"the document keeps the keys: {error}");
+
+		// A name without "normal" in it is still read as one when its .import says so.
+		let picture = scope $"{folder}/bumps.png";
+		File.WriteAllText(scope $"{picture}.import", "textureKind = normal\n").IgnoreError();
+		TextureOptionsFor.Forget(picture);
+		Check(Textures.KindOf(picture) == .Normal, "the .import decides the texture kind");
+	}
+
 	public static int Run(StringView folder)
 	{
 		sFailed = sChecks = 0;
-		KnownAnswers(); AlphaBevel(); Tiling(); Handedness(); Tools(folder);
+		KnownAnswers(); AlphaBevel(); Tiling(); Handedness(); Tools(folder); ImportKeys(folder);
 		Console.WriteLine(scope $"D8a normal-map: {sChecks} checks, RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

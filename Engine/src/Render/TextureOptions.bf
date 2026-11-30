@@ -35,6 +35,10 @@ struct TextureOptions
 	public bool FullResolution;
 	/// Made a virtual texture (VirtualTextures) however big it is.
 	public bool Virtual;
+	/// What the picture holds (`textureKind`), when its `.import` says; otherwise `Textures.KindOf` decides.
+	public TextureKind? Content;
+	/// The green channel convention a normal map was authored in (`normalY`). Recorded only; loading does not convert.
+	public NormalYConvention? NormalY;
 
 	/// Reads the keys the editor writes; unknown keys and lines are ignored, so a file from another version works.
 	public static TextureOptions Parse(StringView text)
@@ -63,6 +67,22 @@ struct TextureOptions
 			case "compression": options.Compression = value != "0";
 			case "virtual": options.Virtual = value != "0";
 			case "fullResolution": options.FullResolution = value != "0";
+			case "textureKind":
+				if (value == "color")
+					options.Content = .Color;
+				else if (value == "data")
+					options.Content = .Data;
+				else if (value == "normal")
+					options.Content = .Normal;
+				else
+					options.Content = null;
+			case "normalY":
+				if (value == "opengl")
+					options.NormalY = .OpenGL;
+				else if (value == "directx")
+					options.NormalY = .DirectX;
+				else
+					options.NormalY = null;
 			}
 		}
 		return options;
