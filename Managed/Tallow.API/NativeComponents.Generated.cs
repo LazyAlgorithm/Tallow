@@ -456,6 +456,39 @@ public readonly partial record struct CharacterMotor
 }
 
 /// <summary>
+/// The built-in Collider2D component.
+/// </summary>
+[NativeComponent("Tallow.Collider2D")]
+public readonly partial record struct Collider2D(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.Collider2D");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    public PhysicsShape2D Shape { get => Data.GetEnum<PhysicsShape2D>("shape"); set => Data.Set("shape", value); }
+    /// <summary>
+    /// Where the shape's centre is, relative to the object.
+    /// </summary>
+    public Vector2 Center { get => Data.GetVector2("center"); set => Data.Set("center", value); }
+    public Vector2 HalfExtents { get => Data.GetVector2("halfExtents"); set => Data.Set("halfExtents", value); }
+    public float Radius { get => Data.GetFloat("radius"); set => Data.Set("radius", value); }
+    /// <summary>
+    /// Kilograms contributed by this additional collider; unused on the body's own
+    /// object, whose collider keeps the body-level Rigidbody2D.mass contract.
+    /// </summary>
+    public float Mass { get => Data.GetFloat("mass"); set => Data.Set("mass", value); }
+    /// <summary>
+    /// A trigger stops nothing: objects pass through it, and both get OnTriggerEnter and OnTriggerExit.
+    /// </summary>
+    public bool IsTrigger { get => Data.GetBool("isTrigger"); set => Data.Set("isTrigger", value); }
+    public int Membership { get => Data.GetInt("membership"); set => Data.Set("membership", value); }
+    public int Mask { get => Data.GetInt("mask"); set => Data.Set("mask", value); }
+    public float Friction { get => Data.GetFloat("friction"); set => Data.Set("friction", value); }
+    public float Bounciness { get => Data.GetFloat("bounciness"); set => Data.Set("bounciness", value); }
+    public PhysicsMaterialCombine FrictionCombine { get => Data.GetEnum<PhysicsMaterialCombine>("frictionCombine"); set => Data.Set("frictionCombine", value); }
+    public PhysicsMaterialCombine RestitutionCombine { get => Data.GetEnum<PhysicsMaterialCombine>("restitutionCombine"); set => Data.Set("restitutionCombine", value); }
+}
+
+/// <summary>
 /// Several boxes acting as one shape, so a whole construction can be a single rigid body.
 /// </summary>
 [NativeComponent("Tallow.CompoundCollider")]
@@ -972,6 +1005,40 @@ public readonly partial record struct HandPose(GameObject GameObject) : ICompone
     /// Tick when the thumb bends the wrong way.
     /// </summary>
     public bool FlipThumb { get => Data.GetBool("flipThumb"); set => Data.Set("flipThumb", value); }
+}
+
+/// <summary>
+/// The built-in Joint2D component.
+/// </summary>
+[NativeComponent("Tallow.Joint2D")]
+public readonly partial record struct Joint2D(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.Joint2D");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    public PhysicsJointKind2D Kind { get => Data.GetEnum<PhysicsJointKind2D>("kind"); set => Data.Set("kind", value); }
+    public Vector2 Anchor { get => Data.GetVector2("anchor"); set => Data.Set("anchor", value); }
+    public Vector2 ConnectedAnchor { get => Data.GetVector2("connectedAnchor"); set => Data.Set("connectedAnchor", value); }
+    public Vector2 Axis { get => Data.GetVector2("axis"); set => Data.Set("axis", value); }
+    public Vector2 ConnectedAxis { get => Data.GetVector2("connectedAxis"); set => Data.Set("connectedAxis", value); }
+    /// <summary>
+    /// Fixed-joint local frame angles, in degrees.
+    /// </summary>
+    public float Angle { get => Data.GetFloat("angle"); set => Data.Set("angle", value); }
+    public float ConnectedAngle { get => Data.GetFloat("connectedAngle"); set => Data.Set("connectedAngle", value); }
+    public float Distance { get => Data.GetFloat("distance"); set => Data.Set("distance", value); }
+    public float Stiffness { get => Data.GetFloat("stiffness"); set => Data.Set("stiffness", value); }
+    public float Damping { get => Data.GetFloat("damping"); set => Data.Set("damping", value); }
+    public bool CollideConnected { get => Data.GetBool("collideConnected"); set => Data.Set("collideConnected", value); }
+    public bool LimitEnabled { get => Data.GetBool("limitEnabled"); set => Data.Set("limitEnabled", value); }
+    public bool MotorEnabled { get => Data.GetBool("motorEnabled"); set => Data.Set("motorEnabled", value); }
+    public float Minimum { get => Data.GetFloat("minimum"); set => Data.Set("minimum", value); }
+    public float Maximum { get => Data.GetFloat("maximum"); set => Data.Set("maximum", value); }
+    public float TargetPosition { get => Data.GetFloat("targetPosition"); set => Data.Set("targetPosition", value); }
+    public float TargetVelocity { get => Data.GetFloat("targetVelocity"); set => Data.Set("targetVelocity", value); }
+    public float MotorStiffness { get => Data.GetFloat("motorStiffness"); set => Data.Set("motorStiffness", value); }
+    public float MotorDamping { get => Data.GetFloat("motorDamping"); set => Data.Set("motorDamping", value); }
+    public float MaxForce { get => Data.GetFloat("maxForce"); set => Data.Set("maxForce", value); }
 }
 
 /// <summary>
@@ -1869,6 +1936,25 @@ public readonly partial record struct Rigidbody
     /// Multiplies scene gravity for this body; useGravity=false still disables gravity.
     /// </summary>
     public float GravityScale { get => Fields.GetFloat("gravityScale"); set => Fields.Set("gravityScale", value); }
+}
+
+/// <summary>
+/// The built-in Rigidbody2D component.
+/// </summary>
+[NativeComponent("Tallow.Rigidbody2D")]
+public readonly partial record struct Rigidbody2D(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.Rigidbody2D");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    public PhysicsMotion BodyType { get => Data.GetEnum<PhysicsMotion>("bodyType"); set => Data.Set("bodyType", value); }
+    public float Mass { get => Data.GetFloat("mass"); set => Data.Set("mass", value); }
+    public float GravityScale { get => Data.GetFloat("gravityScale"); set => Data.Set("gravityScale", value); }
+    public float LinearDamping { get => Data.GetFloat("linearDamping"); set => Data.Set("linearDamping", value); }
+    public float AngularDamping { get => Data.GetFloat("angularDamping"); set => Data.Set("angularDamping", value); }
+    public bool AllowSleeping { get => Data.GetBool("allowSleeping"); set => Data.Set("allowSleeping", value); }
+    public bool ContinuousCollision { get => Data.GetBool("continuousCollision"); set => Data.Set("continuousCollision", value); }
+    public bool FreezeRotation { get => Data.GetBool("freezeRotation"); set => Data.Set("freezeRotation", value); }
 }
 
 /// <summary>
@@ -3205,6 +3291,40 @@ public enum OccluderMode
 }
 
 /// <summary>
+/// Values of the engine's PhysicsJointKind2D.
+/// </summary>
+public enum PhysicsJointKind2D
+{
+    Fixed = 0,
+    Hinge = 1,
+    Slider = 2,
+    Rope = 3,
+    Spring = 4,
+}
+
+/// <summary>
+/// Shared material operation and priority: Maximum &gt; Multiply &gt; Minimum &gt; Average.
+/// The higher-priority rule of the contacting pair combines their coefficients.
+/// </summary>
+public enum PhysicsMaterialCombine
+{
+    Average = 0,
+    Minimum = 1,
+    Multiply = 2,
+    Maximum = 3,
+}
+
+/// <summary>
+/// How a body takes part in the simulation.
+/// </summary>
+public enum PhysicsMotion
+{
+    Static = 0,
+    Kinematic = 1,
+    Dynamic = 2,
+}
+
+/// <summary>
 /// Whether clients simulate a physics body themselves rather than showing it a moment in the past.
 /// </summary>
 public enum PhysicsPrediction
@@ -3222,6 +3342,16 @@ public enum PhysicsPrediction
     /// Never predicted: shown a moment in the past, as other players are.
     /// </summary>
     Off = 2,
+}
+
+/// <summary>
+/// Values of the engine's PhysicsShape2D.
+/// </summary>
+public enum PhysicsShape2D
+{
+    Box = 0,
+    Circle = 1,
+    Capsule = 2,
 }
 
 /// <summary>
@@ -3436,6 +3566,7 @@ internal static partial class NativeComponentTypes
         Known[typeof(Building)] = ("Tallow.Building", o => new Building(o));
         Known[typeof(Camera)] = ("Tallow.Camera", o => new Camera(o));
         Known[typeof(CapsuleCollider)] = ("Tallow.CapsuleCollider", o => new CapsuleCollider(o));
+        Known[typeof(Collider2D)] = ("Tallow.Collider2D", o => new Collider2D(o));
         Known[typeof(CompoundCollider)] = ("Tallow.CompoundCollider", o => new CompoundCollider(o));
         Known[typeof(ComputeEffect)] = ("Tallow.ComputeEffect", o => new ComputeEffect(o));
         Known[typeof(ConvexCollider)] = ("Tallow.ConvexCollider", o => new ConvexCollider(o));
@@ -3447,6 +3578,7 @@ internal static partial class NativeComponentTypes
         Known[typeof(FoliageBender)] = ("Tallow.FoliageBender", o => new FoliageBender(o));
         Known[typeof(FootPlacement)] = ("Tallow.FootPlacement", o => new FootPlacement(o));
         Known[typeof(HandPose)] = ("Tallow.HandPose", o => new HandPose(o));
+        Known[typeof(Joint2D)] = ("Tallow.Joint2D", o => new Joint2D(o));
         Known[typeof(LODGroup)] = ("Tallow.LODGroup", o => new LODGroup(o));
         Known[typeof(LightProbeVolume)] = ("Tallow.LightProbeVolume", o => new LightProbeVolume(o));
         Known[typeof(LimbIK)] = ("Tallow.LimbIK", o => new LimbIK(o));
@@ -3461,6 +3593,7 @@ internal static partial class NativeComponentTypes
         Known[typeof(ParticleSystem)] = ("Tallow.ParticleSystem", o => new ParticleSystem(o));
         Known[typeof(Ragdoll)] = ("Tallow.Ragdoll", o => new Ragdoll(o));
         Known[typeof(ReflectionProbe)] = ("Tallow.ReflectionProbe", o => new ReflectionProbe(o));
+        Known[typeof(Rigidbody2D)] = ("Tallow.Rigidbody2D", o => new Rigidbody2D(o));
         Known[typeof(Rope)] = ("Tallow.Rope", o => new Rope(o));
         Known[typeof(SavedTransform)] = ("Tallow.SavedTransform", o => new SavedTransform(o));
         Known[typeof(SceneLoader)] = ("Tallow.SceneLoader", o => new SceneLoader(o));

@@ -15,6 +15,59 @@ public sealed class BaselineProbe : Script
     {
         starts++;
         Console.WriteLine($"D1 START y={Transform.Position.Y:F4}");
+        Console.WriteLine($"D3b5 managed-authoring RESULT {(ManagedAuthoring() ? "PASS" : "FAIL")}");
+    }
+
+    // The 2D authoring handles are usable from C#: add, edit, read back and diagnose.
+    private bool ManagedAuthoring()
+    {
+        GameObject probe;
+        try
+        {
+            probe = Scene.CreateGameObject("D3b5ManagedProbe");
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"D3b5 managed-authoring ERROR {e.Message}");
+            return false;
+        }
+        try
+        {
+            var body = probe.AddComponent<Rigidbody2D>();
+            body.BodyType = PhysicsMotion.Dynamic;
+            body.Mass = 2.5f;
+            var collider = probe.AddComponent<Collider2D>();
+            collider.Shape = PhysicsShape2D.Circle;
+            collider.Radius = 0.75f;
+            var joint = probe.AddComponent<Joint2D>();
+            joint.Kind = PhysicsJointKind2D.Hinge;
+            var readBody = probe.GetComponent<Rigidbody2D>();
+            var readCollider = probe.GetComponent<Collider2D>();
+            var readJoint = probe.GetComponent<Joint2D>();
+            readBody.Mass = float.NaN;
+            bool invalid = readBody.ValidationError == PhysicsAuthoringError2D.InvalidMass;
+            readBody.Mass = 2.5f;
+            return body.IsValid && collider.IsValid && joint.IsValid &&
+                readBody.IsValid && readCollider.IsValid && readJoint.IsValid &&
+                readBody.BodyType == PhysicsMotion.Dynamic &&
+                Math.Abs(readBody.Mass - 2.5f) < 1e-6f &&
+                readCollider.Shape == PhysicsShape2D.Circle &&
+                Math.Abs(readCollider.Radius - 0.75f) < 1e-6f &&
+                readJoint.Kind == PhysicsJointKind2D.Hinge &&
+                body.ValidationError == PhysicsAuthoringError2D.None &&
+                collider.ValidationError == PhysicsAuthoringError2D.None &&
+                joint.ValidationError == PhysicsAuthoringError2D.None &&
+                invalid && body.SimulationStatus == PhysicsAuthoringError2D.SynchronizationPending;
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"D3b5 managed-authoring ERROR {e.Message}");
+            return false;
+        }
+        finally
+        {
+            probe.Destroy();
+        }
     }
     public override void OnCollisionEnter(Collision collision)
     {

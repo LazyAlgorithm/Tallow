@@ -550,6 +550,52 @@ static class PhysicsBodyOwnership2DTest
 		Console.WriteLine(sFailed == before ? "D3b body-automatic RESULT PASS" : "D3b body-automatic RESULT FAIL");
 	}
 
+	// Authored components survive a project save/reload and the reloaded scene
+	// recreates its provider bodies automatically on the first fixed tick.
+	static void Persistence()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let floor = scene.CreateGameObject("persisted floor");
+		floor.Transform.Position = .(0,-0.5f,0);
+		let floorBody = floor.AddComponent<Rigidbody2D>(); floorBody.bodyType = .Static;
+		floor.AddComponent<Collider2D>().halfExtents = .(20,0.5f);
+		let actor = scene.CreateGameObject("persisted actor");
+		actor.Transform.Position = .(0,2,0);
+		let actorBody = actor.AddComponent<Rigidbody2D>(); actorBody.bodyType = .Dynamic;
+		let actorCollider = actor.AddComponent<Collider2D>();
+		scene.StartPlay();
+		Check(scene.Physics2D != null,"persistence provider");
+		scene.FixedUpdate();
+		Check(scene.OwnedBodies2D.Count == 2 && actorBody.SimulationStatus == .Synchronized &&
+			actorCollider.SimulationStatus == .Synchronized,"authored bodies simulate before save");
+		for (int tick < 120) scene.FixedUpdate();
+		PhysicsPose2D pose = default;
+		Check(scene.Physics2D.GetPose(scene.World.Get<PhysicsOwnedBody2D>(actor.Entity).reference.body,out pose) &&
+			Math.Abs(pose.position.y-0.5f) < 0.05f,"authored body settles before save");
+		let saved = scope String();
+		SceneSerializer.Save(scene,saved);
+		Check(saved.Contains("Tallow.Rigidbody2D") && !saved.Contains("PhysicsOwnedBody2D"),
+			"project save keeps authoring and excludes runtime provider state");
+		scene.StopPlay();
+		let restored = scope Scene();
+		Check(SceneSerializer.Load(restored,saved),"reload saved project");
+		let loaded = restored.Find("persisted actor");
+		if (loaded == null) { Check(false,"reloaded actor"); return; }
+		restored.StartPlay();
+		restored.FixedUpdate();
+		Check(restored.OwnedBodies2D.Count == 2 &&
+			loaded.GetComponent<Rigidbody2D>().SimulationStatus == .Synchronized &&
+			loaded.GetComponent<Collider2D>().SimulationStatus == .Synchronized,
+			"reloaded scene recreates simulated bodies automatically");
+		PhysicsBodyReference2D reference = restored.World.Get<PhysicsOwnedBody2D>(loaded.Entity).reference;
+		PhysicsPose2D reloaded = default;
+		Check(restored.Physics2D.GetPose(reference.body,out reloaded) &&
+			Math.Abs(reloaded.position.y-0.5f) < 0.05f,"reloaded body keeps its simulated pose");
+		restored.StopPlay();
+		Console.WriteLine(sFailed == before ? "D3b automatic-persistence RESULT PASS" : "D3b automatic-persistence RESULT FAIL");
+	}
+
 	static GameObject CompoundPart(Scene scene, GameObject parent, StringView name, Vector2 local, Vector2 half)
 	{
 		let part = scene.CreateGameObject(name);
@@ -773,7 +819,7 @@ static class PhysicsBodyOwnership2DTest
 
 	public static int Run()
 	{
-		sFailed = 0; Automatic(); Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry(); Compound(); LiveSettings();
+		sFailed = 0; Automatic(); Persistence(); Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry(); Compound(); LiveSettings();
 		Console.WriteLine(scope $"D3b body-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (pose coordinator pending)");
 		return sFailed;
 	}
