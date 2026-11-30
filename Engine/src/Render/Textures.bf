@@ -118,10 +118,11 @@ static class Textures
 
 	/// A texture from RGBA8 pixels, with mip levels unless its picture turns them off (less SkipLevels, unless it
 	/// keeps its full resolution). The pixels are copied.
-	public static bgfx.TextureHandle Create(StringView path, uint8* pixels, int32 width, int32 height, TextureKind kind)
+	public static bgfx.TextureHandle Create(StringView path, uint8* pixels, int32 width, int32 height, TextureKind kind,
+		bool mipmaps = true)
 	{
 		let options = TextureOptionsFor.Of(path);
-		bool withMips = Mipmaps && options.Mipmaps;
+		bool withMips = mipmaps && Mipmaps && options.Mipmaps;
 		int32 skip = options.FullResolution ? 0 : SkipLevels;
 		uint64 flags = options.SamplerFlags(withMips);
 		NotePixelSize(path, width, height);

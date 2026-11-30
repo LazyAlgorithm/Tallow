@@ -54,12 +54,15 @@ static class Assets
 		for (let key in sTextureSizes.Keys)
 			delete key;
 		sTextureSizes.Clear();
+		SpriteAssets.Invalidate();
 	}
 
 	/// Drops the meshes and textures loaded from paths that start with prefix ("" + a mounted map's folder), so a
 	/// changed file of the same name is read again. Nothing may still be drawing them.
 	public static void Forget(StringView prefix)
 	{
+		// Sheets and atlases are small and reload on use; dropping them all covers any of them under prefix.
+		SpriteAssets.Invalidate();
 		let meshes = scope List<String>();
 		for (let key in sMeshes.Keys)
 		{
@@ -572,8 +575,9 @@ static class Assets
 
 	/// Makes a texture from RGBA pixels (4 bytes a pixel) under a name of its own, such as an image found inside a
 	/// model ("Models/hero.glb#image2"), so that GetTexture, and every Material naming it, finds it. Does nothing if
-	/// a texture of that name is already there. Returns it.
-	public static bgfx.TextureHandle AddTexture(StringView path, uint8* pixels, int32 width, int32 height, TextureKind kind = .Color)
+	/// a texture of that name is already there. Returns it. mipmaps false makes only the picture itself.
+	public static bgfx.TextureHandle AddTexture(StringView path, uint8* pixels, int32 width, int32 height, TextureKind kind = .Color,
+		bool mipmaps = true)
 	{
 		if (sTextures.TryGetValueAlt(path, let cached))
 		{
@@ -583,7 +587,7 @@ static class Assets
 		}
 		if (pixels == null || width <= 0 || height <= 0 || !Gfx.Initialized)
 			return Gfx.WhiteTexture;
-		let texture = Textures.Create(path, pixels, width, height, kind == .Color ? Textures.KindOf(path) : kind);
+		let texture = Textures.Create(path, pixels, width, height, kind == .Color ? Textures.KindOf(path) : kind, mipmaps);
 		sTextures[new String(path)] = texture.idx;
 		if (sTextureSizes.GetAndRemoveAlt(path) case .Ok(let sizeKey))
 			delete sizeKey.key;

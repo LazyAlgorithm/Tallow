@@ -519,11 +519,17 @@ class SpriteAtlas
 		Serialize(data);
 		// Never write a file that would not load.
 		if (!scope SpriteAtlas().Parse(data, error)) return false;
+		// An unchanged cook leaves the file alone (an export's staged file is a hard link to the project's).
+		let existing = scope List<uint8>();
+		if (File.ReadAll(path, existing) case .Ok && existing.Count == data.Count &&
+			Internal.MemCmp(existing.Ptr, data.Ptr, data.Count) == 0)
+			return true;
 		if (!AtomicFile.Write(path, .((char8*)data.Ptr, data.Count), "cooked sprite atlas"))
 		{
 			error.AppendF("Could not write {}.", path);
 			return false;
 		}
+		SpriteAssets.Invalidate();
 		return true;
 	}
 }

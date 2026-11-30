@@ -785,6 +785,7 @@ class SpriteSheet
 		// Never write a file that would not load.
 		if (!scope SpriteSheet().Parse(text, error)) return false;
 		if (!AtomicFile.Write(path, text, "sprite sheet")) { error.AppendF("Could not write {}.", path); return false; }
+		SpriteAssets.Invalidate();
 		return true;
 	}
 }

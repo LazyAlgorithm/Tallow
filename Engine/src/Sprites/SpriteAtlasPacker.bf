@@ -410,4 +410,42 @@ static class SpriteAtlasPacker
 			report.messages.Add(new $"The atlas cooked before could not be compared: {problem}");
 		return result.Save(cooked, error);
 	}
+
+	/// The export's cooking step (`--cook-sprite-atlases <staging>`): cooks every `.tatlas` under
+	/// `<staging>/Assets`. Returns the process exit code; any atlas that cannot be cooked fails it.
+	public static int CookFolder(StringView staging)
+	{
+		let found = scope List<String>();
+		defer { ClearAndDeleteItems!(found); }
+		let folders = scope List<String>();
+		defer { ClearAndDeleteItems!(folders); }
+		folders.Add(new $"{staging}/Assets");
+		for (int at = 0; at < folders.Count; at++)
+		{
+			for (let entry in Directory.EnumerateFiles(folders[at]))
+			{
+				let file = entry.GetFilePath(.. new .());
+				if (file.EndsWith(".tatlas")) found.Add(file); else delete file;
+			}
+			for (let entry in Directory.EnumerateDirectories(folders[at]))
+				folders.Add(entry.GetFilePath(.. new .()));
+		}
+		found.Sort(scope (a, b) => StringView.Compare(a, b));
+		int failed = 0;
+		let report = scope SpriteAtlasReport();
+		for (let path in found)
+		{
+			let error = scope String();
+			if (!Cook(path, report, error))
+			{
+				failed++;
+				Console.Error.WriteLine(scope $"cook-sprite-atlases: {path}: {error}");
+				continue;
+			}
+			for (let message in report.messages)
+				Console.WriteLine(scope $"cook-sprite-atlases: note: {path}: {message}");
+		}
+		Console.WriteLine(scope $"cook-sprite-atlases: {found.Count - failed} of {found.Count} atlases cooked");
+		return failed == 0 ? 0 : 1;
+	}
 }

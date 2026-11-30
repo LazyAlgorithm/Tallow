@@ -30,6 +30,8 @@ namespace Tallow;
 ///   --gpu-driven-caps-off                              act as if compute shaders / indirect draws were missing (fallback test)
 ///   --gpu-driven-min-triangles N                       the fewest triangles a mesh needs to be drawn that way (2000)
 ///   --cook-streaming <staging> [--cook-kinds <file>]  the export's cooking step: .tmips/.tvt beside pictures, .tclod/.tclodp
+///   --cook-sprite-atlases <staging>                    the export's atlas step: .tatlasc beside each .tatlas under
+///                                                      <staging>/Assets, no window
 ///   --cook-skyboxes <staging> --cook-list <file>  the export's skybox step: <skybox>.sky16.ktx beside each listed skybox
 ///                                                      under <staging>/.cache/clod, no window (Streaming/StreamingCook.bf)
 ///   --streaming-test                                   check the streaming core (page files, pools, IO threads, the
@@ -395,6 +397,9 @@ class Application
 			GetArg("--cook-list", list);
 			return Skybox.Cook(skyboxStaging, list);
 		}
+		let atlasStaging = scope String();
+		if (GetArg("--cook-sprite-atlases", atlasStaging))
+			return SpriteAtlasPacker.CookFolder(atlasStaging);
 		if (HasArg("--physics2d-test"))
 			return Physics2DTest.Run();
 		if (HasArg("--render2d-test"))
@@ -403,6 +408,8 @@ class Application
 			return SpriteSheetTest.Run();
 		if (HasArg("--sprite-atlas-test"))
 			return SpriteAtlasTest.Run();
+		if (HasArg("--sprite-reference-test"))
+			return SpriteReferenceTest.Run();
 		if (HasArg("--image2d-test"))
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);

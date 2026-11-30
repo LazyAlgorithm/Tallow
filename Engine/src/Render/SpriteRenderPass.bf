@@ -44,6 +44,9 @@ struct SpriteDraw
 	public bgfx.TextureHandle normalMap;
 	public float normalStrength;
 	public SpriteFrame frame;
+	/// A sheet sprite's rectangles in this gather (they replace size, pivot and uv); count 0: the one quad.
+	public int32 pieceStart;
+	public int32 pieceCount;
 }
 
 /// The sprite pass (D4b): every SpriteRenderer in a camera's view, sorted by layer, order, depth and ID, batched by
@@ -76,6 +79,7 @@ static class SpritePass
 	static List<SpriteDraw> sItems = new .() ~ delete _;
 	static List<SpriteBatch> sBatches = new .() ~ delete _;
 	static List<SpriteVertex> sVertices = new .() ~ delete _;
+	static List<SpritePiece> sPieces = new .() ~ delete _;
 	// Objects already warned that Snap On needs a pixel-perfect camera (one warning each, not one a frame).
 	static HashSet<uint32> sSnapWarned = new .() ~ delete _;
 	// Sprites of a whole view in one buffer: each batch is a range of it.
@@ -92,6 +96,10 @@ static class SpritePass
 	public static bool BatchLit(int32 index) => sBatches[index].lit;
 	/// The frame a lit batch of the last Gather is shaded in.
 	public static SpriteFrame BatchFrame(int32 index) => sBatches[index].frame;
+	/// One gathered vertex's texture coordinate.
+	public static Vector2 VertexUvAt(int32 index) => sVertices[index].uv;
+	/// Vertices the last Gather built.
+	public static int32 VertexCount => (int32)sVertices.Count;
 	/// Sprites gathered by the last Gather.
 	public static int32 GatheredCount => (int32)sItems.Count;
 	/// Batches the last Gather made.
@@ -167,6 +175,7 @@ static class SpritePass
 		sItems.Clear();
 		sBatches.Clear();
 		sVertices.Clear();
+		sPieces.Clear();
 		sLights = default;
 		// A Meshes-only camera draws none of the scene's sprites.
 		if (!camera.SeesSprites)
@@ -193,16 +202,51 @@ static class SpritePass
 			let size = SpriteRenderer2D.WorldSize(data);
 			if (size.x <= 0 || size.y <= 0)
 				continue;
-			SpriteDraw item;
+			SpriteDraw item = default;
+			SpriteSource source = default;
+			if (!data.sheet.IsEmpty)
+			{
+				SpriteAssets.Resolve(data, out source);
+				if (!source.valid)
+					continue;
+			}
 			item.world = gameObject.Transform.LocalToWorld;
 			item.size = size;
 			item.pivot = SpriteRenderer2D.PivotOffset(data);
 			item.color = data.color;
 			item.alphaMode = data.alphaMode;
 			item.cutoff = data.cutoff;
-			let path = data.texture;
-			item.texture = path.IsEmpty ? Gfx.WhiteTexture : Assets.GetTexture(path);
-			item.uv = UvRect(data, path.IsEmpty ? .(1, 1) : Assets.TextureSize(path));
+			item.uv = default;
+			item.pieceStart = (int32)sPieces.Count;
+			item.pieceCount = 0;
+			if (data.sheet.IsEmpty)
+			{
+				let path = data.texture;
+				item.texture = path.IsEmpty ? Gfx.WhiteTexture : Assets.GetTexture(path);
+				item.uv = UvRect(data, path.IsEmpty ? .(1, 1) : Assets.TextureSize(path));
+			}
+			else
+			{
+				// A normal map is laid out as the sheet picture, so a mapped sprite cannot draw from atlas pages.
+				var mapped = false;
+				if (!data.unlit)
+				{
+					let mapPath = scope String();
+					SpriteLighting.NormalMapOf(data, mapPath, ?);
+					mapped = !mapPath.IsEmpty;
+				}
+				SpriteAtlasEntry entry = null;
+				Vector2 pageSize = .Zero;
+				if (!data.atlas.IsEmpty && !mapped)
+					entry = SpriteAssets.AtlasEntry(data.atlas, data.sheet, source.id, out item.texture, out pageSize);
+				if (entry == null)
+					item.texture = Assets.GetTexture(SpriteAssets.PicturePath(data.sheet, .. scope .()));
+				SpritePieces.Build(data, source, size, entry, pageSize, sPieces);
+				item.pieceCount = (int32)sPieces.Count - item.pieceStart;
+				// A trimmed region with nothing left to show.
+				if (item.pieceCount == 0)
+					continue;
+			}
 			item.sampler = data.textureFilter == .Point ? (uint32)Gfx.SamplerPointClamp : uint32.MaxValue;
 			let center = item.world.TransformPoint(Vector3(item.pivot.x, item.pivot.y, 0));
 			item.snap = .Zero;
@@ -267,26 +311,39 @@ static class SpritePass
 		return true;
 	}
 
-	/// One sprite's two triangles, and the batch it joins (or starts).
+	/// One rectangle's two triangles; corners run bottom-left, bottom-right, top-right, top-left.
+	static void AddRect(SpriteDraw item, uint32 color, SpritePiece piece)
+	{
+		Vector3[4] p = default;
+		for (int i < 4)
+			p[i] = item.world.TransformPoint(Vector3(piece.position[i].x, piece.position[i].y, 0)) + item.snap;
+		for (let corner in int[6](0, 1, 2, 0, 2, 3))
+			sVertices.Add(.(p[corner], color, piece.uv[corner]));
+	}
+
+	/// One sprite's triangles, and the batch they join (or start).
 	static void AddQuad(SpriteDraw item)
 	{
-		let x0 = -item.pivot.x;
-		let y0 = -item.pivot.y;
-		let x1 = item.size.x - item.pivot.x;
-		let y1 = item.size.y - item.pivot.y;
-		let p00 = item.world.TransformPoint(Vector3(x0, y0, 0)) + item.snap;
-		let p10 = item.world.TransformPoint(Vector3(x1, y0, 0)) + item.snap;
-		let p11 = item.world.TransformPoint(Vector3(x1, y1, 0)) + item.snap;
-		let p01 = item.world.TransformPoint(Vector3(x0, y1, 0)) + item.snap;
 		uint32 color = item.color.ToABGR();
-		let uv = item.uv;
 		let start = (int32)sVertices.Count;
-		sVertices.Add(.(p00, color, .(uv.x, uv.y)));
-		sVertices.Add(.(p10, color, .(uv.z, uv.y)));
-		sVertices.Add(.(p11, color, .(uv.z, uv.w)));
-		sVertices.Add(.(p00, color, .(uv.x, uv.y)));
-		sVertices.Add(.(p11, color, .(uv.z, uv.w)));
-		sVertices.Add(.(p01, color, .(uv.x, uv.w)));
+		if (item.pieceCount > 0)
+		{
+			for (int32 i < item.pieceCount)
+				AddRect(item, color, sPieces[item.pieceStart + i]);
+		}
+		else
+		{
+			let x0 = -item.pivot.x;
+			let y0 = -item.pivot.y;
+			let x1 = item.size.x - item.pivot.x;
+			let y1 = item.size.y - item.pivot.y;
+			let uv = item.uv;
+			SpritePiece whole;
+			whole.position = .(.(x0, y0), .(x1, y0), .(x1, y1), .(x0, y1));
+			whole.uv = .(.(uv.x, uv.y), .(uv.z, uv.y), .(uv.z, uv.w), .(uv.x, uv.w));
+			AddRect(item, color, whole);
+		}
+		let count = (int32)sVertices.Count - start;
 		// Only adjacent draws sharing a texture, mode and sampler are one call: sorted order is never changed.
 		let cutoff = item.alphaMode == .Cutout ? item.cutoff : 0;
 		if (sBatches.Count > 0)
@@ -296,12 +353,12 @@ static class SpritePass
 				last.lit == item.lit && (!item.lit || (last.normalMap.idx == item.normalMap.idx && last.normalStrength == item.normalStrength && last.frame == item.frame)))
 			{
 				var grown = last;
-				grown.count += 6;
+				grown.count += count;
 				sBatches[sBatches.Count - 1] = grown;
 				return;
 			}
 		}
-		sBatches.Add(.() { start = start, count = 6, texture = item.texture, alphaMode = item.alphaMode, cutoff = cutoff, sampler = item.sampler,
+		sBatches.Add(.() { start = start, count = count, texture = item.texture, alphaMode = item.alphaMode, cutoff = cutoff, sampler = item.sampler,
 			lit = item.lit, normalMap = item.normalMap, normalStrength = item.normalStrength, frame = item.frame });
 	}
 

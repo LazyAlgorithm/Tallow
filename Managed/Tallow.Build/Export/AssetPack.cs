@@ -20,7 +20,7 @@ internal static class AssetPack
     // Already compressed: deflating again gains nothing.
     // Page files (.tmips, .tvt, .tclodp, .tpages) are stored whole so that the engine reads one page with one seek
     // (their pages are deflated one by one where that helps); the others are already compressed.
-    static readonly HashSet<string> Stored = new(StringComparer.Ordinal) { ".png", ".jpg", ".jpeg", ".ogg", ".mp3", ".flac", ".tpak", ".tpages", ".tmips", ".tvt", ".tclodp" };
+    static readonly HashSet<string> Stored = new(StringComparer.Ordinal) { ".png", ".jpg", ".jpeg", ".ogg", ".mp3", ".flac", ".tpak", ".tpages", ".tmips", ".tvt", ".tclodp", ".tatlasc" };
 
     static byte[] MakeBlock(uint seed, uint salt)
     {
@@ -227,7 +227,7 @@ internal static class AssetPack
     static readonly HashSet<string> TextFormats = new(StringComparer.Ordinal)
     {
         ".tscene", ".tcell", ".tprefab", ".tmat", ".tui", ".tcss", ".tcontroller", ".tanim", ".tmask", ".tshader", ".tcompute",
-        ".tinput", ".tbt", ".gltf", ".json", ".txt", ".tallow"
+        ".tinput", ".tbt", ".gltf", ".json", ".txt", ".tallow", ".tsprites", ".tatlas"
     };
     static readonly Regex PathLike = new(@"[A-Za-z0-9_./\\-]+\.[A-Za-z0-9]+", RegexOptions.CultureInvariant);
     // A scene's own pack is only worth its own file above this size; smaller ones stay in the shared pack.

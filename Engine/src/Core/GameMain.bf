@@ -25,6 +25,8 @@ static class GameMain
 				}
 				return StreamingCook.Run(args[i + 1], kinds);
 			}
+			if (args[i] == "--cook-sprite-atlases")
+				return SpriteAtlasPacker.CookFolder(args[i + 1]);
 			if (args[i] == "--cook-skyboxes")
 			{
 				let list = scope String();

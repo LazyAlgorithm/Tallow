@@ -7,7 +7,7 @@ namespace Tallow;
 enum SpriteRendererError
 {
 	None, UnsupportedSchema, InvalidRegion, InvalidPivot, InvalidSize, InvalidPixelsPerUnit, InvalidColor, InvalidCutoff,
-	InvalidNormalStrength
+	InvalidNormalStrength, InvalidDrawMode
 }
 
 /// How a sprite's picture is sampled. Inherit keeps the picture's own .import options; Point takes each texel as it
@@ -89,6 +89,18 @@ struct SpriteRendererData
 	/// How strong the normal map's bumps are; it multiplies a material's own strength.
 	[Range(0, 4)]
 	public float normalStrength = 1.0f;
+	/// A sprite sheet (.tsprites), relative to the project. With one set, the picture, region, pivot, border and
+	/// pixels per unit come from its region; Texture, Region, Source Size, Pivot and Pixels Per Unit are not used.
+	public SharedString sheet = default;
+	/// The sheet region's stable ID. 0 looks the region up by Region Name.
+	public int32 regionId = 0;
+	/// The region's name when it was chosen, for diagnostics when it is renamed or removed.
+	public SharedString regionName = default;
+	/// An atlas definition (.tatlas) whose cooked pages the region is drawn from. Empty, or when the cooked atlas
+	/// lacks the current region: the sheet's picture. A lit sprite with a normal map always uses the picture.
+	public SharedString atlas = default;
+	/// Simple stretches the region; Sliced keeps the region's nine-slice border at its natural size.
+	public SpriteDrawMode drawMode = .Simple;
 
 	public this() { }
 }
@@ -98,6 +110,25 @@ struct SpriteRenderer : ComponentHandle<SpriteRendererData>
 {
 	/// Why these settings cannot be drawn, or None.
 	public SpriteRendererError ValidationError => SpriteRenderer2D.Validate(Data);
+
+	/// How the sheet reference stands (Ok without a Sheet); `message`, when given, receives the diagnostic.
+	public SpriteRefStatus ReferenceStatus(String message = null) => SpriteAssets.Resolve(Data, ?, message);
+	/// Points this renderer at a sheet's region by name, saving its stable ID and name. False (and nothing changes)
+	/// when the sheet cannot be read or has no such region.
+	public bool SetSprite(StringView sheetPath, StringView name)
+	{
+		let loaded = scope SpriteSheet();
+		if (!loaded.Load(Assets.ResolvePath(sheetPath, .. scope .()), scope .()))
+			return false;
+		let region = loaded.FindName(name);
+		if (region == null)
+			return false;
+		var self = this;
+		self.sheet = sheetPath;
+		self.regionId = (int32)region.id;
+		self.regionName = name;
+		return true;
+	}
 
 	/// The untrimmed region size in texels (Source Size, else the region size).
 	public Vector2 SourceSize => SpriteRenderer2D.SourceSize(Data);
@@ -180,15 +211,46 @@ static class SpriteRenderer2D
 			return .InvalidCutoff;
 		if (!Nonnegative(data.normalStrength))
 			return .InvalidNormalStrength;
+		if (data.regionId < 0)
+			return .InvalidRegion;
+		if (data.drawMode != .Simple && data.drawMode != .Sliced)
+			return .InvalidDrawMode;
 		return .None;
 	}
 
-	/// The untrimmed source size in texels: Source Size when set, else the region size.
-	public static Vector2 SourceSize(SpriteRendererData data) =>
-		data.sourceSize.x > 0 || data.sourceSize.y > 0 ? data.sourceSize : .(data.region.z, data.region.w);
+	/// Settings that are valid and, with a Sheet, resolve to a region: what can be drawn and picked.
+	public static bool Drawable(SpriteRendererData data)
+	{
+		if (Validate(data) != .None)
+			return false;
+		if (data.sheet.IsEmpty)
+			return true;
+		SpriteAssets.Resolve(data, let source);
+		return source.valid;
+	}
+
+	/// The untrimmed source size in texels: the sheet region's, else Source Size when set, else the region size. Zero
+	/// for a sheet reference that cannot be resolved.
+	public static Vector2 SourceSize(SpriteRendererData data)
+	{
+		if (!data.sheet.IsEmpty)
+		{
+			SpriteAssets.Resolve(data, let source);
+			return .(source.rect.width, source.rect.height);
+		}
+		return data.sourceSize.x > 0 || data.sourceSize.y > 0 ? data.sourceSize : .(data.region.z, data.region.w);
+	}
 
 	/// The sprite's size at scale 1, in metres.
-	public static Vector2 NaturalSize(SpriteRendererData data) => SourceSize(data) / data.pixelsPerUnit;
+	public static Vector2 NaturalSize(SpriteRendererData data)
+	{
+		if (!data.sheet.IsEmpty)
+		{
+			SpriteAssets.Resolve(data, let source);
+			return source.valid ? Vector2(source.rect.width, source.rect.height) / source.pixelsPerUnit : .Zero;
+		}
+		return SourceSize(data) / data.pixelsPerUnit;
+	}
 
 	/// The size drawn before Transform scale: an explicit Size per axis, else the natural size.
 	public static Vector2 WorldSize(SpriteRendererData data)
@@ -197,11 +259,23 @@ static class SpriteRenderer2D
 		return .(data.size.x > 0 ? data.size.x : natural.x, data.size.y > 0 ? data.size.y : natural.y);
 	}
 
+	/// The normalized pivot: the sheet region's, else the renderer's.
+	public static Vector2 Pivot(SpriteRendererData data)
+	{
+		if (!data.sheet.IsEmpty)
+		{
+			SpriteAssets.Resolve(data, let source);
+			return source.pivot;
+		}
+		return data.pivot;
+	}
+
 	/// The pivot in local metres, from the object's origin.
 	public static Vector2 PivotOffset(SpriteRendererData data)
 	{
 		let size = WorldSize(data);
-		return .(data.pivot.x * size.x, data.pivot.y * size.y);
+		let pivot = Pivot(data);
+		return .(pivot.x * size.x, pivot.y * size.y);
 	}
 
 	/// Distance along a Scene-view ray to the drawn quad, or -1 on a miss. The quad is the
@@ -211,11 +285,11 @@ static class SpriteRenderer2D
 		if (gameObject == null || gameObject.IsDestroyed)
 			return -1;
 		let sprite = Tallow.GameObject.ComponentOn<SpriteRenderer>(gameObject);
-		if (!sprite || sprite.ValidationError != .None)
+		if (!sprite || !Drawable(sprite.Data))
 			return -1;
 		let data = sprite.Data;
 		let size = WorldSize(data);
-		let pivot = data.pivot;
+		let pivot = Pivot(data);
 		let toLocal = gameObject.Transform.WorldToLocal;
 		let localOrigin = toLocal.TransformPoint(ray.origin);
 		let localEnd = toLocal.TransformPoint(ray.origin + ray.direction);
@@ -239,11 +313,11 @@ static class SpriteRenderer2D
 		if (gameObject == null || gameObject.IsDestroyed)
 			return .Empty;
 		let sprite = Tallow.GameObject.ComponentOn<SpriteRenderer>(gameObject);
-		if (!sprite || sprite.ValidationError != .None)
+		if (!sprite || !Drawable(sprite.Data))
 			return .Empty;
 		let data = sprite.Data;
 		let size = WorldSize(data);
-		let pivot = data.pivot;
+		let pivot = Pivot(data);
 		let m = gameObject.Transform.LocalToWorld;
 		var bounds = Bounds.Empty;
 		bounds.Encapsulate(m.TransformPoint(Vector3(-pivot.x * size.x, -pivot.y * size.y, 0)));

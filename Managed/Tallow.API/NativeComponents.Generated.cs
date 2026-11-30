@@ -2509,6 +2509,28 @@ public readonly partial record struct SpriteRenderer(GameObject GameObject) : IC
     /// How strong the normal map's bumps are; it multiplies a material's own strength.
     /// </summary>
     public float NormalStrength { get => Data.GetFloat("normalStrength"); set => Data.Set("normalStrength", value); }
+    /// <summary>
+    /// A sprite sheet (.tsprites), relative to the project. With one set, the picture, region, pivot, border and
+    /// pixels per unit come from its region; Texture, Region, Source Size, Pivot and Pixels Per Unit are not used.
+    /// </summary>
+    public string Sheet { get => Data.GetString("sheet"); set => Data.Set("sheet", value); }
+    /// <summary>
+    /// The sheet region's stable ID. 0 looks the region up by Region Name.
+    /// </summary>
+    public int RegionId { get => Data.GetInt("regionId"); set => Data.Set("regionId", value); }
+    /// <summary>
+    /// The region's name when it was chosen, for diagnostics when it is renamed or removed.
+    /// </summary>
+    public string RegionName { get => Data.GetString("regionName"); set => Data.Set("regionName", value); }
+    /// <summary>
+    /// An atlas definition (.tatlas) whose cooked pages the region is drawn from. Empty, or when the cooked atlas
+    /// lacks the current region: the sheet's picture. A lit sprite with a normal map always uses the picture.
+    /// </summary>
+    public string Atlas { get => Data.GetString("atlas"); set => Data.Set("atlas", value); }
+    /// <summary>
+    /// Simple stretches the region; Sliced keeps the region's nine-slice border at its natural size.
+    /// </summary>
+    public SpriteDrawMode DrawMode { get => Data.GetEnum<SpriteDrawMode>("drawMode"); set => Data.Set("drawMode", value); }
 }
 
 /// <summary>
@@ -3636,6 +3658,21 @@ public enum SpriteAlphaMode
     /// Blended, but texels below the cutout threshold are discarded.
     /// </summary>
     Cutout = 2,
+}
+
+/// <summary>
+/// How a Sprite Renderer's sheet region fills its quad.
+/// </summary>
+public enum SpriteDrawMode
+{
+    /// <summary>
+    /// The whole region stretched over the quad.
+    /// </summary>
+    Simple = 0,
+    /// <summary>
+    /// Nine-slice: the sheet region's border keeps its natural size and the middle stretches.
+    /// </summary>
+    Sliced = 1,
 }
 
 /// <summary>
