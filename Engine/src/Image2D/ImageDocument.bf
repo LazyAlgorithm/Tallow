@@ -106,6 +106,9 @@ class ImageDocument
 	public List<ImageGuide> guides = new .() ~ delete _;
 	public uint32 nextLayerId = 1;
 	public ImageHistory History = new .() ~ delete _;
+	/// D6b: canvas-sized selection coverage (0..255 per pixel), or null when nothing is selected (tools then act on
+	/// everything). Changed only through recorded edits; not saved in the document.
+	public List<uint8> selection ~ delete _;
 
 	public this() {}
 	public this(int32 width, int32 height) { this.width = width; this.height = height; }
@@ -275,34 +278,56 @@ class ImageDocument
 				if (ly < 0 || ly >= layer.height) continue;
 				let x0 = Math.Max(0, layer.x), x1 = Math.Min(width, layer.x + layer.width);
 				for (int32 x = x0; x < x1; x++)
-				{
-					let src = layer.pixels.Ptr + (ly * layer.width + (x - layer.x)) * 4;
-					let alphaS = src[3] / 255.0f * layer.opacity;
-					if (alphaS <= 0) continue;
-					let dst = &row[x * 4];
-					let alphaB = dst[3];
-					for (int c < 3)
-					{
-						// dst holds premultiplied colour; recover the straight backdrop for the blend function.
-						let cb = alphaB > 0 ? dst[c] / alphaB : 0;
-						let cs = src[c] / 255.0f;
-						let mixed = (1 - alphaB) * cs + alphaB * Blend(layer.blend, cb, cs);
-						dst[c] = alphaS * mixed + dst[c] * (1 - alphaS);
-					}
-					dst[3] = alphaS + alphaB * (1 - alphaS);
-				}
+					BlendPixel(&row[x * 4], layer.pixels.Ptr + (ly * layer.width + (x - layer.x)) * 4, layer.opacity, layer.blend);
 			}
 			let outRow = outPixels.Ptr + y * width * 4;
 			for (int32 x < width)
-			{
-				let p = &row[x * 4];
-				let alpha = p[3];
-				if (alpha <= 0) { Internal.MemSet(outRow + x * 4, 0, 4); continue; }
-				for (int c < 3)
-					outRow[x * 4 + c] = (uint8)Math.Clamp((int32)(p[c] / alpha * 255 + 0.5f), 0, 255);
-				outRow[x * 4 + 3] = (uint8)Math.Clamp((int32)(alpha * 255 + 0.5f), 0, 255);
-			}
+				ResolvePixel(&row[x * 4], outRow + x * 4);
 		}
+	}
+
+	/// Blends one straight-alpha RGBA8 source pixel onto a premultiplied float backdrop pixel.
+	static void BlendPixel(float* dst, uint8* src, float opacity, ImageBlendMode blend)
+	{
+		let alphaS = src[3] / 255.0f * opacity;
+		if (alphaS <= 0) return;
+		let alphaB = dst[3];
+		for (int c < 3)
+		{
+			// dst holds premultiplied colour; recover the straight backdrop for the blend function.
+			let cb = alphaB > 0 ? dst[c] / alphaB : 0;
+			let cs = src[c] / 255.0f;
+			let mixed = (1 - alphaB) * cs + alphaB * Blend(blend, cb, cs);
+			dst[c] = alphaS * mixed + dst[c] * (1 - alphaS);
+		}
+		dst[3] = alphaS + alphaB * (1 - alphaS);
+	}
+
+	/// Converts a premultiplied float pixel back to straight RGBA8; fully transparent becomes 0,0,0,0.
+	static void ResolvePixel(float* p, uint8* outPx)
+	{
+		let alpha = p[3];
+		if (alpha <= 0) { Internal.MemSet(outPx, 0, 4); return; }
+		for (int c < 3)
+			outPx[c] = (uint8)Math.Clamp((int32)(p[c] / alpha * 255 + 0.5f), 0, 255);
+		outPx[3] = (uint8)Math.Clamp((int32)(alpha * 255 + 0.5f), 0, 255);
+	}
+
+	/// The composited value of one canvas pixel (the same arithmetic as `Composite`).
+	public uint8[4] CompositePixel(int32 x, int32 y)
+	{
+		uint8[4] result = default;
+		if (x < 0 || y < 0 || x >= width || y >= height) return result;
+		float[4] acc = default;
+		for (let layer in layers)
+		{
+			if (layer.kind != .Raster || !layer.visible || layer.opacity <= 0) continue;
+			let lx = x - layer.x, ly = y - layer.y;
+			if (lx < 0 || ly < 0 || lx >= layer.width || ly >= layer.height) continue;
+			BlendPixel(&acc[0], layer.pixels.Ptr + (ly * layer.width + lx) * 4, layer.opacity, layer.blend);
+		}
+		ResolvePixel(&acc[0], &result[0]);
+		return result;
 	}
 
 	[CLink] static extern uint8* tn_image_encode_png(uint8* pixels, int32 width, int32 height, int32* size);
@@ -477,6 +502,7 @@ class ImageDocument
 		layers.AddRange(newLayers);
 		newLayers.Clear();
 		History.Reset();
+		DeleteAndNullify!(selection);
 		return true;
 	}
 
@@ -636,8 +662,28 @@ class ImageHistory
 	public int Bytes => mBytes;
 	public bool IsDirty => mCursor != mSavedCursor;
 
+	ImageCompoundEdit mGroup ~ delete _;
+	int mGroupDepth;
+
+	/// Collects every edit pushed until the matching `EndGroup` into one undo step (D6b tools that change a layer's
+	/// size, its pixels and the selection together). Groups nest; only the outermost one records.
+	public void BeginGroup() { if (mGroupDepth++ == 0) mGroup = new .(); }
+
+	public void EndGroup(ImageDocument document)
+	{
+		Runtime.Assert(mGroupDepth > 0, "image history group is not open");
+		if (--mGroupDepth > 0) return;
+		let group = mGroup;
+		mGroup = null;
+		if (group.edits.Count == 0) { delete group; return; }
+		if (group.edits.Count == 1) { let only = group.edits.PopBack(); delete group; Push(document, only); return; }
+		group.Seal();
+		Push(document, group);
+	}
+
 	public void Push(ImageDocument document, ImageEdit edit)
 	{
+		if (mGroup != null) { mGroup.edits.Add(edit); return; }
 		while (mEdits.Count > mCursor)
 		{
 			let dropped = mEdits.PopBack();
@@ -660,6 +706,7 @@ class ImageHistory
 
 	public bool Undo(ImageDocument document)
 	{
+		Runtime.Assert(mGroup == null, "image history group is still open");
 		if (!CanUndo) return false;
 		mEdits[--mCursor].Undo(document);
 		return true;
@@ -667,6 +714,7 @@ class ImageHistory
 
 	public bool Redo(ImageDocument document)
 	{
+		Runtime.Assert(mGroup == null, "image history group is still open");
 		if (!CanRedo) return false;
 		mEdits[mCursor++].Redo(document);
 		return true;

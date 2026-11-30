@@ -74,8 +74,8 @@ undo of the add).
 - Pixel data is stored uncompressed (64 MiB file for the reference canvas); compression is a later
   format minor once unknown-field preservation exists.
 - 16-bit PNG sources are decoded to 8 bits by `stb_image`; import does not yet warn about it.
-- D6b: selection, move/transform, brush, eraser, fill, line/shape, colour picker/palette, alpha
-  editing, canvas resize/crop on the pixel-edit bracket with undo.
+- D6b (done, `tools.md`): selection, move/transform, brush, eraser, fill, line/shape, colour picker/palette,
+  alpha editing, canvas resize/crop on the pixel-edit bracket with undo.
 - D6c: export settings and supported texture formats beyond PNG (`.import` metadata).
 - D6d: editor tool window: canvas with zoom/pan, guides, tool palette, layer panel, open/import from
   the asset browser; windowed screenshot.

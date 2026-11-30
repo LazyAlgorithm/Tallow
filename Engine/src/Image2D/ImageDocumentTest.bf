@@ -6,7 +6,8 @@ using System.Collections;
 namespace Tallow;
 
 /// D6a gate (`--image2d-test`): `.timage` format, multilayer undo/redo, interrupted-save recovery, reopen and
-/// exported-pixel equality, non-destructive raster import, and the D6 reference-canvas peak memory.
+/// exported-pixel equality, non-destructive raster import, and the D6 reference-canvas peak memory. Also runs the D6b
+/// tool gate (`ImageToolsTest`).
 static class ImageDocumentTest
 {
 	static int sFailed;
@@ -389,9 +390,10 @@ static class ImageDocumentTest
 		Directory.CreateDirectory(sDir).IgnoreError();
 		Compositing(); UndoRedo(); SaveReopen(); Preflight(); InterruptedSave(); Import();
 		ReferenceCanvas();
+		let toolFailures = ImageToolsTest.Run(sDir);
 		for (let entry in Directory.EnumerateFiles(sDir)) File.Delete(entry.GetFilePath(.. scope .())).IgnoreError();
 		Directory.Delete(sDir).IgnoreError();
 		Console.WriteLine(scope $"D6a image-document RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
-		return sFailed;
+		return sFailed + toolFailures;
 	}
 }
