@@ -22,8 +22,10 @@ struct PhysicsOwnedJoint2D
 	public PhysicsBodyReference2D a, b;
 }
 
-/// Explicit creation service for the pending synchronizer. Retains teardown
-/// authority independently of removable ECS state and authored ObjectRefs.
+/// Owns only joints created through this service. The scene's synchronizer
+/// creates eligible authored joints automatically after Starts and replaces them
+/// when their authored definition, prepared geometry or endpoint assignments
+/// change; owner/follower selection still belongs to the pose coordinator.
 class PhysicsJointOwnership2D
 {
 	struct Owned
@@ -198,6 +200,61 @@ class PhysicsJointOwnership2D
 			}
 		}
 		return error;
+	}
+
+	/// Authored joints the scene solves: an enabled Joint2D on an active object in
+	/// this scene whose endpoints currently resolve to registered body assignments,
+	/// not already in the ledger. Deterministic object id order keeps provider joint
+	/// ids stable across Flecs chunk order.
+	public PhysicsJointOwnershipError2D CreateMissing()
+	{
+		if (mScene.World.IsDeferred) return .DeferredWorld;
+		if (!mScene.IsPlaying || mScene.Physics2D == null) return .NotPlaying;
+		var error = PhysicsJointOwnershipError2D.None;
+		let candidates = scope List<Joint2D>();
+		mScene.Components<Joint2D>(candidates);
+		candidates.Sort(scope (a,b) => a.GameObject.Id <=> b.GameObject.Id);
+		for (let joint in candidates)
+		{
+			if (!joint || !joint.enabled) continue;
+			let obj = joint.GameObject;
+			if (obj == null || obj.IsDestroyed || !obj.ActiveInHierarchy || obj.Scene != mScene) continue;
+			let entity = obj.Entity;
+			if (!mScene.World.IsAlive(entity)) continue;
+			if (mScene.World.Has<PhysicsOwnedJoint2D>(entity)) continue;
+			PhysicsJointReference2D reference = default;
+			let result = Create(obj,out reference);
+			if (result == .None || result == .RollbackPending)
+			{
+				if (error == .None && result != .None) error = result;
+				continue;
+			}
+			if (result == .AlreadyOwned) continue;
+			// Authored authoring/eligibility is diagnosed by the component handle and
+			// stays editable: invalid settings, a temporarily non-planar frame, missing
+			// endpoints or a pair without dynamic motion simply wait for current data.
+			if (result == .ResolutionFailed) continue;
+			if (result == .CreationFailed && (LastCreationError == .InvalidEndpoint ||
+				LastCreationError == .SameEndpoint || LastCreationError == .NoDynamicEndpoint ||
+				LastCreationError == .InvalidSettings)) continue;
+			// Provider creation failures withhold the planar step and are retried from
+			// current authoring on the next pass, as for automatic body creation.
+			if (error == .None) error = result;
+		}
+		return error;
+	}
+
+	/// Automatic authored-joint synchronization: retire removed/disabled/edited/
+	/// stale joints, then create or replace every eligible authored joint from fresh
+	/// resolution. Called after Starts and after body synchronization before solve;
+	/// any error withholds planar solving and contact capture for that tick.
+	public PhysicsJointOwnershipError2D Synchronize(bool all = false)
+	{
+		if (mScene.World.IsDeferred) return .DeferredWorld;
+		if (!mScene.IsPlaying || mScene.Physics2D == null) return .NotPlaying;
+		let sweep = Sweep(all);
+		if (sweep != .None) return sweep;
+		return CreateMissing();
 	}
 
 	/// Only whole-world retirement may abandon a failed native release.

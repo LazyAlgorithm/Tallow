@@ -93,7 +93,7 @@ struct Joint2D : ComponentHandle<Joint2DData>
 		set => connectedTo = value;
 	}
 	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
-	public PhysicsAuthoringError2D SimulationStatus => ValidationError == .None ? .SynchronizationPending : ValidationError;
+	public PhysicsAuthoringError2D SimulationStatus => PhysicsAuthoring2D.JointStatus(GameObject, ValidationError);
 }
 
 /// Shared, side-effect-free configuration preflight. Invalid values are retained
@@ -133,6 +133,20 @@ static class PhysicsAuthoring2D
 			transform = transform.Parent;
 		}
 		return null;
+	}
+
+	/// Joint diagnostics: valid data is Synchronized only while the scene's
+	/// automatic synchronizer holds a live owned joint on this same entity.
+	public static PhysicsAuthoringError2D JointStatus(GameObject gameObject, PhysicsAuthoringError2D validation)
+	{
+		if (validation != .None) return validation;
+		if (gameObject == null || gameObject.IsDestroyed) return .SynchronizationPending;
+		let scene = gameObject.Scene;
+		if (scene == null || scene.World.IsDeferred) return .SynchronizationPending;
+		let entity = gameObject.Entity;
+		if (!scene.World.IsAlive(entity) || !scene.World.Has<PhysicsOwnedJoint2D>(entity))
+			return .SynchronizationPending;
+		return .Synchronized;
 	}
 
 	/// Collider diagnostics: valid data is Synchronized only while its owning body

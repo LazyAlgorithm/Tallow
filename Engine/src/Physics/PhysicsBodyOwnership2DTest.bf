@@ -432,7 +432,11 @@ static class PhysicsBodyOwnership2DTest
 		PhysicsBodyReference2D replacement = scene.World.Get<PhysicsOwnedBody2D>(obj.Entity).reference;
 		Check(replacement != first && scene.Bodies2D.TryResolve(replacement,?) &&
 			owner.Sweep() == .None && owner.Count == 2,"automatic replacement uses current geometry");
-		Check(scene.OwnedJoints2D.Create(obj,out link) == .None,"replacement joint creation");
+		// The authored joint on the replaced endpoint is created automatically.
+		Check(obj.HasComponent<PhysicsOwnedJoint2D>() && scene.OwnedJoints2D.Count == 1,"automatic replacement joint is owned");
+		let automaticJoint = scene.World.Get<PhysicsOwnedJoint2D>(obj.Entity).reference;
+		Check(automaticJoint.joint != link.joint && world.JointStatus(automaticJoint.joint) == 1,
+			"replacement joint resolves the new endpoint assignment");
 		// Direct endpoint release must honor the joint ledger too, including failures.
 		world.refuseJointDestroy = true;
 		let calls = world.destroyCalls;
@@ -441,8 +445,10 @@ static class PhysicsBodyOwnership2DTest
 		scene.FixedUpdate();
 		Check(world.stepCalls == 1 && owner.Count == 2,"connected release failure withholds solve");
 		world.refuseJointDestroy = false; scene.FixedUpdate();
-		Check(world.stepCalls == 2 && owner.Count == 2 && scene.OwnedJoints2D.Count == 0 &&
-			world.JointStatus(link.joint) == 0 && world.BodyStatus(replacement.body) < 0,"joint retry precedes endpoint release and one resumed solve");
+		Check(world.stepCalls == 2 && owner.Count == 2 && scene.OwnedJoints2D.Count == 1 &&
+			obj.HasComponent<PhysicsOwnedJoint2D>() &&
+			scene.World.Get<PhysicsOwnedJoint2D>(obj.Entity).reference != automaticJoint &&
+			world.BodyStatus(replacement.body) < 0,"joint retry precedes endpoint release and automatic recreation before one resumed solve");
 		Console.WriteLine(sFailed == before ? "D3b body-geometry RESULT PASS" : "D3b body-geometry RESULT FAIL");
 	}
 

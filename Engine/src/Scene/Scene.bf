@@ -1866,8 +1866,12 @@ class Scene
 					RunPendingStarts();
 					Rigidbody.SyncAll(this);
 					CharacterController.SyncAll(this);
-					// Authored planar bodies appear as soon as their components have started.
-					if (Physics2D != null) OwnedBodies2D.Synchronize();
+					// Authored planar bodies/joints appear as soon as their components have started.
+					if (Physics2D != null)
+					{
+						let bodyError = OwnedBodies2D.Synchronize();
+						if (bodyError == .None) OwnedJoints2D.Synchronize();
+					}
 				}
 			}
 			);
@@ -1896,8 +1900,13 @@ class Scene
 					if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); world step withheld, ownership retained for retry.");
 					let ownershipError = jointOwnershipError == .None ? OwnedBodies2D.Synchronize() : PhysicsBodyOwnershipError2D.None;
 					if (ownershipError != .None) Log.Error(scope $"2D physics body synchronization/teardown failed ({ownershipError}); world step withheld, ownership retained for retry.");
+					// Joints resolve after endpoint bodies so a body replaced in this pass is
+					// consumed by a fresh joint in the same pass.
+					let jointCreationError = jointOwnershipError == .None && ownershipError == .None ?
+						OwnedJoints2D.CreateMissing() : PhysicsJointOwnershipError2D.None;
+					if (jointCreationError != .None) Log.Error(scope $"2D physics joint creation failed ({jointCreationError}); world step withheld, retried from current authoring.");
 					Physics.Step(Time.FixedDeltaTime);
-					if (Physics2D != null && ownershipError == .None && jointOwnershipError == .None)
+					if (Physics2D != null && ownershipError == .None && jointOwnershipError == .None && jointCreationError == .None)
 					{
 						if (!Physics2D.Step(Time.FixedDeltaTime))
 							Log.Error("2D physics fixed step failed.");
@@ -1947,8 +1956,12 @@ class Scene
 					RunPendingStarts();
 					Rigidbody.SyncAll(this);
 					CharacterController.SyncAll(this);
-					// Components added by a frame Update get their planar body before the next scripts run.
-					if (Physics2D != null) OwnedBodies2D.Synchronize();
+					// Components added by a frame Update get their planar body/joint before the next scripts run.
+					if (Physics2D != null)
+					{
+						let bodyError = OwnedBodies2D.Synchronize();
+						if (bodyError == .None) OwnedJoints2D.Synchronize();
+					}
 				}
 			});
 		// Physics ticks have already finished. Free soft bodies carry their
