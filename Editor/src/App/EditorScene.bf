@@ -331,8 +331,11 @@ extension EditorApp
 		let sprite = selected.GetComponent<SpriteRenderer>();
 		if (sprite)
 			framed.EncapsulateBounds(sprite.WorldBounds);
+		// A 2D body frames its whole generated composite; a lone collider frames itself.
 		let planar = selected.GetComponent<Collider2D>();
-		if (planar)
+		if (selected.HasComponent<Rigidbody2D>())
+			framed.EncapsulateBounds(PhysicsAuthoring2D.CompositeBounds(selected));
+		else if (planar)
 			framed.EncapsulateBounds(PhysicsAuthoring2D.WorldBounds(selected, planar.Data));
 		if (framed.IsValid)
 		{

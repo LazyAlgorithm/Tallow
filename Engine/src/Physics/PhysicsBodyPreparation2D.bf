@@ -139,8 +139,7 @@ static class PhysicsBodyPreparation2D
 	{
 		output.Clear();
 		let found = scope List<GameObject>();
-		Collect(bodyObject,found);
-		found.Sort(scope (a,b) => a.Id <=> b.Id);
+		Members(bodyObject,found);
 		for (let obj in found)
 		{
 			PhysicsPreparedCollider2D prepared = default;
@@ -149,6 +148,17 @@ static class PhysicsBodyPreparation2D
 			output.Add(prepared);
 		}
 		return .None;
+	}
+
+	/// The generated composite: the additional collider objects of one body, in
+	/// the deterministic order Gather prepares them. The editor draws and frames
+	/// the same list the provider body is built from.
+	public static void Members(GameObject bodyObject, List<GameObject> output)
+	{
+		output.Clear();
+		if (bodyObject == null || bodyObject.IsDestroyed) return;
+		Collect(bodyObject,output);
+		output.Sort(scope (a,b) => a.Id <=> b.Id);
 	}
 
 	static void Collect(GameObject parent, List<GameObject> output)

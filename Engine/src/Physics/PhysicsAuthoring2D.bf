@@ -34,6 +34,14 @@ struct Rigidbody2D : ComponentHandle<Rigidbody2DData>
 {
 	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
 	public PhysicsAuthoringError2D SimulationStatus => PhysicsAuthoring2D.Status(GameObject, ValidationError);
+
+	/// A selected body outlines the descendant colliders its composite is generated
+	/// from; its own collider is drawn by that Collider2D.
+	static void DrawGizmos(GameObject gameObject, bool selected)
+	{
+		if (selected && Tallow.GameObject.ComponentOn<Rigidbody2D>(gameObject))
+			PhysicsAuthoring2D.DrawComposite(gameObject);
+	}
 }
 
 /// One primitive, in local metres. Capsule halfExtents.y is half the straight
@@ -412,6 +420,30 @@ static class PhysicsAuthoring2D
 				Gizmos.Lines.Line(world.position + rotation * Vector3(world.points.points[i - 1].x, world.points.points[i - 1].y, 0),
 					world.position + rotation * Vector3(world.points.points[i].x, world.points.points[i].y, 0), color);
 		}
+	}
+
+	/// Outlines of every additional collider in a body's generated composite, each in
+	/// its own trigger/solid colour. Invalid members draw nothing.
+	public static void DrawComposite(GameObject bodyObject)
+	{
+		let members = scope List<GameObject>();
+		PhysicsBodyPreparation2D.Members(bodyObject, members);
+		for (let member in members)
+			DrawCollider(member, member.GetComponent<Collider2D>().Data);
+	}
+
+	/// World bounds of a body's own collider and its generated composite, for framing.
+	public static Bounds CompositeBounds(GameObject bodyObject)
+	{
+		var bounds = Bounds.Empty;
+		if (bodyObject == null || bodyObject.IsDestroyed) return bounds;
+		let own = bodyObject.GetComponent<Collider2D>();
+		if (own) bounds.EncapsulateBounds(WorldBounds(bodyObject, own.Data));
+		let members = scope List<GameObject>();
+		PhysicsBodyPreparation2D.Members(bodyObject, members);
+		for (let member in members)
+			bounds.EncapsulateBounds(WorldBounds(member, member.GetComponent<Collider2D>().Data));
+		return bounds;
 	}
 
 	/// Distance along a Scene-view ray to the authored collider's planar shape, or -1 on a
