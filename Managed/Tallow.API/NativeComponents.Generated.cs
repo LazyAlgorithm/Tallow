@@ -2551,6 +2551,46 @@ public readonly partial record struct StreamingSource(GameObject GameObject) : I
 }
 
 /// <summary>
+/// The built-in Tilemap component.
+/// </summary>
+[NativeComponent("Tallow.Tilemap")]
+public readonly partial record struct Tilemap(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.Tilemap");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    /// <summary>
+    /// The .ttilemap file, relative to the project. Empty starts with one empty layer for SetTile.
+    /// </summary>
+    public string Map { get => Data.GetString("map"); set => Data.Set("map", value); }
+    /// <summary>
+    /// A cooked .tatlas to draw from; tiles it does not hold draw from their sheet pictures. Tightly packed sheet
+    /// regions can bleed at tile edges under linear filtering or multisampling; an atlas with extrusion does not.
+    /// </summary>
+    public string Atlas { get => Data.GetString("atlas"); set => Data.Set("atlas", value); }
+    /// <summary>
+    /// Multiplies every tile (and each layer's own colour).
+    /// </summary>
+    public Color Color { get => Data.GetColor("color"); set => Data.Set("color", value); }
+    /// <summary>
+    /// Added to each layer's sorting layer.
+    /// </summary>
+    public int SortingLayer { get => Data.GetInt("sortingLayer"); set => Data.Set("sortingLayer", value); }
+    /// <summary>
+    /// Added to each layer's order within its sorting layer.
+    /// </summary>
+    public int SortingOrder { get => Data.GetInt("sortingOrder"); set => Data.Set("sortingOrder", value); }
+    /// <summary>
+    /// Whether the tiles' collision shapes exist in the 2D physics world.
+    /// </summary>
+    public bool Collision { get => Data.GetBool("collision"); set => Data.Set("collision", value); }
+    /// <summary>
+    /// The pictures' sampling, or the .import options' own.
+    /// </summary>
+    public SpriteFilter TextureFilter { get => Data.GetEnum<SpriteFilter>("textureFilter"); set => Data.Set("textureFilter", value); }
+}
+
+/// <summary>
 /// A trail left behind this object as it moves (tallowengine.com/docs/lines-and-trails): a flat strip facing the viewer through
 /// where the object has been in the last Time seconds, thinning and fading towards its tail. Rockets, sword swings,
 /// balls in flight, skid marks (with Transform Z alignment). Its look is its own
@@ -3902,6 +3942,7 @@ internal static partial class NativeComponentTypes
         Known[typeof(SpawnPoint)] = ("Tallow.SpawnPoint", o => new SpawnPoint(o));
         Known[typeof(SpriteRenderer)] = ("Tallow.SpriteRenderer", o => new SpriteRenderer(o));
         Known[typeof(StreamingSource)] = ("Tallow.StreamingSource", o => new StreamingSource(o));
+        Known[typeof(Tilemap)] = ("Tallow.Tilemap", o => new Tilemap(o));
         Known[typeof(TrailRenderer)] = ("Tallow.TrailRenderer", o => new TrailRenderer(o));
         Known[typeof(Vehicle)] = ("Tallow.Vehicle", o => new Vehicle(o));
         Known[typeof(ViewmodelPose)] = ("Tallow.ViewmodelPose", o => new ViewmodelPose(o));

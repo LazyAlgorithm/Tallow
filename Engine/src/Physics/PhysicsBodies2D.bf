@@ -41,6 +41,9 @@ class PhysicsBodies2D
 	// Owned bodies cannot be reassigned through the borrowed registry, even
 	// after external unbind/prune. Only their owner may release this reservation.
 	Dictionary<uint32, uint64> mOwned = new .() ~ delete _;
+	// Further static bodies of an object (a tilemap's colliders): they resolve to it, but are not its body, so
+	// they have no ECS binding data and the synchronizers never see them.
+	Dictionary<uint32, Binding> mAuxiliary = new .() ~ delete _;
 
 	public this(Scene scene) { mScene = scene; mScope = ++sScope; }
 	public ~this() { Clear(); }
@@ -87,6 +90,7 @@ class PhysicsBodies2D
 			return .InvalidObject;
 		if (body == 0 || mScene.Physics2D == null || mScene.Physics2D.BodyStatus(body) < 0) return .InvalidBody;
 		let entity = gameObject.Entity;
+		if (mAuxiliary.ContainsKey(body)) return .BodyAlreadyBound;
 		if (mBodies.TryGetValue(body, let bound))
 		{
 			if (bound.entity.id != entity.id || !Matches(entity,body)) return .BodyAlreadyBound;
@@ -101,15 +105,42 @@ class PhysicsBodies2D
 		return .None;
 	}
 
+	/// Lets contacts and queries on an extra body report `gameObject`. The caller owns the body and unbinds it before
+	/// destroying it.
+	public bool BindAuxiliary(GameObject gameObject, uint32 body)
+	{
+		if (gameObject == null || gameObject.Scene != mScene || gameObject.IsDestroyed || !LiveObject(gameObject.Entity))
+			return false;
+		if (body == 0 || mScene.Physics2D == null || mScene.Physics2D.BodyStatus(body) < 0 || mBodies.ContainsKey(body) ||
+			mAuxiliary.ContainsKey(body) || mOwned.ContainsKey(body))
+			return false;
+		mAuxiliary[body] = .() { entity = gameObject.Entity, generation = ++mNextBinding };
+		return true;
+	}
+
+	public void UnbindAuxiliary(uint32 body) => mAuxiliary.Remove(body);
+
 	/// Query hits contain current world-local IDs. Store the scoped reference if
 	/// retaining a hit beyond this run. Unbound native/test bodies resolve to null.
 	public bool TryResolve(uint32 body, out Entity entity)
 	{
 		entity = .Null;
 		if (mScene.Physics2D == null || mScene.Physics2D.BodyStatus(body) < 0) return false;
+		if (mAuxiliary.TryGetValue(body, let extra))
+		{
+			if (!LiveObject(extra.entity)) return false;
+			entity = extra.entity;
+			return true;
+		}
 		if (!mBodies.TryGetValue(body, let found) || !Matches(found.entity,body) || !LiveObject(found.entity)) return false;
 		entity = found.entity;
 		return true;
+	}
+
+	uint64 GenerationOf(uint32 body)
+	{
+		if (mAuxiliary.TryGetValue(body, let extra)) return extra.generation;
+		return mBodies.TryGetValue(body, let binding) ? binding.generation : 0;
 	}
 
 	/// Current contact endpoint snapshot. Both outputs are cleared on failure;
@@ -118,7 +149,7 @@ class PhysicsBodies2D
 	{
 		reference = .();
 		if (!TryResolve(body,out entity)) return false;
-		reference = .() { worldGeneration = mScope, bindingGeneration = mBodies[body].generation, body = body };
+		reference = .() { worldGeneration = mScope, bindingGeneration = GenerationOf(body), body = body };
 		return true;
 	}
 
@@ -126,7 +157,7 @@ class PhysicsBodies2D
 	{
 		entity = .Null;
 		if (reference.worldGeneration != mScope) return false;
-		if (!mBodies.TryGetValue(reference.body, let binding) || reference.bindingGeneration != binding.generation) return false;
+		if (reference.bindingGeneration == 0 || reference.bindingGeneration != GenerationOf(reference.body)) return false;
 		return TryResolve(reference.body,out entity);
 	}
 
@@ -160,6 +191,12 @@ class PhysicsBodies2D
 				dead.Add(body);
 		for (let body in dead)
 			Unbind(mBodies[body].entity,.() { worldGeneration = mScope, bindingGeneration = mBodies[body].generation, body = body });
+		dead.Clear();
+		for (let (body, binding) in mAuxiliary)
+			if (!LiveObject(binding.entity) || mScene.Physics2D == null || mScene.Physics2D.BodyStatus(body) < 0)
+				dead.Add(body);
+		for (let body in dead)
+			mAuxiliary.Remove(body);
 	}
 
 	public void Clear()
@@ -168,6 +205,7 @@ class PhysicsBodies2D
 		for (let (body, binding) in mBodies)
 			if (Matches(binding.entity,body)) mScene.World.Remove<PhysicsBodyBinding2D>(binding.entity);
 		mBodies.Clear();
+		mAuxiliary.Clear();
 		mOwned.Clear();
 		mScope = ++sScope;
 	}

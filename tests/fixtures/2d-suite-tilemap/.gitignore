@@ -1,0 +1,5 @@
+.tallow-csharp/
+.cache/
+*.slnx
+BeefSpace.toml
+BeefProj.toml

@@ -1,0 +1,8 @@
+tatlas 1 0
+size 64
+padding 2
+extrude 1
+mips 0
+rotation never
+trim 0 0
+sheet "ground.tsprites"

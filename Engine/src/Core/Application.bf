@@ -418,6 +418,8 @@ class Application
 			return SpriteEditorTest.Run();
 		if (HasArg("--tileset-test"))
 			return TileSetTest.Run();
+		if (HasArg("--tilemap-test"))
+			return TilemapTest.Run();
 		if (HasArg("--image2d-test"))
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);

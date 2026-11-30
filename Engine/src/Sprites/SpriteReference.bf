@@ -69,10 +69,13 @@ static class SpriteAssets
 
 	/// Warnings logged since the last Invalidate (each message once).
 	public static int WarningCount => sWarned.Count;
+	/// Counts Invalidate calls, so holders of borrowed or derived asset data know to rebuild it.
+	public static int Revision { get; private set; }
 
 	/// Drops every cached sheet and atlas, and the atlas page textures.
 	public static void Invalidate()
 	{
+		Revision++;
 		let pages = scope List<String>();
 		defer { ClearAndDeleteItems!(pages); }
 		for (let entry in sAtlases)

@@ -1,0 +1,9 @@
+ttileset 1 0
+cell 1 1
+next 5
+tile 1 "grass" sheet "ground.tsprites" region 1 "grass" hash 7239366895227212997 draw cell collision full 0 trigger 0 layers 1 4294967295 material 0 0
+tile 2 "slab" sheet "ground.tsprites" region 2 "slab" hash 4937668031068410693 draw cell collision shapes 1 trigger 0 layers 1 4294967295 material 0 0
+shape polygon 4 0 0 1 0 1 0.5 0 0.5
+tile 3 "block" sheet "ground.tsprites" region 3 "block" hash 9315515369247103813 draw cell collision full 0 trigger 0 layers 1 4294967295 material 0 0
+tile 4 "decor" sheet "ground.tsprites" region 4 "decor" hash 1721837409643002949 draw cell collision none 0 trigger 0 layers 1 4294967295 material 0 0
+end

@@ -104,6 +104,9 @@ static class SpritePass
 	public static int32 GatheredCount => (int32)sItems.Count;
 	/// Batches the last Gather made.
 	public static int32 BatchCount => (int32)sBatches.Count;
+	/// Tilemap chunks with tiles in the last Gather's visible layers, and those in view.
+	public static int32 TileChunkCount { get; private set; }
+	public static int32 TileChunksInView { get; private set; }
 	/// One gathered sprite's sort key, in draw order.
 	public static SpriteSortKey SortKeyAt(int32 index) => sItems[index].key;
 	/// One gathered vertex's render position, in the order they were built (tests check snapping here).
@@ -177,21 +180,15 @@ static class SpritePass
 		sVertices.Clear();
 		sPieces.Clear();
 		sLights = default;
+		TileChunkCount = 0;
+		TileChunksInView = 0;
 		// A Meshes-only camera draws none of the scene's sprites.
 		if (!camera.SeesSprites)
 			return false;
 		for (let sprite in scene.Components<SpriteRenderer>(.. scope .()))
 		{
 			let gameObject = sprite.GameObject;
-			if (gameObject == null || gameObject.IsDestroyed || !gameObject.ActiveInHierarchy || !gameObject.InActiveWorld)
-				continue;
-			if (view.hideRenderers || view.HidesHere(gameObject))
-				continue;
-			if (RenderView.HiddenObjects.Count > 0 && RenderView.HiddenObjects.Contains(gameObject.Id))
-				continue;
-			if (view.onlyObject != 0 && gameObject.Id != view.onlyObject && !RenderView.EditorOnlyObjects.Contains(gameObject.Id))
-				continue;
-			if (!view.drawEditorOnly && RenderView.EditorOnlyObjects.Count > 0 && RenderView.EditorOnlyObjects.Contains(gameObject.Id))
+			if (!Shown(gameObject, view))
 				continue;
 			let data = sprite.Data;
 			if (SpriteRenderer2D.Validate(data) != .None)
@@ -292,6 +289,7 @@ static class SpritePass
 			};
 			sItems.Add(item);
 		}
+		GatherTilemaps(scene, camera, frustum, view);
 		if (sItems.Count == 0)
 			return false;
 		// Ascending layer and order, far to near, then the stable ID tie-break.
@@ -309,6 +307,94 @@ static class SpritePass
 			sLightsDropped = sLights.dropped > 0;
 		}
 		return true;
+	}
+
+	/// Whether an object's sprites or tiles belong in a view.
+	static bool Shown(GameObject gameObject, RenderView view)
+	{
+		if (gameObject == null || gameObject.IsDestroyed || !gameObject.ActiveInHierarchy || !gameObject.InActiveWorld)
+			return false;
+		if (view.hideRenderers || view.HidesHere(gameObject))
+			return false;
+		if (RenderView.HiddenObjects.Count > 0 && RenderView.HiddenObjects.Contains(gameObject.Id))
+			return false;
+		if (view.onlyObject != 0 && gameObject.Id != view.onlyObject && !RenderView.EditorOnlyObjects.Contains(gameObject.Id))
+			return false;
+		return view.drawEditorOnly || RenderView.EditorOnlyObjects.Count == 0 || !RenderView.EditorOnlyObjects.Contains(gameObject.Id);
+	}
+
+	/// D9a: each tilemap chunk in view, as sorted draws of its cached pieces (one per picture). A map's chunks share its
+	/// depth, so the slot keeps layers in file order and, within one, chunks from the top row down.
+	static void GatherTilemaps(Scene scene, CameraData camera, Frustum frustum, RenderView view)
+	{
+		let keys = scope List<int64>();
+		for (let tilemap in scene.Components<Tilemap>(.. scope .()))
+		{
+			let gameObject = tilemap.GameObject;
+			if (!Shown(gameObject, view))
+				continue;
+			let instance = scene.Tilemaps.Get(gameObject);
+			instance.RebuildDraw();
+			let data = tilemap.Data;
+			let world = gameObject.Transform.LocalToWorld;
+			let origin = world.TransformPoint(.Zero);
+			SpriteDraw item = default;
+			item.world = world;
+			item.alphaMode = .Straight;
+			item.sampler = data.textureFilter == .Point ? (uint32)Gfx.SamplerPointClamp : uint32.MaxValue;
+			item.snap = camera.pixelPerfect ? PixelSnapOffset(camera, origin) : .Zero;
+			item.normalMap = .() { idx = uint16.MaxValue };
+			let depth = camera.view.TransformPoint(origin).z;
+			int32 slot = 0;
+			for (int layerIndex < instance.layers.Count)
+			{
+				let layer = instance.grid.layers[layerIndex];
+				if (!layer.visible)
+					continue;
+				item.color = .(data.color.r * layer.color.r, data.color.g * layer.color.g, data.color.b * layer.color.b,
+					data.color.a * layer.color.a);
+				TileGrid.SortedKeys(instance.layers[layerIndex], keys);
+				// Top chunk row first, left to right within a row.
+				keys.Sort(scope (a, b) =>
+					{
+						TileGrid.ChunkCoord(a, let ax, let ay);
+						TileGrid.ChunkCoord(b, let bx, let by);
+						return ay != by ? by <=> ay : ax <=> bx;
+					});
+				for (let key in keys)
+				{
+					let chunk = instance.layers[layerIndex][key];
+					if (chunk.pieces.IsEmpty)
+						continue;
+					TileChunkCount++;
+					var bounds = Bounds.Empty;
+					bounds.Encapsulate(world.TransformPoint(.(chunk.min.x, chunk.min.y, 0)));
+					bounds.Encapsulate(world.TransformPoint(.(chunk.max.x, chunk.min.y, 0)));
+					bounds.Encapsulate(world.TransformPoint(.(chunk.max.x, chunk.max.y, 0)));
+					bounds.Encapsulate(world.TransformPoint(.(chunk.min.x, chunk.max.y, 0)));
+					if (!frustum.Intersects(bounds))
+						continue;
+					TileChunksInView++;
+					for (let run in chunk.runs)
+					{
+						item.texture = run.picture != null ? Assets.GetTexture(run.picture) : run.texture;
+						item.pieceStart = (int32)sPieces.Count;
+						item.pieceCount = run.count;
+						for (int32 i < run.count)
+							sPieces.Add(chunk.pieces[run.start + i]);
+						item.key = .()
+						{
+							layer = data.sortingLayer + layer.sortingLayer,
+							order = data.sortingOrder + layer.sortingOrder,
+							depth = depth,
+							id = gameObject.Id,
+							slot = ++slot
+						};
+						sItems.Add(item);
+					}
+				}
+			}
+		}
 	}
 
 	/// One rectangle's two triangles; corners run bottom-left, bottom-right, top-right, top-left.

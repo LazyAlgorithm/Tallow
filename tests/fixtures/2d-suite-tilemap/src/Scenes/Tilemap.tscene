@@ -1,0 +1,103 @@
+scene "D9a tilemap"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -10 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field orthographic 1
+field orthographicSize 13.5
+field nearClip 0.1
+field farClip 100
+object 2 parent 0 active 1 name "Level"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.Tilemap enabled 1
+field map "Maps/level.ttilemap"
+field textureFilter 1
+field atlas Tiles/ground.tatlas
+object 3 parent 0 active 1 name "Ramp"
+transform 0 40 0 0 0 -0.0523360 0.9986295 1 1 1
+component Tallow.Tilemap enabled 1
+field map "Maps/ramp.ttilemap"
+field textureFilter 1
+field atlas Tiles/ground.tatlas
+object 4 parent 0 active 1 name "Corner"
+transform 0.000000 5.000000 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 0.8 0.8
+field color 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field freezeRotation 1
+field allowSleeping 0
+component Tallow.Collider2D enabled 1
+field halfExtents 0.4 0.4
+field friction 0
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "TilemapFixture.TilemapProbe"
+field fieldOverrides ""
+object 5 parent 0 active 1 name "Negative"
+transform -16.000000 3.000000 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 0.8 0.8
+field color 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field freezeRotation 1
+field allowSleeping 0
+component Tallow.Collider2D enabled 1
+field halfExtents 0.4 0.4
+field friction 0
+object 6 parent 0 active 1 name "Hole"
+transform 6.000000 1.000000 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 0.8 0.8
+field color 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field freezeRotation 1
+field allowSleeping 0
+component Tallow.Collider2D enabled 1
+field halfExtents 0.4 0.4
+field friction 0
+object 7 parent 0 active 1 name "Edge"
+transform 4.900000 1.000000 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 0.8 0.8
+field color 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field freezeRotation 1
+field allowSleeping 0
+component Tallow.Collider2D enabled 1
+field halfExtents 0.4 0.4
+field friction 0
+object 8 parent 0 active 1 name "Decor"
+transform -10.500000 3.000000 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 0.8 0.8
+field color 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field freezeRotation 1
+field allowSleeping 0
+component Tallow.Collider2D enabled 1
+field halfExtents 0.4 0.4
+field friction 0
+object 9 parent 0 active 1 name "Ledge"
+transform 16.000000 3.000000 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 0.8 0.8
+field color 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field freezeRotation 1
+field allowSleeping 0
+component Tallow.Collider2D enabled 1
+field halfExtents 0.4 0.4
+field friction 0
+object 10 parent 0 active 1 name "Slider"
+transform -35.760454 44.165806 0 0 0 -0.0523360 0.9986295 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 0.8 0.8
+field color 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field freezeRotation 1
+field allowSleeping 0
+component Tallow.Collider2D enabled 1
+field halfExtents 0.4 0.4
+field friction 0

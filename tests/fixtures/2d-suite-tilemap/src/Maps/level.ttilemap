@@ -1,0 +1,23 @@
+ttilemap 1 0
+cell 1 1
+tile 1 "Tiles/ground.ttileset" 1 "grass"
+tile 2 "Tiles/ground.ttileset" 3 "block"
+tile 3 "Tiles/ground.ttileset" 2 "slab"
+tile 4 "Tiles/ground.ttileset" 4 "decor"
+layer "Ground" sort 0 0 visible 1 collision 1 color 1 1 1 1
+run -20 -5 25 1
+run 7 -5 13 1
+run -20 -4 25 1
+run 7 -4 13 1
+run -18 -3 1 2
+run -18 -2 1 2
+run -18 -1 1 2
+run -1 -1 2 2
+run -18 0 1 2
+run -1 0 2 2
+run 14 0 5 3
+run -18 1 1 2
+run -18 2 1 2
+layer "Decor" sort 0 1 visible 1 collision 0 color 1 1 1 1
+run -12 0 4 4
+end

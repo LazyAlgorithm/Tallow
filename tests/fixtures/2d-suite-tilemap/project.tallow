@@ -1,0 +1,5 @@
+name = Tilemap2D
+startScene = Scenes/Tilemap.tscene
+windowWidth = 960
+windowHeight = 540
+csharpRuntime = jit

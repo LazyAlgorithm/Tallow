@@ -897,6 +897,8 @@ class Scene
 	public PhysicsJointOwnership2D OwnedJoints2D { get; private set; }
 	/// Transient planar pairs/transitions in this scene's existing ECS world.
 	public PhysicsContacts2D Contacts2D { get; private set; }
+	/// Tilemap chunk caches and their static planar bodies.
+	public TilemapSystem Tilemaps { get; private set; }
 	/// Shared single-commit pose coordinator for objects with both body types.
 	public PhysicsPoseCoordinator PoseCoordinator { get; private set; }
 	/// Set while a multiplayer session is running (see NetworkManager).
@@ -1021,6 +1023,7 @@ class Scene
 		OwnedJoints2D = new PhysicsJointOwnership2D(this);
 		Contacts2D = new PhysicsContacts2D(World, Bodies2D);
 		PoseCoordinator = new PhysicsPoseCoordinator(this);
+		Tilemaps = new TilemapSystem(this);
 		AddSteps();
 	}
 
@@ -1032,6 +1035,7 @@ class Scene
 		StopPlay();
 		Clear();
 		delete PoseCoordinator;
+		delete Tilemaps;
 		delete Contacts2D;
 		delete OwnedJoints2D;
 		delete OwnedBodies2D;
@@ -1051,6 +1055,7 @@ class Scene
 		Contacts2D.Clear();
 		OwnedJoints2D.Retire();
 		OwnedBodies2D.Retire();
+		Tilemaps.Clear();
 		Bodies2D.Clear();
 		mClearing = true;
 		defer
@@ -1724,6 +1729,7 @@ class Scene
 		PoseCoordinator.Retire();
 		OwnedJoints2D.Retire();
 		OwnedBodies2D.Retire();
+		Tilemaps.Clear();
 		Bodies2D.Clear();
 		delete Physics2D;
 		Physics2D = null;
@@ -1896,6 +1902,7 @@ class Scene
 					{
 						let bodyError = OwnedBodies2D.Synchronize();
 						if (bodyError == .None) OwnedJoints2D.Synchronize();
+						Tilemaps.SynchronizePhysics();
 					}
 				}
 			}
@@ -1934,6 +1941,8 @@ class Scene
 						OwnedJoints2D.CreateMissing() : PhysicsJointOwnershipError2D.None;
 					if (jointCreationError != .None) Log.Error(scope $"2D physics joint creation failed ({jointCreationError}); world step withheld, retried from current authoring.");
 					let planarReady = Physics2D != null && ownershipError == .None && jointOwnershipError == .None && jointCreationError == .None;
+					if (planarReady)
+						Tilemaps.SynchronizePhysics();
 					// Resolve shared ownership before either world captures its tick-start
 					// followers. A scene with no mixed objects keeps the legacy 3D path.
 					bool coordinated = false;
@@ -2063,6 +2072,7 @@ class Scene
 					{
 						let bodyError = OwnedBodies2D.Synchronize();
 						if (bodyError == .None) OwnedJoints2D.Synchronize();
+						Tilemaps.SynchronizePhysics();
 					}
 				}
 			});

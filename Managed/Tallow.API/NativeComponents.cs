@@ -636,6 +636,12 @@ public readonly partial record struct SpriteRenderer
     public Transform Transform => GameObject.Transform;
 }
 
+public readonly partial record struct Tilemap
+{
+    /// <summary>The tilemap's transform: cell (0, 0) starts at its position, in its local XY plane.</summary>
+    public Transform Transform => GameObject.Transform;
+}
+
 public readonly partial record struct Light2D
 {
     /// <summary>The light's transform: a point light shines from its position, a directional one along its forward.</summary>

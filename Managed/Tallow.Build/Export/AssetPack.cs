@@ -227,7 +227,7 @@ internal static class AssetPack
     static readonly HashSet<string> TextFormats = new(StringComparer.Ordinal)
     {
         ".tscene", ".tcell", ".tprefab", ".tmat", ".tui", ".tcss", ".tcontroller", ".tanim", ".tmask", ".tshader", ".tcompute",
-        ".tinput", ".tbt", ".gltf", ".json", ".txt", ".tallow", ".tsprites", ".tatlas", ".ttileset"
+        ".tinput", ".tbt", ".gltf", ".json", ".txt", ".tallow", ".tsprites", ".tatlas", ".ttileset", ".ttilemap"
     };
     static readonly Regex PathLike = new(@"[A-Za-z0-9_./\\-]+\.[A-Za-z0-9]+", RegexOptions.CultureInvariant);
     // A scene's own pack is only worth its own file above this size; smaller ones stay in the shared pack.
