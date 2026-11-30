@@ -6,7 +6,14 @@ namespace Tallow;
 /// clamped into a different sprite.
 enum SpriteRendererError
 {
-	None, UnsupportedSchema, InvalidRegion, InvalidPivot, InvalidSize, InvalidPixelsPerUnit, InvalidColor
+	None, UnsupportedSchema, InvalidRegion, InvalidPivot, InvalidSize, InvalidPixelsPerUnit, InvalidColor, InvalidCutoff
+}
+
+/// How a sprite's picture is sampled. Inherit keeps the picture's own .import options; Point takes each texel as it
+/// is (pixel art), without changing the texture a mesh shares.
+enum SpriteFilter
+{
+	Inherit, Point
 }
 
 /// When a sprite snaps its pivot to the camera's pixel grid. Inherit follows the camera's
@@ -68,6 +75,11 @@ struct SpriteRendererData
 	public SpriteSnapMode pixelSnapping = .Inherit;
 	/// Straight alpha, opaque or cutout.
 	public SpriteAlphaMode alphaMode = .Straight;
+	/// Texels below this alpha are discarded in Cutout mode.
+	[Range(0, 1)]
+	public float cutoff = 0.5f;
+	/// The picture's sampling, or the .import options' own.
+	public SpriteFilter textureFilter = .Inherit;
 	/// Drawn in its own colour with no lighting. Off is reserved for the lit sprite material (D8).
 	public bool unlit = true;
 
@@ -157,6 +169,8 @@ static class SpriteRenderer2D
 			return .InvalidPixelsPerUnit;
 		if (!data.color.r.IsFinite || !data.color.g.IsFinite || !data.color.b.IsFinite || !data.color.a.IsFinite)
 			return .InvalidColor;
+		if (!data.cutoff.IsFinite)
+			return .InvalidCutoff;
 		return .None;
 	}
 

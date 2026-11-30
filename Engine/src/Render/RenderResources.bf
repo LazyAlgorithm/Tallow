@@ -47,6 +47,8 @@ static class RenderResources
 	public static bgfx.UniformHandle uVFogTemporal, uVFogPrevViewProj, uVFogDebug, uFogVolumes, uFogVolumeCount;
 	public static bool VFogReady;
 	public static bgfx.ProgramHandle LineProgram;
+	/// The sprite pass (D4b): an unlit quad with per-vertex atlas UV and tint (SpriteRenderPass.bf).
+	public static bgfx.ProgramHandle SpriteProgram;
 	// Decals (tallowengine.com/docs/decals).
 	public static bgfx.ProgramHandle DecalProgram;
 	public static bgfx.UniformHandle uDecalBox, uDecalInverse, uDecalColor, uDecalAxis, uDecalParams;
@@ -199,6 +201,7 @@ static class RenderResources
 		uGradeParams = bgfx.create_uniform("u_gradeParams", .Vec4, 1);
 		uGradeFilter = bgfx.create_uniform("u_gradeFilter", .Vec4, 1);
 		LineProgram = Gfx.LoadProgram("vs_debug", "fs_debug");
+		SpriteProgram = Gfx.LoadProgram("vs_sprite", "fs_sprite");
 		DecalProgram = Gfx.LoadProgram("vs_decal", "fs_decal");
 		uDecalBox = bgfx.create_uniform("u_decalBox", .Mat4, 1);
 		uDecalInverse = bgfx.create_uniform("u_decalInverse", .Mat4, 1);

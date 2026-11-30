@@ -12,6 +12,8 @@ static class Assets
 
 	static Dictionary<String, Mesh> sMeshes = new .() ~ DeleteDictionaryAndKeysAndValues!(_);
 	static Dictionary<String, uint16> sTextures = new .() ~ DeleteDictionaryAndKeys!(_);
+	/// Each picture's size in pixels, by the name it was asked for (a sprite maps its atlas region with it).
+	static Dictionary<String, Vector2> sTextureSizes = new .() ~ DeleteDictionaryAndKeys!(_);
 	/// Meshes that could not be loaded, with when to try again: things that ask every frame (particles, foliage)
 	/// would otherwise read the disk and log a warning every frame.
 	static Dictionary<String, int64> sMissingMeshes = new .() ~ DeleteDictionaryAndKeys!(_);
@@ -49,6 +51,9 @@ static class Assets
 			delete entry.key;
 		}
 		sTextures.Clear();
+		for (let key in sTextureSizes.Keys)
+			delete key;
+		sTextureSizes.Clear();
 	}
 
 	/// Drops the meshes and textures loaded from paths that start with prefix ("" + a mounted map's folder), so a
@@ -580,6 +585,9 @@ static class Assets
 			return Gfx.WhiteTexture;
 		let texture = Textures.Create(path, pixels, width, height, kind == .Color ? Textures.KindOf(path) : kind);
 		sTextures[new String(path)] = texture.idx;
+		if (sTextureSizes.GetAndRemoveAlt(path) case .Ok(let sizeKey))
+			delete sizeKey.key;
+		sTextureSizes[new String(path)] = .(width, height);
 		return texture;
 	}
 
@@ -599,6 +607,8 @@ static class Assets
 			bgfx.destroy_texture(old);
 		}
 		delete pair.key;
+		if (sTextureSizes.GetAndRemoveAlt(path) case .Ok(let sizeKey))
+			delete sizeKey.key;
 		TextureVersion++;
 		return true;
 	}
@@ -628,6 +638,9 @@ static class Assets
 			delete pair.key;
 		}
 		sTextures[new String(path)] = texture.idx;
+		if (sTextureSizes.GetAndRemoveAlt(path) case .Ok(let sizeKey))
+			delete sizeKey.key;
+		sTextureSizes[new String(path)] = .(width, height);
 		TextureVersion++;
 		return texture;
 	}
@@ -664,7 +677,25 @@ static class Assets
 		if (!texture.Valid)
 			texture = Gfx.LoadTexture(full, texKind);
 		sTextures[new String(path)] = texture.idx;
+		let size = Textures.PixelSizeOf(full);
+		if (size.x > 0 && size.y > 0)
+		{
+			if (sTextureSizes.GetAndRemoveAlt(path) case .Ok(let sizeKey))
+				delete sizeKey.key;
+			sTextureSizes[new String(path)] = size;
+		}
 		return texture;
+	}
+
+	/// The picture's size in pixels, or zero when it is not known (a streamed or virtual texture), by the name it was
+	/// loaded as. Sprite atlas regions map through it.
+	public static Vector2 TextureSize(StringView path)
+	{
+		if (path.IsEmpty)
+			return .(1, 1);
+		if (sTextureSizes.TryGetValueAlt(path, let size))
+			return size;
+		return .Zero;
 	}
 
 	/// Shows another handle for a texture already loaded (a streamed texture got a bigger or smaller level). Materials

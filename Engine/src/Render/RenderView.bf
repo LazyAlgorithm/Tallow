@@ -20,14 +20,15 @@ public enum ViewShading
 }
 
 /// Pipeline: four shadow cascades for the sun, an HDR multisampled forward pass with sky,
-/// instanced opaque geometry and debug lines, see-through geometry, the viewmodel (a first-person camera's arms and
-/// weapon, over everything: Camera.viewmodelLayer), the screen effects the scene asks for (ambient occlusion, depth of
-/// field and motion blur, from a depth pass: tallowengine.com/docs/post-processing), bloom, then a tonemapping resolve with colour
-/// grading. Decals (tallowengine.com/docs/decals) are laid over the solid scene, using the same depth pass, before see-through
-/// things. Point, spot and extra directional lights are sorted into clusters (LightClusters, tallowengine.com/docs/lighting), so a
-/// view can have hundreds; the nearest that cast shadows get tiles of one shadow atlas. Each RenderView uses 28
-/// consecutive bgfx view ids: sun shadows 0 to 3, point and spot shadows 4, volumetric fog's compute passes 5 and 6, then
-/// the scene, depth, decals, the fog's apply, transparency, viewmodel, screen effects, bloom and tonemap.
+/// instanced opaque geometry and debug lines, see-through geometry, 2D sprites, the viewmodel (a first-person camera's
+/// arms and weapon, over everything: Camera.viewmodelLayer), the screen effects the scene asks for (ambient occlusion,
+/// depth of field and motion blur, from a depth pass: tallowengine.com/docs/post-processing), bloom, then a tonemapping
+/// resolve with colour grading. Decals (tallowengine.com/docs/decals) are laid over the solid scene, using the same depth pass,
+/// before see-through things. Point, spot and extra directional lights are sorted into clusters (LightClusters,
+/// tallowengine.com/docs/lighting), so a view can have hundreds; the nearest that cast shadows get tiles of one shadow
+/// atlas. Each RenderView uses 29 consecutive bgfx view ids: sun shadows 0 to 3, point and spot shadows 4, volumetric
+/// fog's compute passes 5 and 6, then the scene, depth, decals, the fog's apply, transparency, water, sprites, viewmodel,
+/// screen effects, bloom and tonemap.
 class RenderView
 {
 	struct RenderItem
@@ -58,7 +59,7 @@ class RenderView
 	}
 
 	/// How many bgfx view ids one RenderView uses, from ViewBase. Give each RenderView a ViewBase this far apart.
-	public const int ViewCount = 28;
+	public const int ViewCount = 29;
 	// Each pass's view id, from ViewBase (the four shadow cascades are ShadowView to ShadowView + 3). bgfx draws
 	// views in the order of their ids.
 	const int ShadowView = 0;
@@ -76,17 +77,19 @@ class RenderView
 	const int TransparentView = 13;
 	const int UnderwaterCopyView = 14;
 	const int UnderwaterView = 15;
-	const int ViewmodelView = 16;
+	// 2D sprites: after mesh transparency and before the viewmodel (SpriteRenderPass.bf).
+	const int SpriteView = 16;
+	const int ViewmodelView = 17;
 	// Screen-space global illumination: the gather (with its temporal blend), then the apply (with its blur).
-	const int GiView = 17;
-	const int GiApplyView = 18;
-	const int AoView = 19;
-	const int AoApplyView = 20;
-	const int DofBlurView = 21;
-	const int DofCombineView = 22;
-	const int MotionView = 23;
-	const int BloomView = 24;
-	const int TonemapView = 27;
+	const int GiView = 18;
+	const int GiApplyView = 19;
+	const int AoView = 20;
+	const int AoApplyView = 21;
+	const int DofBlurView = 22;
+	const int DofCombineView = 23;
+	const int MotionView = 24;
+	const int BloomView = 25;
+	const int TonemapView = 28;
 
 	/// What the scene target is cleared to (RGBA): opaque black, under the sky.
 	const uint32 SceneClearColor = 0x000000ff;
@@ -556,6 +559,7 @@ class RenderView
 			return;
 		using (sWaterMarker.Sample())
 			DrawUnderwater(scene, camera);
+		DrawSprites(scene, camera, frustum);
 		DrawViewmodel(camera);
 		// The motion vectors come from the depth pass, which a temporal mode draws every frame.
 		if (mTemporalOn)
@@ -1231,6 +1235,22 @@ class RenderView
 		bgfx.set_view_mode(view, .Sequential);
 		// Drawn after the volumetric fog's apply: with it on, each surface brings its own fog (RenderViewVolumetric.bf).
 		SubmitBackToFront(view, mTransparentItems, camera.position, true);
+	}
+
+	/// 2D sprites, in a view of their own after mesh transparency and before the viewmodel: sorted by layer, order,
+	/// depth and ID, batched and drawn unlit (SpriteRenderPass.bf).
+	void DrawSprites(Scene scene, CameraData camera, Frustum frustum)
+	{
+		if (!SpritePass.Gather(scene, camera, frustum, this))
+			return;
+		let view = (uint16)(ViewBase + SpriteView);
+		var viewMatrix = camera.view;
+		var projMatrix = SceneProjection(camera);
+		SetUpView(view, "Sprites", mSceneFb, 0, 0, mWidth, mHeight);
+		bgfx.set_view_transform(view, &viewMatrix, &projMatrix);
+		bgfx.set_view_mode(view, .Sequential);
+		bgfx.touch(view);
+		SpritePass.Submit(view);
 	}
 
 	/// The viewmodel, over everything, with its own field of view and near clip.

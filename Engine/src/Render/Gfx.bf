@@ -71,6 +71,8 @@ static class Gfx
 	public const uint64 SamplerClamp = 0x0000002a;
 	/// Nearest-pixel sampling, when shrunk and when enlarged.
 	public const uint64 SamplerPoint = 0x00000040 | 0x00000100;
+	/// Nearest-pixel sampling at every mip level, clamped to the edge: a draw-local override for pixel-art sprites.
+	public const uint64 SamplerPointClamp = SamplerPoint | 0x00000400 | SamplerClamp;
 	/// A depth comparison sampler (shadow maps).
 	public const uint64 SamplerCompareLequal = 0x00020000;
 	// What a view clears (BGFX_CLEAR_*).
@@ -80,6 +82,8 @@ static class Gfx
 	public static bgfx.VertexLayout MeshLayout;
 	public static bgfx.VertexLayout ScreenLayout;
 	public static bgfx.VertexLayout LineLayout;
+	/// Position, tint and atlas UV: the sprite pass's own vertices (SpriteRenderPass.bf).
+	public static bgfx.VertexLayout SpriteLayout;
 	public static bgfx.TextureHandle WhiteTexture;
 
 	public static bool Initialized;
@@ -155,9 +159,16 @@ static class Gfx
 		bgfx.vertex_layout_add(&LineLayout, .Color0, 4, .Uint8, true, false);
 		bgfx.vertex_layout_end(&LineLayout);
 
+		bgfx.vertex_layout_begin(&SpriteLayout, .Noop);
+		bgfx.vertex_layout_add(&SpriteLayout, .Position, 3, .Float, false, false);
+		bgfx.vertex_layout_add(&SpriteLayout, .Color0, 4, .Uint8, true, false);
+		bgfx.vertex_layout_add(&SpriteLayout, .TexCoord0, 2, .Float, false, false);
+		bgfx.vertex_layout_end(&SpriteLayout);
+
 		// Transient buffers are allocated by GPU stride and written through these CPU structs.
 		// Refuse a mismatched layout before any fullscreen or geometry write can overflow it.
-		if (MeshLayout.stride != sizeof(MeshVertex) || ScreenLayout.stride != sizeof(ScreenVertex) || LineLayout.stride != sizeof(LineVertex))
+		if (MeshLayout.stride != sizeof(MeshVertex) || ScreenLayout.stride != sizeof(ScreenVertex) || LineLayout.stride != sizeof(LineVertex) ||
+			SpriteLayout.stride != sizeof(SpriteVertex))
 		{
 			Log.Error("CPU vertex sizes do not match the GPU vertex layouts");
 			return false;
@@ -218,6 +229,7 @@ static class Gfx
 		if (!Initialized)
 			return;
 		bgfx.destroy_texture(WhiteTexture);
+		SpritePass.Release();
 		Antialiasing.Shutdown();
 #if BF_PLATFORM_WINDOWS || BF_PLATFORM_LINUX
 		// DLSS and FSR 2 hold graphics objects: let them go while the device is alive.

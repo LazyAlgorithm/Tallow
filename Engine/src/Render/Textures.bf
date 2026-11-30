@@ -33,6 +33,22 @@ static class Textures
 	public static int64 Bytes;
 	/// Each texture made here and its size on the graphics card, by handle (for the Profiler's memory snapshots).
 	public static Dictionary<uint16, int64> Sizes = new .() ~ delete _;
+	/// Each picture's size in source pixels, by path (before any level a quality preset leaves out), so a sprite's
+	/// atlas region can be turned into texture coordinates.
+	static Dictionary<String, Vector2> sPixelSizes = new .() ~ DeleteDictionaryAndKeys!(_);
+
+	/// The picture's size in source pixels, or zero when it was not made here.
+	public static Vector2 PixelSizeOf(StringView path)
+	{
+		if (sPixelSizes.TryGetValueAlt(path, let size))
+			return size;
+		return .Zero;
+	}
+
+	static void NotePixelSize(StringView path, int32 width, int32 height)
+	{
+		sPixelSizes[new String(path)] = .(width, height);
+	}
 
 	static Dictionary<String, TextureKind> sKinds = new .() ~ DeleteDictionaryAndKeys!(_);
 
@@ -86,6 +102,7 @@ static class Textures
 		bool withMips = Mipmaps && options.Mipmaps;
 		int32 skip = options.FullResolution ? 0 : SkipLevels;
 		uint64 flags = options.SamplerFlags(withMips);
+		NotePixelSize(path, width, height);
 		int32 w = 0, h = 0, levels = 0;
 		uint32 size = 0;
 		let mips = withMips ? tn_image_mips(pixels, width, height, (int32)kind, skip, &w, &h, &levels, &size) : null;
@@ -121,6 +138,7 @@ static class Textures
 		let texture = bgfx.create_texture(bgfx.copy(data.Ptr, (uint32)data.Count), options.SamplerFlags(true), (uint8)Math.Clamp(skip, 0, 8), &info);
 		if (texture.Valid)
 		{
+			NotePixelSize(path, (int32)info.width, (int32)info.height);
 			Made++;
 			Compressed++;
 			Bytes += info.storageSize;

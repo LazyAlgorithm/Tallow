@@ -2418,6 +2418,14 @@ public readonly partial record struct SpriteRenderer(GameObject GameObject) : IC
     /// </summary>
     public SpriteAlphaMode AlphaMode { get => Data.GetEnum<SpriteAlphaMode>("alphaMode"); set => Data.Set("alphaMode", value); }
     /// <summary>
+    /// Texels below this alpha are discarded in Cutout mode.
+    /// </summary>
+    public float Cutoff { get => Data.GetFloat("cutoff"); set => Data.Set("cutoff", value); }
+    /// <summary>
+    /// The picture's sampling, or the .import options' own.
+    /// </summary>
+    public SpriteFilter TextureFilter { get => Data.GetEnum<SpriteFilter>("textureFilter"); set => Data.Set("textureFilter", value); }
+    /// <summary>
     /// Drawn in its own colour with no lighting. Off is reserved for the lit sprite material (D8).
     /// </summary>
     public bool Unlit { get => Data.GetBool("unlit"); set => Data.Set("unlit", value); }
@@ -3488,6 +3496,16 @@ public enum SpriteAlphaMode
     /// Blended, but texels below the cutout threshold are discarded.
     /// </summary>
     Cutout = 2,
+}
+
+/// <summary>
+/// How a sprite's picture is sampled. Inherit keeps the picture's own .import options; Point takes each texel as it
+/// is (pixel art), without changing the texture a mesh shares.
+/// </summary>
+public enum SpriteFilter
+{
+    Inherit = 0,
+    Point = 1,
 }
 
 /// <summary>
