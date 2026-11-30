@@ -48,9 +48,7 @@ uncustomized baseline also ran 60 frames with its default Both mask, exit 0.
 
 ## Limits and remaining (D4c continued)
 
-- Reference-resolution presentation is not done: the pixel-perfect camera does not yet render to a reference target,
-  use `referenceHeight / (2 * referencePixelsPerUnit)` as its half-height, or integer-upscale/letterbox with a
-  scale < 1 diagnostic.
+- Reference-resolution presentation is done in D4c2 (`presentation.md`).
 - Multiple cameras (priority/viewport/color-depth clear policy/target) and overlay composition with 3D views are not
   started; the game still renders the scene's ViewCamera only.
 - Exported-player verification with a plain texture (pixel alignment, stable overlapping order, culling) is not run.

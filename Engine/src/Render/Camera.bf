@@ -21,6 +21,8 @@ struct Camera : ComponentHandle<CameraSettings>
 
 	// One warning is enough per run: a camera cannot change its own ortho/rotation compatibility silently.
 	static bool sPixelPerfectWarned;
+	// Nor can a picture smaller than the reference go unsaid.
+	static bool sPixelScaleWarned;
 
 	/// From the world to the camera's view.
 	public Matrix4 ViewMatrix
@@ -60,8 +62,18 @@ struct Camera : ComponentHandle<CameraSettings>
 		return Matrix4.Perspective(settings.fieldOfView, aspect, settings.nearClip, settings.farClip, Gfx.HomogeneousDepth);
 	}
 
-	/// Everything a RenderView needs to draw from this camera.
-	public CameraData GetCameraData(float aspect)
+	/// Everything a RenderView needs to draw from this camera, into a picture of `width` x `height` pixels: a
+	/// pixel-perfect camera uses the size to pick the whole-number scale it is presented at.
+	public CameraData GetCameraData(int32 width, int32 height)
+	{
+		return GetCameraData(height > 0 ? (float)width / height : 16.0f / 9.0f, width, height);
+	}
+
+	/// Everything a RenderView needs to draw from this camera, for a picture of a width-to-height ratio. Without a
+	/// pixel size a pixel-perfect camera draws at normal resolution (its sprites still snap to the reference grid).
+	public CameraData GetCameraData(float aspect) => GetCameraData(aspect, 0, 0);
+
+	CameraData GetCameraData(float aspect, int32 width, int32 height)
 	{
 		let settings = Data;
 		let requested = settings.pixelPerfect;
@@ -78,7 +90,7 @@ struct Camera : ComponentHandle<CameraSettings>
 			sPixelPerfectWarned = true;
 			Log.Warning(scope $"Camera '{GameObject.Name}' is set to pixel-perfect but is not an axis-aligned orthographic camera; drawing it normally.");
 		}
-		CameraData data;
+		CameraData data = .();
 		data.view = Matrix4.LookAt(position, position + Transform.Rotation * Vector3.Forward, Transform.Rotation * Vector3.Up);
 		data.projection = GetProjection(aspect);
 		data.position = position;
@@ -98,6 +110,36 @@ struct Camera : ComponentHandle<CameraSettings>
 		data.pixelPerfect = supported;
 		data.pixelPerfectIncompatible = requested && !supported;
 		data.referencePixelsPerUnit = settings.referencePixelsPerUnit;
+		data.referenceWidth = settings.referenceWidth;
+		data.referenceHeight = settings.referenceHeight;
+		// Presented at a whole-number scale of the reference picture, letterboxed: the projection squeezes the
+		// reference box into the middle of the viewport so a texel is exactly `scale` pixels either way. The
+		// picture outside the box stays the scene's clear colour. 2D scenes normally keep post effects off; those
+		// still run over the bars.
+		if (supported && settings.referencePixelsPerUnit > 0 && settings.referenceWidth > 0 && settings.referenceHeight > 0 && width > 0 && height > 0)
+		{
+			let scale = Math.Min(width / settings.referenceWidth, height / settings.referenceHeight);
+			if (scale < 1)
+			{
+				if (!sPixelScaleWarned)
+				{
+					sPixelScaleWarned = true;
+					Log.Warning(scope $"Camera '{GameObject.Name}' is set to pixel-perfect but the picture is smaller than its {settings.referenceWidth}x{settings.referenceHeight} reference; drawing it at normal resolution.");
+				}
+			}
+			else
+			{
+				let halfWidth = (float)settings.referenceWidth / (2 * settings.referencePixelsPerUnit);
+				let halfHeight = (float)settings.referenceHeight / (2 * settings.referencePixelsPerUnit);
+				var projection = Matrix4.Ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, settings.nearClip, settings.farClip, Gfx.HomogeneousDepth);
+				projection.m[0] *= (float)(scale * settings.referenceWidth) / width;
+				projection.m[5] *= (float)(scale * settings.referenceHeight) / height;
+				data.projection = projection;
+				data.aspect = (float)settings.referenceWidth / settings.referenceHeight;
+				data.letterbox = true;
+				data.referenceScale = scale;
+			}
+		}
 		return data;
 	}
 
@@ -226,6 +268,13 @@ struct CameraData
 	public bool pixelPerfectIncompatible;
 	/// Reference texels per world unit, the grid sprites snap to.
 	public float referencePixelsPerUnit;
+	/// The reference picture's size in pixels (0 when the camera has none of its own, as the editor's views).
+	public int32 referenceWidth;
+	public int32 referenceHeight;
+	/// Whether the view is presented letterboxed at a whole-number scale of the reference picture.
+	public bool letterbox;
+	/// That whole-number scale (0: drawn at normal resolution).
+	public int32 referenceScale;
 
 	/// Whether the view draws meshes (and the effects that go with them).
 	public bool SeesMeshes => renderMask != .Sprites;

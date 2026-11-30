@@ -1211,7 +1211,9 @@ class RenderView
 		// A Sprites-only camera still clears here, but draws neither the sky nor any mesh.
 		if (camera.SeesMeshes)
 		{
-			SubmitSky(view, scene, env);
+			// The bars around a letterboxed pixel-perfect picture stay the clear colour.
+			if (!camera.letterbox)
+				SubmitSky(view, scene, env);
 			SubmitMeshes(view, mItems);
 			GpuCullScene(camera);
 			if (ViewBase == 10)

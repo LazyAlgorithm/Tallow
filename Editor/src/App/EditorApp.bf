@@ -622,7 +622,7 @@ class EditorApp : Application
 		let gameCamera = FindGameCamera();
 		if (mGameVisible && gameCamera)
 		{
-			mGameView.Render(mScene, gameCamera.GetCameraData(mGameSize.x / Math.Max(mGameSize.y, 1)));
+			mGameView.Render(mScene, gameCamera.GetCameraData((int32)mGameSize.x, (int32)mGameSize.y));
 		}
 		// The UI editor's preview shows the same camera behind the interface it is editing.
 		if (mUiPreviewVisible && gameCamera && mUiView != null)

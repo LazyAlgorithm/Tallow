@@ -128,7 +128,7 @@ class GameApp : Application
 		// --effects "ao=1,dof=0.6,...": try the screen effects on any scene (tallowengine.com/docs/post-processing).
 		if (GetArg("--effects", mEffectsArg))
 			PostProcess.ApplySettings(mEffectsArg, mScene.Environment);
-		mView.Render(mScene, camera.GetCameraData((float)Width / Math.Max(Height, 1)));
+		mView.Render(mScene, camera.GetCameraData(Width, Height));
 		if (mGui)
 		{
 			// Components draw their interface into one invisible window covering the screen.

@@ -234,6 +234,26 @@ static class SpriteRendererTest
 		Check(!perspective.pixelPerfect && perspective.pixelPerfectIncompatible,
 			"a perspective camera diagnoses pixel-perfect instead of switching to orthographic");
 
+		camera.orthographic = true;
+		camera.referenceWidth = 320; camera.referenceHeight = 180; camera.referencePixelsPerUnit = 100;
+		let exact = camera.GetCameraData(1600, 900);
+		Check(exact.letterbox && exact.referenceScale == 5 && Math.Abs(exact.aspect - 320.0f / 180.0f) < 1e-5f,
+			"a 1600x900 picture presents the 320x180 reference at a whole-number 5x");
+		let exactCorner = exact.projection.Project(.(1.6f, 0.9f, 0.1f));
+		Check(Math.Abs(exactCorner.x - 1) < 1e-5f && Math.Abs(exactCorner.y - 1) < 1e-5f,
+			"the reference box fills a picture that is an exact multiple of it");
+		let odd = camera.GetCameraData(1366, 768);
+		Check(odd.letterbox && odd.referenceScale == 4, "a non-multiple picture picks the largest whole-number scale");
+		let oddCorner = odd.projection.Project(.(1.6f, 0.9f, 0.1f));
+		Check(Math.Abs(oddCorner.x - 1280.0f / 1366.0f) < 1e-5f && Math.Abs(oddCorner.y - 720.0f / 768.0f) < 1e-5f,
+			"a texel is exactly 4 pixels either way, with letterbox bars around the reference box");
+		let tiny = camera.GetCameraData(300, 200);
+		Check(!tiny.letterbox && tiny.referenceScale == 0 && tiny.pixelPerfect,
+			"a picture smaller than the reference draws at normal resolution");
+		let noSize = camera.GetCameraData(16.0f / 9.0f);
+		Check(!noSize.letterbox && noSize.pixelPerfect && noSize.referenceWidth == 320,
+			"the aspect-only camera has no pixel size to letterbox");
+
 		CameraData pixel = .();
 		pixel.view = Matrix4.LookAt(.Zero, .(0, 0, 1), .(0, 1, 0));
 		pixel.pixelPerfect = true; pixel.referencePixelsPerUnit = 100;
