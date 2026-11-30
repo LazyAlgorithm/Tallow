@@ -1,0 +1,143 @@
+scene "Untitled"
+env skyZenith 0.16 0.36 0.72 1
+env skyHorizon 0.62 0.76 0.9 1
+env skyGround 0.28 0.27 0.26 1
+env ambientSky 0.42 0.5 0.62 1
+env ambientGround 0.22 0.2 0.18 1
+env fogColor 0.62 0.76 0.9 1
+env ambientIntensity 0.55
+env fogDensity 0.004
+env exposure 1
+env bloom 0
+env bloomThreshold 1
+env shadowDistance 120
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -10 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field fieldOfView 60
+field nearClip 0.1
+field farClip 1000
+field orthographic 1
+field orthographicSize 2.5
+field viewmodelLayer -1
+field viewmodelFieldOfView 55
+field viewmodelNearClip 0.01
+field viewmodelCastsShadows 0
+field occlusionCulling 0
+field renderMask 2
+field priority 0
+field viewport 0 0 1 1
+field clear 0
+field pixelPerfect 0
+field referenceWidth 320
+field referenceHeight 180
+field referencePixelsPerUnit 100
+object 2 parent 0 active 1 name "flat"
+transform -2.5 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field schemaVersion 1
+field texture "Sprites/flat.png"
+field region 0 0 0 0
+field sourceSize 0 0
+field color 1 1 1 1
+field material ""
+field flipX 0
+field flipY 0
+field pivot 0.5 0.5
+field size 2 2
+field pixelsPerUnit 100
+field sortingLayer 0
+field sortingOrder 0
+field pixelSnapping 0
+field alphaMode 1
+field cutoff 0.5
+field textureFilter 1
+field unlit 0
+field normalMap "Sprites/flat_n.png"
+field normalStrength 1
+object 3 parent 0 active 1 name "flat lamp"
+transform -1.8 -0.5 0 0 0 0 1 1 1 1
+component Tallow.Light2D enabled 1
+field type Point
+field color 1 0.75 0.45 1
+field intensity 0.8
+field range 2
+field height 0.4
+object 4 parent 0 active 1 name "sloped"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field schemaVersion 1
+field texture "Sprites/sloped.png"
+field region 0 0 0 0
+field sourceSize 0 0
+field color 1 1 1 1
+field material ""
+field flipX 0
+field flipY 0
+field pivot 0.5 0.5
+field size 2 2
+field pixelsPerUnit 100
+field sortingLayer 0
+field sortingOrder 0
+field pixelSnapping 0
+field alphaMode 1
+field cutoff 0.5
+field textureFilter 1
+field unlit 0
+field normalMap "Sprites/sloped_n.png"
+field normalStrength 1
+object 5 parent 0 active 1 name "sloped lamp"
+transform 0.7 -0.5 0 0 0 0 1 1 1 1
+component Tallow.Light2D enabled 1
+field type Point
+field color 1 0.75 0.45 1
+field intensity 0.8
+field range 2
+field height 0.4
+object 6 parent 0 active 1 name "detailed"
+transform 2.5 0 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field schemaVersion 1
+field texture "Sprites/detailed.png"
+field region 0 0 0 0
+field sourceSize 0 0
+field color 1 1 1 1
+field material ""
+field flipX 0
+field flipY 0
+field pivot 0.5 0.5
+field size 2 2
+field pixelsPerUnit 100
+field sortingLayer 0
+field sortingOrder 0
+field pixelSnapping 0
+field alphaMode 1
+field cutoff 0.5
+field textureFilter 1
+field unlit 0
+field normalMap "Sprites/detailed_n.png"
+field normalStrength 1
+object 7 parent 0 active 1 name "detailed lamp"
+transform 3.2 -0.5 0 0 0 0 1 1 1 1
+component Tallow.Light2D enabled 1
+field type Point
+field color 1 0.75 0.45 1
+field intensity 0.8
+field range 2
+field height 0.4
+object 8 parent 0 active 1 name "Ambient"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.Light2D enabled 1
+field type Global
+field color 0.55 0.65 1 1
+field intensity 0.3
+field range 5
+field height 1
+object 9 parent 0 active 1 name "Sun"
+transform 0 0 0 0.24667718 0.29261526 -0.07841287 0.92053145 1 1 1
+component Tallow.Light2D enabled 1
+field type Directional
+field color 1 1 1 1
+field intensity 0.7
+field range 5
+field height 1

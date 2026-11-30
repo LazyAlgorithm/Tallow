@@ -104,3 +104,49 @@ TallowLauncher --game --project "$PWD/tests/fixtures/2d-suite-baseline" --headle
   (`TEXTUREC_FILTERS_DATA_AS_COLOUR`).
 - Only Vulkan was rendered. Sprites are unlit until D8c, so the sprite green convention has no render yet: D8c must
   check it when sprites sample normal maps.
+
+## D8c: runtime lit sprites (2026-11-30)
+
+### Behaviour
+
+- `Light2D` (managed handle included): `type` Global, Directional or Point; `color`, `intensity`, and for point lights
+  `range` and `height`. Global lights add together. A directional light travels along its object's forward axis. A point
+  light fades as `(1 - (d/r)^2)^2`; `height` lifts it off the sprite for the direction only. A light behind the
+  sprite's plane gives nothing.
+- `SpriteRenderer` with `unlit` off is lit by `Light2D` only. `normalMap` and `normalStrength` are optional; without
+  them the material's normal map is used (strengths multiplied), and without either the sprite is flat. Rotation, flip
+  and scale carry the normal frame.
+- A view uses up to 16 directional and point lights: directional by ID, then in-frustum point lights nearest the camera.
+  Extra lights are dropped with one warning.
+- Unlit sprites keep their shader and batching. The editor picks `normalMap` as an image asset.
+- The export build treats a picture used as a scene or prefab sprite's `normalMap` as a normal map.
+
+### Checks (Linux x64, Vulkan, RTX 3070)
+
+```
+BeefBuild -workspace="$PWD" -config=Debug -platform=Linux64 -verbosity=minimal          # PASS
+BeefBuild -workspace="$PWD/Player" -config=Debug -platform=Linux64 -verbosity=minimal   # PASS
+dotnet build Managed/Tallow.API/Tallow.API.csproj --no-restore --verbosity quiet        # 0 warnings, 0 errors
+TallowLauncher --render2d-test                         # D4 gates and D8c sprite-light RESULT PASS
+TallowLauncher --sprite-light-test "$PWD/tests/fixtures/2d-lit-sprites"
+                                                       # D8c sprite-render RESULT PASS; exit 0
+TallowLauncher --image2d-test                          # all D6/D7/D8a gates PASS; exit 0
+TallowLauncher --normalmap-render-test out.png         # D8b normal-render RESULT PASS; exit 0
+python3 docs/2d-suite/evidence/d8/metadata-gate.py     # D8b metadata RESULT PASS (now with a sprite-only map)
+TallowLauncher --game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --frames 9000
+                                                       # D1 RESULT PASS y=0.4800; exit 0
+TallowLauncher --game --project <copy of 2d-lit-sprites> --headless --frames 120       # exit 0, no warnings
+```
+
+- The render gate checks red and green handedness (also flipped and turned sprites), a point light, strength 0, a
+  DirectX map reading upside down, no lights, GPU against `SpriteLighting.Shade`, and that 2D lights leave an unlit
+  sprite and a mesh unchanged byte for byte. Sprite normals read red and green correctly (unlike meshes, see above).
+- Captures `flat`, `sloped`, `detailed` and `all` are in `tests/fixtures/2d-lit-sprites/captures` (re-record with
+  `--sprite-light-record`; `--sprite-light-captures <folder>` writes the current ones).
+
+### Limits
+
+- No shadows, specular or 3D lights on sprites. A lit sprite with no `Light2D` is black.
+- Lit sprites with different normal maps, strengths or orientations do not share a batch.
+- DirectX maps are not converted. Captures were recorded and compared on Vulkan only; other backends compile.
+- No editor lit preview or light authoring beyond the inspector and gizmos (D8d).

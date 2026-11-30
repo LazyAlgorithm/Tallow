@@ -6,7 +6,8 @@ namespace Tallow;
 /// clamped into a different sprite.
 enum SpriteRendererError
 {
-	None, UnsupportedSchema, InvalidRegion, InvalidPivot, InvalidSize, InvalidPixelsPerUnit, InvalidColor, InvalidCutoff
+	None, UnsupportedSchema, InvalidRegion, InvalidPivot, InvalidSize, InvalidPixelsPerUnit, InvalidColor, InvalidCutoff,
+	InvalidNormalStrength
 }
 
 /// How a sprite's picture is sampled. Inherit keeps the picture's own .import options; Point takes each texel as it
@@ -80,8 +81,14 @@ struct SpriteRendererData
 	public float cutoff = 0.5f;
 	/// The picture's sampling, or the .import options' own.
 	public SpriteFilter textureFilter = .Inherit;
-	/// Drawn in its own colour with no lighting. Off is reserved for the lit sprite material (D8).
+	/// Drawn in its own colour with no lighting. Off lights it with the scene's Light 2D components (black with none).
 	public bool unlit = true;
+	/// A lit sprite's tangent-space normal map (OpenGL convention), over the same region as the picture. Empty: the
+	/// material's Normal Map, else flat. Unlit ignores it.
+	public SharedString normalMap = default;
+	/// How strong the normal map's bumps are; it multiplies a material's own strength.
+	[Range(0, 4)]
+	public float normalStrength = 1.0f;
 
 	public this() { }
 }
@@ -171,6 +178,8 @@ static class SpriteRenderer2D
 			return .InvalidColor;
 		if (!data.cutoff.IsFinite)
 			return .InvalidCutoff;
+		if (!Nonnegative(data.normalStrength))
+			return .InvalidNormalStrength;
 		return .None;
 	}
 

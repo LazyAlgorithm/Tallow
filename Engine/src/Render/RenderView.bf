@@ -1297,7 +1297,7 @@ class RenderView
 	}
 
 	/// 2D sprites, in a view of their own after mesh transparency and before the viewmodel: sorted by layer, order,
-	/// depth and ID, batched and drawn unlit (SpriteRenderPass.bf).
+	/// depth and ID, batched and drawn unlit or with the 2D lights (SpriteRenderPass.bf).
 	void DrawSprites(Scene scene, CameraData camera, Frustum frustum)
 	{
 		if (!SpritePass.Gather(scene, camera, frustum, this))

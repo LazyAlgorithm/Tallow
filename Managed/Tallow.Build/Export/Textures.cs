@@ -6,7 +6,8 @@ namespace Tallow.ManagedBuild.Export;
 /// Compresses a game's pictures for the graphics card (tallowengine.com/docs/textures): each becomes
 /// <c>&lt;picture&gt;.ktx</c> beside it, BC1 (opaque) or BC3 (with transparency) with all its mip levels, made with
 /// bgfx's texturec. The engine uses the .ktx in place of the picture; the picture stays for code that reads its pixels.
-/// What a picture holds is decided as the engine decides it: the material slot naming it, else <c>textureKind</c> in its
+/// What a picture holds is decided as the engine decides it: the material slot (or a Sprite Renderer's Normal Map)
+/// naming it, else <c>textureKind</c> in its
 /// <c>.import</c>, else its name containing "normal". Normal maps are left alone (block compression and its mip levels
 /// would bend their directions); data is compressed with <c>--linear</c> (which the bundled texturec does not apply to
 /// its mip levels: those are still averaged as colour).
@@ -49,7 +50,25 @@ internal static class Textures
         return false;
     }
 
-    /// <summary>Pictures the project's materials name as normal maps, and as data (metal / roughness, occlusion).</summary>
+    /// <summary>Adds the pictures that Sprite Renderers in scenes and prefabs name as their Normal Map.</summary>
+    static void SpriteNormalMaps(string folder, HashSet<string> normal)
+    {
+        foreach (string file in new[] { "*.tscene", "*.tprefab" }.SelectMany(pattern => Directory.EnumerateFiles(folder, pattern, SearchOption.AllDirectories)))
+        {
+            bool sprite = false;
+            foreach (string line in ExportUtil.ReadText(file).Split('\n'))
+            {
+                string trimmed = line.Trim();
+                if (trimmed.StartsWith("component ", StringComparison.Ordinal))
+                    sprite = trimmed.StartsWith("component Tallow.SpriteRenderer ", StringComparison.Ordinal);
+                else if (sprite && trimmed.StartsWith("field normalMap \"", StringComparison.Ordinal))
+                    normal.Add(trimmed["field normalMap ".Length..].Trim('"').Replace('\\', '/'));
+            }
+        }
+    }
+
+    /// <summary>Pictures the project's materials (and sprites) name as normal maps, and as data (metal / roughness,
+    /// occlusion).</summary>
     static (HashSet<string> Normal, HashSet<string> Data) KindsFromMaterials(string folder)
     {
         var normal = new HashSet<string>(StringComparer.Ordinal);
@@ -73,6 +92,7 @@ internal static class Textures
                     data.Add(value);
             }
         }
+        SpriteNormalMaps(folder, normal);
         return (normal, data);
     }
 
@@ -111,7 +131,7 @@ internal static class Textures
         string kind = slot ?? declared ??
             (Path.GetFileName(relative).Contains("normal", StringComparison.OrdinalIgnoreCase) ? "normal" : "color");
         if (slot != null && declared != null && slot != declared)
-            notes?.Add($"{relative}: a material uses it as {slot} but its .import says textureKind = {declared} (the material wins)");
+            notes?.Add($"{relative}: a material or sprite uses it as {slot} but its .import says textureKind = {declared} (the slot wins)");
         if (kind == "normal" && normalY == "directx")
             notes?.Add($"{relative}: normalY = directx but the renderer reads normal maps as OpenGL, so its up and down are swapped (flip its green channel)");
         return kind;

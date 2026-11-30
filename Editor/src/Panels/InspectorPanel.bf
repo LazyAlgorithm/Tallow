@@ -1207,7 +1207,7 @@ extension EditorApp
 	static StringView ComponentCategory(StringView fullName, StringView name)
 	{
 		if (!fullName.StartsWith("Tallow.")) return "Scripts";
-		if (name == "Camera" || name == "Light" || name == "MeshRenderer" || name == "WorldText" || name == "Decal" || name == "LODGroup" || name == "ReflectionProbe" || name == "LightProbeVolume" || name == "FogVolume" || name == "SpriteRenderer") return "Rendering";
+		if (name == "Camera" || name == "Light" || name == "MeshRenderer" || name == "WorldText" || name == "Decal" || name == "LODGroup" || name == "ReflectionProbe" || name == "LightProbeVolume" || name == "FogVolume" || name == "SpriteRenderer" || name == "Light2D") return "Rendering";
 		if (name == "Rigidbody" || name == "Rigidbody2D" || name == "SoftBody" || name == "Rope" || name.EndsWith("Collider") || name == "Collider2D" || name == "Joint2D" || name == "CharacterController" || name == "Ragdoll" || name == "Vehicle" || name == "Water" || name == "Floater") return "Physics";
 		if (name == "SkinnedMeshRenderer" || name == "Animator" || name == "SequencePlayer") return "Animation";
 		if (name == "UIDocument") return "UI";
@@ -1222,7 +1222,7 @@ extension EditorApp
 	static char8* ComponentIcon(StringView typeName)
 	{
 		if (typeName == "Camera") return Icons.Camera;
-		if (typeName == "Light") return Icons.Light;
+		if (typeName == "Light" || typeName == "Light2D") return Icons.Light;
 		if (typeName == "MeshRenderer") return Icons.Cube;
 		if (typeName == "WorldText") return Icons.Text;
 		if (typeName == "SkinnedMeshRenderer" || typeName == "Animator") return Icons.Character;
@@ -1454,7 +1454,7 @@ extension EditorApp
 	bool AcceptAssetKind(StringView path, StringView kind)
 	{
 		if (kind == "mesh" || kind == "model") return IsModelFile(path);
-		if (kind == "texture") return IsImageFile(path);
+		if (kind == "texture" || kind == "normalMap") return IsImageFile(path);
 		if (kind == "skybox") return Skybox.IsSkyboxFile(path) || Skybox.IsSkyboxAsset(path);
 		if (kind == "bakedData") return HasExtension(path, ".tnav");
 		if (kind == "audioClip") return IsAudioFile(path);
@@ -1546,7 +1546,7 @@ extension EditorApp
 	/// A text field's editor: an asset picker for fields named like asset paths, otherwise a text box.
 	bool DrawStringField(String text, StringView name, bool multiline = false)
 	{
-		if (name == "mesh" || name == "model" || name == "texture" || name == "document" || name == "prefab" || name == "tree" || name == "controller" || name == "material" || name == "interiorMaterial" || name == "scene" || name == "shader" || name == "bakedData" || name == "audioClip" || name == "dialogue" || name == "sequence" || name == "font" || name.EndsWith("Prefab"))
+		if (name == "mesh" || name == "model" || name == "texture" || name == "normalMap" || name == "document" || name == "prefab" || name == "tree" || name == "controller" || name == "material" || name == "interiorMaterial" || name == "scene" || name == "shader" || name == "bakedData" || name == "audioClip" || name == "dialogue" || name == "sequence" || name == "font" || name.EndsWith("Prefab"))
 			return DrawAssetPicker(text, name);
 		if (multiline)
 			return ImGui.InputTextMultiline("##v", text, .(0, 72));

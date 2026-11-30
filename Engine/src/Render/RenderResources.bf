@@ -49,6 +49,9 @@ static class RenderResources
 	public static bgfx.ProgramHandle LineProgram;
 	/// The sprite pass (D4b): an unlit quad with per-vertex atlas UV and tint (SpriteRenderPass.bf).
 	public static bgfx.ProgramHandle SpriteProgram;
+	/// A lit sprite: the view's 2D lights and an optional normal map (Light2D.bf).
+	public static bgfx.ProgramHandle SpriteLitProgram;
+	public static bgfx.UniformHandle uSpriteTangent, uSpriteBitangent, uSpriteNormal, uLight2dAmbient, uLight2dPosition, uLight2dColor;
 	// Decals (tallowengine.com/docs/decals).
 	public static bgfx.ProgramHandle DecalProgram;
 	public static bgfx.UniformHandle uDecalBox, uDecalInverse, uDecalColor, uDecalAxis, uDecalParams;
@@ -202,6 +205,13 @@ static class RenderResources
 		uGradeFilter = bgfx.create_uniform("u_gradeFilter", .Vec4, 1);
 		LineProgram = Gfx.LoadProgram("vs_debug", "fs_debug");
 		SpriteProgram = Gfx.LoadProgram("vs_sprite", "fs_sprite");
+		SpriteLitProgram = Gfx.LoadProgram("vs_sprite_lit", "fs_sprite_lit");
+		uSpriteTangent = bgfx.create_uniform("u_spriteTangent", .Vec4, 1);
+		uSpriteBitangent = bgfx.create_uniform("u_spriteBitangent", .Vec4, 1);
+		uSpriteNormal = bgfx.create_uniform("u_spriteNormal", .Vec4, 1);
+		uLight2dAmbient = bgfx.create_uniform("u_light2dAmbient", .Vec4, 1);
+		uLight2dPosition = bgfx.create_uniform("u_light2dPosition", .Vec4, SpriteLighting.MaxLights);
+		uLight2dColor = bgfx.create_uniform("u_light2dColor", .Vec4, SpriteLighting.MaxLights);
 		DecalProgram = Gfx.LoadProgram("vs_decal", "fs_decal");
 		uDecalBox = bgfx.create_uniform("u_decalBox", .Mat4, 1);
 		uDecalInverse = bgfx.create_uniform("u_decalInverse", .Mat4, 1);

@@ -415,6 +415,21 @@ class Application
 				return code != 0 ? code : test.Result;
 			}
 		}
+		if (HasArg("--sprite-light-test"))
+		{
+			if (!(this is SpriteLightRenderApp))
+			{
+				GetArg("--sprite-light-test", SpriteLightRenderApp.ProjectFolder);
+				GetArg("--sprite-light-captures", SpriteLightRenderApp.CaptureFolder);
+				SpriteLightRenderApp.Record = HasArg("--sprite-light-record");
+				let test = scope SpriteLightRenderApp();
+				let code = test.Run(args);
+				return code != 0 ? code : test.Result;
+			}
+		}
+		let spriteSample = scope String();
+		if (GetArg("--sprite-light-sample", spriteSample))
+			return SpriteLightSample.Write(spriteSample);
 		// The vector cost measurements (D7d): the CPU part needs no window, `gpu` draws the exported textures in one.
 		let vectorBench = scope String();
 		if (HasArg("--image2d-vector-bench"))

@@ -1163,6 +1163,40 @@ public readonly partial record struct Light
 }
 
 /// <summary>
+/// A light for lit sprites (a Sprite Renderer with Unlit off). It does not light meshes, and the 3D Light does not
+/// light sprites. A view uses up to 16 directional and point lights; global lights are added
+/// together and have no limit.
+/// </summary>
+[NativeComponent("Tallow.Light2D")]
+public readonly partial record struct Light2D(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.Light2D");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    /// <summary>
+    /// Global (everywhere, from no direction), directional (from the way the object's forward axis points) or point.
+    /// </summary>
+    public Light2DType Type { get => Data.GetEnum<Light2DType>("type"); set => Data.Set("type", value); }
+    /// <summary>
+    /// The light's colour.
+    /// </summary>
+    public Color Color { get => Data.GetColor("color"); set => Data.Set("color", value); }
+    /// <summary>
+    /// How bright the light is: at 1 a white global light shows a sprite in its own colour.
+    /// </summary>
+    public float Intensity { get => Data.GetFloat("intensity"); set => Data.Set("intensity", value); }
+    /// <summary>
+    /// How far a point light reaches, in metres.
+    /// </summary>
+    public float Range { get => Data.GetFloat("range"); set => Data.Set("range", value); }
+    /// <summary>
+    /// How far in front of each sprite a point light is taken to be when shading its normals, in metres, so that a
+    /// light placed in the sprites' own plane still lights them. It does not change how far the light reaches.
+    /// </summary>
+    public float Height { get => Data.GetFloat("height"); set => Data.Set("height", value); }
+}
+
+/// <summary>
 /// A box of closer-together light probes for the light baker (tallowengine.com/docs/baked-lighting): where light changes over a
 /// short way (a room, a doorway, under a roof, round a lamp) the scene's grid of probes is too coarse. Things whose
 /// middle is in the box take their ambient light from its probes, fading into the scene's grid over blendDistance
@@ -2463,9 +2497,18 @@ public readonly partial record struct SpriteRenderer(GameObject GameObject) : IC
     /// </summary>
     public SpriteFilter TextureFilter { get => Data.GetEnum<SpriteFilter>("textureFilter"); set => Data.Set("textureFilter", value); }
     /// <summary>
-    /// Drawn in its own colour with no lighting. Off is reserved for the lit sprite material (D8).
+    /// Drawn in its own colour with no lighting. Off lights it with the scene's Light 2D components (black with none).
     /// </summary>
     public bool Unlit { get => Data.GetBool("unlit"); set => Data.Set("unlit", value); }
+    /// <summary>
+    /// A lit sprite's tangent-space normal map (OpenGL convention), over the same region as the picture. Empty: the
+    /// material's Normal Map, else flat. Unlit ignores it.
+    /// </summary>
+    public string NormalMap { get => Data.GetString("normalMap"); set => Data.Set("normalMap", value); }
+    /// <summary>
+    /// How strong the normal map's bumps are; it multiplies a material's own strength.
+    /// </summary>
+    public float NormalStrength { get => Data.GetFloat("normalStrength"); set => Data.Set("normalStrength", value); }
 }
 
 /// <summary>
@@ -3329,6 +3372,25 @@ public enum LODGroupSource
 }
 
 /// <summary>
+/// What kind of 2D light a Light 2D is.
+/// </summary>
+public enum Light2DType
+{
+    /// <summary>
+    /// The same light on every lit sprite, whatever way it faces: the 2D ambient light.
+    /// </summary>
+    Global = 0,
+    /// <summary>
+    /// From one direction everywhere: the way the object's forward axis points.
+    /// </summary>
+    Directional = 1,
+    /// <summary>
+    /// From the object's position, fading to nothing at Range.
+    /// </summary>
+    Point = 2,
+}
+
+/// <summary>
 /// Which way a line's or trail's ribbon faces.
 /// </summary>
 public enum LineAlignment
@@ -3780,6 +3842,7 @@ internal static partial class NativeComponentTypes
         Known[typeof(HandPose)] = ("Tallow.HandPose", o => new HandPose(o));
         Known[typeof(Joint2D)] = ("Tallow.Joint2D", o => new Joint2D(o));
         Known[typeof(LODGroup)] = ("Tallow.LODGroup", o => new LODGroup(o));
+        Known[typeof(Light2D)] = ("Tallow.Light2D", o => new Light2D(o));
         Known[typeof(LightProbeVolume)] = ("Tallow.LightProbeVolume", o => new LightProbeVolume(o));
         Known[typeof(LimbIK)] = ("Tallow.LimbIK", o => new LimbIK(o));
         Known[typeof(LineRenderer)] = ("Tallow.LineRenderer", o => new LineRenderer(o));

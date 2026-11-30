@@ -1,0 +1,5 @@
+name = LitSprites2D
+startScene = Scenes/Lit.tscene
+windowWidth = 960
+windowHeight = 540
+csharpRuntime = jit

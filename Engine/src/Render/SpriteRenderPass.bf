@@ -38,12 +38,19 @@ struct SpriteDraw
 	public uint32 sampler;
 	/// Render-only offset that puts the pivot on the camera's reference pixel grid.
 	public Vector3 snap;
+	/// Lit by the 2D lights; the rest below counts only then.
+	public bool lit;
+	/// The normal map, or invalid for a flat sprite.
+	public bgfx.TextureHandle normalMap;
+	public float normalStrength;
+	public SpriteFrame frame;
 }
 
 /// The sprite pass (D4b): every SpriteRenderer in a camera's view, sorted by layer, order, depth and ID, batched by
 /// adjacent compatible draws and drawn in the camera's own bgfx view after mesh transparency and before the
-/// viewmodel. Sprites are unlit quads: the vertex already holds the world position and atlas UV, so a run of sprites
-/// sharing a texture, alpha mode and sampler is one draw.
+/// viewmodel. The vertex already holds the world position and atlas UV, so a run of unlit sprites sharing a texture,
+/// alpha mode and sampler is one draw. Lit sprites (Unlit off, D8c) use their own program with the view's 2D lights
+/// (Light2D.bf); a run of them also shares a normal map, strength and frame.
 ///
 /// Invalid settings are not drawn (they stay in the entity for repair). Sprite depth tests against the opaque scene
 /// but writes none, except Opaque mode, which writes depth.
@@ -60,6 +67,10 @@ static class SpritePass
 		public SpriteAlphaMode alphaMode;
 		public float cutoff;
 		public uint32 sampler;
+		public bool lit;
+		public bgfx.TextureHandle normalMap;
+		public float normalStrength;
+		public SpriteFrame frame;
 	}
 
 	static List<SpriteDraw> sItems = new .() ~ delete _;
@@ -71,6 +82,16 @@ static class SpritePass
 	static bgfx.DynamicVertexBufferHandle sBuffer = .() { idx = uint16.MaxValue };
 	static int32 sBufferCount;
 
+	// The last Gather's 2D lights; empty when it gathered no lit sprite.
+	static SpriteLightSet sLights;
+	static bool sLightsDropped;
+
+	/// The 2D lights the last Gather's lit sprites are drawn with.
+	public static SpriteLightSet Lights => sLights;
+	/// Whether a batch of the last Gather is drawn lit.
+	public static bool BatchLit(int32 index) => sBatches[index].lit;
+	/// The frame a lit batch of the last Gather is shaded in.
+	public static SpriteFrame BatchFrame(int32 index) => sBatches[index].frame;
 	/// Sprites gathered by the last Gather.
 	public static int32 GatheredCount => (int32)sItems.Count;
 	/// Batches the last Gather made.
@@ -146,6 +167,7 @@ static class SpritePass
 		sItems.Clear();
 		sBatches.Clear();
 		sVertices.Clear();
+		sLights = default;
 		// A Meshes-only camera draws none of the scene's sprites.
 		if (!camera.SeesSprites)
 			return false;
@@ -196,6 +218,26 @@ static class SpritePass
 			}
 			else
 				sSnapWarned.Remove(gameObject.Id);
+			item.lit = !data.unlit;
+			item.normalMap = .() { idx = uint16.MaxValue };
+			item.normalStrength = 0;
+			item.frame = default;
+			if (item.lit)
+			{
+				item.frame = SpriteLighting.Frame(data, item.world, camera, center);
+				let normalPath = scope String();
+				SpriteLighting.NormalMapOf(data, normalPath, let strength);
+				if (!normalPath.IsEmpty)
+				{
+					let map = Assets.GetTexture(normalPath, .Normal);
+					// A map that could not be loaded comes back white, which is no direction: the sprite stays flat.
+					if (map.idx != Gfx.WhiteTexture.idx)
+					{
+						item.normalMap = map;
+						item.normalStrength = strength;
+					}
+				}
+			}
 			item.key = .()
 			{
 				layer = data.sortingLayer,
@@ -212,6 +254,16 @@ static class SpritePass
 		sItems.Sort(scope (a, b) => a.key.Compare(b.key));
 		for (let item in sItems)
 			AddQuad(item);
+		bool anyLit = false;
+		for (let batch in sBatches)
+			anyLit |= batch.lit;
+		if (anyLit)
+		{
+			SpriteLighting.Gather(scene, camera, frustum, view, ref sLights);
+			if (sLights.dropped > 0 && !sLightsDropped)
+				Log.Warning(scope $"A view has more than {SpriteLighting.MaxLights} directional and point 2D lights in reach; the farthest point lights are left out.");
+			sLightsDropped = sLights.dropped > 0;
+		}
 		return true;
 	}
 
@@ -240,7 +292,8 @@ static class SpritePass
 		if (sBatches.Count > 0)
 		{
 			let last = sBatches[sBatches.Count - 1];
-			if (last.texture.idx == item.texture.idx && last.alphaMode == item.alphaMode && last.sampler == item.sampler && last.cutoff == cutoff)
+			if (last.texture.idx == item.texture.idx && last.alphaMode == item.alphaMode && last.sampler == item.sampler && last.cutoff == cutoff &&
+				last.lit == item.lit && (!item.lit || (last.normalMap.idx == item.normalMap.idx && last.normalStrength == item.normalStrength && last.frame == item.frame)))
 			{
 				var grown = last;
 				grown.count += 6;
@@ -248,7 +301,8 @@ static class SpritePass
 				return;
 			}
 		}
-		sBatches.Add(.() { start = start, count = 6, texture = item.texture, alphaMode = item.alphaMode, cutoff = cutoff, sampler = item.sampler });
+		sBatches.Add(.() { start = start, count = 6, texture = item.texture, alphaMode = item.alphaMode, cutoff = cutoff, sampler = item.sampler,
+			lit = item.lit, normalMap = item.normalMap, normalStrength = item.normalStrength, frame = item.frame });
 	}
 
 	/// Draws the gathered sprites in a prepared view, one draw per batch.
@@ -273,9 +327,38 @@ static class SpritePass
 			bgfx.set_texture(0, RenderResources.sAlbedo, batch.texture, batch.sampler);
 			Vector4 surface = .(batch.cutoff, 0, 0, 0);
 			bgfx.set_uniform(RenderResources.uSurface, &surface, 1);
+			if (batch.lit)
+				SetLighting(batch);
 			bgfx.set_state(StateFor(batch.alphaMode), 0);
-			bgfx.submit(view, RenderResources.SpriteProgram, 0, 0xff);
+			bgfx.submit(view, batch.lit ? RenderResources.SpriteLitProgram : RenderResources.SpriteProgram, 0, 0xff);
 		}
+	}
+
+	/// A lit batch's normal map, frame and the view's lights.
+	static void SetLighting(SpriteBatch batch)
+	{
+		let mapped = batch.normalMap.Valid;
+		bgfx.set_texture(1, RenderResources.sNormalMap, mapped ? batch.normalMap : Gfx.WhiteTexture, batch.sampler);
+		let t = batch.frame.tangent;
+		let b = batch.frame.bitangent;
+		let n = batch.frame.normal;
+		Vector4 tangent = .(t.x, t.y, t.z, batch.normalStrength);
+		Vector4 bitangent = .(b.x, b.y, b.z, mapped ? 1 : 0);
+		Vector4 normal = .(n.x, n.y, n.z, 0);
+		Vector4 ambient = .(sLights.ambient.x, sLights.ambient.y, sLights.ambient.z, sLights.count);
+		Vector4[SpriteLighting.MaxLights] positions = default;
+		Vector4[SpriteLighting.MaxLights] colors = default;
+		for (int i < sLights.count)
+		{
+			positions[i] = sLights.lights[i].position;
+			colors[i] = sLights.lights[i].color;
+		}
+		bgfx.set_uniform(RenderResources.uSpriteTangent, &tangent, 1);
+		bgfx.set_uniform(RenderResources.uSpriteBitangent, &bitangent, 1);
+		bgfx.set_uniform(RenderResources.uSpriteNormal, &normal, 1);
+		bgfx.set_uniform(RenderResources.uLight2dAmbient, &ambient, 1);
+		bgfx.set_uniform(RenderResources.uLight2dPosition, &positions, SpriteLighting.MaxLights);
+		bgfx.set_uniform(RenderResources.uLight2dColor, &colors, SpriteLighting.MaxLights);
 	}
 
 	/// Releases the pass's vertex buffer (the device is going away).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """D8b gate: export a throwaway copy of the 3D baseline project with extra textures and check, in the packaged files,
-that each picture's material slot and .import decide its compression and the kind of its cooked mip levels.
+that each picture's material slot (or sprite Normal Map) and .import decide its compression and the kind of its cooked mip levels.
 
 Needs a built Debug Tallow.Build and Debug TallowPlayer, with the .NET SDK of docs/2d-suite/baseline.md on PATH:
     python3 docs/2d-suite/evidence/d8/metadata-gate.py
@@ -20,7 +20,7 @@ COLOR, DATA, NORMAL = 0, 1, 2
 # compressed data picture's smaller levels are averaged as colour. Clear this when texturec is fixed.
 TEXTUREC_FILTERS_DATA_AS_COLOUR = True
 
-# name: (material slot or None, .import text, expected compression or None, expected cooked kind or None)
+# name: (material slot, "sprite" (a scene's Sprite Renderer Normal Map, D8c) or None, .import text, expected compression or None, expected cooked kind or None)
 PICTURES = {
     "albedo": ("texture", "", "color", COLOR),
     "rough": ("metallicRoughnessMap", "", "data", DATA),
@@ -32,10 +32,11 @@ PICTURES = {
     "conflict": ("normalMap", "textureKind = color\n", None, NORMAL),
     "rock_normal": (None, "", None, None),
     "loose": (None, "textureKind = normal\n", None, None),
+    "bevel_n": ("sprite", "", None, None),
 }
 NOTES = [
     "Textures/directx.png: normalY = directx",
-    "Textures/conflict.png: a material uses it as normal but its .import says textureKind = color",
+    "Textures/conflict.png: a material or sprite uses it as normal but its .import says textureKind = color",
 ]
 
 failures = []
@@ -93,7 +94,11 @@ def main():
             (textures / f"{name}.png").write_bytes(picture)
             if settings:
                 (textures / f"{name}.png.import").write_text(settings)
-            if slot:
+            if slot == "sprite":
+                (project / f"src/{name}.tscene").write_text(
+                    'scene "sprite"\nobject 1 parent 0 active 1 name "sprite"\ntransform 0 0 0 0 0 0 1 1 1 1\n'
+                    f'component Tallow.SpriteRenderer enabled 1\nfield unlit 0\nfield normalMap "Textures/{name}.png"\n')
+            elif slot:
                 (project / f"src/{name}.tmat").write_text(f'{slot} "Textures/{name}.png"\n')
 
         output = Path(temp) / "game"

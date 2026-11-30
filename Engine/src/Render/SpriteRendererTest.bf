@@ -399,6 +399,6 @@ static class SpriteRendererTest
 		Console.WriteLine(scope $"D4c camera-render RESULT {(sFailed == camerasBefore ? "PASS" : "FAIL")}");
 		let compositionBefore = sFailed; Composition();
 		Console.WriteLine(scope $"D4c3 camera-composition RESULT {(sFailed == compositionBefore ? "PASS" : "FAIL")}");
-		return sFailed;
+		return sFailed + SpriteLightTest.Run();
 	}
 }

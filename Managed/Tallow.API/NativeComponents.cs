@@ -635,3 +635,9 @@ public readonly partial record struct SpriteRenderer
     /// <summary>The sprite's transform: its position, rotation and scale.</summary>
     public Transform Transform => GameObject.Transform;
 }
+
+public readonly partial record struct Light2D
+{
+    /// <summary>The light's transform: a point light shines from its position, a directional one along its forward.</summary>
+    public Transform Transform => GameObject.Transform;
+}

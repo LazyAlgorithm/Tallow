@@ -935,6 +935,16 @@ class Material
 		return material;
 	}
 
+	/// As Load, for a caller that asks every frame: a material neither loaded nor on disk is null with no warning.
+	public static Material FindOrLoad(StringView materialPath)
+	{
+		if (materialPath.IsEmpty)
+			return null;
+		if (sCache.TryGetValueAlt(materialPath, let cached))
+			return cached;
+		return Assets.FileExists(materialPath) ? Load(materialPath) : null;
+	}
+
 	/// Registers a material made in code under a project path, as if it had been loaded from there.
 	///
 	/// A game that makes unbounded names (one per spawned object) does not fill memory: past 256 of them, those no
