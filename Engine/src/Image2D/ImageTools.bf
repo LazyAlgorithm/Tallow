@@ -370,14 +370,24 @@ extension ImageDocument
 
 	void Stroke(ImageLayer layer, Span<ImagePoint> points, ImageBrush brush, uint8[4] color, ImagePaintOp op)
 	{
-		if (points.Length == 0 || brush.radius <= 0 || brush.opacity <= 0) return;
+		let coverage = scope List<float>();
+		if (StrokeCoverage(points, brush, let rect, coverage))
+			ApplyCoverage(layer, rect, coverage, color, op);
+	}
+
+	/// The canvas rectangle a stroke covers and its coverage (maximum over dabs, including `brush.opacity`); false when
+	/// the stroke paints nothing. Shared by the colour tools and the normal-map brushes.
+	bool StrokeCoverage(Span<ImagePoint> points, ImageBrush brush, out ImageRect rect, List<float> coverage)
+	{
+		rect = default;
+		if (points.Length == 0 || brush.radius <= 0 || brush.opacity <= 0) return false;
 		float minX = points[0].x, minY = points[0].y, maxX = minX, maxY = minY;
 		for (let p in points) { minX = Math.Min(minX, p.x); minY = Math.Min(minY, p.y); maxX = Math.Max(maxX, p.x); maxY = Math.Max(maxY, p.y); }
 		let pad = brush.radius + 1;
-		let rect = Cover(minX - pad, minY - pad, maxX + pad, maxY + pad).Intersect(CanvasRect);
-		if (rect.IsEmpty) return;
-		let coverage = scope List<float>();
+		rect = Cover(minX - pad, minY - pad, maxX + pad, maxY + pad).Intersect(CanvasRect);
+		if (rect.IsEmpty) return false;
 		coverage.Count = rect.width * rect.height;
+		Internal.MemSet(coverage.Ptr, 0, coverage.Count * sizeof(float));
 		let dabs = scope List<ImagePoint>();
 		dabs.Add(points[0]);
 		let step = Math.Max(0.5f, brush.radius * brush.spacing);
@@ -404,7 +414,7 @@ extension ImageDocument
 					if (c > coverage[at]) coverage[at] = c;
 				}
 		}
-		ApplyCoverage(layer, rect, coverage, color, op);
+		return true;
 	}
 
 	/// A straight antialiased line `lineWidth` wide with round caps.

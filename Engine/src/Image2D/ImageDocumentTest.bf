@@ -392,7 +392,7 @@ static class ImageDocumentTest
 		Directory.CreateDirectory(sDir).IgnoreError();
 		Compositing(); UndoRedo(); SaveReopen(); Preflight(); InterruptedSave(); Import();
 		ReferenceCanvas();
-		let toolFailures = ImageToolsTest.Run(sDir) + ImageExportTest.Run(sDir) + ImageEditorTest.Run(sDir) + VectorDrawingTest.Run(sDir) + VectorRasterTest.Run(sDir) + ImageVectorEditorTest.Run(sDir);
+		let toolFailures = ImageToolsTest.Run(sDir) + ImageExportTest.Run(sDir) + ImageEditorTest.Run(sDir) + VectorDrawingTest.Run(sDir) + VectorRasterTest.Run(sDir) + ImageVectorEditorTest.Run(sDir) + NormalMapTest.Run(sDir);
 		for (let entry in Directory.EnumerateFiles(sDir)) File.Delete(entry.GetFilePath(.. scope .())).IgnoreError();
 		Directory.Delete(sDir).IgnoreError();
 		Console.WriteLine(scope $"D6a image-document RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
