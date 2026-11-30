@@ -52,7 +52,7 @@
 - Planar physics — `Engine/src/Physics/PhysicsWorld2D.bf` defines the typed XY/scalar-angle world and provider contract. `Backends/Rapier/Rapier2DPhysicsBackend.bf` and `native/tallow_physics2d.cpp` implement the optional Linux x64 Rapier2D provider. Scene owns it from play/load through stop/unload and steps it in Tick.Physics. `PhysicsContacts2D.bf` reconciles ordered solver/refresh events and endpoint contacts into transient pair/transition entities in the scene's existing Flecs world, without gameplay dispatch or serialized backend IDs. Capture runs once per successful fixed step; the pending pose coordinator must place it after the last follower refresh. Contact publication validates complete provider buffers and aggregate impulses before changing ECS state; failures retain the last valid tick and expose a typed LastError in Scene diagnostics. See [validation coverage](docs/2d-suite/evidence/d3b/contact-validation.md). Build with `tools/build_rapier2d.py`; see [integration and limits](docs/2d-suite/physics-world-integration.md). ECS body authoring, pose ownership and managed callbacks remain D3b/c work.
 - Physics components and managed queries — `Engine/src/Physics/Rigidbody.bf`, `Engine/src/Physics/Colliders.bf`, `Engine/src/Physics/CharacterController.bf`, `Managed/Tallow.API/PhysicsComponents.cs`, `Managed/Tallow.API/PhysicsQueries.cs`, `Engine/src/Scripting/CSharpPhysicsQueriesApi.bf`.
 - Planar body identities — `PhysicsBodies2D.bf` binds borrowed provider bodies to runtime `PhysicsBodyBinding2D` data on the GameObject's existing entity beside 3D components. Scoped references reject other scenes/retired runs; assignment generations also reject delayed lookups/teardown after same-run unbind/rebind. Queries resolve through the scene registry and contact pairs/transitions snapshot entity and assignment generations (Exit retains the prior pair identity). A still-touching pair whose assignment changes emits Exit then Enter, including same-entity rebinding; idempotent binding retains Stay. See [contact assignment coverage](docs/2d-suite/evidence/d3b/contact-assignments.md). Stop/Clear clear bindings before provider disposal; fixed steps prune stale bindings after capture. This does not create/destroy bodies, enforce activation/pose authority or install authored synchronization. See [body identity coverage](docs/2d-suite/evidence/d3b/body-identity.md) and [binding generations](docs/2d-suite/evidence/d3b/binding-generation.md).
-- Planar owned lifetimes — `Scene.OwnedBodies2D` retains successful creation assignments and private failed-rollback bodies independently of removable ECS `PhysicsOwnedBody2D` state. Fixed-step cleanup releases removed/disabled/dead/unbound instances before solve; failures retain ownership and withhold the 2D step for retry. Borrowed registry reservations prevent reassignment of owned native bodies. Stop retires records before provider disposal. Creation still requires explicit prepared inputs/effective motion; automatic authored creation, settings synchronization and pose coordination remain pending. See [coverage and remaining work](docs/2d-suite/evidence/d3b/body-ownership.md).
+- Planar owned lifetimes — `Scene.OwnedBodies2D` retains successful creation assignments and private failed-rollback bodies independently of removable ECS `PhysicsOwnedBody2D` state. After Starts and before solve it synchronizes authored bodies automatically: retires removed/disabled/dead/unbound/changed instances, applies live settings, and creates or replaces eligible authored bodies from current prepared authoring in deterministic object-id order. Failures retain ownership and withhold the 2D step for retry; borrowed registry reservations prevent reassignment of owned native bodies. Stop retires records before provider disposal. Shared pose ownership, compound colliders and the shared freeze remain pending. See [automatic synchronization](docs/2d-suite/evidence/d3b/automatic-body-sync.md) and [coverage and remaining work](docs/2d-suite/evidence/d3b/body-ownership.md).
 - Planar owned joints — `Scene.OwnedJoints2D` explicitly resolves/prepares/creates authored joints, publishes `PhysicsOwnedJoint2D` on the same entity, and retains scoped teardown records/private failed rollbacks independently of ECS state. Cleanup retires disabled, removed, edited or stale endpoint links before owned body cleanup. Failures retain ownership and withhold body cleanup, 2D integration/contact capture/pruning for retry. Read-only provider JointStatus distinguishes absent native joints from failure. Stop attempts joint release before bodies and retires records with world disposal. Automatic joint creation/recreation, live control edits, scale synchronization and pose/follower policy remain pending. See [joint lifetime coverage](docs/2d-suite/evidence/d3b/joint-ownership.md).
 - Planar point actions — `PhysicsWorld2D.PushAtPoint` applies world-space force or impulse about the current offset/rotated center of mass, respecting angular locks and one-tick force reset. Native input validation refuses invalid bodies/operations and overflowing lever arms before mutation. Authored follower authority and managed exposure remain pending. See [coverage](docs/2d-suite/evidence/d3b/point-forces.md).
 - Planar fixed joints — `PhysicsWorld2D.CreateFixedJoint` accepts independent body-local anchor poses in metres/radians, preserving a chosen relative body rotation. The original `CreateJoint(Fixed)` retains zero local angles. Neither changes body pose at creation; authored joints and managed exposure remain pending. See [coverage](docs/2d-suite/evidence/d3b/fixed-frames.md).
@@ -111,35 +111,45 @@
 `Rigidbody2DData`, `Collider2DData` and `Joint2DData`, with ordinary component
 handles on the GameObject's existing entity. Shared reflection, enabled queries,
 scene/prefab serialization and ObjectRef remapping apply. Pure validation retains
-invalid fields for repair and rejects unsupported component revisions. These
-handles explicitly report `SynchronizationPending` for valid settings: they do
-not create bodies/joints, integrate, commit Transform or offer simulation actions.
-The authored synchronizer, managed API and transactional revision activation are
-still pending. See [authored data](docs/2d-suite/evidence/d3b/authored-data.md).
+invalid fields for repair and rejects unsupported component revisions. Valid
+body/collider handles report `Synchronized` while the scene holds an owned runtime
+body for that entity and `SynchronizationPending` otherwise; invalid settings keep
+their validation error. They still never write Transform or offer pose/force
+actions. The managed API and transactional revision activation remain pending.
+See [authored data](docs/2d-suite/evidence/d3b/authored-data.md).
 
 `PhysicsBodyPreparation2D.bf` validates authored body/collider settings and adapts
 them through the full collider Transform helper into transient provider inputs,
 including collider-local angle, filters and material combine rules. It clears
-all output on failure and preserves the saved motion and shared pose. The pending
-synchronizer must resolve enabled/effective follower state, create the body,
-apply both combine rules before publication, and retain assignment references
-for teardown. Preparation itself installs no runtime membership or pose writer.
+all output on failure and preserves the saved motion and shared pose. The scene
+synchronizer resolves enabled/effective motion, creates the body, applies both
+combine rules before publication, and retains assignment references for teardown.
+Preparation itself installs no runtime membership or pose writer.
 See [body preparation](docs/2d-suite/evidence/d3b/body-preparation.md).
 
 `PhysicsBodyCreation2D.bf` consumes prepared body inputs and an explicit effective
 motion choice, applies both material combine rules, then publishes a complete
 same-entity assignment through Bodies2D. Configuration/binding failure destroys
 the partial body; rollback failure retains its unbound ID for caller recovery.
-The caller owns successful assignments and teardown. Automatic authored
-synchronization, enabled/owner policy and shared pose writes remain pending.
-See [body creation](docs/2d-suite/evidence/d3b/body-creation.md).
-Owned bodies now compare consumed primitive geometry against their prepared
-creation snapshot before solve; changed dimensions, signed offsets, local shape
-orientation or invalid preparation retire the assignment. Rigid movement and
+The caller owns successful assignments and teardown. Shared pose writes remain
+pending. See [body creation](docs/2d-suite/evidence/d3b/body-creation.md).
+
+`Scene.OwnedBodies2D.Synchronize` runs after Starts (`Tick.Starts`/`Frame.Starts`)
+and again before planar solve. It retires removed/disabled/changed assignments,
+applies live authored settings, then creates or replaces every eligible authored
+body (active object, enabled Rigidbody2D and Collider2D, not borrowed) in
+deterministic object-id order. Authored motion is the effective motion until the
+pose coordinator resolves shared ownership. Invalid authoring stays editable and
+is not created; creation/recovery failures retain ownership and withhold the
+planar step and contact capture. Owned bodies compare consumed primitive geometry
+against their prepared creation snapshot; changed dimensions, signed offsets,
+local shape orientation or invalid preparation retire the assignment, and the
+next pass recreates it automatically from current authoring. Rigid movement and
 float roundoff retain it. Endpoint release first retires owned joints, including
-private rollback entries; failed joint/body release retains pending ownership and
-withholds the planar step. Recreation and live settings/pose synchronization remain
-pending. See [body geometry](docs/2d-suite/evidence/d3b/body-geometry.md).
+private rollback entries; failed joint/body release withholds the planar step.
+Compound/per-collider shapes, shared freeze and pose synchronization remain
+pending. See [automatic body synchronization](docs/2d-suite/evidence/d3b/automatic-body-sync.md)
+and [body geometry](docs/2d-suite/evidence/d3b/body-geometry.md).
 
 
 `PhysicsJointPreparation2D.bf` similarly prepares independent joint endpoint

@@ -1866,6 +1866,8 @@ class Scene
 					RunPendingStarts();
 					Rigidbody.SyncAll(this);
 					CharacterController.SyncAll(this);
+					// Authored planar bodies appear as soon as their components have started.
+					if (Physics2D != null) OwnedBodies2D.Synchronize();
 				}
 			}
 			);
@@ -1892,7 +1894,7 @@ class Scene
 					Water.Simulate(this, Time.FixedDeltaTime);
 					let jointOwnershipError = OwnedJoints2D.Sweep();
 					if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); world step withheld, ownership retained for retry.");
-					let ownershipError = jointOwnershipError == .None ? OwnedBodies2D.Sweep() : PhysicsBodyOwnershipError2D.None;
+					let ownershipError = jointOwnershipError == .None ? OwnedBodies2D.Synchronize() : PhysicsBodyOwnershipError2D.None;
 					if (ownershipError != .None) Log.Error(scope $"2D physics body synchronization/teardown failed ({ownershipError}); world step withheld, ownership retained for retry.");
 					Physics.Step(Time.FixedDeltaTime);
 					if (Physics2D != null && ownershipError == .None && jointOwnershipError == .None)
@@ -1945,6 +1947,8 @@ class Scene
 					RunPendingStarts();
 					Rigidbody.SyncAll(this);
 					CharacterController.SyncAll(this);
+					// Components added by a frame Update get their planar body before the next scripts run.
+					if (Physics2D != null) OwnedBodies2D.Synchronize();
 				}
 			});
 		// Physics ticks have already finished. Free soft bodies carry their

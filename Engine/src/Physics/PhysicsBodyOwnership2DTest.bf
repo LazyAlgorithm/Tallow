@@ -179,6 +179,9 @@ static class PhysicsBodyOwnership2DTest
 			owner.Release(first) == .InvalidReference,"exact release clears provider/registry/runtime state once");
 		Check(obj.Transform.Version == version && obj.Transform.Position == .(2,3,7) && obj.GetComponent<Rigidbody>().HasBody,
 			"creation/release preserve shared Transform and real 3D body");
+		// The outer mixed actor must not be picked up by automatic synchronization
+		// while the explicit loop below asserts exact ledger counts.
+		obj.GetComponent<Rigidbody2D>().enabled = false;
 		for (int reason < 9)
 		{
 			let actor = Actor(scene); let parent = scene.CreateGameObject("parent");
@@ -196,8 +199,12 @@ static class PhysicsBodyOwnership2DTest
 			if (reason == 7) actor.RemoveComponent<PhysicsOwnedBody2D>();
 			if (reason == 8) Check(world.DestroyBody(owned.body),"external provider removal");
 			scene.FixedUpdate();
-			Check(owner.Count == 0 && world.BodyStatus(owned.body) < 0 && !scene.Bodies2D.TryResolve(owned,?) &&
-				owner.Release(owned) == .InvalidReference,"fixed pipeline releases removed/disabled/dead/missing state before solve");
+			// Removing the runtime marker or the native body leaves valid authored
+			// components, so automatic synchronization creates a replacement.
+			let automatic = reason == 7 || reason == 8;
+			Check(owner.Count == (automatic ? 1 : 0) && world.BodyStatus(owned.body) < 0 && !scene.Bodies2D.TryResolve(owned,?) &&
+				owner.Release(owned) == .InvalidReference,scope $"fixed pipeline releases removed/disabled/dead/missing state before solve (reason {reason}, owned {owner.Count})");
+			if (automatic) Check(scene.Bodies2D.Count == 1,"automatic replacement registered once");
 			if (reason < 2)
 			{
 				actor.GetComponent<Rigidbody2D>().enabled = true; actor.GetComponent<Collider2D>().enabled = true;
@@ -205,7 +212,13 @@ static class PhysicsBodyOwnership2DTest
 					owner.Release(owned) == .InvalidReference && scene.Bodies2D.TryResolve(reference,?),"reenable explicit creation rejects old teardown");
 				Check(owner.Release(reference) == .None,"reenabled teardown");
 			}
+			// Automatic replacements and actors from this reason must not leak into
+			// the next pass's exact counts.
+			if (actor != null && !actor.IsDestroyed) scene.DestroyImmediate(actor);
+			if (parent != null && !parent.IsDestroyed) scene.DestroyImmediate(parent);
+			Check(owner.Sweep(true) == .None && owner.Count == 0 && scene.Bodies2D.Count == 0,"lifecycle loop cleanup");
 		}
+		obj.GetComponent<Rigidbody2D>().enabled = true;
 		// External unbind cannot transfer a native body still owned by the scene.
 		Check(owner.Create(obj,p,.Dynamic,out reference) == .None,"reserved creation");
 		let reserved = reference; let replacement = scene.CreateGameObject("replacement");
@@ -255,8 +268,15 @@ static class PhysicsBodyOwnership2DTest
 		Check(world.stepCalls == 0 && scene.Contacts2D.Tick == 0,"partial rollback failure never participates in another solve");
 		world.refuseDestroy = false;
 		scene.FixedUpdate();
-		Check(world.stepCalls == 1 && scene.Contacts2D.Tick == 1 && owner.Count == 0 && world.BodyStatus(hit.body) < 0,
-			"fixed pipeline destroys recovered partial and resumes exactly one solve");
+		// Material application still fails, so automatic creation rolls back and the
+		// recovered partial is destroyed; the solve stays withheld for retry.
+		Check(world.stepCalls == 0 && scene.Contacts2D.Tick == 0 && owner.Count == 0 && world.BodyStatus(hit.body) < 0,
+			"fixed pipeline destroys recovered partial and withholds failed automatic creation");
+		world.refuseCombine = false;
+		scene.FixedUpdate();
+		Check(world.stepCalls == 1 && scene.Contacts2D.Tick == 1 && owner.Count == 1 && world.BodyStatus(hit.body) < 0,
+			"automatic creation retry resumes exactly one solve");
+		Check(owner.Sweep(true) == .None && owner.Count == 0,"automatic replacement cleanup");
 		world.refuseCombine = false;
 		Check(owner.Create(obj,p,.Dynamic,out reference) == .None,"creation after recovery");
 		let current = reference;
@@ -299,11 +319,14 @@ static class PhysicsBodyOwnership2DTest
 			{
 				let exit = scene.World.Get<PhysicsContactTransition2D>(scene.Contacts2D.TransitionAt(0));
 				let reference = exit.contact.bodyA == owned.body ? exit.entities.referenceA : exit.entities.referenceB;
+				// The provider reports the replaced body as removed; either path keeps
+				// the historical assignment for the Exit.
 				Check(exit.phase == .Exit && exit.removed && reference == owned && !scene.Bodies2D.TryResolve(reference,?),
 					"Exit retains historical complete owned assignment after release");
 			}
 			Check(world.ConfigureJoint(joint,.()) == .InvalidJoint && world.BodyStatus(sensor) >= 0 &&
-				scene.Bodies2D.TryResolve(borrowed,?) && scene.Bodies2D.Count == 1 && scene.OwnedBodies2D.Count == 0,
+				scene.Bodies2D.TryResolve(borrowed,?) && scene.Bodies2D.Count == (edit == 0 ? 1 : 2) &&
+				scene.OwnedBodies2D.Count == (edit == 0 ? 0 : 1),
 				"owned endpoint releases its native joint without claiming borrowed peer");
 			Check(scene.OwnedBodies2D.Sweep(true) == .None && world.BodyStatus(sensor) >= 0,"ownership sweep never destroys borrowed provider bodies");
 		}
@@ -402,12 +425,13 @@ static class PhysicsBodyOwnership2DTest
 			"body release failure retains endpoints after connected joint retirement and withholds solve");
 		collider.halfExtents = .(0.5f,2); world.refuseDestroy = false;
 		scene.FixedUpdate();
-		Check(world.stepCalls == 1 && scene.Contacts2D.Tick == 1 && owner.Count == 1 &&
+		// Automatic synchronization replaces the retired body from current geometry.
+		Check(world.stepCalls == 1 && scene.Contacts2D.Tick == 1 && owner.Count == 2 &&
 			owner.Release(first) == .InvalidReference && scene.Bodies2D.TryResolve(other,?),
 			"pending geometry retirement survives edit reversal and preserves peer");
-		PhysicsBodyReference2D replacement = default;
-		Check(owner.Create(obj,Prepare(obj),.Dynamic,out replacement) == .None && replacement != first &&
-			owner.Sweep() == .None && owner.Count == 2,"fresh explicit creation uses current geometry");
+		PhysicsBodyReference2D replacement = scene.World.Get<PhysicsOwnedBody2D>(obj.Entity).reference;
+		Check(replacement != first && scene.Bodies2D.TryResolve(replacement,?) &&
+			owner.Sweep() == .None && owner.Count == 2,"automatic replacement uses current geometry");
 		Check(scene.OwnedJoints2D.Create(obj,out link) == .None,"replacement joint creation");
 		// Direct endpoint release must honor the joint ledger too, including failures.
 		world.refuseJointDestroy = true;
@@ -417,9 +441,107 @@ static class PhysicsBodyOwnership2DTest
 		scene.FixedUpdate();
 		Check(world.stepCalls == 1 && owner.Count == 2,"connected release failure withholds solve");
 		world.refuseJointDestroy = false; scene.FixedUpdate();
-		Check(world.stepCalls == 2 && owner.Count == 1 && scene.OwnedJoints2D.Count == 0 &&
+		Check(world.stepCalls == 2 && owner.Count == 2 && scene.OwnedJoints2D.Count == 0 &&
 			world.JointStatus(link.joint) == 0 && world.BodyStatus(replacement.body) < 0,"joint retry precedes endpoint release and one resumed solve");
 		Console.WriteLine(sFailed == before ? "D3b body-geometry RESULT PASS" : "D3b body-geometry RESULT FAIL");
+	}
+
+	/// Authored components consumed by the scene pipeline with no manual creation.
+	static void Automatic()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let floor = scene.CreateGameObject("automatic floor");
+		floor.Transform.Position = .(0,-0.5f,0);
+		let floorBody = floor.AddComponent<Rigidbody2D>(); floorBody.bodyType = .Static;
+		let floorCollider = floor.AddComponent<Collider2D>(); floorCollider.halfExtents = .(20,0.5f);
+		let actor = scene.CreateGameObject("automatic actor");
+		actor.Transform.Position = .(0,2,0);
+		let actorBody = actor.AddComponent<Rigidbody2D>(); actorBody.bodyType = .Dynamic;
+		let actorCollider = actor.AddComponent<Collider2D>();
+		let probe = scene.CreateGameObject("automatic probe");
+		probe.Transform.Position = .(30,0,0);
+		let probeBody = probe.AddComponent<Rigidbody2D>(); probeBody.bodyType = .Static;
+		let probeCollider = probe.AddComponent<Collider2D>();
+		let sensor = scene.CreateGameObject("automatic sensor");
+		sensor.Transform.Position = .(0,2,0);
+		let sensorBody = sensor.AddComponent<Rigidbody2D>(); sensorBody.bodyType = .Static;
+		let sensorCollider = sensor.AddComponent<Collider2D>();
+		sensorCollider.isTrigger = true; sensorCollider.halfExtents = .(1.5f,1.5f);
+		scene.StartPlay();
+		let world = scene.Physics2D;
+		if (world == null) { Check(false,"automatic provider"); return; }
+		let owner = scene.OwnedBodies2D;
+		Check(world.SetGravity(.(0,-9.81f)),"automatic test gravity");
+		Check(owner.Count == 0 && actorBody.SimulationStatus == .SynchronizationPending &&
+			!actor.HasComponent<PhysicsOwnedBody2D>(),"authored bodies wait for the pipeline");
+		scene.FixedUpdate();
+		Check(owner.Count == 4 && actor.HasComponent<PhysicsOwnedBody2D>() && probe.HasComponent<PhysicsOwnedBody2D>() &&
+			actorBody.SimulationStatus == .Synchronized && actorCollider.SimulationStatus == .Synchronized,
+			"authored bodies appear automatically after Starts");
+		PhysicsBodyReference2D actorRef = scene.World.Get<PhysicsOwnedBody2D>(actor.Entity).reference;
+		PhysicsBodyReference2D probeRef = scene.World.Get<PhysicsOwnedBody2D>(probe.Entity).reference;
+		Check(scene.Bodies2D.TryResolve(actorRef,?) && scene.Bodies2D.TryResolve(probeRef,?),"automatic assignments are registered");
+		// Saved motion is the effective motion until the pose coordinator lands.
+		PhysicsPose2D pose = default;
+		for (int tick < 120) scene.FixedUpdate();
+		Check(world.GetPose(actorRef.body,out pose) && Math.Abs(pose.position.y-0.5f) < 0.05f,
+			"saved Dynamic motion falls onto the authored floor");
+		Check(world.GetPose(scene.World.Get<PhysicsOwnedBody2D>(floor.Entity).reference.body,out pose) &&
+			Math.Abs(pose.position.y+0.5f) < 0.001f,"saved Static motion never falls");
+		// Authored live settings reach the retained body on the next fixed tick.
+		probeCollider.isTrigger = true;
+		scene.FixedUpdate();
+		PhysicsQueryHit2D hit = default;
+		Check(!world.RaycastHit(.(30,10),.(0,-1),20,uint32.MaxValue,0,false,out hit) &&
+			world.RaycastHit(.(30,10),.(0,-1),20,uint32.MaxValue,0,true,out hit) && hit.body == probeRef.body,
+			"authored sensor edit reaches the retained body");
+		probeCollider.isTrigger = false; scene.FixedUpdate();
+		Check(world.RaycastHit(.(30,10),.(0,-1),20,uint32.MaxValue,0,false,out hit) && hit.body == probeRef.body,
+			"authored sensor reversal reaches the retained body");
+		// Geometry edits replace the assignment automatically from current authoring.
+		Check(!world.RaycastHit(.(31,10),.(0,-1),20,uint32.MaxValue,0,false,out hit),"old extents miss");
+		probeCollider.halfExtents = .(2,0.5f);
+		scene.FixedUpdate();
+		let replaced = scene.World.Get<PhysicsOwnedBody2D>(probe.Entity).reference;
+		Check(replaced.body != probeRef.body && replaced.bindingGeneration != probeRef.bindingGeneration &&
+			world.BodyStatus(probeRef.body) < 0 && !scene.Bodies2D.TryResolve(probeRef,?) &&
+			world.RaycastHit(.(31,10),.(0,-1),20,uint32.MaxValue,0,false,out hit) && hit.body == replaced.body,
+			"geometry edit replaces the automatic body with current geometry");
+		Check(owner.Count == 4,"replacement keeps one body per authored object");
+		// Invalid authored geometry stays editable and never blocks the solve.
+		let invalid = scene.CreateGameObject("automatic invalid");
+		invalid.Transform.Position = .(40,0,0);
+		let invalidBody = invalid.AddComponent<Rigidbody2D>(); invalidBody.bodyType = .Static;
+		let invalidCollider = invalid.AddComponent<Collider2D>(); invalidCollider.center = .(float.NaN,0);
+		let ticks = scene.Contacts2D.Tick;
+		scene.FixedUpdate();
+		Check(owner.Count == 4 && !invalid.HasComponent<PhysicsOwnedBody2D>() &&
+			invalidCollider.SimulationStatus == .InvalidGeometry && scene.Contacts2D.Tick == ticks+1,
+			"invalid authored geometry stays editable and does not block the solve");
+		invalidCollider.center = .Zero;
+		scene.FixedUpdate();
+		Check(owner.Count == 5 && invalidCollider.SimulationStatus == .Synchronized,
+			"corrected authored geometry is consumed automatically");
+		// Removal before the first capture leaves no phantom contact history.
+		let early = scope Scene();
+		let earlyGone = early.CreateGameObject("early removed");
+		earlyGone.Transform.Position = .Zero;
+		let earlyGoneBody = earlyGone.AddComponent<Rigidbody2D>(); earlyGoneBody.bodyType = .Static;
+		earlyGone.AddComponent<Collider2D>();
+		let earlyPeer = early.CreateGameObject("early peer");
+		earlyPeer.Transform.Position = .Zero;
+		let earlyPeerBody = earlyPeer.AddComponent<Rigidbody2D>(); earlyPeerBody.bodyType = .Static;
+		let earlyPeerCollider = earlyPeer.AddComponent<Collider2D>(); earlyPeerCollider.isTrigger = true;
+		early.StartPlay();
+		earlyGone.RemoveComponent<Collider2D>();
+		early.FixedUpdate();
+		Check(early.OwnedBodies2D.Count == 1 && early.Contacts2D.PairCount == 0 && early.Contacts2D.TransitionCount == 0,
+			"removal before the first capture has no phantom contact history");
+		early.FixedUpdate();
+		Check(early.Contacts2D.TransitionCount == 0,"no delayed removal transitions");
+		scene.StopPlay();
+		Console.WriteLine(sFailed == before ? "D3b body-automatic RESULT PASS" : "D3b body-automatic RESULT FAIL");
 	}
 
 	static void EditSetting(GameObject obj, int field)
@@ -547,8 +669,8 @@ static class PhysicsBodyOwnership2DTest
 
 	public static int Run()
 	{
-		sFailed = 0; Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry(); LiveSettings();
-		Console.WriteLine(scope $"D3b body-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic creation/coordinator pending)");
+		sFailed = 0; Automatic(); Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry(); LiveSettings();
+		Console.WriteLine(scope $"D3b body-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (pose coordinator pending)");
 		return sFailed;
 	}
 }

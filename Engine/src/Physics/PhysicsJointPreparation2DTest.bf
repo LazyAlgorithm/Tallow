@@ -144,7 +144,7 @@ static class PhysicsJointPreparation2DTest
 	public static int Run(PhysicsBackend2D provider)
 	{
 		sFailed = 0; Frames(); Simulation(provider); Errors();
-		Console.WriteLine(scope $"D3b joint-preparation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (synchronizer/coordinator not installed)");
+		Console.WriteLine(scope $"D3b joint-preparation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic joint synchronization/pose coordinator pending)");
 		return sFailed;
 	}
 }

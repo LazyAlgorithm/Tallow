@@ -16,8 +16,9 @@ struct PhysicsOwnedBody2D
 	public PhysicsBodyReference2D reference;
 }
 
-/// Owns only bodies created through this service. The pending pose coordinator
-/// must still choose effective motion and explicitly request creation.
+/// Owns only bodies created through this service. The scene's synchronizer creates
+/// eligible authored bodies automatically after Starts and replaces them when
+/// authored geometry changes; the pose coordinator still owns effective motion.
 class PhysicsBodyOwnership2D
 {
 	struct Owned
@@ -197,5 +198,62 @@ class PhysicsBodyOwnership2D
 		Runtime.Assert(!mScene.World.IsDeferred);
 		for (let (id, owned) in mOwned) RemoveState(owned);
 		mOwned.Clear(); mProvider = null; mGeneration = 0; LastCreationError = .None;
+	}
+
+	/// Effective motion is what the solver actually runs. Until the pose
+	/// coordinator resolves shared Transform ownership (D3b4), authored motion is
+	/// authoritative for every body the scene synchronizes.
+	static PhysicsMotion EffectiveMotion2D(Rigidbody2DData data) => data.bodyType;
+
+	/// Authored bodies the scene solves: active objects with enabled Rigidbody2D
+	/// and Collider2D, not already assigned through the borrowed registry or the
+	/// owned ledger. Deterministic entity id order keeps provider body ids stable.
+	void CreateMissing(out PhysicsBodyOwnershipError2D error)
+	{
+		error = .None;
+		let candidates = scope List<Rigidbody2D>();
+		mScene.Components<Rigidbody2D>(candidates);
+		candidates.Sort(scope (a,b) => a.GameObject.Id <=> b.GameObject.Id);
+		for (let body in candidates)
+		{
+			if (!body || !body.enabled) continue;
+			let obj = body.GameObject;
+			if (obj == null || obj.IsDestroyed || !obj.ActiveInHierarchy || obj.Scene != mScene) continue;
+			let entity = obj.Entity;
+			if (!mScene.World.IsAlive(entity)) continue;
+			let collider = obj.GetComponent<Collider2D>();
+			if (!collider || !collider.enabled) continue;
+			// A borrowed assignment already owns this entity's provider body, and a
+			// published owned marker is handled by the sweep.
+			if (mScene.World.Has<PhysicsBodyBinding2D>(entity) || mScene.World.Has<PhysicsOwnedBody2D>(entity)) continue;
+			PhysicsPreparedBody2D prepared = default;
+			if (PhysicsBodyPreparation2D.Prepare(obj.Transform,body.Data,collider.Data,out prepared) != .None)
+				continue; // Invalid authoring stays editable and is diagnosed through the component handles.
+			PhysicsBodyReference2D reference = default;
+			let result = Create(obj,prepared,EffectiveMotion2D(body.Data),out reference);
+			if (result == .None || result == .AlreadyOwned) continue;
+			if (result == .InvalidComponents) continue;
+			// A borrowed body is not this service's to claim; ordinary rollback of a
+			// failed creation is retried on the next pass. Provider/rollback failures
+			// withhold the solve and keep the ledger for recovery.
+			if (result == .CreationFailed && LastCreationError == .ObjectAlreadyBound) continue;
+			if (error == .None) error = result;
+		}
+	}
+
+	/// Automatic authored-body synchronization: retire removed/disabled/changed
+	/// bodies, apply live settings to retained ones, then create or replace every
+	/// eligible authored body from its current prepared authoring. Called after
+	/// Starts and before solve; any error withholds planar solving and contact
+	/// capture for that tick while ownership is retained for retry.
+	public PhysicsBodyOwnershipError2D Synchronize(bool all = false)
+	{
+		if (mScene.World.IsDeferred) return .DeferredWorld;
+		if (!mScene.IsPlaying || mScene.Physics2D == null) return .NotPlaying;
+		let sweep = Sweep(all);
+		if (sweep != .None) return sweep;
+		PhysicsBodyOwnershipError2D error = .None;
+		CreateMissing(out error);
+		return error;
 	}
 }

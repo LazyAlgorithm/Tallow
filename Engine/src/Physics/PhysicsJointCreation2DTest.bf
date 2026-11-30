@@ -91,7 +91,7 @@ static class PhysicsJointCreation2DTest
 		let retired = ra;
 		scene.StopPlay(); scene.StartPlay();
 		Check(PhysicsJointCreation2D.Create(scene,retired,rb,p,out joint) == .InvalidEndpoint && joint == 0,"retired run rejected");
-		Console.WriteLine(scope $"D3b joint-creation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (synchronizer/coordinator not installed)");
+		Console.WriteLine(scope $"D3b joint-creation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic joint synchronization/pose coordinator pending)");
 		return sFailed;
 	}
 }

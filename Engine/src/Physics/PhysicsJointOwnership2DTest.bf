@@ -435,7 +435,7 @@ static class PhysicsJointOwnership2DTest
 	public static int Run()
 	{
 		sFailed = 0; Lifecycle(); Recovery(); EffectiveMotion(); Geometry(); LiveControls();
-		Console.WriteLine(scope $"D3b joint-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic synchronization/pose coordinator pending)");
+		Console.WriteLine(scope $"D3b joint-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic joint synchronization pending)");
 		return sFailed;
 	}
 }

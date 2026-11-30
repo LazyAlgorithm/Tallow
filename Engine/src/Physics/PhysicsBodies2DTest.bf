@@ -264,7 +264,7 @@ static class PhysicsBodies2DTest
 	public static int Run()
 	{
 		sFailed = 0; Identity(); ContactsAndRemoval(); BindingLifetime();
-		Console.WriteLine(scope $"D3b body-identity RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (authored synchronizer not installed)");
+		Console.WriteLine(scope $"D3b body-identity RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (pose coordinator not installed)");
 		return sFailed;
 	}
 }

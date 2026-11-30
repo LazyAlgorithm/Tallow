@@ -121,7 +121,7 @@ static class PhysicsBodyPreparation2DTest
 	public static int Run(PhysicsBackend2D provider)
 	{
 		sFailed = 0; ConfigurationAndSimulation(provider); Errors();
-		Console.WriteLine(scope $"D3b body-preparation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (synchronizer/coordinator not installed)");
+		Console.WriteLine(scope $"D3b body-preparation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (pose coordinator not installed)");
 		return sFailed;
 	}
 }

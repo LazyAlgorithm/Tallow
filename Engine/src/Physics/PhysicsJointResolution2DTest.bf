@@ -152,7 +152,7 @@ static class PhysicsJointResolution2DTest
 	public static int Run()
 	{
 		sFailed = 0; Resolution(); Persistence();
-		Console.WriteLine(scope $"D3b joint-resolution RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic synchronization/ownership pending)");
+		Console.WriteLine(scope $"D3b joint-resolution RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (automatic joint synchronization pending)");
 		return sFailed;
 	}
 }

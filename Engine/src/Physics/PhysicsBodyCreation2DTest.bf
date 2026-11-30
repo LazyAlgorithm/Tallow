@@ -106,7 +106,7 @@ static class PhysicsBodyCreation2DTest
 		Check(!scene.Bodies2D.TryResolve(retired,?) && scene.Bodies2D.Count == 0 &&
 			PhysicsBodyCreation2D.Create(scene,actor,p,.Dynamic,out reference,out recovery) == .None &&
 			reference.worldGeneration != retired.worldGeneration,"restart retires references and permits fresh creation");
-		Console.WriteLine(scope $"D3b body-creation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (synchronizer/coordinator not installed)");
+		Console.WriteLine(scope $"D3b body-creation RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (pose coordinator not installed)");
 		return sFailed;
 	}
 }

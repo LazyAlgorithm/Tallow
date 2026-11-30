@@ -2,14 +2,16 @@ using System;
 
 namespace Tallow;
 
-/// Authored configuration only. Runtime synchronization/pose ownership is still
-/// pending; these handles deliberately expose no successful simulation actions.
+/// Authored validation and the transient synchronization status. `Synchronized`
+/// is not an error: it means the scene holds a live provider body for the entity.
+/// Pose ownership/shared commit remain a later coordinator, so these handles still
+/// expose no pose or simulation actions of their own.
 enum PhysicsAuthoringError2D
 {
 	None, UnsupportedSchema, InvalidMotion, InvalidMass, InvalidGravity,
 	InvalidDamping, InvalidShape, InvalidGeometry, InvalidMaterial, InvalidJoint,
 	InvalidAnchor, InvalidAxis, InvalidDistance, InvalidControls, SynchronizationPending,
-	InvalidTransform, InvalidParent, UnsupportedFrame, UnsupportedScale
+	InvalidTransform, InvalidParent, UnsupportedFrame, UnsupportedScale, Synchronized
 }
 
 /// Persistent planar settings on the same entity as RigidbodyData, if present.
@@ -29,7 +31,7 @@ struct Rigidbody2DData
 struct Rigidbody2D : ComponentHandle<Rigidbody2DData>
 {
 	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
-	public PhysicsAuthoringError2D SimulationStatus => ValidationError == .None ? .SynchronizationPending : ValidationError;
+	public PhysicsAuthoringError2D SimulationStatus => PhysicsAuthoring2D.Status(GameObject, ValidationError);
 }
 
 /// One primitive, in local metres. Capsule halfExtents.y is half the straight
@@ -53,7 +55,7 @@ struct Collider2DData
 struct Collider2D : ComponentHandle<Collider2DData>
 {
 	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
-	public PhysicsAuthoringError2D SimulationStatus => ValidationError == .None ? .SynchronizationPending : ValidationError;
+	public PhysicsAuthoringError2D SimulationStatus => PhysicsAuthoring2D.Status(GameObject, ValidationError);
 }
 
 /// Local anchors in metres. Hinge limits/targets use degrees and degrees/second;
@@ -95,6 +97,20 @@ static class PhysicsAuthoring2D
 	static bool Nonnegative(float v) => v.IsFinite && v >= 0;
 	static bool Positive(float v) => v.IsFinite && v > 0;
 	static bool Combine(PhysicsMaterialCombine v) => (int32)v >= 0 && (int32)v <= 3;
+
+	/// Per-handle runtime status. Validation errors are reported unchanged; a valid
+	/// body/collider reports Synchronized only while the scene's automatic
+	/// synchronizer holds a live owned assignment on this same entity.
+	public static PhysicsAuthoringError2D Status(GameObject gameObject, PhysicsAuthoringError2D validation)
+	{
+		if (validation != .None) return validation;
+		let scene = gameObject?.Scene;
+		if (scene == null || scene.World.IsDeferred) return .SynchronizationPending;
+		let entity = gameObject.Entity;
+		if (!scene.World.IsAlive(entity) || !scene.World.Has<PhysicsOwnedBody2D>(entity))
+			return .SynchronizationPending;
+		return .Synchronized;
+	}
 
 	public static PhysicsAuthoringError2D Validate(Rigidbody2DData data)
 	{
