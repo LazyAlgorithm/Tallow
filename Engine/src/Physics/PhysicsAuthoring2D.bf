@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 
 namespace Tallow;
 
@@ -131,10 +132,25 @@ struct PhysicsColliderWorld2D
 	public this() { }
 }
 
+/// A Scene-view drag point on an authored collider, in object-local metres: the axes
+/// `center`, `halfExtents` and `radius` are written in.
+enum PhysicsColliderHandle2DKind { None, Center, Corner, CircleRim, CapsuleCap, CapsuleSide }
+
+struct PhysicsColliderHandle2D
+{
+	public PhysicsColliderHandle2DKind kind = .None;
+	public Vector2 local = .Zero;
+	public this() { }
+}
+
 /// Shared, side-effect-free configuration preflight. Invalid values are retained
 /// for editing/diagnosis, never clamped into a different authored configuration.
 static class PhysicsAuthoring2D
 {
+	/// The smallest written extent: validation keeps a box and a circle strictly positive,
+	/// so a drag onto the centre stops here instead of leaving editing with invalid data.
+	const float MinimumExtent2D = 0.001f;
+
 	static bool Finite(Vector2 v) => v.x.IsFinite && v.y.IsFinite;
 	static bool Nonnegative(float v) => v.IsFinite && v >= 0;
 	static bool Positive(float v) => v.IsFinite && v > 0;
@@ -338,6 +354,86 @@ static class PhysicsAuthoring2D
 			for (int sy = -1; sy <= 1; sy += 2)
 				bounds.Encapsulate(world.position + rotation * Vector3(x.x * sx + y.x * sy, x.y * sx + y.y * sy, 0));
 		return bounds;
+	}
+
+	/// The handles that drag the authored collider: its centre, a box's four corners, a
+	/// circle's rim or a capsule's two caps and both sides. Invalid authoring has none.
+	public static bool Handles(Collider2DData data, List<PhysicsColliderHandle2D> handles)
+	{
+		handles.Clear();
+		if (Validate(data) != .None)
+			return false;
+		handles.Add(.() { kind = .Center, local = data.center });
+		switch (data.shape)
+		{
+		case .Box:
+			for (int sx = -1; sx <= 1; sx += 2)
+				for (int sy = -1; sy <= 1; sy += 2)
+					handles.Add(.() { kind = .Corner, local = data.center + Vector2(data.halfExtents.x * sx, data.halfExtents.y * sy) });
+		case .Circle:
+			handles.Add(.() { kind = .CircleRim, local = data.center + Vector2(data.radius, 0) });
+		case .Capsule:
+			let cap = Vector2(0, data.halfExtents.y + data.radius);
+			let side = Vector2(data.radius, 0);
+			handles.Add(.() { kind = .CapsuleCap, local = data.center + cap });
+			handles.Add(.() { kind = .CapsuleCap, local = data.center - cap });
+			handles.Add(.() { kind = .CapsuleSide, local = data.center + side });
+			handles.Add(.() { kind = .CapsuleSide, local = data.center - side });
+		}
+		return true;
+	}
+
+	/// Moves one handle to an object-local point, writing the authored value it controls and
+	/// snapping each written value to `step` when that is positive. Sizes are kept at the
+	/// smallest valid value instead of becoming invalid mid-drag. Invalid authoring is left
+	/// alone. Returns whether the data changed.
+	public static bool ApplyHandle(ref Collider2DData data, PhysicsColliderHandle2DKind kind, Vector2 local, float step)
+	{
+		if (Validate(data) != .None)
+			return false;
+		float Snap(float value) => step.IsFinite && step > 0 ? Math.Round(value / step) * step : value;
+		switch (kind)
+		{
+		case .Center:
+		{
+			let center = Vector2(Snap(local.x), Snap(local.y));
+			if (center == data.center)
+				return false;
+			data.center = center;
+		}
+		case .Corner:
+		{
+			let extents = Vector2(Math.Max(MinimumExtent2D, Snap(Math.Abs(local.x - data.center.x))),
+				Math.Max(MinimumExtent2D, Snap(Math.Abs(local.y - data.center.y))));
+			if (extents == data.halfExtents)
+				return false;
+			data.halfExtents = extents;
+		}
+		case .CircleRim:
+		{
+			let radius = Math.Max(MinimumExtent2D, Snap((local - data.center).Length));
+			if (radius == data.radius)
+				return false;
+			data.radius = radius;
+		}
+		case .CapsuleCap:
+		{
+			let half = Math.Max(0, Snap(Math.Abs(local.y - data.center.y) - data.radius));
+			if (half == data.halfExtents.y)
+				return false;
+			data.halfExtents.y = half;
+		}
+		case .CapsuleSide:
+		{
+			let radius = Math.Max(MinimumExtent2D, Snap(Math.Abs(local.x - data.center.x)));
+			if (radius == data.radius)
+				return false;
+			data.radius = radius;
+		}
+		default:
+			return false;
+		}
+		return true;
 	}
 
 	static void Polygon(Vector3 position, Quaternion rotation, Vector2 halfExtents, Color color)

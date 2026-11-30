@@ -938,6 +938,7 @@ static class Physics2DTest
 		Check(PhysicsAuthoring2DTest.Run() == 0, "D3b authored planar ECS configuration");
 		Check(PhysicsAuthoringGizmos2DTest.Run() == 0, "D5 planar authoring gizmos");
 		Check(Scene2DAuthoringTest.Run() == 0, "D5b 2D template, picking and framing");
+		Check(PhysicsColliderHandles2DTest.Run() == 0, "D5c 2D collider handle editing");
 		Check(PhysicsBodyPreparation2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b authored body provider preparation");
 		Check(PhysicsBodyCreation2DTest.Run() == 0, "D3b transactional planar body creation and assignment");
 		Check(PhysicsBodyOwnership2DTest.Run() == 0, "D3b scene-owned planar body lifetime and recovery");

@@ -103,7 +103,7 @@ extension EditorApp
 				if (mModelViewActive == -1 || !ModelViewsShown)
 				{
 					// An active sculpting or placing tool owns the mouse instead of selection and the transform gizmo.
-					bool gizmoActive = UpdateRigTools(selected, origin, size) || UpdateSoftBodyPaint(selected, origin, size) || UpdateBuildingTools(selected, origin, size) || UpdateModelTools(selected, origin, size) || UpdateBrush(selected, origin, size);
+					bool gizmoActive = UpdateRigTools(selected, origin, size) || UpdateSoftBodyPaint(selected, origin, size) || UpdateBuildingTools(selected, origin, size) || UpdateModelTools(selected, origin, size) || UpdateBrush(selected, origin, size) || UpdateCollider2DHandles(selected, origin, size);
 					gizmoActive = ObjectGizmo(selected, origin, size, gizmoActive);
 					if (mSceneHovered && ImGui.IsMouseClicked(0) && !gizmoActive && !mFlying && !ViewSelectorHovered(origin, size))
 					{
@@ -462,6 +462,7 @@ extension EditorApp
 					info.drawGizmos.Invoke(null, gameObject, gameObject == selected).IgnoreError();
 			}
 		}
+		BuildCollider2DHandles(selected);
 		// A model in edit mode shows its own edges instead of the object's box.
 		if (selected != null && !EditedModel.IsValid)
 		{
