@@ -10,7 +10,7 @@ namespace Tallow.Editor;
 /// palette on the left; the canvas with zoom/pan, guides and the drag preview in the middle; layers, guides and export
 /// settings on the right. Every command goes through `ImageEditorSession`, which `--image2d-test` drives headless.
 /// Opened from the Project panel (double-click a `.timage`, "Edit in Image Editor" / "Import as Image Layer" on a
-/// picture, + > Image) or Window > Image Editor.
+/// picture, + > Image) or Window > Image Editor. Vector layer tools and panels are in `ImageEditorVector.bf`.
 extension EditorApp
 {
 	enum ImagePathAction { None, SaveAs, ImportLayer, OpenPicture, OpenDocument }
@@ -152,6 +152,8 @@ extension EditorApp
 			mImageFocus = false;
 		}
 		let s = ImageSession;
+		// a style preview is recorded once its widget is released, even if the widget has gone away
+		if (!ImGui.IsAnyItemActive()) s.CommitVectorStyle();
 		bool open = true;
 		let title = scope String();
 		s.DisplayName(title);
@@ -215,7 +217,7 @@ extension EditorApp
 			if (ImGui.MenuItem("Undo", "Ctrl+Z", false, s.document.History.CanUndo)) s.Undo();
 			if (ImGui.MenuItem("Redo", "Ctrl+Y", false, s.document.History.CanRedo)) s.Redo();
 			ImGui.Separator();
-			if (ImGui.MenuItem("Select All", "Ctrl+A")) s.SelectAll();
+			if (ImGui.MenuItem("Select All", "Ctrl+A")) { if (s.tool.IsVector) s.SelectAllNodes(); else s.SelectAll(); }
 			if (ImGui.MenuItem("Deselect", "Ctrl+D")) s.Deselect();
 			if (ImGui.MenuItem("Invert Selection", "Ctrl+I")) s.InvertSelection();
 			if (ImGui.MenuItem("Fill Selection with Foreground")) s.FillSelection();
@@ -248,6 +250,8 @@ extension EditorApp
 			ImGui.Separator();
 			if (ImGui.MenuItem("Show Guides", null, s.showGuides)) s.showGuides = !s.showGuides;
 			if (ImGui.MenuItem("Snap to Guides", null, s.snapToGuides)) s.snapToGuides = !s.snapToGuides;
+			if (ImGui.MenuItem("Snap to Grid (vector)", null, s.snapToGrid)) s.snapToGrid = !s.snapToGrid;
+			if (ImGui.MenuItem("Snap to Anchors (vector)", null, s.snapToPoints)) s.snapToPoints = !s.snapToPoints;
 			if (ImGui.MenuItem("Add Vertical Guide")) s.AddGuide(true, s.document.width * 0.5f);
 			if (ImGui.MenuItem("Add Horizontal Guide")) s.AddGuide(false, s.document.height * 0.5f);
 			ImGui.EndMenu();
@@ -287,12 +291,9 @@ extension EditorApp
 			let tool = sImageTools[i];
 			let label = scope String(tool.Name);
 			if (*sImageToolKeys[i] != 0) label.AppendF(" ({})", StringView(sImageToolKeys[i]));
-			if (ImGui.Selectable(label, s.tool == tool))
-			{
-				s.CancelDrag();
-				s.tool = tool;
-			}
+			if (ImGui.Selectable(label, s.tool == tool)) s.SelectTool(tool);
 		}
+		DrawImageVectorToolList(s);
 		ImGui.SeparatorText("Options");
 		ImGui.PushID("opts");
 		switch (s.tool)
@@ -317,6 +318,7 @@ extension EditorApp
 		case .Move:
 			ImGui.TextWrapped("Drags the selection; with nothing selected it moves the whole layer.");
 		default:
+			if (s.tool.IsVector) DrawImageVectorOptions(s);
 		}
 		ImGui.PopID();
 
@@ -403,7 +405,11 @@ extension EditorApp
 			if (!ImGui.IsMouseDown(2) && !ImGui.IsMouseDown(0)) mImagePanning = false;
 		}
 		else if (hovered && ImGui.IsMouseClicked(0))
+		{
+			s.extendSelection = ImGui.IsKeyDown(ImGui.Key.LeftShift);
+			s.editModifier = ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
 			s.PointerDown(point);
+		}
 		if (s.Dragging && !mImagePanning)
 		{
 			if (ImGui.IsMouseDown(0)) s.PointerMove(point);
@@ -444,6 +450,7 @@ extension EditorApp
 			if (!r.IsEmpty) DrawImageRect(s, origin, size, r, .(1, 1, 1, 0.95f), true);
 		}
 		DrawImageDragPreview(s, origin, size);
+		DrawImageVectorOverlay(s, origin, size, hovered, mouse);
 		// brush cursor
 		if (hovered && (s.tool == .Brush || s.tool == .Eraser))
 			ImGui.DrawCircle(mouse, s.brush.radius * s.zoom, .(1, 1, 1, 0.7f));
@@ -517,8 +524,11 @@ extension EditorApp
 	void DrawImageLayers(ImageEditorSession s)
 	{
 		ImGui.SeparatorText("Layers");
-		if (ImGui.SmallButton("+")) s.AddLayer();
-		if (ImGui.IsItemHovered()) ImGui.SetTooltip("New layer above the selected one");
+		if (ImGui.SmallButton("+")) { s.AddLayer(); s.MatchToolToLayer(); }
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("New raster layer above the selected one");
+		ImGui.SameLine();
+		if (ImGui.SmallButton("+ Vector")) { s.AddVectorLayer(); s.MatchToolToLayer(); }
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("New vector layer above the selected one");
 		ImGui.SameLine();
 		if (ImGui.SmallButton("-")) s.RemoveActiveLayer();
 		ImGui.SameLine();
@@ -536,7 +546,12 @@ extension EditorApp
 			let label = scope String(layer.name);
 			if (layer.kind == .Vector) label.Append("  (vector)");
 			if (layer.opacity < 1) label.AppendF("  {}%", (int)Math.Round(layer.opacity * 100));
-			if (ImGui.Selectable(label, layer.id == s.activeLayerId)) s.activeLayerId = layer.id;
+			if (ImGui.Selectable(label, layer.id == s.activeLayerId))
+			{
+				s.CancelDrag();
+				s.activeLayerId = layer.id;
+				s.MatchToolToLayer();
+			}
 			ImGui.PopID();
 		}
 		let layer = s.ActiveLayer;
@@ -558,8 +573,11 @@ extension EditorApp
 					if (ImGui.Selectable(((ImageBlendMode)b).ToString(.. scope .()), (int)layer.blend == b)) s.SetBlend(layer.id, (ImageBlendMode)b);
 				ImGui.EndCombo();
 			}
-			ImGui.TextDisabled(scope String()..AppendF("{}x{} at {},{}", layer.width, layer.height, layer.x, layer.y));
+			ImGui.TextDisabled(layer.kind == .Vector ? scope String()..AppendF("vector, offset {},{}", layer.x, layer.y)
+				: scope String()..AppendF("{}x{} at {},{}", layer.width, layer.height, layer.x, layer.y));
 		}
+
+		DrawImageVectorPanel(s);
 
 		ImGui.SeparatorText("Guides");
 		if (ImGui.SmallButton("+ Vertical")) s.AddGuide(true, s.document.width * 0.5f);
@@ -621,27 +639,28 @@ extension EditorApp
 		{
 			if (ImGui.IsKeyPressed(ImGui.Key.S)) { if (s.IsUntitled) OpenImagePath(.SaveAs, ""); else if (!s.Save(error)) Log.Error(error); }
 			if (ImGui.IsKeyPressed(ImGui.Key.E) && !s.IsUntitled && !s.Export(error)) Log.Error(error);
-			if (ImGui.IsKeyPressed(ImGui.Key.A)) s.SelectAll();
+			if (ImGui.IsKeyPressed(ImGui.Key.A)) { if (s.tool.IsVector) s.SelectAllNodes(); else s.SelectAll(); }
 			if (ImGui.IsKeyPressed(ImGui.Key.D)) s.Deselect();
 			if (ImGui.IsKeyPressed(ImGui.Key.I)) s.InvertSelection();
 			if (ImGui.IsKeyPressed(ImGui.Key.Zero)) mImageFitPending = true;
 			if (ImGui.IsKeyPressed(ImGui.Key.One)) s.ActualSize();
 			return;
 		}
-		if (ImGui.IsKeyPressed(ImGui.Key.M)) s.tool = s.tool == .SelectRect ? .SelectEllipse : .SelectRect;
-		if (ImGui.IsKeyPressed(ImGui.Key.V)) s.tool = .Move;
-		if (ImGui.IsKeyPressed(ImGui.Key.B)) s.tool = .Brush;
-		if (ImGui.IsKeyPressed(ImGui.Key.E)) s.tool = .Eraser;
-		if (ImGui.IsKeyPressed(ImGui.Key.G)) s.tool = .Fill;
-		if (ImGui.IsKeyPressed(ImGui.Key.L)) s.tool = .Line;
-		if (ImGui.IsKeyPressed(ImGui.Key.U)) s.tool = s.tool == .Rectangle ? .Ellipse : .Rectangle;
-		if (ImGui.IsKeyPressed(ImGui.Key.I)) s.tool = .Picker;
+		if (ImGui.IsKeyPressed(ImGui.Key.M)) s.SelectTool(s.tool == .SelectRect ? .SelectEllipse : .SelectRect);
+		if (ImGui.IsKeyPressed(ImGui.Key.V)) s.SelectTool(.Move);
+		if (ImGui.IsKeyPressed(ImGui.Key.B)) s.SelectTool(.Brush);
+		if (ImGui.IsKeyPressed(ImGui.Key.E)) s.SelectTool(.Eraser);
+		if (ImGui.IsKeyPressed(ImGui.Key.G)) s.SelectTool(.Fill);
+		if (ImGui.IsKeyPressed(ImGui.Key.L)) s.SelectTool(.Line);
+		if (ImGui.IsKeyPressed(ImGui.Key.U)) s.SelectTool(s.tool == .Rectangle ? .Ellipse : .Rectangle);
+		if (ImGui.IsKeyPressed(ImGui.Key.I)) s.SelectTool(.Picker);
 		if (ImGui.IsKeyPressed(ImGui.Key.X)) s.SwapColors();
 		if (ImGui.IsKeyPressed(ImGui.Key.LeftBracket, true)) s.brush.radius = Math.Max(0.5f, s.brush.radius / 1.25f);
 		if (ImGui.IsKeyPressed(ImGui.Key.RightBracket, true)) s.brush.radius = Math.Min(128, s.brush.radius * 1.25f);
 		if (ImGui.IsKeyPressed(ImGui.Key.Equal) || ImGui.IsKeyPressed(ImGui.Key.KeypadAdd)) s.ZoomStep(true, 800, 600);
 		if (ImGui.IsKeyPressed(ImGui.Key.Minus) || ImGui.IsKeyPressed(ImGui.Key.KeypadSubtract)) s.ZoomStep(false, 800, 600);
 		if (ImGui.IsKeyPressed(ImGui.Key.Escape)) s.CancelDrag();
+		DrawImageVectorShortcuts(s);
 	}
 
 	void DrawImageDialogs(ImageEditorSession s)

@@ -400,6 +400,7 @@ class Application
 		if (HasArg("--image2d-test"))
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);
+			GetArg("--image2d-vector-sample", ImageVectorEditorTest.SamplePath);
 			return ImageDocumentTest.Run();
 		}
 		if (HasArg("--quality-test"))

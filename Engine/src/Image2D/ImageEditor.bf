@@ -7,7 +7,9 @@ namespace Tallow;
 /// The canvas tools of the image editor window (D6d).
 enum ImageEditorTool : uint8
 {
-	case SelectRect, SelectEllipse, Move, Brush, Eraser, Fill, Line, Rectangle, Ellipse, Picker, Count;
+	case SelectRect, SelectEllipse, Move, Brush, Eraser, Fill, Line, Rectangle, Ellipse, Picker,
+		// vector layer tools (D7c)
+		SelectObject, EditPoints, Pen, ShapeRectangle, ShapeEllipse, ShapePolygon, ShapeLine, Count;
 
 	public StringView Name
 	{
@@ -25,6 +27,13 @@ enum ImageEditorTool : uint8
 			case .Rectangle: return "Rectangle";
 			case .Ellipse: return "Ellipse";
 			case .Picker: return "Colour Picker";
+			case .SelectObject: return "Select Object";
+			case .EditPoints: return "Edit Points";
+			case .Pen: return "Pen";
+			case .ShapeRectangle: return "Rectangle Shape";
+			case .ShapeEllipse: return "Ellipse Shape";
+			case .ShapePolygon: return "Polygon / Star";
+			case .ShapeLine: return "Line Shape";
 			default: return "";
 			}
 		}
@@ -32,6 +41,11 @@ enum ImageEditorTool : uint8
 
 	/// Tools that change pixels of the active layer (refused on a vector layer).
 	public bool Paints => this == .Brush || this == .Eraser || this == .Fill || this == .Line || this == .Rectangle || this == .Ellipse || this == .Move;
+
+	/// Tools that edit the drawing of a vector layer (D7c, `ImageVectorEditor.bf`).
+	public bool IsVector => this == .SelectObject || this == .EditPoints || this == .Pen || this.IsShape;
+
+	public bool IsShape => this == .ShapeRectangle || this == .ShapeEllipse || this == .ShapePolygon || this == .ShapeLine;
 }
 
 /// Guide add/remove/move: the whole guide list before and after (guides are few).
@@ -150,6 +164,7 @@ class ImageEditorSession
 	void Replace(ImageDocument next, StringView nextPath)
 	{
 		CancelDrag();
+		ResetVectorState();
 		delete document;
 		document = next;
 		path.Set(nextPath);
@@ -210,7 +225,7 @@ class ImageEditorSession
 
 	public bool SaveAs(StringView file, String error)
 	{
-		if (Dragging) CancelDrag();
+		CancelDrag();
 		var target = scope String(file);
 		if (!target.EndsWith(ImageDocument.Extension)) target.Append(ImageDocument.Extension);
 		if (!document.Save(target, error)) { status.Set(error); return false; }
@@ -243,6 +258,7 @@ class ImageEditorSession
 	/// Exports with the document's settings; the document must have been saved somewhere (its path decides where).
 	public bool Export(String error, String outWritten = null, String warning = null)
 	{
+		CancelDrag();
 		if (path.IsEmpty) return Fail(error, "Save the image before exporting; the export goes beside it.");
 		let written = scope String();
 		if (!document.Export(path, error, written, warning)) { status.Set(error); return false; }
@@ -264,7 +280,7 @@ class ImageEditorSession
 	{
 		CancelDrag();
 		if (!document.History.Undo(document)) return false;
-		FixActiveLayer(); Touch();
+		FixActiveLayer(); SyncVectorSelection(); Touch();
 		return true;
 	}
 
@@ -272,7 +288,7 @@ class ImageEditorSession
 	{
 		CancelDrag();
 		if (!document.History.Redo(document)) return false;
-		FixActiveLayer(); Touch();
+		FixActiveLayer(); SyncVectorSelection(); Touch();
 		return true;
 	}
 
@@ -507,6 +523,8 @@ class ImageEditorSession
 	public void PointerDown(ImagePoint at)
 	{
 		CancelDrag();
+		// vector tools snap in the drawing (grid, guides and anchors)
+		if (tool.IsVector) { VectorPointerDown(at); return; }
 		let p = Snap(at);
 		switch (tool)
 		{
@@ -533,6 +551,7 @@ class ImageEditorSession
 	public void PointerMove(ImagePoint at)
 	{
 		if (!Dragging) return;
+		if (mVectorDrag != .None) { VectorPointerMove(at); return; }
 		let p = Snap(at);
 		dragEnd = p;
 		if (tool == .Picker) { Pick(p); return; }
@@ -549,6 +568,7 @@ class ImageEditorSession
 	{
 		if (!Dragging) return;
 		PointerMove(at);
+		if (mVectorDrag != .None) { VectorPointerUp(); return; }
 		mDragging = false;
 		let layer = ActiveLayer;
 		let color = palette.foreground;
@@ -575,7 +595,14 @@ class ImageEditorSession
 		Touch();
 	}
 
-	public void CancelDrag() { mDragging = false; strokePoints.Clear(); CommitOpacity(); }
+	/// Drops the canvas drag in progress (a vector drag restores the drawing) and records any slider preview.
+	public void CancelDrag()
+	{
+		if (mVectorDrag != .None) CancelVectorLive();
+		else CommitVectorLive();
+		mVectorDrag = .None;
+		mDragging = false; strokePoints.Clear(); CommitOpacity();
+	}
 
 	/// The whole pixels the drag covers (start and end corners included).
 	public ImageRect DragRect()

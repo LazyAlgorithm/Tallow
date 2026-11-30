@@ -56,6 +56,17 @@ struct VectorAffine
 	public Vector2 Apply(Vector2 p) => .(a * p.x + c * p.y + e, b * p.x + d * p.y + f);
 	public Vector2 ApplyVector(Vector2 v) => .(a * v.x + c * v.y, b * v.x + d * v.y);
 	public float Determinant => a * d - b * c;
+
+	/// False (identity) when the transform collapses the plane, e.g. a zero scale.
+	public bool Invert(out VectorAffine inverse)
+	{
+		inverse = .Identity;
+		let det = (double)a * d - (double)b * c;
+		if (!(Math.Abs(det) > 1e-12)) return false;
+		let ia = d / det, ib = -b / det, ic = -c / det, id = a / det;
+		inverse = .((float)ia, (float)ib, (float)ic, (float)id, (float)-(ia * e + ic * f), (float)-(ib * e + id * f));
+		return true;
+	}
 	public bool IsIdentity => a == 1 && b == 0 && c == 0 && d == 1 && e == 0 && f == 0;
 	public bool Equals(VectorAffine o) => a == o.a && b == o.b && c == o.c && d == o.d && e == o.e && f == o.f;
 }
@@ -116,6 +127,8 @@ struct VectorSnapSettings
 {
 	/// Grid spacing in canvas pixels; 0 turns grid snapping off.
 	public float grid;
+	/// A point the grid passes through (drawing space), e.g. the canvas origin seen from an offset layer.
+	public Vector2 gridOrigin;
 	public bool guides;
 	public bool points;
 	/// Maximum distance (canvas pixels) a position moves to snap.
@@ -516,7 +529,8 @@ class VectorDrawing
 			}
 			if (settings.grid > 0)
 			{
-				let line = Math.Round(value / settings.grid) * settings.grid;
+				let origin = axis == 0 ? settings.gridOrigin.x : settings.gridOrigin.y;
+				let line = Math.Round((value - origin) / settings.grid) * settings.grid + origin;
 				let distance = Math.Abs(line - value);
 				if (distance <= bestDistance && (kind == .None || distance < bestDistance)) { bestDistance = distance; snapped = line; kind = .Grid; }
 			}

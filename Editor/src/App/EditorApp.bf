@@ -260,6 +260,10 @@ class EditorApp : Application
 		{
 			OpenImageDocument(full);
 			mImageFocusAfter = 30;
+			// `--image-editor-vector <n>`: edit the points of the top vector layer's n-th object (from the bottom)
+			let node = scope String();
+			if (GetArg("--image-editor-vector", node) && int.Parse(node) case .Ok(let index))
+				ImageSession.ShowVectorObject(index);
 		}
 		if (AssetArg("--behavior", full..Clear()) && File.Exists(full))
 		{
