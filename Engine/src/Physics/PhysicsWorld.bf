@@ -880,6 +880,12 @@ class PhysicsWorld
 		return .None;
 	}
 
+	/// Coordinator-only: an object's pose authority changed (between solvers or to/from
+	/// Transform) without necessarily changing an effective motion class, so exact and
+	/// rollback snapshots recorded under the old authority are stale. Only real changes
+	/// reach here; a steady ownership tick leaves the generation untouched.
+	void InvalidateStepHistory() => BodyGeneration++;
+
 	/// Coordinator-only: records that the shared commit owns this body's motion.
 	/// Never changes the backend, motion or authored data; the follower itself is
 	/// still moved through `SetStepFollowerPose`.

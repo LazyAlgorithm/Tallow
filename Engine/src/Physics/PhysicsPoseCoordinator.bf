@@ -34,6 +34,11 @@ class PhysicsPoseCoordinator
 		public PhysicsPoseSnapshot snapshot;
 		public PhysicsPose merged;
 		public bool hasMerged, frozen, seen;
+		// Whether this object resolved an owner on an earlier tick, so an owner swap
+		// is distinguished from first sight (whose body creation already advanced
+		// the shared generation). planarSynced marks a planar body that actually
+		// holds the tick's shared pose, so only real commits are acknowledged.
+		public bool hasResolved, planarSynced;
 		// Unwrapped planar angle history, kept across ticks so quaternion sign
 		// changes do not flip the selected nearest representative.
 		public bool hasAngle;
@@ -272,8 +277,19 @@ class PhysicsPoseCoordinator
 				mEntries[gameObject.Id] = entry;
 			}
 			entry.seen = true;
+			// The authority resolved on the previous tick, before this one resets it.
+			PhysicsPoseSource previous = entry.frozen ? .Transform : entry.source;
 			ResolveEntry(entry, gameObject);
 			if (!entry.seen) continue;
+			PhysicsPoseSource effective = entry.frozen ? .Transform : entry.source;
+			if (entry.hasResolved && effective != previous)
+			{
+				// Authority moved between a solver and/or Transform without necessarily
+				// changing an effective motion class (a kinematic owner can become a
+				// kinematic follower), so exact/rollback history must be reset here.
+				if (mScene.Physics != null) mScene.Physics.[Friend]InvalidateStepHistory();
+			}
+			entry.hasResolved = true;
 			mActive.Add(entry);
 			if (entry.live3D) Coordinated3DBodies.Add(entry.body3DId);
 			// Any authored planar body or explicit policy changes how the legacy
@@ -322,75 +338,99 @@ class PhysicsPoseCoordinator
 			// body is taken back to its follow role without a transition.
 			if (!entry.live3D)
 				entry.follower3D = false;
-			else
+			else if (entry.source != .Physics3D)
 			{
-				bool follow = entry.source != .Physics3D;
-				if (follow)
+				if (!entry.follower3D)
 				{
-					if (!entry.follower3D)
-					{
-						entry.motion3D = CurrentMotion(entry.body3D);
-						entry.hasFollowerPose3D = false;
-					}
-					if (mScene.Physics.[Friend]SetStepMotion(entry.body3DId, .Kinematic) != .None)
-					{
-						if (LastError == .None) LastError = .MotionFailed;
-						continue;
-					}
+					entry.motion3D = CurrentMotion(entry.body3D);
+					entry.hasFollowerPose3D = false;
+				}
+				if (mScene.Physics.[Friend]SetStepMotion(entry.body3DId, .Kinematic) != .None)
+				{
+					// The 3D channel could not take the follower role this tick. Report
+					// it and prepare the other channel anyway: the shared commit still
+					// owns this pose, so no authority moves to the non-follower body.
+					if (LastError == .None) LastError = .MotionFailed;
+					mScene.Physics.[Friend]SetStepFollower(entry.body3DId, entry.follower3D);
+				}
+				else
+				{
 					// Gameplay forces/velocities to a follower are refused with a typed
 					// non-authoritative error instead of being discarded by this commit.
 					mScene.Physics.[Friend]SetStepFollower(entry.body3DId, true);
 					entry.follower3D = true;
 				}
-				else if (entry.follower3D)
-				{
-					let restored = mScene.Physics.[Friend]SetStepMotion(entry.body3DId, entry.motion3D);
-					// If the authored motion could not be restored the body is still
-					// driven as a follower, so keep refusing its gameplay actions.
-					mScene.Physics.[Friend]SetStepFollower(entry.body3DId, restored != .None);
-					entry.follower3D = false;
-				}
 			}
+			else if (entry.follower3D)
+			{
+				let restored = mScene.Physics.[Friend]SetStepMotion(entry.body3DId, entry.motion3D);
+				// If the authored motion could not be restored the body is still
+				// driven as a follower, so keep refusing its gameplay actions and
+				// retry the restore on the next tick instead of forgetting it.
+				mScene.Physics.[Friend]SetStepFollower(entry.body3DId, restored != .None);
+				if (restored == .None)
+					entry.follower3D = false;
+				else if (LastError == .None) LastError = .MotionFailed;
+			}
+			// 2D body: the owner simulates; every other source follows the shared
+			// commit. A refusal is reported without touching the other channel.
 			if (!entry.live2D)
 				entry.follower2D = false;
-			else
+			else if (entry.source != .Physics2D)
 			{
-				bool follow = entry.source != .Physics2D;
-				if (follow)
+				// A body that has just become a follower repositions from its
+				// current commit even if that pose matches an older follow role.
+				if (!entry.follower2D) entry.hasFollowerPose2D = false;
+				if (!mScene.Physics2D.SetMotion(entry.body2DId, .Kinematic))
 				{
-					// A body that has just become a follower repositions from its
-					// current commit even if that pose matches an older follow role.
-					if (!entry.follower2D) entry.hasFollowerPose2D = false;
-					mScene.Physics2D.SetMotion(entry.body2DId, .Kinematic);
-					entry.follower2D = true;
-					mScene.Physics2D.SetKinematicTarget(entry.body2DId,
-						.() { position = .(entry.snapshot.input.position.x, entry.snapshot.input.position.y), angle = entry.snapshot.angle });
+					// The body keeps its authored motion; the post-solve follower
+					// refresh still publishes the shared pose, so do not claim the role.
+					if (LastError == .None) LastError = .MotionFailed;
 				}
 				else
 				{
-					if (entry.follower2D)
-					{
-						mScene.Physics2D.SetMotion(entry.body2DId, entry.body2D.Data.bodyType);
+					entry.follower2D = true;
+					if (!mScene.Physics2D.SetKinematicTarget(entry.body2DId,
+						.() { position = .(entry.snapshot.input.position.x, entry.snapshot.input.position.y), angle = entry.snapshot.angle }) &&
+						LastError == .None)
+						LastError = .MotionFailed;
+				}
+			}
+			else
+			{
+				if (entry.follower2D)
+				{
+					// A failed restore is retried next tick; keeping the follower role
+					// also keeps IsPlanarFollower's joint authority diagnostic honest.
+					if (mScene.Physics2D.SetMotion(entry.body2DId, entry.body2D.Data.bodyType))
 						entry.follower2D = false;
-					}
-					// A gameplay/network Transform edit teleports the owner before
-					// the solve; the coordinator's own commit is acknowledged later,
-					// so only real external edits reach here.
-					let version = entry.gameObject.Transform.Version;
-					if (version != entry.lastVersion2D)
+					else if (LastError == .None) LastError = .MotionFailed;
+				}
+				// A gameplay/network Transform edit teleports the owner before the
+				// solve; the coordinator's own commit is acknowledged later, so only
+				// real external edits reach here. A refused teleport keeps the edit
+				// pending (its version is not stamped) so the next tick retries it.
+				let version = entry.gameObject.Transform.Version;
+				if (version != entry.lastVersion2D)
+				{
+					PhysicsPose2D target = .() { position = .(entry.snapshot.input.position.x, entry.snapshot.input.position.y), angle = entry.snapshot.angle };
+					// The teleport can take support away from a sleeping body, so
+					// remember what this owner touched before it moves and wake the
+					// union after the post-solve refresh below.
+					bool probed = ProbePlanarPeers(entry.body2DId, entry.beforePeers2D) >= 0;
+					if (probed)
+						entry.hasBefore2D = true;
+					else if (LastError == .None) LastError = .FollowerContactFailed;
+					if (mScene.Physics2D.SetPose(entry.body2DId, target))
 					{
 						entry.lastVersion2D = version;
-						// The teleport can take support away from a sleeping body,
-						// so remember what this owner touched before it moves and
-						// wake the union after the post-solve refresh below.
-						if (ProbePlanarPeers(entry.body2DId, entry.beforePeers2D) >= 0)
-						{
-							entry.hasBefore2D = true;
-							entry.moved2D = true;
-						}
-						else if (LastError == .None) LastError = .FollowerContactFailed;
-						mScene.Physics2D.SetPose(entry.body2DId,
-							.() { position = .(entry.snapshot.input.position.x, entry.snapshot.input.position.y), angle = entry.snapshot.angle });
+						entry.moved2D = probed;
+					}
+					else
+					{
+						entry.beforePeers2D.Clear();
+						entry.hasBefore2D = false;
+						if (LastError == .None) LastError = .MotionFailed;
 					}
 				}
 			}
@@ -431,6 +471,7 @@ class PhysicsPoseCoordinator
 		for (let entry in mActive)
 		{
 			entry.hasMerged = false;
+			entry.planarSynced = false;
 			if (entry.frozen) continue;
 			PhysicsPose2D planar = default;
 			PhysicsPose spatial = default;
@@ -468,6 +509,9 @@ class PhysicsPoseCoordinator
 					error = .CommitFailed;
 				}
 			}
+			// A planar owner holds the committed pose exactly when its readback and
+			// commit succeeded; only that may acknowledge the Transform version.
+			if (entry.source == .Physics2D) entry.planarSynced = entry.hasMerged;
 		}
 		// Followers observe the committed pose. 3D followers are refreshed in the
 		// solved phase; planar followers after their solve, without integrating.
@@ -517,8 +561,10 @@ class PhysicsPoseCoordinator
 						entry.followerPose2D = target;
 						entry.hasFollowerPose2D = true;
 						entry.moved2D = true;
+						entry.planarSynced = true;
 					}
 				}
+				else entry.planarSynced = true;
 			}
 		}
 		return error;
@@ -590,7 +636,10 @@ class PhysicsPoseCoordinator
 			let transform = entry.gameObject.Transform;
 			if (entry.live3D && entry.hasMerged)
 				mScene.Physics.[Friend]AcknowledgeStepTransform(entry.body3DId, transform.Version);
-			if (entry.live2D)
+			// Only a planar body that actually holds this tick's shared pose consumes
+			// the version; a failed teleport or follower refresh stays pending so the
+			// next tick retries it instead of treating the edit as acknowledged.
+			if (entry.live2D && entry.planarSynced)
 				entry.lastVersion2D = transform.Version;
 		}
 	}

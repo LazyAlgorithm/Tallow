@@ -445,6 +445,90 @@ static class PhysicsPoseCoordinatorTest
 		Console.WriteLine(sFailed == before ? "D3b pose-coordinator rapier3d RESULT PASS" : "D3b pose-coordinator rapier3d RESULT FAIL");
 	}
 
+	// An owner swap invalidates exact/rollback history even when the effective motion
+	// class does not change, and a provider refusal on one body channel must not
+	// consume the other channel's external edit.
+	static void OwnerTransitionAndProviderFailure()
+	{
+		let before = sFailed;
+		// (a) A kinematic 3D owner becomes a kinematic follower when the planar world
+		// takes authority: same motion class, so only the explicit reset can invalidate.
+		{
+			let scene = scope Scene();
+			let obj = scene.CreateGameObject("kinematic owner swap");
+			obj.Transform.Position = .Zero;
+			obj.AddComponent<Rigidbody2D>().bodyType = .Dynamic;
+			obj.AddComponent<Collider2D>();
+			let spatial = obj.AddComponent<Rigidbody>();
+			spatial.useGravity = false;
+			spatial.isKinematic = true;
+			obj.AddComponent<BoxCollider>();
+			obj.Transform.physicsPoseOwner = .Physics3D;
+			scene.StartPlay();
+			if (scene.Physics2D == null) { Check(false,"owner transition provider"); return; }
+			scene.Physics2D.SetGravity(.Zero);
+			scene.Physics.Gravity = .Zero;
+			scene.FixedUpdate();
+			let body3 = obj.GetComponent<Rigidbody>().BodyId;
+			PhysicsMotion motion = .Static;
+			Check(scene.PoseCoordinator.Source(obj) == .Physics3D &&
+				scene.Physics.[Friend]mBackend.GetBodyMotion(body3, out motion) && motion == .Kinematic,
+				"kinematic 3D body owns the shared pose under Physics3D");
+			let generation = scene.Physics.BodyGeneration;
+			obj.Transform.physicsPoseOwner = .Physics2D;
+			scene.FixedUpdate();
+			Check(scene.PoseCoordinator.Source(obj) == .Physics2D, "planar world takes authority on the swap");
+			Check(scene.Physics.[Friend]mBackend.GetBodyMotion(body3, out motion) && motion == .Kinematic,
+				"the 3D body keeps its kinematic motion class across the swap");
+			Check(scene.Physics.BodyGeneration > generation,
+				"owner transition invalidates exact/rollback history without a motion change");
+			Check((scene.Physics2D.BodyStatus(PlanarId(scene, obj)) & 4) != 0,
+				"the planar body is the dynamic owner after the swap");
+			// A steady ownership tick must not keep invalidating history.
+			let steady = scene.Physics.BodyGeneration;
+			scene.FixedUpdate();
+			Check(scene.Physics.BodyGeneration == steady, "steady ownership does not invalidate history");
+		}
+		// (b) A static-only mesh 3D body refuses the follower transition. The refusal
+		// must not skip the planar owner channel, whose external edit stays pending
+		// until it is actually consumed.
+		{
+			let mesh = scope Mesh();
+			mesh.Vertices.Add(.(.(-1,0,-1),.Up,0,.Zero));
+			mesh.Vertices.Add(.(.(1,0,-1),.Up,0,.Zero));
+			mesh.Vertices.Add(.(.(0,0,1),.Up,0,.Zero));
+			mesh.Indices.Add(0); mesh.Indices.Add(1); mesh.Indices.Add(2);
+			let scene = scope Scene();
+			let obj = scene.CreateGameObject("unsupported follower");
+			obj.Transform.Position = .(2,3,7);
+			obj.AddComponent<Rigidbody2D>().bodyType = .Dynamic;
+			obj.AddComponent<Collider2D>();
+			let spatial = obj.AddComponent<Rigidbody>();
+			spatial.useGravity = false;
+			obj.AddComponent<MeshCollider>().CollisionMesh = mesh;
+			obj.Transform.physicsPoseOwner = .Physics2D;
+			scene.StartPlay();
+			if (scene.Physics2D == null) { Check(false,"provider failure provider"); return; }
+			scene.Physics2D.SetGravity(.Zero);
+			scene.Physics.Gravity = .Zero;
+			scene.FixedUpdate();
+			let body2 = PlanarId(scene, obj);
+			Check(body2 != 0 && obj.GetComponent<Rigidbody>().HasBody,
+				"provider-failure fixture has both bodies");
+			Check(scene.PoseCoordinator.LastError == .MotionFailed,
+				"an unsupported 3D follower transition is reported as a motion failure");
+			obj.Transform.Position = .(9,3,7);
+			scene.FixedUpdate();
+			PhysicsPose2D planar = default;
+			Check(scene.Physics2D.GetPose(body2, out planar) && Near(planar.position.x, 9, 5.0e-3f) &&
+				Near(planar.position.y, 3, 5.0e-3f),
+				"a refused 3D follower channel still teleports the planar owner");
+			Check(Near(obj.Transform.Position, .(9,3,7), 5.0e-3f),
+				"the shared pose keeps the external edit after the provider refusal");
+		}
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator owner transition RESULT PASS" : "D3b pose-coordinator owner transition RESULT FAIL");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -457,6 +541,7 @@ static class PhysicsPoseCoordinatorTest
 		FollowerActionAuthority();
 		FollowerJointConstraint();
 		RapierMixedOwners();
+		OwnerTransitionAndProviderFailure();
 		Console.WriteLine(sFailed == 0 ? "D3b pose-coordinator RESULT PASS" : scope $"D3b pose-coordinator RESULT FAIL ({sFailed})");
 		return sFailed;
 	}

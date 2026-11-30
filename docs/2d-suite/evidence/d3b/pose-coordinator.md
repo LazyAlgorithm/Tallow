@@ -1,11 +1,12 @@
 # D3b checkpoint: shared-pose coordinator
 
 Verified portion, 2026-11-29. **D3b remains open.** This checkpoint resumed the
-worktree at `560d159a` and read the generated context, `ARCHITECTURE.md` and this
-document. It covers the revision-2 owner-document advertisement only; earlier
-checkpoints in this file cover owner resolution, persistence, follower motion,
-the single commit, teleport/parenting, contact refresh, action authority and
-Rapier3D mixed owners. No other item started.
+worktree at `21e7647a` and read the generated context, `ARCHITECTURE.md` and this
+document. It covers owner-transition history reset and transactional
+provider-failure recovery; earlier checkpoints in this file cover owner
+resolution, persistence, follower motion, the single commit,
+teleport/parenting, contact refresh, action authority, Rapier3D mixed owners and
+the revision-2 owner-document advertisement. No other item started.
 
 ## Change and boundary
 
@@ -94,6 +95,35 @@ velocities are cleared by the effective-motion transition, and both bodies are
 synchronized to the committed pose. Transform edits after capture naturally
 become next-tick external edits.
 
+## Owner transitions and provider refusals
+
+The coordinator now resets exact/rollback history when an object's resolved
+authority changes, even when no effective motion class changes. A kinematic 3D
+owner that becomes a kinematic follower under planar authority is the motivating
+case: `SetStepMotion` sees a same-type transition and does not advance the shared
+generation, so the coordinator-only `PhysicsWorld.InvalidateStepHistory` advances
+`BodyGeneration` when `Prepare` resolves a different source (or frozen state)
+than the previous tick. A steady ownership tick leaves it untouched, and body
+creation/effective-motion transitions keep advancing it as before. This
+invalidates `NetworkManagerLockstep` snapshots recorded under the old authority.
+Planar history has no lockstep consumer yet (D3b5/D13a), so only the
+coordinator's own planar version/pose state is reset there.
+
+Provider refusals are transactional per channel. `Prepare` now checks every
+planar mutation (`SetMotion`, `SetKinematicTarget`, `SetPose`) instead of
+ignoring its result, and a refused 3D follower transition reports `MotionFailed`
+without skipping the same entry's planar channel (the earlier `continue` dropped
+that entry's planar teleport and capture). A refused planar teleport does not
+stamp `lastVersion2D`, so the external edit stays pending and is retried on the
+next tick. A refused planar follower motion does not claim the follower role; a
+failed authored-motion restore (either world) keeps the follower role and its
+non-authoritative action refusal, so the restore is retried instead of leaving a
+stuck kinematic body. `CommitAndRefresh` records `planarSynced`, and
+`Acknowledge` consumes the Transform version only for a planar body that
+actually holds the tick's shared pose, so a failed readback, commit or follower
+refresh cannot swallow a pending edit. Each channel preserves the shared commit
+when the other refuses a mutation.
+
 ## Owner-document advertisement
 
 `physicsPoseOwner` was persisted by the first D3b4 checkpoint, but revision 1 did
@@ -145,7 +175,10 @@ advertised, loaded and written.
   a joint with a follower endpoint now reports `UnsupportedConstraint`; the joint
   still keeps its provider limits, and planar gameplay actions do not exist yet
   for `Rigidbody2D`. The planar probe reads the last detection only, so a
-  coordinated tick that withholds the 2D step also withholds its wake.
+  coordinated tick that withholds the 2D step also withholds its wake. Coordinator
+  provider mutations are checked and retried as above; the 2D refusal branches
+  have no host-gate fault injector yet, while the 3D refusal is covered by a real
+  static-only mesh body.
 - Both linked 3D hosts were exercised with the Rapier2D provider: Jolt coordinates
   every mixed owner, and Rapier3D coordinates the 3D-owned case while explicitly
   refusing a follower 3D body. Rapier3D still cannot probe, wake or invalidate a
@@ -194,7 +227,13 @@ Transform version and pose untouched while the planar solver still integrates
 internally; a 3D-owned mixed object reports no error, makes the planar body a
 kinematic follower and drives it through the shared pose from the Rapier3D
 owner's velocity. The gate restores the process-wide override when it leaves.
-Host conformance is 80 `RESULT PASS`, 0 `FAIL`; the runner exits 133 from the
+The new `D3b pose-coordinator owner transition` gate swaps authority between two
+kinematic bodies (same motion class, so only the explicit reset can invalidate
+history), checks `BodyGeneration` advances on the swap and stays put on a steady
+tick, then gives a planar owner a static-only mesh 3D body: the follower
+transition refuses with `MotionFailed`, yet a Transform edit still teleports the
+planar owner and survives the shared commit. Host conformance is 81 `RESULT PASS`,
+0 `FAIL`; the runner exits 133 from the
 pre-existing Debug static-teardown trap after all PASS output. The unchanged 3D
 fixture still reports `D1 RESULT PASS y=0.4800`, and the headless run exits 0.
 
@@ -219,6 +258,9 @@ upgraded on its next save, while untouched legacy content stays schema 0. The
 | Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters, exit 0 ([raw](pose-coordinator/revision2-baseline-headless.txt)) |
 | `python3 tools/test_engine_data_version.py` | all 16 launcher/build/export/Python refusal cases PASS and floors 0, 1 and 2 are accepted ([raw](pose-coordinator/revision2-engine-data-version.txt)) |
 | `python3 tools/test_physics2d_surface.py` | all native fixtures PASS from the previous checkpoint; unchanged here because no native code changed ([raw](pose-coordinator/planar-follower-contacts-native-surface.txt)) |
+| Beef Launcher/workspace Debug build (`BeefBuild -config=Debug -platform=Linux64`) | PASS; only pre-existing warnings, `EXIT=0`, no native or managed API change |
+| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 81 `RESULT PASS`, 0 `FAIL`, including `D3b pose-coordinator owner transition RESULT PASS` ([raw](pose-coordinator/owner-transition-conformance.txt)); pre-existing Debug teardown exit 133 |
+| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters, exit 0 ([raw](pose-coordinator/owner-transition-baseline-headless.txt)) |
 
 ## Exact remaining work
 
@@ -232,9 +274,15 @@ teleport/parenting or contact-refresh work.
    planar component actions remain D3b5. The 3D endpoint wake/invalidate
    compose, planar follower/owner-teleport sleeper wake and both
    provider-failure diagnostics are installed.
-2. Owner-transition history/rollback reset and transactional provider-failure
-   recovery. Rapier3D mixed-owner handling is an explicit refusal; implementing
-   its probe/wake/invalidate seams would let it coordinate follower 3D bodies and
+2. Owner-transition history reset is installed for the shared 3D generation
+   (including same-motion-class owner swaps), and the coordinator now checks every
+   planar mutation, keeps a refused teleport pending, retries failed restores and
+   acknowledges only a planar body that actually holds the shared pose. What
+   remains is a native fault injector or stub 2D provider to prove the
+   `SetMotion`/`SetKinematicTarget`/`SetPose` refusal branches in a host gate; the
+   3D refusal branch is covered by a real static-only mesh body. Rapier3D
+   mixed-owner handling is an explicit refusal; implementing its
+   probe/wake/invalidate seams would let it coordinate follower 3D bodies and
    remove that refusal. The off-plane authored-frame refusal is documented in
    Limits above, and owner-bearing documents now advertise revision 2.
 3. Managed APIs/bindings, full authored-feature and both-body conformance,
