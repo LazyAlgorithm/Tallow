@@ -8,7 +8,8 @@ namespace Tallow;
 ///
 /// Layers are stored bottom first. Raster layers keep straight-alpha RGBA8 pixels (top row first) at their own size
 /// and canvas offset; visibility, order, opacity, blend mode and offset are non-destructive and only meet at
-/// `Composite`/export time. A vector layer keeps its editable source text (filled by D7) and never rasterizes here.
+/// `Composite`/export time. A vector layer keeps its editable source text (`VectorDrawing`) and is rasterized at the
+/// output size by `VectorRaster` only while compositing; its offset moves the drawing.
 /// Every change goes through `History`, so it can be undone and redone. See docs/2d-suite/evidence/d6/document.md.
 enum ImageBlendMode : uint8 { Normal, Multiply, Screen, Add, Count }
 enum ImageLayerKind : uint8 { Raster, Vector, Count }
@@ -285,28 +286,142 @@ class ImageDocument
 		}
 	}
 
-	/// Flattens visible raster layers into canvas-sized straight-alpha RGBA8 using W3C separable blending and
-	/// source-over. Works one row at a time so a large canvas costs one float row, not a float canvas. A fully
-	/// transparent result pixel is written as 0,0,0,0.
-	public void Composite(List<uint8> outPixels)
+	/// Flattens visible layers into canvas-sized straight-alpha RGBA8 (`CompositeScaled` at 1x). A vector layer whose
+	/// source cannot be read contributes nothing.
+	public void Composite(List<uint8> outPixels) => CompositeScaled(outPixels, width, height);
+
+	/// The pixel size of an export at `scale`: each side rounded half up, at least 1, at most `MaxSide`.
+	public bool ScaledSize(float scale, out int32 outWidth, out int32 outHeight, String error)
 	{
-		outPixels.Count = width * height * 4;
-		let row = scope float[width * 4];
-		for (int32 y < height)
+		outWidth = outHeight = 0;
+		let w = Math.Floor((double)width * scale + 0.5), h = Math.Floor((double)height * scale + 0.5);
+		if (!(scale > 0) || !(w <= MaxSide && h <= MaxSide))
+		{
+			error.AppendF("A {}x{} image at {}x is larger than {} pixels a side.", width, height, scale, MaxSide);
+			return false;
+		}
+		outWidth = Math.Max(1, (int32)w); outHeight = Math.Max(1, (int32)h);
+		return true;
+	}
+
+	/// The rasterizer for a vector layer at an `outWidth` x `outHeight` output; null when its source cannot be read.
+	VectorRaster PrepareVector(ImageLayer layer, int32 outWidth, int32 outHeight, String error)
+	{
+		let drawing = scope VectorDrawing();
+		let why = scope String();
+		if (!ReadVector(layer, drawing, why))
+		{
+			error?.AppendF("Vector layer '{}' cannot be rasterized: {}.", layer.name, why);
+			return null;
+		}
+		return new VectorRaster(drawing, outWidth, outHeight, layer.x, layer.y,
+			(double)outWidth / width, (double)outHeight / height);
+	}
+
+	/// Flattens visible layers into `outWidth` x `outHeight` straight-alpha RGBA8 using W3C separable blending and
+	/// source-over. Vector layers are rasterized at that size; raster layers are area-averaged to it (exact at 1x,
+	/// pixel repetition at whole-number upscales). Works one row at a time so a large canvas costs a few rows of
+	/// scratch memory. A fully transparent result pixel is written as 0,0,0,0. Returns false (with `error`) when a
+	/// visible vector layer could not be read and so is missing from the result.
+	public bool CompositeScaled(List<uint8> outPixels, int32 outWidth, int32 outHeight, String error = null)
+	{
+		outPixels.Count = outWidth * outHeight * 4;
+		bool complete = true;
+		let vectors = scope List<VectorRaster>();
+		defer { for (let raster in vectors) delete raster; }
+		for (let layer in layers)
+		{
+			VectorRaster raster = null;
+			if (layer.kind == .Vector && layer.visible && layer.opacity > 0)
+			{
+				raster = PrepareVector(layer, outWidth, outHeight, complete ? error : null);
+				if (raster == null) complete = false;
+			}
+			vectors.Add(raster);
+		}
+		let scaled = outWidth != width || outHeight != height;
+		let row = scope List<float>(); row.Count = outWidth * 4;
+		let layerRow = scope List<float>(); layerRow.Count = outWidth * 4;
+		let resampled = scope List<uint8>(); resampled.Count = outWidth * 4;
+		for (int32 y < outHeight)
 		{
 			Internal.MemSet(row.Ptr, 0, row.Count * sizeof(float));
 			for (let layer in layers)
 			{
-				if (layer.kind != .Raster || !layer.visible || layer.opacity <= 0) continue;
-				let ly = y - layer.y;
-				if (ly < 0 || ly >= layer.height) continue;
-				let x0 = Math.Max(0, layer.x), x1 = Math.Min(width, layer.x + layer.width);
-				for (int32 x = x0; x < x1; x++)
-					BlendPixel(&row[x * 4], layer.pixels.Ptr + (ly * layer.width + (x - layer.x)) * 4, layer.opacity, layer.blend);
+				if (!layer.visible || layer.opacity <= 0) continue;
+				if (layer.kind == .Vector)
+				{
+					let raster = vectors[@layer.Index];
+					if (raster == null || raster.IsEmpty) continue;
+					Internal.MemSet(layerRow.Ptr, 0, layerRow.Count * sizeof(float));
+					if (!raster.RenderRow(y, layerRow.Ptr)) continue;
+					for (int32 x < outWidth)
+					{
+						if (layerRow[x * 4 + 3] <= 0) continue;
+						// Through RGBA8, so a vector layer composites exactly like a raster layer holding its pixels.
+						uint8[4] pixel = default;
+						ResolvePixel(&layerRow[x * 4], &pixel[0]);
+						BlendPixel(&row[x * 4], &pixel[0], layer.opacity, layer.blend);
+					}
+				}
+				else if (scaled)
+				{
+					ResampleRow(layer, y, outWidth, outHeight, resampled.Ptr, let x0, let x1);
+					for (int32 x = x0; x < x1; x++)
+						BlendPixel(&row[x * 4], &resampled[x * 4], layer.opacity, layer.blend);
+				}
+				else
+				{
+					let ly = y - layer.y;
+					if (ly < 0 || ly >= layer.height) continue;
+					let x0 = Math.Max(0, layer.x), x1 = Math.Min(width, layer.x + layer.width);
+					for (int32 x = x0; x < x1; x++)
+						BlendPixel(&row[x * 4], layer.pixels.Ptr + (ly * layer.width + (x - layer.x)) * 4, layer.opacity, layer.blend);
+				}
 			}
-			let outRow = outPixels.Ptr + y * width * 4;
-			for (int32 x < width)
+			let outRow = outPixels.Ptr + y * outWidth * 4;
+			for (int32 x < outWidth)
 				ResolvePixel(&row[x * 4], outRow + x * 4);
+		}
+		return complete;
+	}
+
+	/// Area-averages output row `y` of a raster layer (premultiplied, integer weights). Fills pixels `x0` to `x1`.
+	void ResampleRow(ImageLayer layer, int32 y, int32 outWidth, int32 outHeight, uint8* outRow, out int32 x0, out int32 x1)
+	{
+		x0 = x1 = 0;
+		// Horizontal positions are in 1/outWidth canvas pixels, vertical ones in 1/outHeight.
+		let top = (int64)y * height, bottom = top + height;
+		let firstRow = Math.Max(top / outHeight, (int64)layer.y);
+		let endRow = Math.Min((bottom + outHeight - 1) / outHeight, (int64)layer.y + layer.height);
+		let left = Math.Max((int64)layer.x, 0), right = Math.Min((int64)layer.x + layer.width, width);
+		if (firstRow >= endRow || left >= right) return;
+		x0 = (int32)(left * outWidth / width);
+		x1 = (int32)((right * outWidth + width - 1) / width);
+		let total = (int64)width * height;
+		for (int32 x = x0; x < x1; x++)
+		{
+			let from = (int64)x * width, to = from + width;
+			let firstColumn = Math.Max(from / outWidth, left);
+			let endColumn = Math.Min((to + outWidth - 1) / outWidth, right);
+			int64 alpha = 0;
+			int64[3] color = default;
+			for (int64 sy = firstRow; sy < endRow; sy++)
+			{
+				let wy = Math.Min(bottom, (sy + 1) * outHeight) - Math.Max(top, sy * outHeight);
+				for (int64 sx = firstColumn; sx < endColumn; sx++)
+				{
+					let weight = wy * (Math.Min(to, (sx + 1) * outWidth) - Math.Max(from, sx * outWidth));
+					let p = layer.pixels.Ptr + ((sy - layer.y) * layer.width + (sx - layer.x)) * 4;
+					let a = weight * p[3];
+					alpha += a;
+					for (int c < 3) color[c] += a * p[c];
+				}
+			}
+			let outPixel = outRow + x * 4;
+			let resolved = (alpha + total / 2) / total;
+			for (int c < 3) outPixel[c] = resolved > 0 ? (uint8)((color[c] + alpha / 2) / alpha) : 0;
+			outPixel[3] = (uint8)resolved;
 		}
 	}
 
@@ -345,7 +460,20 @@ class ImageDocument
 		float[4] acc = default;
 		for (let layer in layers)
 		{
-			if (layer.kind != .Raster || !layer.visible || layer.opacity <= 0) continue;
+			if (!layer.visible || layer.opacity <= 0) continue;
+			if (layer.kind == .Vector)
+			{
+				let raster = PrepareVector(layer, width, height, null);
+				if (raster == null) continue;
+				defer delete raster;
+				let layerRow = scope List<float>(); layerRow.Count = width * 4;
+				Internal.MemSet(layerRow.Ptr, 0, layerRow.Count * sizeof(float));
+				if (!raster.RenderRow(y, layerRow.Ptr) || layerRow[x * 4 + 3] <= 0) continue;
+				uint8[4] pixel = default;
+				ResolvePixel(&layerRow[x * 4], &pixel[0]);
+				BlendPixel(&acc[0], &pixel[0], layer.opacity, layer.blend);
+				continue;
+			}
 			let lx = x - layer.x, ly = y - layer.y;
 			if (lx < 0 || ly < 0 || lx >= layer.width || ly >= layer.height) continue;
 			BlendPixel(&acc[0], layer.pixels.Ptr + (ly * layer.width + lx) * 4, layer.opacity, layer.blend);

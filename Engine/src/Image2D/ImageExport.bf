@@ -39,7 +39,12 @@ enum ImageExportFormat : uint8
 /// Keys this engine does not know are kept verbatim in `extra` and written back, so a newer editor's settings survive.
 class ImageExportSettings
 {
+	public const float MinScale = 0.0625f;
+	public const float MaxScale = 16;
+
 	public ImageExportFormat format = .Png;
+	/// D7b: output pixels per canvas pixel; vector layers are rasterized at this size. Saved only when it is not 1.
+	public float scale = 1;
 	/// Destination relative to the document's folder ('/' separated); empty exports beside the document with the
 	/// document's name and the format's extension.
 	public String path = new .() ~ delete _;
@@ -52,16 +57,25 @@ class ImageExportSettings
 
 	public void CopyFrom(ImageExportSettings other)
 	{
-		format = other.format; path.Set(other.path); jpegQuality = other.jpegQuality;
+		format = other.format; scale = other.scale; path.Set(other.path); jpegQuality = other.jpegQuality;
 		writeImport = other.writeImport; texture = other.texture; extra.Set(other.extra);
 	}
 
 	public void ToText(String outText)
 	{
 		outText.AppendF("format = {}\npath = {}\njpegQuality = {}\nimport = {}\n", format.Key, path, jpegQuality, writeImport ? 1 : 0);
+		if (scale != 1)
+		{
+			outText.Append("scale = ");
+			scale.ToString(outText, "R", null);
+			outText.Append('\n');
+		}
 		TextureImportText(texture, outText);
 		outText.Append(extra);
 	}
+
+	/// False for NaN as well as out of range.
+	public static bool IsValidScale(float scale) => scale >= MinScale && scale <= MaxScale;
 
 	/// The `.import` lines for `options`, the keys and spellings the editor's texture inspector writes.
 	public static void TextureImportText(TextureOptions options, String outText)
@@ -91,6 +105,9 @@ class ImageExportSettings
 			case "format":
 				if (!ImageExportFormat.Parse(value, out format)) { error.AppendF("Unknown export format '{}'.", value); return false; }
 			case "path": path.Set(value);
+			case "scale":
+				if (float.Parse(value) case .Ok(let parsed) && IsValidScale(parsed)) scale = parsed;
+				else { error.AppendF("Bad export scale '{}'.", value); return false; }
 			case "jpegQuality":
 				if (int32.Parse(value) case .Ok(let q) && q >= 1 && q <= 100) jpegQuality = q;
 				else { error.AppendF("Bad JPEG quality '{}'.", value); return false; }
@@ -142,9 +159,11 @@ extension ImageDocument
 	[CLink] static extern uint8* tn_image_encode(uint8* pixels, int32 width, int32 height, int32 format, int32 quality, int32* size);
 	[CLink] static extern void tn_image_free_encoded(uint8* bytes);
 
-	/// Replaces the export settings as one undo step; nothing is recorded when they are unchanged.
+	/// Replaces the export settings as one undo step; nothing is recorded when they are unchanged or the scale is out
+	/// of range (such a document could not be loaded again).
 	public bool SetExportSettings(ImageExportSettings settings)
 	{
+		if (!ImageExportSettings.IsValidScale(settings.scale)) return false;
 		let a = exportSettings.ToText(.. scope .()), b = settings.ToText(.. scope .());
 		if (a == b) return false;
 		History.Push(this, new ImageExportSettingsEdit(exportSettings, settings));
@@ -173,17 +192,19 @@ extension ImageDocument
 		}
 	}
 
-	/// Flattens the canvas and writes it in `format`, replacing the destination atomically. `warning` (optional)
-	/// gets non-fatal notes, such as alpha dropped by JPG.
-	public bool ExportAs(StringView path, ImageExportFormat format, int32 jpegQuality, String error, String warning = null)
+	/// Flattens the canvas at `scale` and writes it in `format`, replacing the destination atomically. Fails without
+	/// writing when a visible vector layer cannot be read. `warning` (optional) gets non-fatal notes, such as alpha
+	/// dropped by JPG.
+	public bool ExportAs(StringView path, ImageExportFormat format, int32 jpegQuality, String error, String warning = null, float scale = 1)
 	{
+		if (!ScaledSize(scale, let outWidth, let outHeight, error)) return false;
 		let flat = scope List<uint8>();
-		Composite(flat);
+		if (!CompositeScaled(flat, outWidth, outHeight, error)) return false;
 		if (format == .Jpg && warning != null)
 			for (int i = 3; i < flat.Count; i += 4)
 				if (flat[i] != 255) { warning.AppendF("{} has transparency; JPG keeps colour only.\n", path); break; }
 		int32 size = 0;
-		let bytes = tn_image_encode(flat.Ptr, width, height, (int32)format, jpegQuality, &size);
+		let bytes = tn_image_encode(flat.Ptr, outWidth, outHeight, (int32)format, jpegQuality, &size);
 		if (bytes == null || size <= 0)
 		{
 			error.AppendF("Could not encode {} as {}.", path, format.Key);
@@ -205,7 +226,7 @@ extension ImageDocument
 		let target = ExportPath(documentPath, .. scope .());
 		let folder = Path.GetDirectoryPath(target, .. scope .());
 		if (!folder.IsEmpty && !Directory.Exists(folder)) Directory.CreateDirectory(folder).IgnoreError();
-		if (!ExportAs(target, exportSettings.format, exportSettings.jpegQuality, error, warning)) return false;
+		if (!ExportAs(target, exportSettings.format, exportSettings.jpegQuality, error, warning, exportSettings.scale)) return false;
 		if (exportSettings.writeImport)
 		{
 			let importPath = scope $"{target}.import";

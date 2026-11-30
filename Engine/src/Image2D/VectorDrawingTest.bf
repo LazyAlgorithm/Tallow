@@ -91,12 +91,6 @@ static class VectorDrawingTest
 		let reread = scope VectorDrawing();
 		Check(reopened.layers.Count == 1 && reopened.layers[0].vectorSource == text && reopened.ReadVector(reopened.layers[0], reread, error),
 			"vector source identical after .timage save/reopen");
-		// A vector layer still contributes no pixels before D7b.
-		let pixels = scope List<uint8>();
-		reopened.Composite(pixels);
-		bool clear = true;
-		for (let v in pixels) clear &= v == 0;
-		Check(clear, "vector layer does not rasterize in Composite yet");
 	}
 
 	static void Refusals()

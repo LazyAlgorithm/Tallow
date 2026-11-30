@@ -707,6 +707,11 @@ extension EditorApp
 				ImGui.EndCombo();
 			}
 			ImGui.InputText("Destination", e.path, 0, "beside the image, same name");
+			if (ImGui.DragFloat("Scale", ref e.scale, 0.01f, ImageExportSettings.MinScale, ImageExportSettings.MaxScale, "%.4gx"))
+				e.scale = Math.Clamp(e.scale, ImageExportSettings.MinScale, ImageExportSettings.MaxScale);
+			if (s.document.ScaledSize(e.scale, let scaledWidth, let scaledHeight, scope .()))
+				ImGui.TextDisabled(scope String()..AppendF("{} x {} pixels", scaledWidth, scaledHeight));
+			else ImGui.TextDisabled("Too large to export at this scale.");
 			if (e.format == .Jpg) ImGui.DragInt("JPEG quality", ref e.jpegQuality, 1, 1, 100);
 			ImGui.Checkbox("Write texture import settings (.import)", ref e.writeImport);
 			ImGui.BeginDisabled(!e.writeImport);

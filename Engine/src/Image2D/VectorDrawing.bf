@@ -10,7 +10,7 @@ namespace Tallow;
 /// miter limit, fill rule). Every node carries an affine transform in its parent's space and a stable ID, so editor
 /// selections survive undo. The layer stores the drawing as `tvec 1` text (`Serialize`/`Parse`); the `.timage` file
 /// keeps that text verbatim and only `ImageDocument.EditVector` parses it, so every vector edit is one undo step.
-/// Rasterization at export scales is D7b. See docs/2d-suite/evidence/d7/vector-model.md.
+/// `VectorRaster` draws it. See docs/2d-suite/evidence/d7/vector-model.md.
 enum VectorNodeKind : uint8 { Group, Path }
 enum VectorPointKind : uint8 { Corner, Smooth, Symmetric }
 enum VectorJoin : uint8 { Miter, Round, Bevel }

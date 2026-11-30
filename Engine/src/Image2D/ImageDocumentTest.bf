@@ -98,7 +98,7 @@ static class ImageDocumentTest
 		doc.SetLayerProperties(glaze.id, .() { visible = true, opacity = 0.6f, blend = .Screen, x = 3, y = -2 }); Snap();
 		doc.SetLayerProperties(paint.id, .() { visible = true, opacity = 0.8f, blend = .Multiply }); Snap();
 		doc.MoveLayer(glaze.id, 1); Snap();
-		doc.AddVectorLayer("outline", "path M0 0 L10 10"); Snap();
+		doc.AddVectorLayer("outline", "tvec 1\nnext 2\npath 1 \"outline\" open fill none stroke #000000FF width 2 join miter cap butt miter 4 rule nonzero\np corner 0 0 0 0 0 0\np corner 10 10 0 0 0 0\nend\n"); Snap();
 		let doomed = doc.AddRasterLayer("doomed"); Snap();
 		doc.FillRect(doomed, .(0, 0, 64, 48), .(0, 0, 0, 255)); Snap();
 		doc.RemoveLayer(doomed.id); Snap();
@@ -391,7 +391,7 @@ static class ImageDocumentTest
 		Directory.CreateDirectory(sDir).IgnoreError();
 		Compositing(); UndoRedo(); SaveReopen(); Preflight(); InterruptedSave(); Import();
 		ReferenceCanvas();
-		let toolFailures = ImageToolsTest.Run(sDir) + ImageExportTest.Run(sDir) + ImageEditorTest.Run(sDir) + VectorDrawingTest.Run(sDir);
+		let toolFailures = ImageToolsTest.Run(sDir) + ImageExportTest.Run(sDir) + ImageEditorTest.Run(sDir) + VectorDrawingTest.Run(sDir) + VectorRasterTest.Run(sDir);
 		for (let entry in Directory.EnumerateFiles(sDir)) File.Delete(entry.GetFilePath(.. scope .())).IgnoreError();
 		Directory.Delete(sDir).IgnoreError();
 		Console.WriteLine(scope $"D6a image-document RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
