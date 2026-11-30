@@ -39,6 +39,16 @@ static class Rapier2DNative
 		float distance, out float hitDistance);
 	[CLink] public static extern uint32 tn_physics2d_create_rotated(void* world, PhysicsPose2D* pose, int32 motion, int32 shape,
 		float hx, float hy, float radius, int32 sensor, float cx, float cy, PhysicsBodySettings2D* settings, float localAngle);
+	[CLink] public static extern int32 tn_physics2d_add_collider(void* world, uint32 body, int32 shape,
+		float hx, float hy, float radius, int32 sensor, float cx, float cy, float localAngle, PhysicsColliderSettings2D* settings);
+	[CLink] public static extern int32 tn_physics2d_collider_count(void* world, uint32 body);
+	[CLink] public static extern int32 tn_physics2d_collider_mass(void* world, uint32 body, uint32 collider, float mass);
+	[CLink] public static extern int32 tn_physics2d_collider_friction(void* world, uint32 body, uint32 collider, float coefficient);
+	[CLink] public static extern int32 tn_physics2d_collider_restitution(void* world, uint32 body, uint32 collider, float coefficient);
+	[CLink] public static extern int32 tn_physics2d_collider_friction_combine(void* world, uint32 body, uint32 collider, int32 rule);
+	[CLink] public static extern int32 tn_physics2d_collider_restitution_combine(void* world, uint32 body, uint32 collider, int32 rule);
+	[CLink] public static extern int32 tn_physics2d_collider_filter(void* world, uint32 body, uint32 collider, uint32 membership, uint32 mask);
+	[CLink] public static extern int32 tn_physics2d_collider_sensor(void* world, uint32 body, uint32 collider, int32 enabled);
 	[CLink] public static extern int32 tn_physics2d_filter(void* world, uint32 body, uint32 membership, uint32 mask);
 	[CLink] public static extern int32 tn_physics2d_sensor(void* world, uint32 body, int32 enabled);
 	[CLink] public static extern int32 tn_physics2d_friction(void* world, uint32 body, float coefficient);
@@ -99,6 +109,27 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 		return Rapier2DNative.tn_physics2d_create_rotated(mWorld, &p, (int32)d.motion, (int32)d.shape,
 			d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor, center.x, center.y, &config, localAngle);
 	}
+	public override int32 AddCollider(uint32 body, PhysicsBodyDesc2D d, Vector2 center, PhysicsColliderSettings2D settings, float localAngle)
+	{
+		var config = settings;
+		return Rapier2DNative.tn_physics2d_add_collider(mWorld, body, (int32)d.shape,
+			d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor, center.x, center.y, localAngle, &config);
+	}
+	public override int32 ColliderCount(uint32 body) => Rapier2DNative.tn_physics2d_collider_count(mWorld, body);
+	public override bool SetColliderMass(uint32 body, uint32 collider, float mass) =>
+		Rapier2DNative.tn_physics2d_collider_mass(mWorld, body, collider, mass) == 1;
+	public override bool SetColliderFriction(uint32 body, uint32 collider, float coefficient) =>
+		Rapier2DNative.tn_physics2d_collider_friction(mWorld, body, collider, coefficient) == 1;
+	public override bool SetColliderRestitution(uint32 body, uint32 collider, float coefficient) =>
+		Rapier2DNative.tn_physics2d_collider_restitution(mWorld, body, collider, coefficient) == 1;
+	public override bool SetColliderFrictionCombine(uint32 body, uint32 collider, PhysicsMaterialCombine rule) =>
+		Rapier2DNative.tn_physics2d_collider_friction_combine(mWorld, body, collider, (int32)rule) == 1;
+	public override bool SetColliderRestitutionCombine(uint32 body, uint32 collider, PhysicsMaterialCombine rule) =>
+		Rapier2DNative.tn_physics2d_collider_restitution_combine(mWorld, body, collider, (int32)rule) == 1;
+	public override bool SetColliderFilter(uint32 body, uint32 collider, uint32 membership, uint32 mask) =>
+		Rapier2DNative.tn_physics2d_collider_filter(mWorld, body, collider, membership, mask) == 1;
+	public override bool SetColliderSensor(uint32 body, uint32 collider, bool enabled) =>
+		Rapier2DNative.tn_physics2d_collider_sensor(mWorld, body, collider, enabled ? 1 : 0) == 1;
 	public override bool SetCollisionFilter(uint32 body, uint32 membership, uint32 mask) =>
 		Rapier2DNative.tn_physics2d_filter(mWorld, body, membership, mask) == 1;
 	public override bool SetSensor(uint32 body, bool enabled) => Rapier2DNative.tn_physics2d_sensor(mWorld, body, enabled ? 1 : 0) == 1;

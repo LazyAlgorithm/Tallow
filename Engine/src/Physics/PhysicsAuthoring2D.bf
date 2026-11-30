@@ -36,6 +36,10 @@ struct Rigidbody2D : ComponentHandle<Rigidbody2DData>
 
 /// One primitive, in local metres. Capsule halfExtents.y is half the straight
 /// section, in addition to its radius. Filters are dimension-local bitsets.
+/// A collider on the Rigidbody2D's own object is that body's creation collider;
+/// colliders on descendant objects without their own Rigidbody2D join the nearest
+/// ancestor body as additional colliders, and `mass` is then this collider's
+/// share of the body's total (the body's own collider uses Rigidbody2D.mass).
 [Component, HandleData]
 struct Collider2DData
 {
@@ -44,6 +48,9 @@ struct Collider2DData
 	public PhysicsShape2D shape = .Box;
 	public Vector2 center = .Zero, halfExtents = .(0.5f,0.5f);
 	public float radius = 0.5f;
+	/// Kilograms contributed by this additional collider; unused on the body's own
+	/// object, whose collider keeps the body-level Rigidbody2D.mass contract.
+	public float mass = 1;
 	public bool isTrigger = false;
 	public uint32 membership = 1, mask = uint32.MaxValue;
 	public float friction = 0.5f, bounciness = 0;
@@ -55,7 +62,7 @@ struct Collider2DData
 struct Collider2D : ComponentHandle<Collider2DData>
 {
 	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
-	public PhysicsAuthoringError2D SimulationStatus => PhysicsAuthoring2D.Status(GameObject, ValidationError);
+	public PhysicsAuthoringError2D SimulationStatus => PhysicsAuthoring2D.ColliderStatus(GameObject, ValidationError);
 }
 
 /// Local anchors in metres. Hinge limits/targets use degrees and degrees/second;
@@ -99,17 +106,50 @@ static class PhysicsAuthoring2D
 	static bool Combine(PhysicsMaterialCombine v) => (int32)v >= 0 && (int32)v <= 3;
 
 	/// Per-handle runtime status. Validation errors are reported unchanged; a valid
-	/// body/collider reports Synchronized only while the scene's automatic
-	/// synchronizer holds a live owned assignment on this same entity.
+	/// body reports Synchronized only while the scene's automatic synchronizer holds
+	/// a live owned assignment on this same entity.
 	public static PhysicsAuthoringError2D Status(GameObject gameObject, PhysicsAuthoringError2D validation)
 	{
 		if (validation != .None) return validation;
-		let scene = gameObject?.Scene;
+		if (gameObject == null || gameObject.IsDestroyed) return .SynchronizationPending;
+		let scene = gameObject.Scene;
 		if (scene == null || scene.World.IsDeferred) return .SynchronizationPending;
 		let entity = gameObject.Entity;
 		if (!scene.World.IsAlive(entity) || !scene.World.Has<PhysicsOwnedBody2D>(entity))
 			return .SynchronizationPending;
 		return .Synchronized;
+	}
+
+	/// The object providing a collider's body: itself or the nearest ancestor with a
+	/// Rigidbody2D, regardless of that body's enabled state. Null when there is none.
+	public static GameObject BodyOf(GameObject gameObject)
+	{
+		var transform = gameObject?.Transform;
+		while (transform != null)
+		{
+			let obj = transform.GameObject;
+			if (obj == null || obj.IsDestroyed) return null;
+			if (obj.HasComponent<Rigidbody2D>()) return obj;
+			transform = transform.Parent;
+		}
+		return null;
+	}
+
+	/// Collider diagnostics: valid data is Synchronized only while its owning body
+	/// holds a live owned assignment that includes this collider. The body's own
+	/// object and additional descendant colliders report identically.
+	public static PhysicsAuthoringError2D ColliderStatus(GameObject gameObject, PhysicsAuthoringError2D validation)
+	{
+		if (validation != .None) return validation;
+		if (gameObject == null || gameObject.IsDestroyed) return .SynchronizationPending;
+		let scene = gameObject.Scene;
+		if (scene == null || scene.World.IsDeferred) return .SynchronizationPending;
+		let body = BodyOf(gameObject);
+		if (body == null) return .SynchronizationPending;
+		let entity = body.Entity;
+		if (!scene.World.IsAlive(entity) || !scene.World.Has<PhysicsOwnedBody2D>(entity))
+			return .SynchronizationPending;
+		return scene.OwnedBodies2D.Includes(entity, gameObject.Entity) ? .Synchronized : .SynchronizationPending;
 	}
 
 	public static PhysicsAuthoringError2D Validate(Rigidbody2DData data)
@@ -129,6 +169,7 @@ static class PhysicsAuthoring2D
 		if (!Finite(data.center) || !Finite(data.halfExtents) || !Positive(data.radius) ||
 			data.halfExtents.x <= 0 || data.halfExtents.y < 0 ||
 			(data.shape == .Box && data.halfExtents.y == 0)) return .InvalidGeometry;
+		if (!Positive(data.mass)) return .InvalidMass;
 		if (!Nonnegative(data.friction) || !Nonnegative(data.bounciness) || data.bounciness > 1 ||
 			!Combine(data.frictionCombine) || !Combine(data.restitutionCombine)) return .InvalidMaterial;
 		return .None;

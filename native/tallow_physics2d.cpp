@@ -9,7 +9,10 @@
 #include <vector>
 
 namespace {
-struct Body { R2RigidBodyHandle body; R2ColliderHandle collider; int32_t motion; };
+// The collider at index 0 is the body's creation collider; additional colliders
+// are appended in insertion order and keep their index for the body's lifetime.
+struct Body { R2RigidBodyHandle body; std::vector<R2ColliderHandle> colliders; int32_t motion; };
+struct ColliderRef { uint32_t body, index; };
 struct Joint { R2ImpulseJointHandle handle; uint32_t a, b; int32_t kind; };
 struct World {
     R2World* raw;
@@ -18,7 +21,7 @@ struct World {
     std::unordered_map<uint32_t, Joint> joints;
     // Retain removed collider IDs until detection emits their stop events. Slot
     // generation prevents a newly inserted collider from stealing an old ID.
-    std::unordered_map<uint64_t, uint32_t> colliderIds;
+    std::unordered_map<uint64_t, ColliderRef> colliderIds;
     std::vector<uint64_t> removedColliders;
     std::vector<TnPairEvent2D> events;
     bool pendingInsert = false;
@@ -26,9 +29,6 @@ struct World {
 };
 // Process-wide monotonic IDs reject stale and cross-world body use, including after reload.
 std::atomic<uint64_t> nextId{1};
-bool same(R2ColliderHandle a, R2ColliderHandle b) {
-    return a.world == b.world && a.index == b.index && a.generation == b.generation;
-}
 Body* find(World* w, uint32_t id) {
     if (!w) return nullptr;
     auto it = w->bodies.find(id);
@@ -36,6 +36,15 @@ Body* find(World* w, uint32_t id) {
 }
 bool finite(float a, float b) { return std::isfinite(a) && std::isfinite(b); }
 uint64_t colliderKey(R2ColliderHandle c) { return (uint64_t{c.generation} << 32) | c.index; }
+ColliderRef* findCollider(World* w, R2ColliderHandle c) {
+    if (!w) return nullptr;
+    auto it = w->colliderIds.find(colliderKey(c));
+    return it == w->colliderIds.end() ? nullptr : &it->second;
+}
+uint32_t colliderBody(World* w, R2ColliderHandle c) {
+    auto ref = findCollider(w,c);
+    return ref ? ref->body : 0;
+}
 bool collectEvents(World* w, bool replace) {
     auto count = r2EventCollector_CollisionEvents(w->collector,nullptr,0);
     if (r2LastStatus() != R2_OK || count > INT32_MAX) return false;
@@ -47,7 +56,7 @@ bool collectEvents(World* w, bool replace) {
         auto a = w->colliderIds.find(colliderKey(event.collider1));
         auto b = w->colliderIds.find(colliderKey(event.collider2));
         if (a == w->colliderIds.end() || b == w->colliderIds.end()) return false;
-        w->events.push_back({std::min(a->second,b->second),std::max(a->second,b->second),
+        w->events.push_back({std::min(a->second.body,b->second.body),std::max(a->second.body,b->second.body),
             event.started != 0, (event.flags & R2_COLLISION_EVENT_SENSOR) != 0,
             (event.flags & R2_COLLISION_EVENT_REMOVED) != 0});
     }
@@ -96,15 +105,15 @@ extern "C" uint32_t tn_physics2d_body(void* ptr, float x, float y, float angle, 
     if (r2LastStatus() != R2_OK) return 0;
     auto ch = r2InsertCollider(bh, &collider);
     if (r2LastStatus() != R2_OK) { r2RemoveRigidBody(bh, 1); return 0; }
-    w->bodies.emplace(static_cast<uint32_t>(id), Body{bh,ch,motion});
-    w->colliderIds.emplace(colliderKey(ch),static_cast<uint32_t>(id));
+    w->bodies.emplace(static_cast<uint32_t>(id), Body{bh,{ch},motion});
+    w->colliderIds.emplace(colliderKey(ch),ColliderRef{static_cast<uint32_t>(id),0});
     w->pendingInsert = true;
     return static_cast<uint32_t>(id);
 }
 extern "C" int32_t tn_physics2d_destroy(void* ptr, uint32_t id) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || r2RemoveRigidBody(b->body, 1) != R2_OK) return 0;
-    w->removedColliders.push_back(colliderKey(b->collider));
+    for (auto collider : b->colliders) w->removedColliders.push_back(colliderKey(collider));
     for (auto it = w->joints.begin(); it != w->joints.end();) {
         if (it->second.a == id || it->second.b == id) it = w->joints.erase(it); else ++it;
     }
@@ -154,8 +163,14 @@ extern "C" int32_t tn_physics2d_pair(void* ptr, uint32_t a, uint32_t b, int32_t 
     auto w = static_cast<World*>(ptr); auto ba = find(w,a); auto bb = find(w,b);
     if (!ba || !bb || a == b) return 0;
     if (!sensor) {
-        auto pair = r2ContactPair(ba->collider, bb->collider);
-        return r2LastStatus() == R2_OK && pair.has_any_active_contact;
+        // Any collider pair between the two bodies keeps the body pair touching.
+        // A missing collider pair reports a non-OK status; other pairs may still
+        // be touching, so only abort when no pair has an active contact.
+        for (auto ca : ba->colliders) for (auto cb : bb->colliders) {
+            auto pair = r2ContactPair(ca, cb);
+            if (r2LastStatus() == R2_OK && pair.has_any_active_contact) return 1;
+        }
+        return 0;
     }
     auto count = r2IntersectionPairs(w->raw, nullptr, 0);
     if (r2LastStatus() != R2_OK) return 0;
@@ -163,8 +178,8 @@ extern "C" int32_t tn_physics2d_pair(void* ptr, uint32_t a, uint32_t b, int32_t 
     r2IntersectionPairs(w->raw, pairs.data(), count);
     if (r2LastStatus() != R2_OK) return 0;
     for (const auto& p : pairs) if (p.intersecting &&
-        ((same(p.collider1,ba->collider) && same(p.collider2,bb->collider)) ||
-         (same(p.collider2,ba->collider) && same(p.collider1,bb->collider)))) return 1;
+        ((colliderBody(w,p.collider1) == a && colliderBody(w,p.collider2) == b) ||
+         (colliderBody(w,p.collider2) == a && colliderBody(w,p.collider1) == b))) return 1;
     return 0;
 }
 extern "C" uint32_t tn_physics2d_ray(void* ptr, float x, float y, float dx, float dy, float distance, float* hitDistance) {
@@ -175,16 +190,15 @@ extern "C" uint32_t tn_physics2d_ray(void* ptr, float x, float y, float dx, floa
     auto options = r2DefaultQueryOptions(); options.filter.flags = R2_QUERY_EXCLUDE_SENSORS;
     auto hit = r2CastRay(w->raw, &options, {x,y}, {dx,dy}, distance, 1);
     if (r2LastStatus() != R2_OK) return 0;
-    for (const auto& item : w->bodies) if (same(hit.collider,item.second.collider)) {
-        *hitDistance = hit.time_of_impact; return item.first;
-    }
-    return 0;
+    auto ref = findCollider(w,hit.collider);
+    if (!ref) return 0;
+    *hitDistance = hit.time_of_impact; return ref->body;
 }
 
 namespace {
-uint32_t bodyId(World* w, R2ColliderHandle collider) {
-    auto id = r2Collider_UserData(collider).low;
-    return r2LastStatus() == R2_OK && id <= UINT32_MAX && find(w,static_cast<uint32_t>(id)) ? static_cast<uint32_t>(id) : 0;
+ColliderRef colliderRefOf(World* w, R2ColliderHandle collider) {
+    auto ref = findCollider(w,collider);
+    return ref ? *ref : ColliderRef{0,0};
 }
 R2Bool RAPIER_CALL queryLayer(void* mask, const R2ReadContext* read, R2ColliderHandle collider) {
     return (*static_cast<const uint32_t*>(mask) & r2ReadCollider_CollisionGroups(read,collider).memberships) != 0;
@@ -237,34 +251,139 @@ extern "C" uint32_t tn_physics2d_create_rotated(void* ptr, const TnPose2D* pose,
     auto bh = r2InsertRigidBody(w->raw,&d); if (r2LastStatus() != R2_OK) return 0;
     auto ch = r2InsertCollider(bh,&c);
     if (r2LastStatus() != R2_OK) { r2RemoveRigidBody(bh,1); return 0; }
-    w->bodies.emplace(static_cast<uint32_t>(id),Body{bh,ch,motion});
-    w->colliderIds.emplace(colliderKey(ch),static_cast<uint32_t>(id));
+    w->bodies.emplace(static_cast<uint32_t>(id),Body{bh,{ch},motion});
+    w->colliderIds.emplace(colliderKey(ch),ColliderRef{static_cast<uint32_t>(id),0});
     w->pendingInsert = true; return static_cast<uint32_t>(id);
+}
+namespace {
+// Additional colliders use the creation material/filter conventions. The offset
+// centre stays in body-local axes and localAngle rotates only the shape.
+bool addCollider(World* w, uint32_t id, int32_t shape, float hx, float hy, float radius,
+    int32_t sensor, float cx, float cy, float localAngle, const TnColliderSettings2D* settings) {
+    auto b = find(w,id);
+    if (!b || !settings || (sensor != 0 && sensor != 1) || shape < 0 || shape > 2 ||
+        !finite(cx,cy) || !std::isfinite(localAngle) ||
+        !std::isfinite(settings->mass) || settings->mass <= 0 ||
+        !finite(settings->friction,settings->restitution) || settings->friction < 0 ||
+        settings->restitution < 0 || settings->restitution > 1 ||
+        (shape == 0 && (!finite(hx,hy) || hx <= 0 || hy <= 0)) ||
+        (shape != 0 && (!std::isfinite(radius) || radius <= 0)) ||
+        (shape == 2 && (!std::isfinite(hy) || hy < 0))) return false;
+    auto c = shape == 0 ? r2CuboidColliderDesc({hx,hy}) : shape == 1 ? r2BallColliderDesc(radius) : r2CapsuleYColliderDesc(hy,radius);
+    c.position.translation = {cx,cy}; c.position.rotation.angle = localAngle;
+    c.isSensor = sensor != 0; c.userData.low = id;
+    c.activeEvents = R2_COLLISION_EVENTS;
+    c.massMode = R2_MASS_TOTAL; c.mass = settings->mass;
+    c.friction = settings->friction; c.restitution = settings->restitution;
+    c.collisionGroups = {settings->membership,settings->mask,0};
+    c.activeCollisionTypes = (R2_COLLISION_TYPES_DEFAULT | R2_COLLISION_TYPES_KINEMATIC_KINEMATIC | R2_COLLISION_TYPES_KINEMATIC_FIXED | R2_COLLISION_TYPES_FIXED_FIXED);
+    auto ch = r2InsertCollider(b->body,&c);
+    if (r2LastStatus() != R2_OK) return false;
+    // Any later failure rolls this collider back so a call is all-or-nothing.
+    auto recompute = r2RigidBody_RecomputeMassPropertiesFromColliders(b->body);
+    if (recompute != R2_OK) { r2RemoveCollider(ch,1); return false; }
+    w->colliderIds.emplace(colliderKey(ch),ColliderRef{id,static_cast<uint32_t>(b->colliders.size())});
+    b->colliders.push_back(ch);
+    w->pendingInsert = true;
+    return true;
+}
+}
+extern "C" int32_t tn_physics2d_add_collider(void* ptr, uint32_t id, int32_t shape,
+    float hx, float hy, float radius, int32_t sensor, float cx, float cy,
+    float localAngle, const TnColliderSettings2D* settings) {
+    auto w = static_cast<World*>(ptr); auto b = find(w,id);
+    if (!b || b->colliders.size() > UINT32_MAX) return -1;
+    return addCollider(w,id,shape,hx,hy,radius,sensor,cx,cy,localAngle,settings)
+        ? static_cast<int32_t>(b->colliders.size()-1) : -1;
+}
+extern "C" int32_t tn_physics2d_collider_count(void* ptr, uint32_t id) {
+    auto b = find(static_cast<World*>(ptr),id);
+    return b && b->colliders.size() <= INT32_MAX ? static_cast<int32_t>(b->colliders.size()) : -1;
+}
+namespace {
+R2ColliderHandle* colliderAt(World* w, uint32_t id, uint32_t index) {
+    auto b = find(w,id);
+    return b && index < b->colliders.size() ? &b->colliders[index] : nullptr;
+}
+int32_t setColliderCombine(World* w, uint32_t id, uint32_t index, int32_t rule, bool friction) {
+    auto ch = colliderAt(w,id,index);
+    if (!ch || rule < 0 || rule > 3) return 0;
+    constexpr uint32_t rules[] = {R2_COMBINE_AVERAGE,R2_COMBINE_MIN,R2_COMBINE_MULTIPLY,R2_COMBINE_MAX};
+    const auto value = rules[rule];
+    const auto old = friction ? r2Collider_FrictionCombineRule(*ch) : r2Collider_RestitutionCombineRule(*ch);
+    if (r2LastStatus() != R2_OK) return 0;
+    if (old == value) return 1;
+    return (friction ? r2Collider_SetFrictionCombineRule(*ch,value) :
+                       r2Collider_SetRestitutionCombineRule(*ch,value)) == R2_OK;
+}
+}
+extern "C" int32_t tn_physics2d_collider_friction_combine(void* ptr, uint32_t id, uint32_t index, int32_t rule) {
+    return setColliderCombine(static_cast<World*>(ptr),id,index,rule,true);
+}
+extern "C" int32_t tn_physics2d_collider_restitution_combine(void* ptr, uint32_t id, uint32_t index, int32_t rule) {
+    return setColliderCombine(static_cast<World*>(ptr),id,index,rule,false);
+}
+extern "C" int32_t tn_physics2d_collider_mass(void* ptr, uint32_t id, uint32_t index, float mass) {
+    auto w = static_cast<World*>(ptr); auto b = find(w,id); auto ch = colliderAt(w,id,index);
+    if (!b || !ch || !std::isfinite(mass) || mass <= 0) return 0;
+    const auto old = r2Collider_Mass(*ch);
+    if (r2LastStatus() != R2_OK) return 0;
+    if (old == mass) return 1;
+    // Recompute immediately so an impulse before the next solve sees the total.
+    return r2Collider_SetMass(*ch,mass) == R2_OK &&
+        r2RigidBody_RecomputeMassPropertiesFromColliders(b->body) == R2_OK &&
+        (b->motion != 2 || r2RigidBody_WakeUp(b->body,1) == R2_OK);
+}
+extern "C" int32_t tn_physics2d_collider_friction(void* ptr, uint32_t id, uint32_t index, float coefficient) {
+    auto ch = colliderAt(static_cast<World*>(ptr),id,index);
+    if (!ch || !std::isfinite(coefficient) || coefficient < 0) return 0;
+    const auto old = r2Collider_Friction(*ch);
+    if (r2LastStatus() != R2_OK) return 0;
+    return old == coefficient || r2Collider_SetFriction(*ch,coefficient) == R2_OK;
+}
+extern "C" int32_t tn_physics2d_collider_restitution(void* ptr, uint32_t id, uint32_t index, float coefficient) {
+    auto ch = colliderAt(static_cast<World*>(ptr),id,index);
+    if (!ch || !std::isfinite(coefficient) || coefficient < 0 || coefficient > 1) return 0;
+    const auto old = r2Collider_Restitution(*ch);
+    if (r2LastStatus() != R2_OK) return 0;
+    return old == coefficient || r2Collider_SetRestitution(*ch,coefficient) == R2_OK;
+}
+extern "C" int32_t tn_physics2d_collider_filter(void* ptr, uint32_t id, uint32_t index,
+    uint32_t membership, uint32_t mask) {
+    auto ch = colliderAt(static_cast<World*>(ptr),id,index);
+    return ch && r2Collider_SetCollisionGroups(*ch,{membership,mask,0}) == R2_OK;
+}
+extern "C" int32_t tn_physics2d_collider_sensor(void* ptr, uint32_t id, uint32_t index, int32_t enabled) {
+    auto ch = colliderAt(static_cast<World*>(ptr),id,index);
+    if (!ch || (enabled != 0 && enabled != 1)) return 0;
+    const auto old = r2Collider_IsSensor(*ch);
+    if (r2LastStatus() != R2_OK) return 0;
+    return (old != 0) == (enabled != 0) || r2Collider_SetSensor(*ch,enabled) == R2_OK;
 }
 extern "C" int32_t tn_physics2d_filter(void* ptr, uint32_t id, uint32_t membership, uint32_t mask) {
     auto b = find(static_cast<World*>(ptr),id);
-    return b && r2Collider_SetCollisionGroups(b->collider, {membership,mask,0}) == R2_OK;
+    return b && r2Collider_SetCollisionGroups(b->colliders[0], {membership,mask,0}) == R2_OK;
 }
 extern "C" int32_t tn_physics2d_sensor(void* ptr, uint32_t id, int32_t enabled) {
     auto b = find(static_cast<World*>(ptr),id);
     if (!b || (enabled != 0 && enabled != 1)) return 0;
-    const auto old = r2Collider_IsSensor(b->collider);
+    const auto old = r2Collider_IsSensor(b->colliders[0]);
     if (r2LastStatus() != R2_OK) return 0;
-    return (old != 0) == (enabled != 0) || r2Collider_SetSensor(b->collider,enabled) == R2_OK;
+    return (old != 0) == (enabled != 0) || r2Collider_SetSensor(b->colliders[0],enabled) == R2_OK;
 }
 extern "C" int32_t tn_physics2d_friction(void* ptr, uint32_t id, float coefficient) {
     auto b = find(static_cast<World*>(ptr),id);
     if (!b || !std::isfinite(coefficient) || coefficient < 0) return 0;
-    const auto old = r2Collider_Friction(b->collider);
+    const auto old = r2Collider_Friction(b->colliders[0]);
     if (r2LastStatus() != R2_OK) return 0;
-    return old == coefficient || r2Collider_SetFriction(b->collider,coefficient) == R2_OK;
+    return old == coefficient || r2Collider_SetFriction(b->colliders[0],coefficient) == R2_OK;
 }
 extern "C" int32_t tn_physics2d_restitution(void* ptr, uint32_t id, float coefficient) {
     auto b = find(static_cast<World*>(ptr),id);
     if (!b || !std::isfinite(coefficient) || coefficient < 0 || coefficient > 1) return 0;
-    const auto old = r2Collider_Restitution(b->collider);
+    const auto old = r2Collider_Restitution(b->colliders[0]);
     if (r2LastStatus() != R2_OK) return 0;
-    return old == coefficient || r2Collider_SetRestitution(b->collider,coefficient) == R2_OK;
+    return old == coefficient || r2Collider_SetRestitution(b->colliders[0],coefficient) == R2_OK;
 }
 namespace {
 int32_t setCombine(void* ptr, uint32_t id, int32_t rule, bool friction) {
@@ -272,12 +391,12 @@ int32_t setCombine(void* ptr, uint32_t id, int32_t rule, bool friction) {
     if (!b || rule < 0 || rule > 3) return 0;
     constexpr uint32_t rules[] = {R2_COMBINE_AVERAGE,R2_COMBINE_MIN,R2_COMBINE_MULTIPLY,R2_COMBINE_MAX};
     const auto value = rules[rule];
-    const auto old = friction ? r2Collider_FrictionCombineRule(b->collider) :
-                                r2Collider_RestitutionCombineRule(b->collider);
+    const auto old = friction ? r2Collider_FrictionCombineRule(b->colliders[0]) :
+                                r2Collider_RestitutionCombineRule(b->colliders[0]);
     if (r2LastStatus() != R2_OK) return 0;
     if (old == value) return 1;
-    return (friction ? r2Collider_SetFrictionCombineRule(b->collider,value) :
-                       r2Collider_SetRestitutionCombineRule(b->collider,value)) == R2_OK;
+    return (friction ? r2Collider_SetFrictionCombineRule(b->colliders[0],value) :
+                       r2Collider_SetRestitutionCombineRule(b->colliders[0],value)) == R2_OK;
 }
 }
 extern "C" int32_t tn_physics2d_friction_combine(void* ptr, uint32_t id, int32_t rule) {
@@ -335,12 +454,12 @@ extern "C" int32_t tn_physics2d_freeze_rotation(void* ptr, uint32_t id, int32_t 
 extern "C" int32_t tn_physics2d_mass(void* ptr, uint32_t id, float mass) {
     auto b = find(static_cast<World*>(ptr),id);
     if (!b || !std::isfinite(mass) || mass <= 0) return 0;
-    const auto old = r2Collider_Mass(b->collider);
+    const auto old = r2Collider_Mass(b->colliders[0]);
     if (r2LastStatus() != R2_OK) return 0;
     if (old == mass) return 1;
     // Match the single-collider creation contract. Recompute immediately so an
     // impulse issued before the next solve already uses the new mass/inertia.
-    return r2Collider_SetMass(b->collider,mass) == R2_OK &&
+    return r2Collider_SetMass(b->colliders[0],mass) == R2_OK &&
         r2RigidBody_RecomputeMassPropertiesFromColliders(b->body) == R2_OK &&
         (b->motion != 2 || r2RigidBody_WakeUp(b->body,1) == R2_OK);
 }
@@ -445,7 +564,8 @@ extern "C" int32_t tn_physics2d_ray_hit(void* ptr, float x, float y, float dx, f
     auto options = queryOptions(w,&mask,exclude,sensors);
     auto h = r2CastRay(w->raw,&options,{x,y},{dx,dy},distance,1);
     if (r2LastStatus() != R2_OK) return 0;
-    *out = {bodyId(w,h.collider),h.time_of_impact,x+dx*h.time_of_impact,y+dy*h.time_of_impact,h.normal.x,h.normal.y};
+    const auto ref = colliderRefOf(w,h.collider);
+    *out = {ref.body,h.time_of_impact,x+dx*h.time_of_impact,y+dy*h.time_of_impact,h.normal.x,h.normal.y,ref.index};
     return out->body != 0;
 }
 extern "C" int32_t tn_physics2d_ray_all(void* ptr, float x, float y, float dx, float dy, float distance,
@@ -465,11 +585,11 @@ extern "C" int32_t tn_physics2d_ray_all(void* ptr, float x, float y, float dx, f
     std::vector<TnQueryHit2D> hits;
     hits.reserve(n);
     for (const auto& h : found) {
-        const auto id = bodyId(w,h.collider);
+        const auto ref = colliderRefOf(w,h.collider);
         const float px = x+dx*h.time_of_impact, py = y+dy*h.time_of_impact;
-        if (!id || !std::isfinite(h.time_of_impact) || h.time_of_impact < 0 || h.time_of_impact > distance ||
+        if (!ref.body || !std::isfinite(h.time_of_impact) || h.time_of_impact < 0 || h.time_of_impact > distance ||
             !finite(px,py) || !finite(h.normal.x,h.normal.y)) return -1;
-        hits.push_back({id,h.time_of_impact,px,py,h.normal.x,h.normal.y});
+        hits.push_back({ref.body,h.time_of_impact,px,py,h.normal.x,h.normal.y,ref.index});
     }
     std::sort(hits.begin(),hits.end(),[](const auto& a, const auto& b) {
         return a.distance < b.distance || (a.distance == b.distance && a.body < b.body);
@@ -500,14 +620,20 @@ extern "C" int32_t tn_physics2d_query_shape(void* ptr, const TnPose2D* p, int32_
         r2IntersectShape(w->raw,&options,pose,s,found.data(),n);
         if (r2LastStatus() == R2_OK) {
             count = static_cast<int>(n);
-            for (int i=0; i<count && i<capacity; ++i) hits[i] = {bodyId(w,found[i]),0,p->x,p->y,0,0};
+            for (int i=0; i<count && i<capacity; ++i) {
+                const auto ref = colliderRefOf(w,found[i]);
+                hits[i] = {ref.body,0,p->x,p->y,0,0,ref.index};
+            }
         } else count = -1;
     } else {
         auto cast = r2DefaultShapeCastOptions(); cast.max_time_of_impact = distance;
         auto h = r2CastShape(w->raw,&options,pose,{dx,dy},s,cast);
         if (r2LastStatus() == R2_OK) {
             count = 1;
-            if (capacity) hits[0] = {bodyId(w,h.collider),h.time_of_impact,h.witness1.x,h.witness1.y,h.normal1.x,h.normal1.y};
+            if (capacity) {
+                const auto ref = colliderRefOf(w,h.collider);
+                hits[0] = {ref.body,h.time_of_impact,h.witness1.x,h.witness1.y,h.normal1.x,h.normal1.y,ref.index};
+            }
         } else if (r2LastStatus() != R2_NOT_FOUND) count = -1;
     }
     r2FreeSharedShape(s); return count;
@@ -532,14 +658,20 @@ extern "C" int32_t tn_physics2d_contacts(void* ptr, TnContact2D* out, int32_t ca
     int count = 0;
     for (const auto& c : contacts) {
         auto pair = r2ContactPair(c.collider1,c.collider2);
-        if (count < capacity) out[count] = {bodyId(w,c.collider1),bodyId(w,c.collider2),c.point.x,c.point.y,c.normal.x,c.normal.y,pair.total_impulse_magnitude,0};
+        if (count < capacity) {
+            const auto a = colliderRefOf(w,c.collider1), b = colliderRefOf(w,c.collider2);
+            out[count] = {a.body,b.body,c.point.x,c.point.y,c.normal.x,c.normal.y,pair.total_impulse_magnitude,0,a.index,b.index};
+        }
         ++count;
     }
     n = r2IntersectionPairs(w->raw,nullptr,0);
     std::vector<R2IntersectionPair> sensors(n); r2IntersectionPairs(w->raw,sensors.data(),n);
     if (r2LastStatus() != R2_OK) return -1;
     for (const auto& c : sensors) if (c.intersecting) {
-        if (count < capacity) out[count] = {bodyId(w,c.collider1),bodyId(w,c.collider2),0,0,0,0,0,1};
+        if (count < capacity) {
+            const auto a = colliderRefOf(w,c.collider1), b = colliderRefOf(w,c.collider2);
+            out[count] = {a.body,b.body,0,0,0,0,0,1,a.index,b.index};
+        }
         ++count;
     }
     return count;
@@ -635,6 +767,15 @@ extern "C" int32_t tn_physics2d_pair(void*,uint32_t,uint32_t,int32_t) { return 0
 extern "C" uint32_t tn_physics2d_ray(void*,float,float,float,float,float,float* d) { if (d) *d = 0; return 0; }
 extern "C" uint32_t tn_physics2d_create_rotated(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*,float) { return 0; }
 extern "C" uint32_t tn_physics2d_create(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*) { return 0; }
+extern "C" int32_t tn_physics2d_add_collider(void*,uint32_t,int32_t,float,float,float,int32_t,float,float,float,const TnColliderSettings2D*) { return -1; }
+extern "C" int32_t tn_physics2d_collider_count(void*,uint32_t) { return -1; }
+extern "C" int32_t tn_physics2d_collider_mass(void*,uint32_t,uint32_t,float) { return 0; }
+extern "C" int32_t tn_physics2d_collider_friction(void*,uint32_t,uint32_t,float) { return 0; }
+extern "C" int32_t tn_physics2d_collider_restitution(void*,uint32_t,uint32_t,float) { return 0; }
+extern "C" int32_t tn_physics2d_collider_friction_combine(void*,uint32_t,uint32_t,int32_t) { return 0; }
+extern "C" int32_t tn_physics2d_collider_restitution_combine(void*,uint32_t,uint32_t,int32_t) { return 0; }
+extern "C" int32_t tn_physics2d_collider_filter(void*,uint32_t,uint32_t,uint32_t,uint32_t) { return 0; }
+extern "C" int32_t tn_physics2d_collider_sensor(void*,uint32_t,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_filter(void*,uint32_t,uint32_t,uint32_t) { return 0; }
 extern "C" int32_t tn_physics2d_sensor(void*,uint32_t,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_friction(void*,uint32_t,float) { return 0; }

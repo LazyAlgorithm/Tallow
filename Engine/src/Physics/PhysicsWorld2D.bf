@@ -54,6 +54,8 @@ struct PhysicsQueryHit2D
 	public uint32 body;
 	public float distance;
 	public Vector2 point, normal;
+	/// 0-based index of the hit collider within the body; 0 is the creation collider.
+	public uint32 collider;
 }
 
 [CRepr]
@@ -63,6 +65,17 @@ struct PhysicsContact2D
 	public Vector2 point, normal;
 	public float impulse;
 	public int32 sensor;
+	/// Contacting collider indices within bodyA/bodyB.
+	public uint32 colliderA, colliderB;
+}
+
+/// Per-collider settings for an additional collider. Mass is this collider's
+/// share of the body's total; the body's own collider keeps the body-level mass.
+[CRepr]
+struct PhysicsColliderSettings2D
+{
+	public float mass = 1, friction = 0.5f, restitution;
+	public uint32 membership = 1, mask = uint32.MaxValue;
 }
 
 /// Ordered transitions for the last solve plus its follower refreshes. No Stay
@@ -118,6 +131,22 @@ abstract class PhysicsWorld2D
 	/// Collider-local radians; center remains in body-local axes. Body pose and
 	/// joint anchors keep the shared Transform frame even for reflected parents.
 	public abstract uint32 CreateConfiguredBody(PhysicsBodyDesc2D desc, Vector2 center, PhysicsBodySettings2D settings, float localAngle);
+	/// Add an additional collider to a live body using the creation conventions.
+	/// Returns its 0-based index (>= 1), or -1 for invalid input/handle/provider
+	/// failure without mutation. Combine rules default to Average and are set
+	/// through the per-collider setters. Main thread between solves only; the body
+	/// keeps collider 0 as its creation collider, which body-level setters address.
+	public abstract int32 AddCollider(uint32 body, PhysicsBodyDesc2D shape, Vector2 center,
+		PhysicsColliderSettings2D settings, float localAngle);
+	/// Collider count (>= 1), or -1 for an invalid/stale/foreign body.
+	public abstract int32 ColliderCount(uint32 body);
+	public abstract bool SetColliderMass(uint32 body, uint32 collider, float mass);
+	public abstract bool SetColliderFriction(uint32 body, uint32 collider, float coefficient);
+	public abstract bool SetColliderRestitution(uint32 body, uint32 collider, float coefficient);
+	public abstract bool SetColliderFrictionCombine(uint32 body, uint32 collider, PhysicsMaterialCombine rule);
+	public abstract bool SetColliderRestitutionCombine(uint32 body, uint32 collider, PhysicsMaterialCombine rule);
+	public abstract bool SetColliderFilter(uint32 body, uint32 collider, uint32 membership, uint32 mask);
+	public abstract bool SetColliderSensor(uint32 body, uint32 collider, bool enabled);
 	/// Replace physical membership/mask without recreating bodies/joints. Queries
 	/// select membership independently of mask; zero/high bits are valid. Contacts
 	/// publish on the next solve/refresh. Edits retain existing ordered events;
@@ -169,12 +198,13 @@ abstract class PhysicsWorld2D
 	/// still set angle. Stored through motion transitions. Main thread between
 	/// solves; false for invalid handle/provider failure.
 	public abstract bool SetFreezeRotation(uint32 body, bool enabled);
-	/// Finite positive kilograms, matching configured creation's single collider.
-	/// Immediately updates mass/inertia for subsequent impulses. Changes wake
-	/// dynamics; no-op preserves sleep. Preserves velocity (not momentum), pose,
-	/// queued forces/targets, joints, settings, identity and events. Stored through
-	/// static/kinematic transitions. Main thread between solves; false on invalid
-	/// input/handle/provider failure. Compound authoring mass distribution is pending.
+	/// Finite positive kilograms for the body's creation collider (index 0).
+	/// Immediately recomputes total mass/inertia, so a compound body's impulses use
+	/// the recomputed total. Changes wake dynamics; no-op preserves sleep. Preserves
+	/// velocity (not momentum), pose, queued forces/targets, joints, settings,
+	/// identity and events. Stored through static/kinematic transitions. Main thread
+	/// between solves; false on invalid input/handle/provider failure. Address a
+	/// later collider's mass with SetColliderMass.
 	public abstract bool SetMass(uint32 body, float mass);
 	/// Live sleep policy, stored through static/kinematic transitions. Disabling
 	/// wakes dynamics; enabling preserves motion/sleep and uses default thresholds.

@@ -26,6 +26,9 @@ class PhysicsBodyOwnership2D
 		public Entity entity;
 		public PhysicsBodyReference2D reference;
 		public PhysicsPreparedBody2D prepared, applied;
+		/// Additional colliders consumed at creation, in provider index order.
+		/// Freed with the record; null for an explicit single-collider creation.
+		public PhysicsPreparedColliders2D colliders;
 		public bool recovery, releasePending, settingsPending;
 	}
 	Scene mScene;
@@ -35,6 +38,22 @@ class PhysicsBodyOwnership2D
 	public this(Scene scene) { mScene = scene; }
 	public int Count => mOwned.Count;
 	public PhysicsBodyCreationError2D LastCreationError { get; private set; }
+
+	/// Whether the live owned body on bodyEntity consumed the collider on
+	/// colliderEntity. The body's own object is its creation collider; additional
+	/// colliders are the descendant objects in the creation snapshot.
+	public bool Includes(Entity bodyEntity, Entity colliderEntity)
+	{
+		for (let (id, owned) in mOwned)
+		{
+			if (!(owned.entity == bodyEntity) || owned.recovery) continue;
+			if (colliderEntity == bodyEntity) return true;
+			if (owned.colliders != null)
+				for (let c in owned.colliders.items) if (c.entity == colliderEntity) return true;
+			return false;
+		}
+		return false;
+	}
 
 	bool Current => mScene.Physics2D != null && mScene.Physics2D == mProvider &&
 		mScene.Bodies2D.WorldGeneration == mGeneration;
@@ -50,7 +69,13 @@ class PhysicsBodyOwnership2D
 	}
 
 	public PhysicsBodyOwnershipError2D Create(GameObject obj, PhysicsPreparedBody2D prepared,
-		PhysicsMotion effectiveMotion, out PhysicsBodyReference2D reference)
+		PhysicsMotion effectiveMotion, out PhysicsBodyReference2D reference) =>
+		Create(obj,prepared,null,effectiveMotion,out reference);
+
+	/// Explicit creation with optionally prepared additional colliders. The caller
+	/// keeps ownership of `colliders` if this returns without retaining a record.
+	public PhysicsBodyOwnershipError2D Create(GameObject obj, PhysicsPreparedBody2D prepared,
+		PhysicsPreparedColliders2D colliders, PhysicsMotion effectiveMotion, out PhysicsBodyReference2D reference)
 	{
 		reference = default; LastCreationError = .None;
 		if (mScene.World.IsDeferred) return .DeferredWorld;
@@ -60,9 +85,10 @@ class PhysicsBodyOwnership2D
 		if (mOwned.Count != 0 && !Current) return .WorldChanged;
 		mProvider = mScene.Physics2D; mGeneration = mScene.Bodies2D.WorldGeneration;
 		uint32 recovery = 0;
-		LastCreationError = PhysicsBodyCreation2D.Create(mScene,obj,prepared,effectiveMotion,out reference,out recovery);
+		LastCreationError = PhysicsBodyCreation2D.Create(mScene,obj,prepared,colliders,effectiveMotion,out reference,out recovery);
 		if (LastCreationError != .None && recovery == 0) return .CreationFailed;
-		Owned owned = .() { entity = obj.Entity, reference = reference, prepared = prepared, applied = prepared, recovery = recovery != 0 };
+		Owned owned = .() { entity = obj.Entity, reference = reference, prepared = prepared, applied = prepared,
+			colliders = colliders, recovery = recovery != 0 };
 		if (owned.recovery)
 			owned.reference = .() { worldGeneration = mGeneration, body = recovery };
 		mOwned[owned.reference.body] = owned;
@@ -98,6 +124,7 @@ class PhysicsBodyOwnership2D
 		mScene.Bodies2D.Unbind(owned.entity,owned.reference);
 		mScene.Bodies2D.[Friend]ReleaseReservation(owned.reference);
 		RemoveState(owned); mOwned.Remove(owned.reference.body);
+		delete owned.colliders;
 		return .None;
 	}
 
@@ -126,11 +153,36 @@ class PhysicsBodyOwnership2D
 		return Near(axisA,axisB) || Near(axisA,axisB * -1.0f);
 	}
 
+	/// Additional colliders compare identity, consumed geometry, materials, mass,
+	/// filtering and sensor state. Unlike the body's own live settings, any such
+	/// edit replaces the compound body from current authoring.
+	static bool SameCollider(PhysicsPreparedCollider2D a, PhysicsPreparedCollider2D b)
+	{
+		if (!(a.entity == b.entity) || a.shape.shape != b.shape.shape || a.shape.sensor != b.shape.sensor) return false;
+		if (!Near(a.shape.halfExtents,b.shape.halfExtents) || !Near(a.shape.radius,b.shape.radius) ||
+			!Near(a.center,b.center) || !Near(a.localAngle,b.localAngle)) return false;
+		if (a.settings.mass != b.settings.mass || a.settings.friction != b.settings.friction ||
+			a.settings.restitution != b.settings.restitution ||
+			a.settings.membership != b.settings.membership || a.settings.mask != b.settings.mask) return false;
+		return a.frictionCombine == b.frictionCombine && a.restitutionCombine == b.restitutionCombine;
+	}
+
+	static bool SameColliders(PhysicsPreparedColliders2D owned, List<PhysicsPreparedCollider2D> current)
+	{
+		if (owned == null) return current.IsEmpty;
+		if (owned.items.Count != current.Count) return false;
+		for (int i < current.Count) if (!SameCollider(owned.items[i],current[i])) return false;
+		return true;
+	}
+
 	bool PrepareCurrent(Owned owned, out PhysicsPreparedBody2D current)
 	{
 		let obj = mScene.World.Get<ObjectLink>(owned.entity).gameObject;
-		return PhysicsBodyPreparation2D.Prepare(obj.Transform,obj.GetComponent<Rigidbody2D>().Data,
-			obj.GetComponent<Collider2D>().Data,out current) == .None && SameGeometry(owned.prepared,current);
+		if (PhysicsBodyPreparation2D.Prepare(obj.Transform,obj.GetComponent<Rigidbody2D>().Data,
+			obj.GetComponent<Collider2D>().Data,out current) != .None || !SameGeometry(owned.prepared,current)) return false;
+		let colliders = scope List<PhysicsPreparedCollider2D>();
+		if (PhysicsBodyPreparation2D.Gather(obj,current,colliders) != .None) return false;
+		return SameColliders(owned.colliders,colliders);
 	}
 
 	// Apply independent live settings only. Keep the creation geometry snapshot:
@@ -196,7 +248,7 @@ class PhysicsBodyOwnership2D
 	public void Retire()
 	{
 		Runtime.Assert(!mScene.World.IsDeferred);
-		for (let (id, owned) in mOwned) RemoveState(owned);
+		for (let (id, owned) in mOwned) { RemoveState(owned); delete owned.colliders; }
 		mOwned.Clear(); mProvider = null; mGeneration = 0; LastCreationError = .None;
 	}
 
@@ -229,10 +281,21 @@ class PhysicsBodyOwnership2D
 			PhysicsPreparedBody2D prepared = default;
 			if (PhysicsBodyPreparation2D.Prepare(obj.Transform,body.Data,collider.Data,out prepared) != .None)
 				continue; // Invalid authoring stays editable and is diagnosed through the component handles.
+			// Additional descendant colliders form a compound body. Invalid authoring
+			// anywhere in the compound keeps the whole body editable and uncreated.
+			let colliders = new PhysicsPreparedColliders2D();
+			if (PhysicsBodyPreparation2D.Gather(obj,prepared,colliders.items) != .None) { delete colliders; continue; }
 			PhysicsBodyReference2D reference = default;
-			let result = Create(obj,prepared,EffectiveMotion2D(body.Data),out reference);
-			if (result == .None || result == .AlreadyOwned) continue;
-			if (result == .InvalidComponents) continue;
+			let result = Create(obj,prepared,colliders,EffectiveMotion2D(body.Data),out reference);
+			// Retained records (success or private rollback recovery) own the prepared
+			// colliders; every other result returns ownership to this loop.
+			if (result == .None || result == .RollbackPending)
+			{
+				if (error == .None && result != .None) error = result;
+				continue;
+			}
+			delete colliders;
+			if (result == .AlreadyOwned || result == .InvalidComponents) continue;
 			// A borrowed body is not this service's to claim; ordinary rollback of a
 			// failed creation is retried on the next pass. Provider/rollback failures
 			// withhold the solve and keep the ledger for recovery.

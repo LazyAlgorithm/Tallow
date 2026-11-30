@@ -544,6 +544,104 @@ static class PhysicsBodyOwnership2DTest
 		Console.WriteLine(sFailed == before ? "D3b body-automatic RESULT PASS" : "D3b body-automatic RESULT FAIL");
 	}
 
+	static GameObject CompoundPart(Scene scene, GameObject parent, StringView name, Vector2 local, Vector2 half)
+	{
+		let part = scene.CreateGameObject(name);
+		part.Transform.SetParent(parent.Transform,false);
+		part.Transform.LocalPosition = .(local.x,local.y,0);
+		part.AddComponent<Collider2D>().halfExtents = half;
+		return part;
+	}
+
+	/// Authored compound bodies: descendant Collider2Ds join the nearest ancestor
+	/// Rigidbody2D, replacement follows current compound authoring and diagnostics
+	/// are per collider.
+	static void Compound()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let root = scene.CreateGameObject("compound root");
+		let rootBody = root.AddComponent<Rigidbody2D>(); rootBody.bodyType = .Static;
+		root.AddComponent<Collider2D>().halfExtents = .(1,1);
+		let left = CompoundPart(scene,root,"compound left",.(-3,0),.(0.5f,0.5f));
+		let right = CompoundPart(scene,root,"compound right",.(3,0),.(0.5f,0.5f));
+		let nested = scene.CreateGameObject("compound nested");
+		nested.Transform.SetParent(root.Transform,false);
+		nested.Transform.LocalPosition = .(8,0,0);
+		let nestedBody = nested.AddComponent<Rigidbody2D>(); nestedBody.bodyType = .Static;
+		let nestedCollider = nested.AddComponent<Collider2D>(); nestedCollider.halfExtents = .(0.5f,0.5f);
+		let orphan = scene.CreateGameObject("compound orphan");
+		orphan.Transform.Position = .(20,0,0);
+		let orphanCollider = orphan.AddComponent<Collider2D>();
+		let leftCollider = left.GetComponent<Collider2D>();
+		let rightCollider = right.GetComponent<Collider2D>();
+		Check(rootBody.SimulationStatus == .SynchronizationPending && leftCollider.SimulationStatus == .SynchronizationPending &&
+			orphanCollider.SimulationStatus == .SynchronizationPending,"compound authoring waits for the pipeline");
+		scene.StartPlay();
+		let world = scene.Physics2D;
+		if (world == null) { Check(false,"compound provider"); return; }
+		let owner = scene.OwnedBodies2D;
+		scene.FixedUpdate();
+		Check(owner.Count == 2 && rootBody.SimulationStatus == .Synchronized &&
+			leftCollider.SimulationStatus == .Synchronized && rightCollider.SimulationStatus == .Synchronized &&
+			nestedCollider.SimulationStatus == .Synchronized && orphanCollider.SimulationStatus == .SynchronizationPending,
+			"compound and descendant colliders appear automatically with per-collider diagnostics");
+		let rootRef = scene.World.Get<PhysicsOwnedBody2D>(root.Entity).reference;
+		let nestedRef = scene.World.Get<PhysicsOwnedBody2D>(nested.Entity).reference;
+		Check(world.ColliderCount(rootRef.body) == 3 && world.ColliderCount(nestedRef.body) == 1 &&
+			scene.Bodies2D.Count == 2,"nested bodies keep their own colliders out of the parent compound");
+		PhysicsQueryHit2D hit = default;
+		Check(world.RaycastHit(.(3,10),.(0,-1),20,uint32.MaxValue,0,false,out hit) &&
+			hit.body == rootRef.body && hit.collider == 2,"descendant collider is part of the parent body");
+		let original = rootRef.body;
+		rightCollider.halfExtents = .(1,0.5f);
+		scene.FixedUpdate();
+		let widened = scene.World.Get<PhysicsOwnedBody2D>(root.Entity).reference;
+		Check(owner.Count == 2 && widened.body != original && world.BodyStatus(original) < 0 &&
+			world.ColliderCount(widened.body) == 3 && rightCollider.SimulationStatus == .Synchronized &&
+			scene.Bodies2D.Count == 2,"additional-collider geometry replaces the compound body");
+		Check(world.RaycastHit(.(3.8f,10),.(0,-1),20,uint32.MaxValue,0,false,out hit) &&
+			hit.body == widened.body && hit.collider == 2,"replacement consumes the current descendant geometry");
+		let added = CompoundPart(scene,root,"compound added",.(0,3),.(0.5f,0.5f));
+		let addedCollider = added.GetComponent<Collider2D>();
+		scene.FixedUpdate();
+		let withAdded = scene.World.Get<PhysicsOwnedBody2D>(root.Entity).reference;
+		Check(withAdded.body != widened.body && world.ColliderCount(withAdded.body) == 4 &&
+			addedCollider.SimulationStatus == .Synchronized,"new descendant collider joins the compound automatically");
+		leftCollider.enabled = false;
+		scene.FixedUpdate();
+		let withoutLeft = scene.World.Get<PhysicsOwnedBody2D>(root.Entity).reference;
+		Check(withoutLeft.body != withAdded.body && world.ColliderCount(withoutLeft.body) == 3 &&
+			leftCollider.SimulationStatus == .SynchronizationPending,"disabling a descendant leaves the compound");
+		leftCollider.enabled = true;
+		scene.FixedUpdate();
+		let restored = scene.World.Get<PhysicsOwnedBody2D>(root.Entity).reference;
+		Check(world.ColliderCount(restored.body) == 4 && leftCollider.SimulationStatus == .Synchronized,
+			"re-enabling a descendant rejoins the compound");
+		rightCollider.center = .(float.NaN,0);
+		let ticks = scene.Contacts2D.Tick;
+		scene.FixedUpdate();
+		Check(owner.Count == 1 && !root.HasComponent<PhysicsOwnedBody2D>() && world.ColliderCount(restored.body) < 0 &&
+			rightCollider.SimulationStatus == .InvalidGeometry && nestedCollider.SimulationStatus == .Synchronized &&
+			scene.Contacts2D.Tick == ticks+1,"invalid descendant retires the compound without blocking the solve");
+		rightCollider.center = .Zero;
+		scene.FixedUpdate();
+		let recovered = scene.World.Get<PhysicsOwnedBody2D>(root.Entity).reference;
+		Check(owner.Count == 2 && world.ColliderCount(recovered.body) == 4 &&
+			rightCollider.SimulationStatus == .Synchronized,"corrected descendant recovers the compound automatically");
+		let removedBody = recovered.body;
+		scene.DestroyImmediate(added);
+		scene.FixedUpdate();
+		let withoutAdded = scene.World.Get<PhysicsOwnedBody2D>(root.Entity).reference;
+		Check(world.ColliderCount(removedBody) < 0 && world.ColliderCount(withoutAdded.body) == 3 &&
+			owner.Count == 2,"removing a descendant leaves the compound");
+		scene.DestroyImmediate(root);
+		scene.FixedUpdate();
+		Check(owner.Count == 0 && scene.Bodies2D.Count == 0,"compound removal retires every body");
+		scene.StopPlay();
+		Console.WriteLine(sFailed == before ? "D3b body-compound RESULT PASS" : "D3b body-compound RESULT FAIL");
+	}
+
 	static void EditSetting(GameObject obj, int field)
 	{
 		let body = obj.GetComponent<Rigidbody2D>(); let collider = obj.GetComponent<Collider2D>();
@@ -669,7 +767,7 @@ static class PhysicsBodyOwnership2DTest
 
 	public static int Run()
 	{
-		sFailed = 0; Automatic(); Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry(); LiveSettings();
+		sFailed = 0; Automatic(); Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry(); Compound(); LiveSettings();
 		Console.WriteLine(scope $"D3b body-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (pose coordinator pending)");
 		return sFailed;
 	}

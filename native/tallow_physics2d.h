@@ -28,8 +28,20 @@ typedef struct TnBodySettings2D {
     int32_t allowSleep, continuous, freezeRotation;
 } TnBodySettings2D;
 typedef struct TnVelocity2D { float x, y, angular; } TnVelocity2D;
-typedef struct TnQueryHit2D { uint32_t body; float distance, x, y, nx, ny; } TnQueryHit2D;
-typedef struct TnContact2D { uint32_t a, b; float x, y, nx, ny, impulse; int32_t sensor; } TnContact2D;
+/* collider is the 0-based index of the hit collider within the body; the body's
+   own creation collider is 0, additional colliders are 1, 2, ... in the order
+   they were added. The index is stable for the body's lifetime. */
+typedef struct TnQueryHit2D { uint32_t body; float distance, x, y, nx, ny; uint32_t collider; } TnQueryHit2D;
+/* colliderA/colliderB identify the contacting colliders within a and b. */
+typedef struct TnContact2D { uint32_t a, b; float x, y, nx, ny, impulse; int32_t sensor;
+    uint32_t colliderA, colliderB; } TnContact2D;
+/* Per-collider settings for an additional collider. Mass is this collider's
+   share of the body's total mass; the body's own collider keeps the body-level
+   creation mass and the body-level live setters. */
+typedef struct TnColliderSettings2D {
+    float mass, friction, restitution;
+    uint32_t membership, mask;
+} TnColliderSettings2D;
 /* Settings apply atomically at creation; geometry edits rebuild a body. */
 uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t shape,
     float hx, float hy, float radius, int32_t sensor, float cx, float cy,
@@ -41,6 +53,30 @@ uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t sha
 uint32_t tn_physics2d_create_rotated(void*, const TnPose2D*, int32_t motion, int32_t shape,
     float hx, float hy, float radius, int32_t sensor, float cx, float cy,
     const TnBodySettings2D* settings, float localAngle);
+/* Add an additional collider to a live body. Shape, offset centre and collider-
+   local angle use the creation conventions above; centre stays in body-local
+   axes. Per-collider settings carry this collider's mass, material, filtering
+   and sensor state; combine rules default to Average and are set separately.
+   The inserted collider is visible to the next solve/query refresh and queued
+   pair events follow the usual rules. Returns the new collider index (>=1), or
+   -1 for invalid input/handle/provider failure without mutation. Main thread
+   between solves; body-level setters continue to address collider 0 only. */
+int32_t tn_physics2d_add_collider(void*, uint32_t body, int32_t shape,
+    float hx, float hy, float radius, int32_t sensor, float cx, float cy,
+    float localAngle, const TnColliderSettings2D* settings);
+/* Number of colliders on a body (>=1), or -1 for an invalid/stale/foreign body. */
+int32_t tn_physics2d_collider_count(void*, uint32_t body);
+/* Per-collider live edits. Index 0 is the body's own collider. Same validation,
+   sleep and event rules as the body-level setters; mass recomputes the body's
+   total mass/inertia immediately. Main thread between solves; 0 failure. */
+int32_t tn_physics2d_collider_mass(void*, uint32_t body, uint32_t collider, float mass);
+int32_t tn_physics2d_collider_friction(void*, uint32_t body, uint32_t collider, float coefficient);
+int32_t tn_physics2d_collider_restitution(void*, uint32_t body, uint32_t collider, float coefficient);
+int32_t tn_physics2d_collider_friction_combine(void*, uint32_t body, uint32_t collider, int32_t rule);
+int32_t tn_physics2d_collider_restitution_combine(void*, uint32_t body, uint32_t collider, int32_t rule);
+int32_t tn_physics2d_collider_filter(void*, uint32_t body, uint32_t collider,
+    uint32_t membership, uint32_t mask);
+int32_t tn_physics2d_collider_sensor(void*, uint32_t body, uint32_t collider, int32_t enabled);
 /* Replace physical membership/mask on a live collider without recreating body or
    joints. Every uint32 bit pattern is valid, including zero. Queries select
    membership independently of the physical mask. Edits preserve current pair

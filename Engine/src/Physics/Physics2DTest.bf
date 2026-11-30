@@ -578,6 +578,82 @@ static class Physics2DTest
 	}
 
 	// Verify the expanded provider ABI through Beef's real CRepr types, not just C++ callers.
+	/// Multiple colliders on one body: per-collider identity in queries/contacts,
+	/// material, mass, filtering, sensor state and body-level compatibility.
+	static void CompoundColliders(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		let w = provider.CreateWorld2D(), peer = provider.CreateWorld2D();
+		Check(w != null && peer != null, "D3b compound worlds");
+		defer { delete w; delete peer; }
+		if (w == null || peer == null) return;
+		Check(w.SetGravity(.Zero), "D3b compound gravity");
+		PhysicsBodyDesc2D d = .(); d.halfExtents = .(0.5f,0.5f);
+		PhysicsBodySettings2D config = .(); config.mass = 2;
+		let compound = w.CreateConfiguredBody(d,.Zero,config);
+		PhysicsColliderSettings2D extra = .(); extra.mass = 2;
+		d.shape = .Circle; d.radius = 0.5f;
+		let added = w.AddCollider(compound,d,.(2,0),extra,0);
+		let foreign = peer.CreateConfiguredBody(d,.Zero,config);
+		Check(compound != 0 && added == 1 && w.ColliderCount(compound) == 2 &&
+			peer.ColliderCount(foreign) == 1 && w.ColliderCount(foreign) == -1,"D3b additional collider ABI");
+		var invalid = extra; invalid.mass = 0;
+		Check(w.AddCollider(compound,d,.(4,0),invalid,0) == -1 && w.AddCollider(compound,d,.(4,0),extra,float.NaN) == -1 &&
+			w.AddCollider(0,d,.Zero,extra,0) == -1 && w.AddCollider(foreign,d,.(2,0),extra,0) == -1 &&
+			w.ColliderCount(0) == -1 && w.ColliderCount(compound) == 2,"D3b invalid collider input leaves the body unchanged");
+		PhysicsQueryHit2D hit = default;
+		PhysicsQueryHit2D[4] hits = default;
+		Check(w.RaycastHit(.(0,10),.(0,-1),20,uint32.MaxValue,0,false,out hit) && hit.body == compound && hit.collider == 0 &&
+			w.RaycastHit(.(2,10),.(0,-1),20,uint32.MaxValue,0,false,out hit) && hit.body == compound && hit.collider == 1,
+			"D3b query hits identify the collider within a body");
+		d.pose.position = .(1,0); d.radius = 3;
+		Check(w.QueryShape(d,.Zero,0,uint32.MaxValue,0,true,hits) == 2 &&
+			((hits[0].collider == 0 && hits[1].collider == 1) || (hits[0].collider == 1 && hits[1].collider == 0)) &&
+			((hits[0].body == compound) && (hits[1].body == compound)),"D3b overlap reports one hit per collider");
+		Check(w.SetColliderMass(compound,1,3) && !w.SetColliderMass(compound,2,3) && !w.SetColliderMass(compound,1,0) &&
+			w.SetColliderFriction(compound,1,0.7f) && !w.SetColliderFriction(compound,1,-1) &&
+			w.SetColliderRestitution(compound,1,0.2f) && w.SetColliderFrictionCombine(compound,1,.Maximum) &&
+			w.SetColliderRestitutionCombine(compound,1,.Minimum) && !w.SetColliderFrictionCombine(compound,1,(.)4),
+			"D3b per-collider material and mass ABI");
+		Check(w.SetColliderFilter(compound,1,2,uint32.MaxValue) && w.SetColliderSensor(compound,1,true) &&
+			!w.RaycastHit(.(2,10),.(0,-1),20,1,0,false,out hit) &&
+			w.RaycastHit(.(2,10),.(0,-1),20,2,0,true,out hit) && hit.body == compound && hit.collider == 1,
+			"D3b per-collider filtering and sensor state reach queries");
+		Check(w.SetColliderFilter(compound,1,1,uint32.MaxValue) && w.SetColliderSensor(compound,1,false),
+			"D3b restore per-collider state");
+		// Per-collider mass is the body's total; impulses see the recomputed mass.
+		d.motion = .Dynamic; d.shape = .Box; d.halfExtents = .(0.5f,0.5f); d.radius = 0.5f; d.pose.position = .(10,0);
+		let mover = w.CreateConfiguredBody(d,.Zero,config);
+		Check(w.AddCollider(mover,d,.(12,0),extra,0) == 1 && w.SetVelocity(mover,.()) &&
+			w.Push(mover,1,.(8,0)), "D3b compound mass setup");
+		PhysicsVelocity2D velocity = default;
+		Check(w.GetVelocity(mover,out velocity) && Math.Abs(velocity.linear.x - 2) < 0.001f,"D3b collider masses sum");
+		Check(w.SetColliderMass(mover,1,6) && w.SetVelocity(mover,.()) && w.Push(mover,1,.(8,0)) &&
+			w.GetVelocity(mover,out velocity) && Math.Abs(velocity.linear.x - 1) < 0.001f,
+			"D3b live per-collider mass recomputes the body total");
+		// Contacts identify the collider on each side of a compound body pair.
+		Check(w.SetGravity(.(0,-9.81f)),"D3b compound contact gravity");
+		d.motion = .Dynamic; d.shape = .Circle; d.radius = 0.4f; d.pose.position = .(2,2);
+		let ball = w.CreateConfiguredBody(d,.Zero,config);
+		for (int i < 240) Check(w.Step(1.0f/60),"D3b compound contact step");
+		PhysicsContact2D[8] contacts = default;
+		let count = w.Contacts(contacts);
+		bool found = false;
+		for (int i < count)
+		{
+			let c = contacts[i];
+			if (c.bodyA == compound && c.bodyB == ball && c.sensor == 0 && c.colliderA == 1) found = true;
+			if (c.bodyB == compound && c.bodyA == ball && c.sensor == 0 && c.colliderB == 1) found = true;
+		}
+		Check(found,"D3b contacts identify the compound collider");
+		// A settled pair may sleep; waking it refreshes the active-contact query.
+		Check(w.SleepOperation(ball,1) && w.Step(1.0f/60) && w.PairTouching(compound,ball,false),
+			"D3b compound body-pair touching spans its colliders");
+		Check(w.DestroyBody(compound) && w.BodyStatus(compound) < 0 && w.ColliderCount(compound) == -1 &&
+			w.Step(1.0f/60),"D3b compound teardown removes every collider");
+		Console.WriteLine(sFailed == before ? "D3b compound-provider RESULT PASS" : "D3b compound-provider RESULT FAIL");
+	}
+
 	static void ProviderSurface(PhysicsBackend2D provider)
 	{
 		let w = provider.CreateWorld2D();
@@ -853,6 +929,7 @@ static class Physics2DTest
 		LiveGravityScale((PhysicsBackend2D)provider);
 		LiveFilters((PhysicsBackend2D)provider);
 		ProviderSurface((PhysicsBackend2D)provider);
+		CompoundColliders((PhysicsBackend2D)provider);
 		MotionTransitions((PhysicsBackend2D)provider);
 		ProviderEvents((PhysicsBackend2D)provider);
 		Check(PhysicsBackends.Find("Rapier2D", .Three) == null, "provider is planar only");
