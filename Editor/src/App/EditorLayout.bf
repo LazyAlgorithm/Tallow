@@ -258,6 +258,8 @@ extension EditorApp
 		{
 			if (ImGui.MenuItem("New Scene"))
 				NewScene();
+			if (ImGui.MenuItem("New 2D Scene"))
+				NewScene(true);
 			if (ImGui.MenuItem("Save Scene", "Ctrl+S"))
 				SaveScene();
 			if (ImGui.MenuItem("Save Scene As..."))

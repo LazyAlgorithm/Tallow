@@ -398,6 +398,34 @@ extension EditorApp
 				best = decal.GameObject;
 			}
 		}
+		// Sprites and planar colliders are picked on their real quad/shape, so a 2D-only object
+		// with no MeshRenderer can still be selected and mixed scenes keep one click target.
+		for (let sprite in mScene.Components<SpriteRenderer>(.. scope .()))
+		{
+			let gameObject = sprite.GameObject;
+			if (!gameObject.ActiveInHierarchy || !gameObject.InActiveWorld || RenderView.EditorOnlyObjects.Contains(gameObject.Id) ||
+				(mSceneView.onlyObject != 0 && gameObject.Id != mSceneView.onlyObject) || !PickableInScene(gameObject))
+				continue;
+			let distance = SpriteRenderer2D.Pick(gameObject, ray);
+			if (distance >= 0 && distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = gameObject;
+			}
+		}
+		for (let collider in mScene.Components<Collider2D>(.. scope .()))
+		{
+			let gameObject = collider.GameObject;
+			if (!gameObject.ActiveInHierarchy || !gameObject.InActiveWorld || RenderView.EditorOnlyObjects.Contains(gameObject.Id) ||
+				(mSceneView.onlyObject != 0 && gameObject.Id != mSceneView.onlyObject) || !PickableInScene(gameObject))
+				continue;
+			let distance = PhysicsAuthoring2D.Pick(gameObject, collider.Data, ray);
+			if (distance >= 0 && distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = gameObject;
+			}
+		}
 		// Generated children (voxel chunks) select the object that owns them.
 		while (best != null && best.Transient && best.Transform.Parent != null)
 			best = best.Transform.Parent.GameObject;

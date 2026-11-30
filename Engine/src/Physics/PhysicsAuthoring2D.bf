@@ -117,6 +117,20 @@ struct Joint2D : ComponentHandle<Joint2DData>
 	}
 }
 
+/// An authored collider as the provider builds it: the scaled primitive in the world plane.
+/// The Scene view draws, picks and frames through this same prepared shape.
+struct PhysicsColliderWorld2D
+{
+	public PhysicsShape2D shape = .Box;
+	public Vector2 halfExtents = .Zero;
+	public float radius = 0;
+	/// Centre of the primitive on the object's plane (world XY, the object's Z).
+	public Vector3 position = .Zero;
+	/// World planar angle from +X to +Y, including any collider-local angle.
+	public float angle = 0;
+	public this() { }
+}
+
 /// Shared, side-effect-free configuration preflight. Invalid values are retained
 /// for editing/diagnosis, never clamped into a different authored configuration.
 static class PhysicsAuthoring2D
@@ -233,31 +247,97 @@ static class PhysicsAuthoring2D
 		return .None;
 	}
 
-	/// Draws the collider the provider will build: PhysicsColliderTransform2D prepares the
-	/// same world pose and scaled primitive as body creation, so rotation, scale, an offset
-	/// centre and a descendant collider all read correctly. Invalid authoring draws nothing.
-	public static void DrawCollider(GameObject gameObject, Collider2DData data)
+	/// The collider the provider will build: PhysicsColliderTransform2D prepares the same
+	/// world pose and scaled primitive as body creation, so rotation, scale, an offset
+	/// centre and a descendant collider all read correctly. Invalid authoring returns false.
+	public static bool TryWorldShape(GameObject gameObject, Collider2DData data, out PhysicsColliderWorld2D world)
 	{
-		if (Validate(data) != .None)
-			return;
+		world = default;
+		if (gameObject == null || Validate(data) != .None)
+			return false;
 		PhysicsColliderGeometry2D geometry = .();
 		geometry.shape = data.shape; geometry.center = data.center;
 		geometry.halfExtents = data.halfExtents; geometry.radius = data.radius;
 		PhysicsBodyDesc2D shape = default; Vector2 center; float localAngle;
 		if (PhysicsColliderTransform2D.Prepare(gameObject.Transform, geometry, out shape, out center, out localAngle) != .None)
-			return;
-		let color = data.isTrigger ? Color(1, 0.75f, 0.2f, 1) : Color(0.5f, 1, 0.5f, 1);
+			return false;
 		let angle = shape.pose.angle;
 		let offset = PhysicsPoseMath.PlanarRotation(angle) * Vector3(center.x, center.y, 0);
 		// The Scene view's depth is the object's own plane, not the collider's planar XY origin.
-		let position = Vector3(shape.pose.position.x + offset.x, shape.pose.position.y + offset.y, gameObject.Transform.Position.z);
-		let rotation = PhysicsPoseMath.PlanarRotation(angle + localAngle);
-		switch (data.shape)
+		world.position = Vector3(shape.pose.position.x + offset.x, shape.pose.position.y + offset.y, gameObject.Transform.Position.z);
+		world.angle = angle + localAngle;
+		world.shape = shape.shape;
+		world.halfExtents = shape.halfExtents;
+		world.radius = shape.radius;
+		return true;
+	}
+
+	/// Draws the collider the provider will build. Invalid authoring draws nothing.
+	public static void DrawCollider(GameObject gameObject, Collider2DData data)
+	{
+		PhysicsColliderWorld2D world;
+		if (!TryWorldShape(gameObject, data, out world))
+			return;
+		let color = data.isTrigger ? Color(1, 0.75f, 0.2f, 1) : Color(0.5f, 1, 0.5f, 1);
+		let rotation = PhysicsPoseMath.PlanarRotation(world.angle);
+		switch (world.shape)
 		{
-		case .Box: Polygon(position, rotation, shape.halfExtents, color);
-		case .Circle: Gizmos.Lines.Circle(position, .Forward, shape.radius, color);
-		case .Capsule: Capsule(position, rotation, shape.halfExtents.y, shape.radius, color);
+		case .Box: Polygon(world.position, rotation, world.halfExtents, color);
+		case .Circle: Gizmos.Lines.Circle(world.position, .Forward, world.radius, color);
+		case .Capsule: Capsule(world.position, rotation, world.halfExtents.y, world.radius, color);
 		}
+	}
+
+	/// Distance along a Scene-view ray to the authored collider's planar shape, or -1 on a
+	/// miss. The ray must cross the object's XY plane; points outside the shape miss.
+	public static float Pick(GameObject gameObject, Collider2DData data, Ray ray)
+	{
+		PhysicsColliderWorld2D world;
+		if (!TryWorldShape(gameObject, data, out world) || Math.Abs(ray.direction.z) < 1.0e-9f)
+			return -1;
+		let t = (world.position.z - ray.origin.z) / ray.direction.z;
+		if (t < 0)
+			return -1;
+		let point = ray.GetPoint(t);
+		let delta = PhysicsPoseMath.PlanarRotation(-world.angle) * (point - world.position);
+		let local = Vector2(delta.x, delta.y);
+		bool inside;
+		switch (world.shape)
+		{
+		case .Box:
+			inside = Math.Abs(local.x) <= world.halfExtents.x && Math.Abs(local.y) <= world.halfExtents.y;
+		case .Circle:
+			inside = local.Length <= world.radius;
+		default:
+			// Capsule-Y: the straight section runs along local Y.
+			let y = Math.Clamp(local.y, -world.halfExtents.y, world.halfExtents.y);
+			inside = (local - Vector2(0, y)).Length <= world.radius;
+		}
+		return inside ? (point - ray.origin).Length : -1;
+	}
+
+	/// The world box round the authored collider's planar shape, for framing the view.
+	public static Bounds WorldBounds(GameObject gameObject, Collider2DData data)
+	{
+		PhysicsColliderWorld2D world;
+		if (!TryWorldShape(gameObject, data, out world))
+			return .Empty;
+		if (world.shape == .Circle)
+			return .(world.position - Vector3(world.radius, world.radius, 0), world.position + Vector3(world.radius, world.radius, 0));
+		Vector2 x, y;
+		switch (world.shape)
+		{
+		case .Box:
+			x = .(world.halfExtents.x, 0); y = .(0, world.halfExtents.y);
+		default:
+			x = .(world.radius, 0); y = .(0, world.halfExtents.y + world.radius);
+		}
+		let rotation = PhysicsPoseMath.PlanarRotation(world.angle);
+		var bounds = Bounds.Empty;
+		for (int sx = -1; sx <= 1; sx += 2)
+			for (int sy = -1; sy <= 1; sy += 2)
+				bounds.Encapsulate(world.position + rotation * Vector3(x.x * sx + y.x * sy, x.y * sx + y.y * sy, 0));
+		return bounds;
 	}
 
 	static void Polygon(Vector3 position, Quaternion rotation, Vector2 halfExtents, Color color)

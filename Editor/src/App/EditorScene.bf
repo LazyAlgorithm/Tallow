@@ -83,13 +83,16 @@ extension EditorApp
 		}
 	}
 
-	void NewScene()
+	void NewScene(bool planar = false)
 	{
 		if (mPlay != .Edit)
 			StopPlay();
 		if (EditingPrefab)
 			ClosePrefab(true);
-		SceneTemplates.BuildDefault(mScene);
+		if (planar)
+			Scene2DTemplate.Build(mScene);
+		else
+			SceneTemplates.BuildDefault(mScene);
 		mScene.Name.Set("Untitled");
 		mScene.Path.Clear();
 		mSelectedId = 0;
@@ -320,12 +323,21 @@ extension EditorApp
 			return;
 		var radius = 1.5f;
 		var center = selected.Transform.Position;
+		// Mesh, sprite and planar collider bounds together, so a mixed entity frames all of it.
+		var framed = Bounds.Empty;
 		let renderer = selected.GetComponent<MeshRenderer>();
 		if (renderer)
+			framed.EncapsulateBounds(renderer.WorldBounds);
+		let sprite = selected.GetComponent<SpriteRenderer>();
+		if (sprite)
+			framed.EncapsulateBounds(sprite.WorldBounds);
+		let planar = selected.GetComponent<Collider2D>();
+		if (planar)
+			framed.EncapsulateBounds(PhysicsAuthoring2D.WorldBounds(selected, planar.Data));
+		if (framed.IsValid)
 		{
-			let bounds = renderer.WorldBounds;
-			center = bounds.Center;
-			radius = Math.Max(bounds.Extents.Length, 0.5f);
+			center = framed.Center;
+			radius = Math.Max(framed.Extents.Length, 0.5f);
 		}
 		// A navigation surface is framed by its bake volume, which starts at the object rather than around it.
 		let navigation = selected.GetComponent<NavigationSurface>();

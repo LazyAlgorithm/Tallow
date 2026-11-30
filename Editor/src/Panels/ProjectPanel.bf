@@ -724,6 +724,8 @@ extension EditorApp
 			BeginNewItem(18, "NewAssembly");
 		if (ImGui.MenuItem("Scene"))
 			BeginNewItem(2, "NewScene");
+		if (ImGui.MenuItem("2D Scene"))
+			BeginNewItem(20, "NewScene2D");
 		if (ImGui.MenuItem("Behavior Tree"))
 			BeginNewItem(6, "NewTree");
 		if (ImGui.MenuItem("Animator Controller"))
@@ -1032,6 +1034,22 @@ extension EditorApp
 			}
 			let scene = scope Scene();
 			SceneTemplates.BuildDefault(scene);
+			scene.Name.Set(mNewItemName);
+			SceneSerializer.SaveToFile(scene, path);
+		case 20:
+			if (!ProjectGenerator.IsValidName(mNewItemName))
+			{
+				Log.Error("Scene names use letters, digits and underscores.");
+				break;
+			}
+			let path = scope $"{mBrowsePath}/{mNewItemName}.tscene";
+			if (File.Exists(path))
+			{
+				Log.Error(scope $"{path} already exists.");
+				break;
+			}
+			let scene = scope Scene();
+			Scene2DTemplate.Build(scene);
 			scene.Name.Set(mNewItemName);
 			SceneSerializer.SaveToFile(scene, path);
 		case 3:

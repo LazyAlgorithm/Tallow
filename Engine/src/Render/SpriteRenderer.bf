@@ -195,6 +195,35 @@ static class SpriteRenderer2D
 		return .(data.pivot.x * size.x, data.pivot.y * size.y);
 	}
 
+	/// Distance along a Scene-view ray to the drawn quad, or -1 on a miss. The quad is the
+	/// real one, in the sprite's own space, so a tilted sprite is picked where it is drawn.
+	public static float Pick(GameObject gameObject, Ray ray)
+	{
+		if (gameObject == null || gameObject.IsDestroyed)
+			return -1;
+		let sprite = Tallow.GameObject.ComponentOn<SpriteRenderer>(gameObject);
+		if (!sprite || sprite.ValidationError != .None)
+			return -1;
+		let data = sprite.Data;
+		let size = WorldSize(data);
+		let pivot = data.pivot;
+		let toLocal = gameObject.Transform.WorldToLocal;
+		let localOrigin = toLocal.TransformPoint(ray.origin);
+		let localEnd = toLocal.TransformPoint(ray.origin + ray.direction);
+		let localRay = Ray(localOrigin, (localEnd - localOrigin).Normalized);
+		if (Math.Abs(localRay.direction.z) < 1.0e-9f)
+			return -1;
+		let t = -localRay.origin.z / localRay.direction.z;
+		if (t < 0)
+			return -1;
+		let point = localRay.GetPoint(t);
+		if (point.x < -pivot.x * size.x || point.x > (1 - pivot.x) * size.x ||
+			point.y < -pivot.y * size.y || point.y > (1 - pivot.y) * size.y)
+			return -1;
+		let world = gameObject.Transform.LocalToWorld.TransformPoint(point);
+		return (world - ray.origin).Length;
+	}
+
 	/// The axis-aligned world box round the quad, from its four transformed corners.
 	public static Bounds WorldBounds(GameObject gameObject)
 	{
