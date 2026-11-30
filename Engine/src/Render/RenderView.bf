@@ -172,6 +172,10 @@ class RenderView
 	/// A reflection probe's capture view: drawn at full size without multisampling, and left in HDR (no viewmodel,
 	/// screen effects, bloom or tonemap), for Reflections to copy into a cube's face.
 	public bool Capture;
+	/// The view whose HDR picture this one draws into, keeping its colour: the game's camera stack draws a 2D overlay
+	/// camera over the 3D view below it. Null draws into this view's own picture.
+	public RenderView Over;
+	bool mSceneShared;
 	/// The HDR scene picture (for Capture views).
 	public bgfx.TextureHandle SceneColor => mSceneColor;
 	float mReflectionIntensity = 1;
@@ -210,6 +214,12 @@ class RenderView
 
 	int32 mWidth;
 	int32 mHeight;
+	// Where this camera draws in the picture (Camera.viewport), in output and in scene-target pixels.
+	int32 mOutputX, mOutputY, mOutputW, mOutputH;
+	int32 mSceneX, mSceneY, mSceneW, mSceneH;
+	// Whether the camera covers the whole picture: the screen effects, bloom, antialiasing and upscaling work on the
+	// whole picture, so they only run for a full-viewport camera (a sub-window camera draws its own tonemap instead).
+	bool mFullViewport = true;
 	// The size drawn to (the window, or the output texture); the scene is mWidth x mHeight, RenderScale of it.
 	int32 mOutWidth, mOutHeight;
 	float mBuiltScale;
@@ -344,12 +354,13 @@ class RenderView
 	{
 		if (!Gfx.Initialized)
 			return;
-		if (mSceneFb.Valid)
+		if (mSceneFb.Valid && !mSceneShared)
 			bgfx.destroy_frame_buffer(mSceneFb);
 		if (mOutputFb.Valid)
 			bgfx.destroy_frame_buffer(mOutputFb);
 		mSceneFb.idx = uint16.MaxValue;
 		mOutputFb.idx = uint16.MaxValue;
+		mSceneShared = false;
 		for (int i < 2)
 		{
 			if (mBloomFb[i].Valid)
@@ -376,7 +387,18 @@ class RenderView
 			scale = 1;
 		let samples = ViewSamples();
 		let upscaler = ViewTemporalUpscaler();
-		if (outWidth == mOutWidth && outHeight == mOutHeight && scale == mBuiltScale && samples == mBuiltSamples && upscaler == mBuiltUpscaler && mSceneFb.Valid)
+		// A composing view draws into the lower camera's picture, which must be ready first.
+		if (Over != null && (!Over.mSceneFb.Valid || Over.mWidth <= 0))
+			return;
+		// The picture it shared is gone (fewer cameras this frame): make its own again.
+		if (Over == null && mSceneShared)
+		{
+			mSceneFb.idx = uint16.MaxValue;
+			mSceneColor.idx = uint16.MaxValue;
+			mSceneShared = false;
+		}
+		let pictureReady = mSceneFb.Valid && (Over == null || mSceneFb.idx == Over.mSceneFb.idx);
+		if (outWidth == mOutWidth && outHeight == mOutHeight && scale == mBuiltScale && samples == mBuiltSamples && upscaler == mBuiltUpscaler && pictureReady)
 			return;
 		ReleaseTargets();
 		mOutWidth = outWidth;
@@ -407,11 +429,23 @@ class RenderView
 		let target = samples > 0 ? msaa4 : Gfx.TextureRenderTarget;
 		let writeOnly = Gfx.TextureWriteOnly;
 		let rt = Gfx.TextureRenderTarget;
-		bgfx.TextureHandle[2] sceneTextures;
-		sceneTextures[0] = bgfx.create_texture_2d((uint16)w, (uint16)h, false, 1, .RGBA16F, target | clamp, null, 0);
-		sceneTextures[1] = bgfx.create_texture_2d((uint16)w, (uint16)h, false, 1, .D32F, msaa4 | writeOnly, null, 0);
-		mSceneColor = sceneTextures[0];
-		mSceneFb = bgfx.create_frame_buffer_from_handles(2, &sceneTextures, true);
+		if (Over != null)
+		{
+			// The lower camera's HDR picture, colour and depth: an overlay keeps them where its clear policy says.
+			mSceneColor = Over.mSceneColor;
+			mSceneFb = Over.mSceneFb;
+			mWidth = Over.mWidth;
+			mHeight = Over.mHeight;
+			mSceneShared = true;
+		}
+		else
+		{
+			bgfx.TextureHandle[2] sceneTextures;
+			sceneTextures[0] = bgfx.create_texture_2d((uint16)w, (uint16)h, false, 1, .RGBA16F, target | clamp, null, 0);
+			sceneTextures[1] = bgfx.create_texture_2d((uint16)w, (uint16)h, false, 1, .D32F, msaa4 | writeOnly, null, 0);
+			mSceneColor = sceneTextures[0];
+			mSceneFb = bgfx.create_frame_buffer_from_handles(2, &sceneTextures, true);
+		}
 
 		mBloomWidth = Math.Max(w / 4, 4);
 		mBloomHeight = Math.Max(h / 4, 4);
@@ -440,6 +474,15 @@ class RenderView
 		if (!mSceneFb.Valid)
 			return;
 		RenderResources.EnsureCreated();
+
+		camera.ViewportPixels(mOutWidth, mOutHeight, out mOutputX, out mOutputY, out mOutputW, out mOutputH);
+		mFullViewport = mOutputX == 0 && mOutputY == 0 && mOutputW == mOutWidth && mOutputH == mOutHeight;
+		let scaleX = (float)mWidth / mOutWidth;
+		let scaleY = (float)mHeight / mOutHeight;
+		mSceneX = (int32)(mOutputX * scaleX);
+		mSceneY = (int32)(mOutputY * scaleY);
+		mSceneW = Math.Max(1, (int32)(mOutputW * scaleX));
+		mSceneH = Math.Max(1, (int32)(mOutputH * scaleY));
 
 		BeginTemporal(camera);
 		sRenderMarker.Begin();
@@ -571,8 +614,10 @@ class RenderView
 			EnsureDepthPass(camera);
 		sEffectsMarker.Begin();
 		defer Profiler.End();
-		var picture = DrawScreenEffects(camera, env);
-		let bloom = Math.Max(env.bloom, 0);
+		// The screen effects, bloom and antialiasing work on the whole picture, so a sub-window camera draws its own
+		// tonemap alone (two cameras side by side would otherwise blend into each other).
+		var picture = mFullViewport ? DrawScreenEffects(camera, env) : mSceneColor;
+		let bloom = mFullViewport ? Math.Max(env.bloom, 0) : 0;
 		let drawsBloom = bloom > MinimumEffect;
 		mBloomDrawn = drawsBloom;
 		if (drawsBloom)
@@ -1205,14 +1250,17 @@ class RenderView
 		let view = (uint16)(ViewBase + SceneView);
 		var viewMatrix = camera.view;
 		var projMatrix = SceneProjection(camera);
-		SetUpView(view, "Scene", mSceneFb, 0, 0, mWidth, mHeight, Gfx.ClearColor | Gfx.ClearDepth, SceneClearColor);
+		// The bottom camera (no picture below) always clears both, so its target starts defined.
+		let clearFlags = Over == null ? (uint16)(Gfx.ClearColor | Gfx.ClearDepth) : camera.ClearFlags;
+		SetUpView(view, "Scene", mSceneFb, mSceneX, mSceneY, mSceneW, mSceneH, clearFlags, SceneClearColor);
 		bgfx.set_view_transform(view, &viewMatrix, &projMatrix);
 		bgfx.touch(view);
-		// A Sprites-only camera still clears here, but draws neither the sky nor any mesh.
+		// A Sprites-only camera still clears here, but draws neither the sky nor any mesh. An overlay keeps the
+		// picture below it, so it draws no sky either.
 		if (camera.SeesMeshes)
 		{
 			// The bars around a letterboxed pixel-perfect picture stay the clear colour.
-			if (!camera.letterbox)
+			if (!camera.letterbox && !camera.Overlay)
 				SubmitSky(view, scene, env);
 			SubmitMeshes(view, mItems);
 			GpuCullScene(camera);
@@ -1241,7 +1289,7 @@ class RenderView
 		let view = (uint16)(ViewBase + TransparentView);
 		var viewMatrix = camera.view;
 		var projMatrix = SceneProjection(camera);
-		SetUpView(view, "Transparent", mSceneFb, 0, 0, mWidth, mHeight);
+		SetUpView(view, "Transparent", mSceneFb, mSceneX, mSceneY, mSceneW, mSceneH);
 		bgfx.set_view_transform(view, &viewMatrix, &projMatrix);
 		bgfx.set_view_mode(view, .Sequential);
 		// Drawn after the volumetric fog's apply: with it on, each surface brings its own fog (RenderViewVolumetric.bf).
@@ -1257,7 +1305,7 @@ class RenderView
 		let view = (uint16)(ViewBase + SpriteView);
 		var viewMatrix = camera.view;
 		var projMatrix = SceneProjection(camera);
-		SetUpView(view, "Sprites", mSceneFb, 0, 0, mWidth, mHeight);
+		SetUpView(view, "Sprites", mSceneFb, mSceneX, mSceneY, mSceneW, mSceneH);
 		bgfx.set_view_transform(view, &viewMatrix, &projMatrix);
 		bgfx.set_view_mode(view, .Sequential);
 		bgfx.touch(view);
@@ -1273,7 +1321,7 @@ class RenderView
 		var viewMatrix = camera.view;
 		var projection = ViewmodelProjection(camera);
 		// Depth only: the world stays in the picture, and nothing in it can hide the viewmodel.
-		SetUpView(view, "Viewmodel", mSceneFb, 0, 0, mWidth, mHeight, Gfx.ClearDepth);
+		SetUpView(view, "Viewmodel", mSceneFb, mSceneX, mSceneY, mSceneW, mSceneH, Gfx.ClearDepth);
 		bgfx.set_view_transform(view, &viewMatrix, &projection);
 		// Solid first, then see-through parts back to front, in that order.
 		bgfx.set_view_mode(view, .Sequential);

@@ -292,6 +292,10 @@ extension RenderView
 	{
 		let view = (uint16)(ViewBase + TonemapView);
 		SetUpView(view, "Tonemap", target, 0, 0, width, height);
+		// The full-screen triangle spans the whole picture (so its texture coordinates match the scene's), and the
+		// scissor keeps a camera's tonemap inside its viewport.
+		bgfx.set_view_scissor(view, (uint16)(mFullViewport ? 0 : mOutputX), (uint16)(mFullViewport ? 0 : mOutputY),
+			(uint16)(mFullViewport ? width : Math.Min(mOutputW, width)), (uint16)(mFullViewport ? height : Math.Min(mOutputH, height)));
 		let exposure = env.exposure * Math.Clamp(ScreenEffects.Brightness, 0.25f, 4.0f);
 		Vector4 postParams = .(exposure, Math.Max(env.vignette, 0), Math.Max(env.saturation, 0), bloom);
 		bgfx.set_uniform(RenderResources.uPostParams, &postParams, 1);

@@ -242,7 +242,7 @@ extension RenderView
 			return;
 		}
 		let plan = PlanPost();
-		if (plan.passes == 0)
+		if (plan.passes == 0 || !mFullViewport)
 		{
 			DrawTonemap(env, picture, bloom, mOutputFb, mOutWidth, mOutHeight);
 			return;

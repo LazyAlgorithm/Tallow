@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.IO;
+using Bgfx;
 
 namespace Tallow;
 
@@ -12,7 +14,11 @@ class GameApp : Application
 	public String ManagedGameFolder = new .() ~ delete _;
 	bool mManagedStarted;
 	Scene mScene ~ delete _;
-	RenderView mView ~ delete _;
+	// One RenderView per camera of the scene, in draw order (29 view ids apart): the game's camera stack.
+	List<RenderView> mViews = new .() ~ DeleteContainerAndItems!(_);
+	/// The most cameras a frame draws (each RenderView uses 29 of bgfx's 256 view ids).
+	const int32 MaxRenderedCameras = 8;
+	bool mTooManyCameras;
 	bool mGui;
 
 	protected override void OnEvent(ref SDL.Event event)
@@ -39,10 +45,6 @@ class GameApp : Application
 		}
 		if (!Headless)
 		{
-			mView = new RenderView(10);
-			mView.ToBackbuffer = true;
-			// The player's picture gets the antialiasing filters and the upscaler's passes.
-			mView.AllowPostAa = true;
 			mGui = ImGui.tn_imgui_init(Window, null, 1.0f);
 		}
 		mScene.StartPlay();
@@ -121,14 +123,43 @@ class GameApp : Application
 
 	protected override void OnRender()
 	{
-		let camera = FindCamera();
-		if (!camera)
+		// A cutscene's camera replaces the game's view while it has a shot, as it did before camera stacks.
+		let cameraOverride = mScene.CameraOverride;
+		bool useOverride = cameraOverride && cameraOverride.IsActiveAndEnabled;
+		let cameras = mScene.ViewCameras;
+		if (cameras.Count == 0 && !useOverride)
 			return;
-		mView.Resize(Width, Height);
+		if (cameras.Count > MaxRenderedCameras && !mTooManyCameras)
+		{
+			mTooManyCameras = true;
+			Log.Warning(scope $"The scene has {cameras.Count} active cameras; drawing the first {MaxRenderedCameras}.");
+		}
+		int count = useOverride ? 1 : Math.Min(cameras.Count, MaxRenderedCameras);
+		while (mViews.Count < count)
+		{
+			let view = new RenderView((uint16)(10 + RenderView.ViewCount * mViews.Count));
+			view.ToBackbuffer = true;
+			// The player's picture gets the antialiasing filters and the upscaler's passes.
+			view.AllowPostAa = true;
+			mViews.Add(view);
+		}
+		// The window starts black: a camera covers only its viewport (Camera.viewport).
+		bgfx.set_view_clear(0, Gfx.ClearColor | Gfx.ClearDepth, 0x000000ff, 1.0f, 0);
+		bgfx.touch(0);
 		// --effects "ao=1,dof=0.6,...": try the screen effects on any scene (tallowengine.com/docs/post-processing).
 		if (GetArg("--effects", mEffectsArg))
 			PostProcess.ApplySettings(mEffectsArg, mScene.Environment);
-		mView.Render(mScene, camera.GetCameraData(Width, Height));
+		// Every active camera draws in priority order; the cameras above the first keep its picture (Camera.clear).
+		for (int i < count)
+		{
+			let view = mViews[i];
+			view.Over = i > 0 ? mViews[0] : null;
+			view.Resize(Width, Height);
+			let camera = useOverride ? cameraOverride : cameras[i];
+			int32 x, y, viewportWidth, viewportHeight;
+			CameraData.ViewportPixels(camera.viewport, Width, Height, out x, out y, out viewportWidth, out viewportHeight);
+			view.Render(mScene, camera.GetCameraData(viewportWidth, viewportHeight));
+		}
 		if (mGui)
 		{
 			// Components draw their interface into one invisible window covering the screen.

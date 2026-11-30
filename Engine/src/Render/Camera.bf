@@ -107,6 +107,9 @@ struct Camera : ComponentHandle<CameraSettings>
 		data.occlusionCulling = settings.occlusionCulling;
 		data.viewmodelProjection = Matrix4.Perspective(settings.viewmodelFieldOfView, aspect, Math.Max(settings.viewmodelNearClip, 0.001f), 50.0f, Gfx.HomogeneousDepth);
 		data.renderMask = settings.renderMask;
+		data.priority = settings.priority;
+		data.viewport = settings.viewport;
+		data.clear = settings.clear;
 		data.pixelPerfect = supported;
 		data.pixelPerfectIncompatible = requested && !supported;
 		data.referencePixelsPerUnit = settings.referencePixelsPerUnit;
@@ -198,6 +201,15 @@ struct CameraSettings
 	/// What this camera draws: solid meshes, 2D sprites, or both. Rendering only; components stay in the Inspector
 	/// and in queries whichever is chosen.
 	public CameraRenderMask renderMask = .Both;
+	/// Draw order: cameras draw from the lowest priority to the highest, and a higher one draws over the lower ones
+	/// (equal priorities: newest object first, so the oldest camera draws on top).
+	public int32 priority = 0;
+	/// The part of the window this camera draws into, in 0..1 from the top left: x, y, width, height. The rest of the
+	/// window is left as it was (the game clears it black first).
+	public Vector4 viewport = .(0, 0, 1, 1);
+	/// What this camera clears in its viewport before drawing. An overlay camera keeps the picture of the cameras
+	/// below it and clears only the depth (or nothing). The bottom camera (nothing below it) always clears both.
+	public CameraClearMode clear = .ColorAndDepth;
 	/// Draws 2D at a reference resolution: sprites snap to that pixel grid, and (D4c2) presentation stays crisp at
 	/// whole-number scales. Needs an axis-aligned orthographic camera; otherwise it is ignored with a warning.
 	public bool pixelPerfect = false;
@@ -223,6 +235,17 @@ public enum CameraRenderMask
 	Sprites = 2,
 	/// Both (the legacy default).
 	Both = 3
+}
+
+/// What a camera clears in its viewport before it draws (Camera.clear).
+public enum CameraClearMode
+{
+	/// Clears the colour and the depth: an opaque base picture.
+	ColorAndDepth = 0,
+	/// Keeps the colour of the cameras below (an overlay) and clears the depth, so its sprites draw over theirs.
+	DepthOnly = 1,
+	/// Keeps the colour and the depth of the cameras below.
+	None = 2
 }
 
 /// Everything the renderer needs to know about a viewpoint.
@@ -275,11 +298,41 @@ struct CameraData
 	public bool letterbox;
 	/// That whole-number scale (0: drawn at normal resolution).
 	public int32 referenceScale;
+	/// Draw order: cameras draw from the lowest priority to the highest.
+	public int32 priority;
+	/// Where in the window this camera draws, in 0..1 from the top left: x, y, width, height. A default-built
+	/// CameraData draws the whole window.
+	public Vector4 viewport;
+	/// What this camera clears in its viewport before drawing.
+	public CameraClearMode clear;
 
 	/// Whether the view draws meshes (and the effects that go with them).
 	public bool SeesMeshes => renderMask != .Sprites;
 	/// Whether the view draws 2D sprites.
 	public bool SeesSprites => renderMask != .Meshes;
+	/// Whether the camera keeps the picture of the cameras below it instead of clearing its colour (an overlay).
+	public bool Overlay => clear != .ColorAndDepth;
+	/// What this camera's scene pass clears in its viewport.
+	public uint16 ClearFlags => clear == .ColorAndDepth ? (Gfx.ClearColor | Gfx.ClearDepth) : clear == .DepthOnly ? Gfx.ClearDepth : (uint16)0;
+
+	/// This camera's viewport in pixels of a `width` x `height` picture, clamped to it. A default-built CameraData
+	/// (a zero viewport) draws the whole picture.
+	public void ViewportPixels(int32 width, int32 height, out int32 x, out int32 y, out int32 viewportWidth, out int32 viewportHeight)
+	{
+		ViewportPixels(viewport, width, height, out x, out y, out viewportWidth, out viewportHeight);
+	}
+
+	/// A viewport (x, y, width, height in 0..1 from the top left) in pixels, clamped to the picture.
+	public static void ViewportPixels(Vector4 viewport, int32 width, int32 height, out int32 x, out int32 y, out int32 viewportWidth, out int32 viewportHeight)
+	{
+		var vp = viewport;
+		if (vp.z <= 0 || vp.w <= 0)
+			vp = .(0, 0, 1, 1);
+		x = Math.Clamp((int32)(vp.x * width + 0.5f), 0, Math.Max(width - 1, 0));
+		y = Math.Clamp((int32)(vp.y * height + 0.5f), 0, Math.Max(height - 1, 0));
+		viewportWidth = Math.Clamp((int32)(vp.z * width + 0.5f), 1, Math.Max(width - x, 1));
+		viewportHeight = Math.Clamp((int32)(vp.w * height + 0.5f), 1, Math.Max(height - y, 1));
+	}
 
 	/// Where a point of the world appears in the viewport, in 0..1 coordinates from the top left (z: its depth,
 	/// above 1 or below the near plane when it is behind the camera).

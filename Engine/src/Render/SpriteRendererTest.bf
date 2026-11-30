@@ -319,6 +319,76 @@ static class SpriteRendererTest
 			"camera render mask and pixel settings survive a scene round trip");
 	}
 
+	/// D4c3: multiple cameras draw in priority order, each in its own viewport with its own clear policy, and an
+	/// overlay keeps the picture of the cameras below it. No graphics device: the order, viewport and clear data are
+	/// checked here; the composition itself is the windowed check in the evidence.
+	static void Composition()
+	{
+		let scene = scope Scene();
+		let low = scene.CreateGameObject("low").AddComponent<Camera>();
+		let high = scene.CreateGameObject("high").AddComponent<Camera>();
+		let middle = scene.CreateGameObject("middle").AddComponent<Camera>();
+		Check(low.priority == 0 && low.viewport == Vector4(0, 0, 1, 1) && low.clear == .ColorAndDepth,
+			"camera defaults draw first, the whole window, clearing colour and depth");
+		high.priority = 5; middle.priority = -2;
+		let order = scene.ViewCameras;
+		Check(order.Count == 3 && order[0] == middle && order[1] == low && order[2] == high,
+			"cameras draw from the lowest priority to the highest");
+		high.priority = 0; middle.priority = 0;
+		let tied = scene.ViewCameras;
+		Check(tied.Count == 3 && tied[0].GameObject.Id > tied[1].GameObject.Id && tied[1].GameObject.Id > tied[2].GameObject.Id &&
+			tied.Back == low,
+			"equal priorities draw the newest camera first, so the oldest (the ViewCamera) is on top");
+		middle.GameObject.SetActive(false);
+		Check(scene.ViewCameras.Count == 2, "a switched-off camera draws nothing");
+		middle.GameObject.SetActive(true);
+
+		middle.viewport = .(0, 0.5f, 0.5f, 0.5f);
+		middle.clear = .DepthOnly;
+		middle.priority = 3;
+		let data = middle.GetCameraData(16.0f / 9.0f);
+		Check(data.priority == 3 && data.viewport == Vector4(0, 0.5f, 0.5f, 0.5f) && data.clear == .DepthOnly,
+			"CameraData carries the camera's priority, viewport and clear policy");
+
+		CameraData full = .();
+		int32 x, y, w, h;
+		full.ViewportPixels(1600, 900, out x, out y, out w, out h);
+		Check(x == 0 && y == 0 && w == 1600 && h == 900, "a default CameraData covers the whole picture");
+		CameraData.ViewportPixels(.(0.5f, 0.5f, 0.5f, 0.5f), 1600, 900, out x, out y, out w, out h);
+		Check(x == 800 && y == 450 && w == 800 && h == 450, "a bottom-right half viewport is the bottom-right half in pixels");
+		CameraData.ViewportPixels(.(0.25f, 0.25f, 0.5f, 0.5f), 1600, 900, out x, out y, out w, out h);
+		Check(x == 400 && y == 225 && w == 800 && h == 450, "an inset viewport maps 0..1 from the top left");
+		CameraData.ViewportPixels(.(0.9f, 0.9f, 0.5f, 0.5f), 1600, 900, out x, out y, out w, out h);
+		Check(x == 1440 && y == 810 && w == 160 && h == 90, "a viewport running past the edge is clamped to the picture");
+
+		CameraData baseData = .();
+		Check(baseData.ClearFlags == (Gfx.ClearColor | Gfx.ClearDepth) && !baseData.Overlay,
+			"ColorAndDepth clears colour and depth: a base camera");
+		var depthOnly = baseData; depthOnly.clear = .DepthOnly;
+		Check(depthOnly.ClearFlags == Gfx.ClearDepth && depthOnly.Overlay,
+			"DepthOnly keeps the colour below and clears the depth: an overlay");
+		var kept = baseData; kept.clear = .None;
+		Check(kept.ClearFlags == 0 && kept.Overlay, "None keeps the picture and the depth below");
+
+		let saveScene = scope Scene();
+		let saved = saveScene.CreateGameObject("compose").AddComponent<Camera>();
+		saved.priority = -3; saved.viewport = .(0.5f, 0, 0.5f, 1); saved.clear = .None;
+		let text = scope String(); SceneSerializer.Save(saveScene, text);
+		let restored = scope Scene();
+		Check(SceneSerializer.Load(restored, text), "load composition scene");
+		var back = restored.Find("compose").GetComponent<Camera>();
+		Check(back.priority == -3 && back.viewport == Vector4(0.5f, 0, 0.5f, 1) && back.clear == .None,
+			"priority, viewport and clear policy survive a scene round trip");
+
+		let authored = scope Scene();
+		let authoredText = scope String();
+		authoredText.Append("scene \"stack\"\nobject 1 parent 0 active 1 name \"overlay\"\ntransform 0 0 0 0 0 0 1 1 1 1\ncomponent Tallow.Camera enabled 1\nfield priority 4\nfield clear 1\nfield viewport 0 0 0.5 0.5\n");
+		Check(SceneSerializer.Load(authored, authoredText), "load a hand-written camera stack");
+		var overlay = authored.Find("overlay").GetComponent<Camera>();
+		Check(overlay.priority == 4 && overlay.clear == .DepthOnly && overlay.viewport == Vector4(0, 0, 0.5f, 0.5f),
+			"hand-written composition fields apply");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0; Persistence(); Validation(); Geometry(); Ordering();
@@ -327,6 +397,8 @@ static class SpriteRendererTest
 		Console.WriteLine(scope $"D4b sprite-pass RESULT {(sFailed == before ? "PASS" : "FAIL")}");
 		let camerasBefore = sFailed; Cameras();
 		Console.WriteLine(scope $"D4c camera-render RESULT {(sFailed == camerasBefore ? "PASS" : "FAIL")}");
+		let compositionBefore = sFailed; Composition();
+		Console.WriteLine(scope $"D4c3 camera-composition RESULT {(sFailed == compositionBefore ? "PASS" : "FAIL")}");
 		return sFailed;
 	}
 }

@@ -805,6 +805,26 @@ class Scene
 
 	/// The scene's world streaming, once it has used it (WorldStreaming.Of).
 	public WorldStreamer Streamer ~ delete _;
+
+	/// Every Camera in the scene.
+	List<Camera> mViewCameras = new .() ~ delete _;
+	/// The scene's active cameras in draw order: lowest priority first; equal priorities newest object first, so the
+	/// oldest active camera (the scene's ViewCamera) draws last, on top. A camera draws over the ones before it
+	/// (Camera.viewport and Camera.clear say where and what it keeps). Rebuilt each time it is read.
+	public List<Camera> ViewCameras
+	{
+		get
+		{
+			mViewCameras.Clear();
+			Components(mViewCameras);
+			for (int i = mViewCameras.Count - 1; i >= 0; i--)
+				if (!mViewCameras[i].GameObject.ActiveInHierarchy)
+					mViewCameras.RemoveAt(i);
+			mViewCameras.Sort(scope (a, b) => a.priority != b.priority ? a.priority <=> b.priority : b.GameObject.Id <=> a.GameObject.Id);
+			return mViewCameras;
+		}
+	}
+
 	// Kept as the entity, which Flecs can tell is gone, rather than the object, which would dangle.
 	Entity mCameraOverride;
 	/// When set (and active), the camera the game is seen through instead of the first one: a cutscene's. Not

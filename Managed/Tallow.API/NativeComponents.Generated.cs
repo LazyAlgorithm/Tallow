@@ -328,6 +328,21 @@ public readonly partial record struct Camera(GameObject GameObject) : IComponent
     /// </summary>
     public CameraRenderMask RenderMask { get => Data.GetEnum<CameraRenderMask>("renderMask"); set => Data.Set("renderMask", value); }
     /// <summary>
+    /// Draw order: cameras draw from the lowest priority to the highest, and a higher one draws over the lower ones
+    /// (equal priorities: newest object first, so the oldest camera draws on top).
+    /// </summary>
+    public int Priority { get => Data.GetInt("priority"); set => Data.Set("priority", value); }
+    /// <summary>
+    /// The part of the window this camera draws into, in 0..1 from the top left: x, y, width, height. The rest of the
+    /// window is left as it was (the game clears it black first).
+    /// </summary>
+    public Vector4 Viewport { get => Data.GetVector4("viewport"); set => Data.Set("viewport", value); }
+    /// <summary>
+    /// What this camera clears in its viewport before drawing. An overlay camera keeps the picture of the cameras
+    /// below it and clears only the depth (or nothing). The bottom camera (nothing below it) always clears both.
+    /// </summary>
+    public CameraClearMode Clear { get => Data.GetEnum<CameraClearMode>("clear"); set => Data.Set("clear", value); }
+    /// <summary>
     /// Draws 2D at a reference resolution: sprites snap to that pixel grid, and (D4c2) presentation stays crisp at
     /// whole-number scales. Needs an axis-aligned orthographic camera; otherwise it is ignored with a warning.
     /// </summary>
@@ -3189,6 +3204,25 @@ public enum AudioRolloff
     /// Falls away faster than Inverse.
     /// </summary>
     Exponential = 3,
+}
+
+/// <summary>
+/// Values of the engine's CameraClearMode.
+/// </summary>
+public enum CameraClearMode
+{
+    /// <summary>
+    /// Clears the colour and the depth: an opaque base picture.
+    /// </summary>
+    ColorAndDepth = 0,
+    /// <summary>
+    /// Keeps the colour of the cameras below (an overlay) and clears the depth, so its sprites draw over theirs.
+    /// </summary>
+    DepthOnly = 1,
+    /// <summary>
+    /// Keeps the colour and the depth of the cameras below.
+    /// </summary>
+    None = 2,
 }
 
 /// <summary>
