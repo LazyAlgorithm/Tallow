@@ -1,0 +1,112 @@
+# D3b checkpoint: shared-pose coordinator
+
+Verified portion, 2026-11-29. **D3b remains open.** Resumed the clean registered
+worktree at `943cc5e2` and read the generated context, `ARCHITECTURE.md`,
+[automatic joint synchronization](automatic-joint-sync.md),
+[joint live controls](joint-live-controls.md) and
+[source changes](source-changes.md). No other item started.
+
+## Change and boundary
+
+`TransformData` now carries the persisted shared pose policy
+`physicsPoseOwner` (`Auto`, `Transform`, `Physics2D`, `Physics3D`). `Auto`
+resolves enabled registered components with the D2 precedence (3D, then 2D, then
+Transform); explicit owners never fall back. Non-default values serialize on a
+`poseowner` line beside `transform`, so existing scenes, prefabs and held
+stand-ins keep their exact bytes and Auto stays implicit. Invalid tokens are
+ignored.
+
+`PhysicsPoseCoordinator.bf` runs inside `Tick.Physics` when the scene has an
+authored planar body or an explicit policy; a scene with none keeps the legacy
+3D-only `Physics.Step` path. For a coordinated tick:
+
+1. Resolve the owner of every object with a live authored 3D or 2D body. A
+   resolution/capture failure freezes that object's physics writes with a
+   diagnostic rather than transferring authority.
+2. Turn every non-owner body into an effective kinematic follower
+   (`PhysicsWorld.SetStepMotion` for 3D, `Physics2D.SetMotion` plus
+   `SetKinematicTarget` for 2D) before either world captures tick-start
+   followers. Real 3D transitions advance `BodyGeneration`; a restored body
+   gets its authored motion back.
+3. Capture planar Transform edits once (`PhysicsPoseMath.CaptureTransform`) and
+   teleport only externally edited planar owners, never this coordinator's own
+   commit.
+4. Integrate each world exactly once (`PrepareStep`/`SolvePreparedStep` and
+   `Physics2D.Step`).
+5. Read back the owner without flushing, merge the selected channels through
+   `PhysicsPoseMath.Merge` (planar XY/angle plus captured world Z, residual tilt
+   and scale, or the 3D world pose), and publish one shared Transform commit.
+6. Refresh 3D followers in the solved phase (`SetStepFollowerPose`) and planar
+   followers after their solve; capture `Contacts2D` after the final
+   `PrepareQueries`/`RefreshContacts`, then prune `Bodies2D`.
+7. Acknowledge exactly the committed Transform version through
+   `AcknowledgeStepTransform`; other 3D bodies publish through the new
+   `CompleteStepExcept`. A failed commit stays unacknowledged for the next
+   preparation.
+
+When ownership changes, the new owner applies on the next fixed tick, follower
+velocities are cleared by the effective-motion transition, and both bodies are
+synchronized to the committed pose. Transform edits after capture naturally
+become next-tick external edits.
+
+## Limits
+
+- The deliberately strict `PhysicsColliderTransform2D` still refuses authored
+  colliders whose world frame is tilted or sheared. A tilted authored planar
+  body therefore never exists to preserve a residual tilt; the coordinator's
+  capture/merge keeps Z, residual tilt and scale for poses that reach it (the
+  [pose math](pose-math.md) gate covers that math). Reconciling authored
+  off-plane collision frames is not part of this checkpoint.
+- Listener/material/recontact/waking authority for followers, follower point
+  action rejection (typed non-authoritative errors) and authored-joint
+  pose/settings authority remain pending. Joints whose endpoint becomes a
+  follower keep their provider limits but are not given a separate unsupported
+  diagnostic.
+- Only the Jolt 3D world and the Rapier2D provider were exercised together.
+  Rapier3D mixed-owner runtime conformance is not available on this host; the
+  facade code is provider-neutral. Managed APIs, bindings, replay/networking,
+  packed standalone runs and non-Linux targets stay D3b5/D13a work.
+
+## Verification
+
+Linux x64 Debug/JIT. Raw logs: `pose-coordinator/`. The new
+`D3b pose-coordinator` gate covers a planar-owned object with both bodies
+attached: XY/angle channels, planar twist, preserved world Z/scale, a
+single-writer version check (0 or 2 per tick, never two worlds), 3D follower
+tracking, Transform teleports reaching both worlds, preserve-world parenting, a
+moving parent without a double-applied delta, reverse 3D ownership with a
+kinematic planar follower, Transform ownership with no solver writer,
+explicit-unavailable-owner freeze, Auto planar-only Transform writes, and
+scene-format persistence/invalid-token handling. Host conformance is 75
+`RESULT PASS`, 0 `FAIL`; the runner exits 133 from the pre-existing Debug
+static-teardown trap after all PASS output. The unchanged 3D fixture still
+reports `D1 RESULT PASS y=0.4800`.
+
+| Command from the worktree root | Result/evidence |
+|---|---|
+| `./build.sh --config Debug --jobs 8 --skip-shaders` | PASS; 739 bindings, unchanged ABI `4600cc108391b7e5`, no tracked generated API diff |
+| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 75 `RESULT PASS`, 0 `FAIL`, including the new coordinator gate; pre-existing Debug teardown exit 133 |
+| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters |
+
+## Exact remaining work
+
+Continue D3b4 from this checkpoint without repeating the installed owner
+resolution, persistence, follower motion, single commit, acknowledgement,
+teleport/parenting or contact-refresh work.
+
+1. Follower listener/material/recontact/waking policy and provider validation
+   (Jolt `InvalidateBodyContacts`/`WakeContactPeers` compose), typed
+   non-authoritative errors for follower forces/velocity/point actions, and
+   authored-joint pose/settings authority with unsupported-constraint
+   diagnostics for follower endpoints.
+2. Off-plane authored collision frames or an explicitly documented refusal
+   policy, owner-transition history/rollback reset, provider failure recovery,
+   a revision-2 advertisement/migration for owner-bearing documents (revision 1
+   deliberately does not advertise physics ownership), and Rapier3D mixed-owner
+   runtime conformance.
+3. Managed APIs/bindings, full authored-feature and both-body conformance,
+   replay/networking, packed standalone and the full supported matrix (D13a).
+   D3c callback dispatch stays separate.
+
+D3b remains unchecked; managed APIs, listener/material/waking/action authority
+and full mixed-provider conformance are not installed.

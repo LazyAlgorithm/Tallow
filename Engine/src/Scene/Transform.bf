@@ -11,13 +11,16 @@ struct TransformData
 	public Vector3 localPosition;
 	public Quaternion localRotation;
 	public Vector3 localScale;
+	/// Shared pose policy: who owns this object's world pose channels. Not a
+	/// dimension; Auto resolves enabled physics components each tick.
+	public PhysicsPosePolicy physicsPoseOwner;
 	/// The cached local-to-world matrix and world rotation, valid while dirty and rotationDirty are false.
 	public Matrix4 world;
 	public Quaternion worldRotation;
 	public bool dirty;
 	public bool rotationDirty;
 
-	public static Self Default => .() { localPosition = .Zero, localRotation = .Identity, localScale = .One, world = .Identity, worldRotation = .Identity, dirty = true, rotationDirty = true };
+	public static Self Default => .() { localPosition = .Zero, localRotation = .Identity, localScale = .One, physicsPoseOwner = .Auto, world = .Identity, worldRotation = .Identity, dirty = true, rotationDirty = true };
 }
 
 /// Position, rotation and scale of a GameObject, arranged in a parent/child hierarchy.
@@ -75,6 +78,20 @@ class Transform
 			return;
 		mLoose = Loose(D());
 		mWorld = null;
+	}
+
+	/// The shared pose policy. Auto prefers an enabled 3D body, then a 2D one,
+	/// then Transform; explicit owners never fall back silently.
+	public PhysicsPosePolicy physicsPoseOwner
+	{
+		[Inline]
+		get => D().physicsPoseOwner;
+		[Inline]
+		set
+		{
+			ref TransformData data = ref D();
+			data.physicsPoseOwner = value;
+		}
 	}
 
 	/// The object this transform belongs to.

@@ -176,6 +176,9 @@ static class SceneSerializer
 		let q = transform.LocalRotation;
 		let s = transform.LocalScale;
 		text.AppendF("transform {} {} {} {} {} {} {} {} {} {}\n", p.x, p.y, p.z, q.x, q.y, q.z, q.w, s.x, s.y, s.z);
+		// Written only when set, so existing scenes read and save as they always did.
+		if (transform.physicsPoseOwner != .Auto)
+			text.AppendF("poseowner {}\n", (int32)transform.physicsPoseOwner);
 		// Written only when set, so scenes that use none of them read as they always did.
 		if (gameObject.Layer != 0)
 			text.AppendF("layer {}\n", gameObject.Layer);
@@ -747,6 +750,12 @@ static class SceneSerializer
 				t.LocalPosition = .(ParseFloat(tokens[1]), ParseFloat(tokens[2]), ParseFloat(tokens[3]));
 				t.LocalRotation = .(ParseFloat(tokens[4]), ParseFloat(tokens[5]), ParseFloat(tokens[6]), ParseFloat(tokens[7]));
 				t.LocalScale = .(ParseFloat(tokens[8]), ParseFloat(tokens[9]), ParseFloat(tokens[10]));
+			}
+			else if (key == "poseowner" && current != null && tokens.Count >= 2)
+			{
+				let owner = ParseInt(tokens[1]);
+				if (owner >= 0 && owner <= (int32)PhysicsPosePolicy.Physics3D)
+					current.Transform.physicsPoseOwner = (PhysicsPosePolicy)owner;
 			}
 			else if (key == "data" && current != null && tokens.Count >= 2)
 			{

@@ -19,6 +19,8 @@ static class PhysicsJointCreation2DTest
 		a.AddComponent<Rigidbody2D>(); b.AddComponent<Rigidbody2D>();
 		let spatial = b.AddComponent<Rigidbody>(); spatial.useGravity = false;
 		b.AddComponent<BoxCollider>();
+		// The coexisting 3D body is not the pose owner in this planar gate.
+		b.Transform.physicsPoseOwner = .Physics2D;
 		scene.StartPlay(); peer.StartPlay();
 		if (scene.Physics2D == null || peer.Physics2D == null) { Check(false,"provider"); return sFailed; }
 		spatial.EnsureBody();

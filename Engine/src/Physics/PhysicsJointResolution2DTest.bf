@@ -44,6 +44,8 @@ static class PhysicsJointResolution2DTest
 		let joint = a.AddComponent<Joint2D>(); joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
 		a.Transform.Position = .(2,3,7); b.Transform.Position = .(2,3,-4);
 		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
+		// The coexisting 3D body is not the pose owner in this planar gate.
+		a.Transform.physicsPoseOwner = .Physics2D;
 		Refuse(null,a,.NotPlaying); Refuse(scene,a,.NotPlaying);
 		scene.StartPlay(); peer.StartPlay();
 		if (scene.Physics2D == null) { Check(false,"provider"); return; }

@@ -1207,6 +1207,47 @@ class PhysicsWorld
 		return true;
 	}
 
+	HashSet<uint32> mStepExcept = new .() ~ delete _;
+
+	/// End a coordinated tick, publishing every moving body except those the
+	/// shared-pose coordinator already committed and acknowledged itself. Skipped
+	/// bodies keep their exact Transform version, so a failed commit stays pending
+	/// for the next preparation.
+	bool CompleteStepExcept(bool publishTransforms, List<uint32> except)
+	{
+		if (mStepPhase != .Solved) return false;
+		if (publishTransforms)
+		{
+			mStepExcept.Clear();
+			for (let bodyId in except) mStepExcept.Add(bodyId);
+			for (let entry in mMoving)
+			{
+				if (mStepExcept.Contains(entry.bodyId)) continue;
+				if (!entry.outOfWorld)
+				{
+					mBackend.GetBodyPose(entry.bodyId, let position, let rotation);
+					entry.transform.SetPositionAndRotation(position, rotation);
+				}
+				entry.lastVersion = entry.transform.Version;
+			}
+			mStepExcept.Clear();
+		}
+		mStepPhase = .Idle;
+		mStepDeltaTime = 0;
+		return true;
+	}
+
+	/// Move a follower to the coordinator's committed pose after the single
+	/// solve, without integrating again or publishing through the Transform.
+	bool SetStepFollowerPose(uint32 bodyId, Vector3 position, Quaternion rotation)
+	{
+		if (mStepPhase != .Solved) return false;
+		if (!mByBody.TryGetValue(bodyId, let entry)) return false;
+		if (entry.external || entry.outOfWorld) return false;
+		mBackend.SetBodyPose(bodyId, position, rotation, false);
+		return true;
+	}
+
 	/// After the coordinator's one shared Transform commit and backend follower refresh, acknowledge exactly
 	/// that published version before CompleteStep(false). Does not publish, move a body or consume late edits.
 	/// A late edit must remain unacknowledged for next prepare. Caller owns pose/refresh success validation;

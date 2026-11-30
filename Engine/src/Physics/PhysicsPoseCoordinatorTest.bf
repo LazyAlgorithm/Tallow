@@ -1,0 +1,222 @@
+using System;
+
+namespace Tallow;
+
+/// D3b4 shared-pose coordinator gate. Real Scene tick, both physics worlds and
+/// authored components attached to one GameObject.
+static class PhysicsPoseCoordinatorTest
+{
+	static int sFailed;
+	static void Check(bool ok, StringView what)
+	{
+		if (!ok) { sFailed++; Console.WriteLine(scope $"FAIL: D3b pose-coordinator: {what}"); }
+	}
+
+	static bool Near(float a, float b, float tolerance = 1.0e-4f) => Math.Abs(a - b) <= tolerance;
+	static bool Near(Vector3 a, Vector3 b, float tolerance = 1.0e-4f) =>
+		Near(a.x,b.x,tolerance) && Near(a.y,b.y,tolerance) && Near(a.z,b.z,tolerance);
+
+	static GameObject MixedActor(Scene scene, Vector3 position, PhysicsPosePolicy policy)
+	{
+		let obj = scene.CreateGameObject("shared pose actor");
+		obj.Transform.Position = position;
+		let planar = obj.AddComponent<Rigidbody2D>(); planar.bodyType = .Dynamic;
+		obj.AddComponent<Collider2D>();
+		let spatial = obj.AddComponent<Rigidbody>(); spatial.useGravity = false;
+		obj.AddComponent<BoxCollider>();
+		obj.Transform.physicsPoseOwner = policy;
+		return obj;
+	}
+
+	static uint32 PlanarId(Scene scene, GameObject obj)
+	{
+		let data = scene.World.Get<PhysicsOwnedBody2D>(obj.Entity);
+		return data != null ? data.reference.body : 0;
+	}
+
+	// A planar owner keeps the captured off-plane pose, writes once per tick and
+	// makes the coexisting 3D body a kinematic follower of the same pose.
+	static void PlanarOwnership()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let obj = MixedActor(scene, .(2,3,7), .Physics2D);
+		obj.Transform.LocalScale = .(1.5f,1.5f,2);
+		scene.StartPlay();
+		if (scene.Physics2D == null) { Check(false,"planar ownership provider"); return; }
+		scene.Physics2D.SetGravity(.Zero);
+		scene.Physics.Gravity = .Zero;
+		scene.FixedUpdate();
+		let body2 = PlanarId(scene, obj);
+		let body3 = obj.GetComponent<Rigidbody>().BodyId;
+		PhysicsPose2D planar = default;
+		Check(scene.Physics2D.GetPose(body2, out planar) && Near(planar.angle, 0) &&
+			Near(planar.position.x, 2) && Near(planar.position.y, 3), "planar solve uses the XY/angle channels");
+		Check(scene.PoseCoordinator.Count == 1 && body2 != 0 && body3 != uint32.MaxValue,
+			"both bodies are coordinated on one object");
+		// Off-plane Z and scale stay author-owned while the planar solver moves XY.
+		scene.Physics2D.Push(body2, 3, .(2,0));
+		for (int i < 20) scene.FixedUpdate();
+		Check(scene.Physics2D.GetPose(body2, out planar) && planar.angle > 0.05f, "planar twist persists");
+		let position = obj.Transform.Position;
+		let rotation = obj.Transform.Rotation;
+		Check(Near(position.z, 7) && Near(obj.Transform.LocalScale, .(1.5f,1.5f,2)) &&
+			Near(rotation.z, Math.Sin(planar.angle*0.5f), 5.0e-3f),
+			"planar commit preserves world Z, scale and the solved twist");
+		// One commit per tick: both channels of one setter pass, never two worlds.
+		for (int i < 20)
+		{
+			let version = obj.Transform.Version;
+			scene.FixedUpdate();
+			let delta = obj.Transform.Version - version;
+			Check(delta == 0 || delta == 2, scope $"single pose writer per tick (delta {delta})");
+		}
+		// The 3D body follows the planar owner instead of integrating itself.
+		let state = scene.Physics.GetState(body3);
+		Check(Near(state.position, obj.Transform.Position) &&
+			Math.Abs(Quaternion.Dot(state.rotation, obj.Transform.Rotation)) > 1.0f-1.0e-4f,
+			"3D follower tracks the committed planar pose");
+		Check((scene.Physics2D.BodyStatus(body2) & 4) != 0, "planar owner stays dynamic");
+		// A planar-only authored object also commits its solver pose through the
+		// shared Transform under Auto.
+		let planarOnly = scene.CreateGameObject("planar only actor");
+		planarOnly.Transform.Position = .(50,5,0.5f);
+		let planarBody = planarOnly.AddComponent<Rigidbody2D>(); planarBody.bodyType = .Dynamic;
+		planarOnly.AddComponent<Collider2D>();
+		scene.Physics2D.SetGravity(.(0,-9.81f));
+		for (int i < 90) scene.FixedUpdate();
+		let planarOnlyId = PlanarId(scene, planarOnly);
+		Check(planarOnlyId != 0 && scene.Physics2D.GetPose(planarOnlyId, out planar) &&
+			planar.position.y < 4.5f && Near(planarOnly.Transform.Position.y, planar.position.y, 5.0e-3f) &&
+			Near(planarOnly.Transform.Position.z, 0.5f),
+			"Auto planar ownership writes the shared Transform");
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator planar RESULT PASS" : "D3b pose-coordinator planar RESULT FAIL");
+	}
+
+	// A Transform edit between ticks teleports both worlds, not only one; a moved
+	// parent is converted through the current parent inverse exactly once.
+	static void TeleportsAndParenting()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let obj = MixedActor(scene, .(2,3,7), .Physics2D);
+		scene.StartPlay();
+		if (scene.Physics2D == null) { Check(false,"teleport provider"); return; }
+		scene.Physics2D.SetGravity(.Zero);
+		scene.Physics.Gravity = .Zero;
+		scene.FixedUpdate();
+		let body2 = PlanarId(scene, obj);
+		let body3 = obj.GetComponent<Rigidbody>().BodyId;
+		obj.Transform.Position = .(15,4,7);
+		scene.FixedUpdate();
+		PhysicsPose2D planar = default;
+		Check(scene.Physics2D.GetPose(body2, out planar) && Near(planar.position.x, 15) && Near(planar.position.y, 4),
+			"Transform teleport reaches the planar owner");
+		Check(Near(obj.Transform.Position, .(15,4,7)) &&
+			Near(scene.Physics.GetState(body3).position, .(15,4,7)),
+			"one teleport moves the shared pose in both worlds");
+		let parent = scene.CreateGameObject("shared parent");
+		parent.Transform.Position = .(5,1,0);
+		obj.Transform.SetParent(parent.Transform, true);
+		scene.FixedUpdate();
+		Check(Near(obj.Transform.Position, .(15,4,7)) && Near(obj.Transform.LocalPosition, .(10,3,7)),
+			"preserve-world parenting keeps the shared pose");
+		parent.Transform.Position = .(7,-2,0);
+		scene.FixedUpdate();
+		PhysicsPose2D parentPose = default;
+		Check(Near(obj.Transform.Position, .(17,1,7)) && Near(obj.Transform.LocalPosition, .(10,3,7)) &&
+			scene.Physics2D.GetPose(body2, out parentPose) && Near(parentPose.position.x, 17),
+			"moving parent reaches the planar owner without double-applying its delta");
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator teleport RESULT PASS" : "D3b pose-coordinator teleport RESULT FAIL");
+	}
+
+	// The reverse owner: the 3D solver writes the shared pose and the planar body
+	// follows kinematically. Transform ownership writes neither solver's pose.
+	static void SpatialAndTransformOwnership()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let obj = MixedActor(scene, .(0,0,0), .Physics3D);
+		scene.StartPlay();
+		if (scene.Physics2D == null) { Check(false,"spatial owner provider"); return; }
+		scene.Physics2D.SetGravity(.Zero);
+		scene.Physics.Gravity = .Zero;
+		scene.FixedUpdate();
+		let body2 = PlanarId(scene, obj);
+		let body3 = obj.GetComponent<Rigidbody>().BodyId;
+		Check((scene.Physics2D.BodyStatus(body2) & 8) != 0, "planar body becomes a kinematic follower");
+		obj.GetComponent<Rigidbody>().Velocity = .(3,0,0);
+		for (int i < 30) scene.FixedUpdate();
+		PhysicsPose2D planar = default;
+		Check(scene.Physics2D.GetPose(body2, out planar) && planar.position.x > 0.5f &&
+			Near(planar.position.x, obj.Transform.Position.x, 5.0e-3f) && Near(planar.position.y, obj.Transform.Position.y, 5.0e-3f),
+			"planar follower tracks the 3D owner");
+		// Transform ownership: neither solver writes, both bodies follow it.
+		let still = MixedActor(scene, .(20,0,0), .Transform);
+		scene.FixedUpdate();
+		let still2 = PlanarId(scene, still);
+		let still3 = still.GetComponent<Rigidbody>().BodyId;
+		let version = still.Transform.Version;
+		for (int i < 10) scene.FixedUpdate();
+		Check(still.Transform.Version == version, "Transform ownership has no solver writer");
+		PhysicsPose2D stillPose = default;
+		Check(scene.Physics2D.GetPose(still2, out stillPose) && Near(stillPose.position.x, 20) &&
+			Near(scene.Physics.GetState(still3).position, .(20,0,0)), "both bodies follow a Transform-owned pose");
+		// An explicitly unavailable owner freezes writes instead of falling back.
+		let frozen = scene.CreateGameObject("planar only frozen");
+		frozen.Transform.Position = .(40,0,0);
+		let frozenBody = frozen.AddComponent<Rigidbody2D>(); frozenBody.bodyType = .Dynamic;
+		frozen.AddComponent<Collider2D>();
+		frozen.Transform.physicsPoseOwner = .Physics3D;
+		scene.FixedUpdate();
+		let frozenVersion = frozen.Transform.Version;
+		for (int i < 5) scene.FixedUpdate();
+		Check(frozen.Transform.Version == frozenVersion && scene.Physics2D != null,
+			"unavailable explicit owner freezes physics writes");
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator owner RESULT PASS" : "D3b pose-coordinator owner RESULT FAIL");
+	}
+
+	// The shared owner setting is part of Transform persistence; Auto remains the
+	// default and does not rewrite existing scene text.
+	static void Persistence()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let plain = scene.CreateGameObject("plain pose owner");
+		let explicitOwner = scene.CreateGameObject("explicit pose owner");
+		explicitOwner.Transform.physicsPoseOwner = .Physics2D;
+		let text = scope String();
+		SceneSerializer.Save(scene, text);
+		Check(text.Contains("poseowner 2") && !text.Contains("poseowner 0"),
+			"explicit owner is serialized and Auto stays implicit");
+		let loaded = scope Scene();
+		Check(SceneSerializer.Load(loaded, text), "owner scene reloads");
+		GameObject plainLoaded = null, explicitLoaded = null;
+		for (let obj in loaded.Objects)
+		{
+			if (obj.Name == "plain pose owner") plainLoaded = obj;
+			if (obj.Name == "explicit pose owner") explicitLoaded = obj;
+		}
+		Check(plainLoaded != null && explicitLoaded != null &&
+			plainLoaded.Transform.physicsPoseOwner == .Auto &&
+			explicitLoaded.Transform.physicsPoseOwner == .Physics2D, "owner setting round-trips through the scene format");
+		// A malformed owner is ignored rather than corrupting the scene.
+		let malformed = scope String();
+		malformed.Append("scene \"owner\"\nobject 1 parent 0 active 1 name a\ntransform 0 0 0 0 0 0 1 1 1 1\nposeowner 99\n");
+		let bad = scope Scene();
+		Check(SceneSerializer.Load(bad, malformed) && bad.Objects.Count == 1 &&
+			bad.Objects[0].Transform.physicsPoseOwner == .Auto, "invalid owner token is refused");
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator persistence RESULT PASS" : "D3b pose-coordinator persistence RESULT FAIL");
+	}
+
+	public static int Run()
+	{
+		sFailed = 0;
+		PlanarOwnership();
+		TeleportsAndParenting();
+		SpatialAndTransformOwnership();
+		Persistence();
+		Console.WriteLine(sFailed == 0 ? "D3b pose-coordinator RESULT PASS" : scope $"D3b pose-coordinator RESULT FAIL ({sFailed})");
+		return sFailed;
+	}
+}

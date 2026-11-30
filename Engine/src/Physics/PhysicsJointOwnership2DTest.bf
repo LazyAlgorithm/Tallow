@@ -60,6 +60,8 @@ static class PhysicsJointOwnership2DTest
 		let a = Actor(scene), b = Actor(scene), foreign = Actor(peer);
 		let joint = a.AddComponent<Joint2D>(); joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
 		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
+		// A coexisting 3D body must not take planar authority in these gates.
+		a.Transform.physicsPoseOwner = .Physics2D;
 		PhysicsJointReference2D reference = default;
 		let owner = scene.OwnedJoints2D;
 		Check(owner.Create(a,out reference) == .NotPlaying && reference == default,"requires play");
@@ -206,6 +208,8 @@ static class PhysicsJointOwnership2DTest
 		let scene = scope Scene(); let a = Actor(scene), b = Actor(scene);
 		let joint = a.AddComponent<Joint2D>(); joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
 		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
+		// A coexisting 3D body must not take planar authority in these gates.
+		a.Transform.physicsPoseOwner = .Physics2D;
 		scene.StartPlay(); spatial.EnsureBody(); delete scene.Physics2D;
 		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
 		let ra = Body(scene,a), rb = Body(scene,b);
@@ -274,6 +278,8 @@ static class PhysicsJointOwnership2DTest
 		joint.axis = .(3,4); joint.connectedAxis = .(-2,3);
 		joint.angle = 37; joint.connectedAngle = -63;
 		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
+		// A coexisting 3D body must not take planar authority in these gates.
+		a.Transform.physicsPoseOwner = .Physics2D;
 		scene.StartPlay(); spatial.EnsureBody(); delete scene.Physics2D;
 		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
 		let ra = Body(scene,a), rb = Body(scene,b); let owner = scene.OwnedJoints2D;
@@ -365,6 +371,8 @@ static class PhysicsJointOwnership2DTest
 		let scene = scope Scene(); let a = Actor(scene), b = Actor(scene);
 		let joint = a.AddComponent<Joint2D>(); joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
 		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
+		// A coexisting 3D body must not take planar authority in these gates.
+		a.Transform.physicsPoseOwner = .Physics2D;
 		scene.StartPlay(); spatial.EnsureBody(); delete scene.Physics2D;
 		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
 		let ra = Body(scene,a), rb = Body(scene,b); let owner = scene.OwnedJoints2D;
