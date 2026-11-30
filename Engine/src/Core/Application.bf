@@ -398,7 +398,10 @@ class Application
 		if (HasArg("--render2d-test"))
 			return SpriteRendererTest.Run();
 		if (HasArg("--image2d-test"))
+		{
+			GetArg("--image2d-sample", ImageEditorTest.SamplePath);
 			return ImageDocumentTest.Run();
+		}
 		if (HasArg("--quality-test"))
 			return QualityTest.Run();
 		// The cloud settings check prints and round-trips every field with no window (C1b).

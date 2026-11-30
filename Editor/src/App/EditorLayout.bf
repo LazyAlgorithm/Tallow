@@ -57,6 +57,7 @@ extension EditorApp
 		DrawGraph();
 		DrawBehavior();
 		DrawDialogue();
+		DrawImageEditor();
 		DrawSequencer();
 		DrawAnimator();
 		DrawAnimation();
@@ -357,6 +358,8 @@ extension EditorApp
 				mShowDialogue = true;
 				mDockDialogue = true;
 			}
+			if (ImGui.MenuItem("Image Editor"))
+				ShowImageEditor();
 			if (ImGui.MenuItem("Sequencer"))
 			{
 				mShowSequencer = true;

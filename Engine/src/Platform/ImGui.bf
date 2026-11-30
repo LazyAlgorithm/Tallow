@@ -255,6 +255,7 @@ static class ImGui
 		public const int32 R = 563;
 		public const int32 S = 564;
 		public const int32 T = 565;
+		public const int32 U = 566;
 		public const int32 V = 567;
 		public const int32 W = 568;
 		public const int32 X = 569;
@@ -432,6 +433,7 @@ static class ImGui
 	[CLink] static extern bool igIsItemActive();
 	[CLink] static extern bool igIsItemToggledOpen();
 	[CLink] static extern bool igIsItemDeactivatedAfterEdit();
+	[CLink] static extern bool igIsItemDeactivated();
 	[CLink] static extern bool igIsItemActivated();
 	[CLink] static extern void igClearActiveID();
 	[CLink] static extern bool igIsAnyItemActive();
@@ -662,6 +664,16 @@ static class ImGui
 		ImDrawList_AddImage(igGetWindowDrawList(), texture, min, max, .(0, 0), .(1, 1), tint.ToABGR());
 	}
 
+	/// Paints part of a bgfx texture, as stored (no flip): uv beyond 0..1 repeats it when its sampler wraps.
+	public static void DrawImage(uint16 textureIndex, Vec2 min, Vec2 max, Vec2 uv0, Vec2 uv1, bool opaque = false)
+	{
+		TextureRef texture = default;
+		texture.texId = (uint64)textureIndex + 1;
+		if (opaque)
+			texture.texId |= (uint64)1 << 32;
+		ImDrawList_AddImage(igGetWindowDrawList(), texture, min, max, uv0, uv1, 0xffffffff);
+	}
+
 	/// Shows a picture the graphics card drew (a render target, or a copy of one), the right way up: OpenGL keeps
 	/// those bottom row first. uv0 to uv1 picks part of it, counted from its top left.
 	public static void Picture(uint16 textureIndex, Vec2 size, Vec2 uv0 = .(0, 0), Vec2 uv1 = .(1, 1))
@@ -737,6 +749,8 @@ static class ImGui
 	public static bool IsItemActive() => igIsItemActive();
 	public static bool IsItemToggledOpen() => igIsItemToggledOpen();
 	public static bool IsItemDeactivatedAfterEdit() => igIsItemDeactivatedAfterEdit();
+	/// True the frame the last item stops being active, edited or not (the end of a slider drag).
+	public static bool IsItemDeactivated() => igIsItemDeactivated();
 	/// The last item was clicked or focused this frame.
 	public static bool IsItemActivated() => igIsItemActivated();
 	/// Lets go of whatever control has the keyboard.

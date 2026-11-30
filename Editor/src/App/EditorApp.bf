@@ -256,6 +256,11 @@ class EditorApp : Application
 			OpenDialogue(full);
 			mDialogueFocusAfter = 30;
 		}
+		if (AssetArg("--image-editor", full..Clear()) && File.Exists(full))
+		{
+			OpenImageDocument(full);
+			mImageFocusAfter = 30;
+		}
 		if (AssetArg("--behavior", full..Clear()) && File.Exists(full))
 		{
 			OpenBehavior(full);

@@ -389,6 +389,13 @@ extension EditorApp
 			if (ImGui.MenuItem("Open in Code Editor"))
 				OpenScript(entry.path);
 		}
+		else if (TextureImportSettings.IsPicture(entry.path))
+		{
+			if (ImGui.MenuItem("Edit in Image Editor"))
+				OpenImageFromPicture(entry.path);
+			if (ImGui.MenuItem("Import as Image Layer"))
+				ImportImageLayer(entry.path);
+		}
 		if (ImGui.MenuItem("Rename", "F2"))
 			BeginRename(entry.path);
 		if (ImGui.MenuItem("Find References"))
@@ -565,6 +572,7 @@ extension EditorApp
 		.(".tanim", .(0.30f, 0.55f, 0.75f, 1), "CLIP"),
 		.(".tmask", .(0.56f, 0.58f, 0.20f, 1), "MASK"),
 		.(".tdialogue", .(0.72f, 0.40f, 0.48f, 1), "DIALOGUE"),
+		.(".timage", .(0.36f, 0.62f, 0.78f, 1), "IMAGE"),
 		.(".tsequence", .(0.80f, 0.36f, 0.30f, 1), "SEQUENCE"),
 		.(".tmat", .(0.62f, 0.36f, 0.66f, 1), "MATERIAL"),
 		.(".tdata", .(0.20f, 0.60f, 0.52f, 1), "DATA"),
@@ -750,6 +758,8 @@ extension EditorApp
 			BeginNewItem(4, "NewUI");
 		if (ImGui.MenuItem("Dialogue"))
 			BeginNewItem(14, "NewDialogue");
+		if (ImGui.MenuItem("Image"))
+			BeginNewItem(21, "NewImage");
 		if (ImGui.MenuItem("Sequence (cutscene)"))
 			BeginNewItem(15, "NewSequence");
 		if (ImGui.BeginMenu("Data Asset"))
@@ -852,6 +862,8 @@ extension EditorApp
 			OpenAvatarMask(entry.path);
 		else if (entry.name.EndsWith(".tdialogue"))
 			OpenDialogue(entry.path);
+		else if (entry.name.EndsWith(".timage"))
+			OpenImageDocument(entry.path);
 		else if (entry.name.EndsWith(".tsequence"))
 			OpenSequence(entry.path);
 		else if (entry.name.EndsWith(".tmat"))
@@ -1123,6 +1135,8 @@ extension EditorApp
 			NewSequenceText(text);
 			File.WriteAllText(path, text).IgnoreError();
 			OpenSequence(path);
+		case 21:
+			CreateImageAsset(scope $"{mBrowsePath}/{mNewItemName}.timage");
 		default:
 		}
 		RefreshAssetList();
