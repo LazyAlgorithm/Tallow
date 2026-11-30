@@ -7,7 +7,7 @@ enum PhysicsPoseCoordinatorError
 {
 	None, NotPlaying, DeferredWorld, InvalidPolicy, OwnerUnavailable, InvalidPose,
 	InvalidAngle, InvalidParent, ReadbackFailed, CommitFailed, FollowerFailed, MotionFailed,
-	FollowerContactFailed, UnsupportedProvider
+	FollowerContactFailed, UnsupportedProvider, ContactCaptureFailed
 }
 
 /// Shared-pose coordinator for scenes that run both physics dimensions.
@@ -112,12 +112,26 @@ class PhysicsPoseCoordinator
 	/// Forgets all resolved history. Called before a physics world is replaced.
 	public void Retire()
 	{
+		if (mScene.Physics != null)
+			mScene.Physics.[Friend]SetCoordinatedContacts(false);
 		for (let entry in mEntries.Values)
 			delete entry;
 		mEntries.Clear();
 		mActive.Clear();
 		Coordinated3DBodies.Clear();
 		LastError = .None;
+	}
+
+	/// Coordinator-only: reconciles the final follower geometry with the swept
+	/// solver events once per coordinated tick, after every follower refresh and
+	/// before contact dispatch. Scenes that keep the legacy 3D path, or providers
+	/// without the ordered stream, report nothing and dispatch stays legacy.
+	public PhysicsPoseCoordinatorError CaptureContacts()
+	{
+		if (mScene.Physics == null || !mScene.Physics.CoordinatedContactsEnabled)
+			return .None;
+		let error = mScene.Physics.[Friend]CaptureCoordinatedContacts();
+		return error == .None ? .None : .ContactCaptureFailed;
 	}
 
 	static PhysicsMotion CurrentMotion(Rigidbody body) => body.Data.isKinematic ? .Kinematic : .Dynamic;
@@ -253,6 +267,8 @@ class PhysicsPoseCoordinator
 		}
 		if (!mScene.IsPlaying || mScene.Physics2D == null)
 		{
+			if (mScene.Physics != null)
+				mScene.Physics.[Friend]SetCoordinatedContacts(false);
 			error = .NotPlaying;
 			return false;
 		}
@@ -323,8 +339,15 @@ class PhysicsPoseCoordinator
 					entry.follower2D = false;
 				}
 			}
+			if (mScene.Physics != null)
+				mScene.Physics.[Friend]SetCoordinatedContacts(false);
 			return false;
 		}
+		// The ordered stream must start before this tick's solve. A provider that
+		// cannot stream keeps the legacy dispatch; the policy in the evidence says
+		// its post-solve follower contacts are not reconciled.
+		if (mScene.Physics != null)
+			mScene.Physics.[Friend]SetCoordinatedContacts(true);
 
 		for (let entry in mActive)
 		{

@@ -27,9 +27,17 @@ struct PhysicsRigidContactRecord
 /// against final geometry. Exact intra-tick recontact for boundary-persistent
 /// pairs requires richer provider provenance and is deliberately not inferred.
 ///
-/// Geometry bypasses listener validation and material overrides. Do not install
-/// this as a gameplay replacement until that policy and sleeper activation are
-/// implemented. Providers must enumerate native-created rigid bodies as well.
+/// Geometry bypasses listener validation and material overrides. The shared-pose
+/// coordinator installs it for coordinated scenes now that sleeper activation
+/// (3D follower peers and planar sleepers) and this policy are in place: the
+/// engine installs no rigid contact-validation override, and material combine is
+/// applied only by the narrow phase, so a pair discovered by the post-solve
+/// follower refresh takes no response during this tick by design (one-tick
+/// follower influence) and the next integrate phase sees it at tick-start poses
+/// and applies its materials normally. Trigger eligibility matches the gameplay
+/// collector: static-static pairs never reach the geometric probe, and two
+/// sensors produce no solver contacts. Providers must enumerate native-created
+/// rigid bodies as well.
 class PhysicsRigidContacts
 {
 	struct Key : IHashable, IEquatable<Key>

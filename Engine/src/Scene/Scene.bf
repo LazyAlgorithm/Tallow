@@ -1979,6 +1979,15 @@ class Scene
 							Bodies2D.Prune();
 						}
 						else if (planarReady) Bodies2D.Prune();
+						// Listener/material policy: every follower refresh is done, so the
+						// 3D dispatch reconciles final geometry with the solve's swept
+						// events. A failed capture stays on the legacy collector.
+						if (solved3D)
+						{
+							let contactPolicyError = PoseCoordinator.CaptureContacts();
+							if (contactPolicyError != .None)
+								Log.Error(scope $"Shared physics contact reconciliation failed ({contactPolicyError}); solve-time events dispatched.");
+						}
 					}
 					// Replayed steps (NetworkManager.ReplayPhysics) never report: only the real tick does.
 					Physics.DispatchContacts(this);

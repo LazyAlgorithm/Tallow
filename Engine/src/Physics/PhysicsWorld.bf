@@ -299,6 +299,11 @@ class PhysicsWorld
 	public ~this()
 	{
 		Clear();
+		if (mCoordinatedContacts != null)
+		{
+			delete mCoordinatedContacts;
+			mCoordinatedContacts = null;
+		}
 		if (mBackend != null)
 		{
 			delete mBackend;
@@ -326,11 +331,78 @@ class PhysicsWorld
 		settings.separateWorldStates = FollowsWorldStates ? ProjectConfig.SeparatedWorldStateCount : 0;
 		mSeparateWorlds = settings.separateWorldStates;
 		mBackend = BackendProvider.CreateWorld(settings);
+		// The coordinator asked before this world existed; enabling never happens
+		// mid-solve, so the first step's stream starts with empty membership.
+		if (mCoordinatedContactsRequested && mBackend != null)
+			CoordinatedContactsEnabled = mBackend.EnableRigidPairEvents(true);
 	}
 
 	/// Collision and trigger callbacks (Component.OnCollisionEnter/Exit, OnTriggerEnter/Exit). Set before the world
 	/// makes its first body; off costs nothing per contact.
 	public bool ContactEvents = true;
+
+	/// Whether the shared-pose coordinator installed the ordered rigid-pair stream
+	/// this provider supports. While on, dispatch reconciles the final follower
+	/// geometry with the swept solver events instead of trusting solve-time records.
+	public bool CoordinatedContactsEnabled { get; private set; }
+	bool mCoordinatedContactsRequested;
+	PhysicsRigidContacts mCoordinatedContacts; // Borrowed backend; cleared before it is replaced or destroyed.
+	bool mCoordinatedContactFresh;
+	uint64 mCoordinatedContactTick;
+
+	/// Coordinator-only: enables (or disables) the ordered rigid-pair stream used
+	/// to reconcile refreshed follower geometry with swept solver events. Enabling
+	/// starts with empty membership and must happen before a tick's solve, so it is
+	/// called from the coordinator's preparation. A provider without the stream
+	/// leaves dispatch on the legacy collector and returns false. Turning it off
+	/// clears membership without fabricating exits and restores the legacy path.
+	bool SetCoordinatedContacts(bool coordinated)
+	{
+		if (!coordinated)
+		{
+			if (!mCoordinatedContactsRequested)
+				return true;
+			mCoordinatedContactsRequested = false;
+			CoordinatedContactsEnabled = false;
+			mCoordinatedContactFresh = false;
+			mCoordinatedContactTick = 0;
+			if (mCoordinatedContacts != null)
+			{
+				delete mCoordinatedContacts;
+				mCoordinatedContacts = null;
+			}
+			if (mBackend != null)
+				mBackend.EnableRigidPairEvents(false);
+			return true;
+		}
+		mCoordinatedContactsRequested = true;
+		if (CoordinatedContactsEnabled)
+			return true;
+		if (mBackend == null)
+			return false;
+		CoordinatedContactsEnabled = mBackend.EnableRigidPairEvents(true);
+		return CoordinatedContactsEnabled;
+	}
+
+	/// Coordinator-only: reads every rigid pair's final geometry and the solve's
+	/// ordered start/stop events after the last follower refresh. The next
+	/// DispatchContacts then reports one enter/stay/exit per pair at the committed
+	/// pose, keeping swept contacts and dropping duplicates the refresh would
+	/// re-report. A failed read leaves the previous tick on the legacy collector.
+	PhysicsRigidContactError CaptureCoordinatedContacts()
+	{
+		mCoordinatedContactFresh = false;
+		if (!CoordinatedContactsEnabled || mBackend == null)
+			return .ReadFailed;
+		if (mCoordinatedContacts == null)
+			mCoordinatedContacts = new PhysicsRigidContacts(mBackend);
+		mCoordinatedContactTick++;
+		if (mCoordinatedContactTick == 0)
+			mCoordinatedContactTick = 1;
+		let error = mCoordinatedContacts.Capture(mCoordinatedContactTick);
+		mCoordinatedContactFresh = error == .None;
+		return error;
+	}
 
 	/// After a real tick's Step (never a replayed one): calls the collision and trigger callbacks of the objects
 	/// that began or stopped touching in it. Enter and exit are per pair of objects, not per contact point;
@@ -339,8 +411,48 @@ class PhysicsWorld
 	{
 		if (mBackend == null || !ContactEvents)
 			return;
-		let events = scope List<PhysicsContactEvent>();
-		mBackend.CollectContacts(events);
+		// Keep the legacy reported-pair membership current even while reconciled
+		// records are dispatched, so a later tick that returns to the legacy path
+		// neither replays pairs nor suppresses their exits.
+		let collected = scope List<PhysicsContactEvent>();
+		mBackend.CollectContacts(collected);
+		if (mCoordinatedContactFresh)
+		{
+			mCoordinatedContactFresh = false;
+			let reconciled = scope List<PhysicsContactEvent>();
+			int recordCount = mCoordinatedContacts.RecordCount;
+			int recordIndex = 0;
+			while (recordIndex < recordCount)
+			{
+				let record = mCoordinatedContacts.RecordAt(recordIndex);
+				reconciled.Add(record.contact);
+				recordIndex++;
+			}
+			Dispatch(scene, reconciled);
+		}
+		else
+		{
+			// Consume a capture that never reached dispatch (events disabled for a
+			// tick) so it cannot be replayed by a later no-solve tick.
+			mCoordinatedContactFresh = false;
+			Dispatch(scene, collected);
+		}
+	}
+
+	/// Internal conformance seam: the events the last real tick dispatched, exactly
+	/// as the callbacks receive them (reconciled or legacy).
+	public bool RecordDispatchedContacts { get; set; }
+	List<PhysicsContactEvent> mDispatchedContacts = new .() ~ delete _;
+	public int DispatchedCount => mDispatchedContacts.Count;
+	public PhysicsContactEvent DispatchedAt(int index) => mDispatchedContacts[index];
+
+	void Dispatch(Scene scene, List<PhysicsContactEvent> events)
+	{
+		if (RecordDispatchedContacts)
+		{
+			mDispatchedContacts.Clear();
+			mDispatchedContacts.AddRange(events);
+		}
 		if (events.Count == 0)
 			return;
 		let components = scope List<Component>();
@@ -418,6 +530,17 @@ class PhysicsWorld
 	{
 		mStepPhase = .Idle;
 		mStepDeltaTime = 0;
+		// Membership is world-local solver state: drop it with the bodies, and
+		// restart the stream so the next tick cannot report stale transitions.
+		mCoordinatedContactFresh = false;
+		mCoordinatedContactTick = 0;
+		if (mCoordinatedContacts != null)
+			mCoordinatedContacts.Clear();
+		if (mCoordinatedContactsRequested && mBackend != null)
+		{
+			mBackend.EnableRigidPairEvents(false);
+			CoordinatedContactsEnabled = mBackend.EnableRigidPairEvents(true);
+		}
 		// Characters go first: each owns an inner body that is listed below as an external entry.
 		for (let character in mCharacters)
 		{
@@ -770,6 +893,17 @@ class PhysicsWorld
 	{
 		if (mStepPhase != .Idle || mBackend == null || state == null || !mBackend.RestoreState(state))
 			return false;
+		// A restored world has a new solver membership: restart the ordered stream
+		// so no pair retained from before the rollback can be reported again.
+		mCoordinatedContactFresh = false;
+		mCoordinatedContactTick = 0;
+		if (mCoordinatedContacts != null)
+			mCoordinatedContacts.Clear();
+		if (mCoordinatedContactsRequested)
+		{
+			mBackend.EnableRigidPairEvents(false);
+			CoordinatedContactsEnabled = mBackend.EnableRigidPairEvents(true);
+		}
 		for (let entry in mEntries)
 		{
 			if (entry.outOfWorld)

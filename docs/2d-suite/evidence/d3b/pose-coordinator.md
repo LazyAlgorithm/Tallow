@@ -1,12 +1,13 @@
 # D3b checkpoint: shared-pose coordinator
 
-Verified portion, 2026-11-29. **D3b remains open.** This checkpoint resumed the
-worktree at `21e7647a` and read the generated context, `ARCHITECTURE.md` and this
-document. It covers owner-transition history reset and transactional
-provider-failure recovery; earlier checkpoints in this file cover owner
-resolution, persistence, follower motion, the single commit,
-teleport/parenting, contact refresh, action authority, Rapier3D mixed owners and
-the revision-2 owner-document advertisement. No other item started.
+Verified portion, 2026-11-29. **D3b4 is complete; D3b5 and D3c remain.** This
+checkpoint resumed the worktree at `b3c67903` and read the generated context,
+`ARCHITECTURE.md` and this document. It installs the follower listener/material
+policy that the previous checkpoints left pending, closing D3b4's remaining
+scope; earlier checkpoints in this file cover owner resolution, persistence,
+follower motion, the single commit, teleport/parenting, contact refresh, action
+authority, Rapier3D mixed owners, the revision-2 owner-document advertisement
+and owner-transition/provider-failure recovery. No other item started.
 
 ## Change and boundary
 
@@ -156,6 +157,46 @@ Change ownership is still explicit and applies on the next fixed tick through th
 existing coordinator; this checkpoint changes only how that persisted policy is
 advertised, loaded and written.
 
+## Listener and material policy
+
+`PhysicsRigidContacts` (the solver-pair reconciler) is now installed for
+coordinated scenes. `PhysicsPoseCoordinator.Prepare` enables the ordered Jolt
+rigid-pair stream (`PhysicsWorld.SetCoordinatedContacts`) before the tick's
+solve whenever the scene needs the split schedule, and disables it when the
+scene returns to the legacy 3D path. After the last follower refresh and the 2D
+`PrepareQueries`/`RefreshContacts`/`Capture`, `Scene` calls
+`PoseCoordinator.CaptureContacts()` when the 3D world solved; capture reads the
+final endpoint geometry and the solve's ordered start/stop events, and the next
+`Physics.DispatchContacts` reports exactly one enter/stay/exit per pair from the
+reconciled records instead of the raw solve-time collection. Swept/CCD starts
+and stops are preserved, a boundary-persistent pair emits one Stay, and a pair
+the refresh reveals as separated exits on the move's own tick. A capture failure
+leaves the tick on the legacy collector and logs `ContactCaptureFailed`. The
+legacy collector still runs each tick so its reported-pair membership stays
+current; a later return to the legacy path neither replays pairs nor suppresses
+exits. `Clear` and a successful `RestoreExact` reset the stream membership, so a
+rollback cannot resurrect pairs retained from before it.
+
+Listener/material policy for refreshed geometry, recorded here as the decision
+the class previously required: the engine installs no rigid contact-validation
+override (Jolt's `ContactSettings` are never rewritten by a listener) and
+material combine is evaluated only by the narrow phase at integration time, so a
+pair discovered by the post-solve follower refresh takes no response during that
+tick — the documented one-tick follower influence — and the next integrate phase
+sees it at tick-start poses and applies its materials normally. Refreshed
+geometry therefore neither bypasses a validation the engine would otherwise
+apply nor drops a material response that already belonged to this tick. Trigger
+selection is unchanged: the graphics-independent geometric probe excludes
+static-static pairs, the ordered stream applies the same sensor eligibility as
+the gameplay collector, and the gate below confirms one enter and one exit for
+a body passing through a trigger on the reconciled path. Scenes that keep the
+legacy 3D path and providers without the ordered stream (Rapier3D) dispatch the
+legacy collector unchanged.
+
+`PhysicsWorld.RecordDispatchedContacts` / `DispatchedCount` / `DispatchedAt` is
+an internal conformance seam that keeps the last dispatched event list exactly
+as the callbacks receive it; it adds no component, callback or managed API.
+
 ## Limits
 
 - The deliberately strict `PhysicsColliderTransform2D` refuses authored
@@ -170,7 +211,10 @@ advertised, loaded and written.
 - 3D follower recontact/waking and cache invalidation are installed for the Jolt
   host, and planar follower/teleported-owner sleeper wake for Rapier2D. Both
   report `FollowerContactFailed` when a provider cannot probe or wake a peer
-  instead of transferring authority. Listener/material policy remains pending.
+  instead of transferring authority. Listener/material policy is installed for
+  coordinated scenes (section above); a provider without the ordered stream,
+  such as Rapier3D, keeps the legacy solve-time dispatch, and the 2D gameplay
+  callback dispatch itself stays D3c work.
   Follower force/velocity/point-action refusal is installed for the 3D facade and
   a joint with a follower endpoint now reports `UnsupportedConstraint`; the joint
   still keeps its provider limits, and planar gameplay actions do not exist yet
@@ -237,6 +281,23 @@ planar owner and survives the shared commit. Host conformance is 81 `RESULT PASS
 pre-existing Debug static-teardown trap after all PASS output. The unchanged 3D
 fixture still reports `D1 RESULT PASS y=0.4800`, and the headless run exits 0.
 
+The new `D3b pose-coordinator follower listeners` gate covers the installed
+listener/material policy on the reconciled stream: a coordinated scene installs
+the stream, a dynamic 3D body floating out of reach above a planar-owned
+platform starts with no enter or exit, the planar owner's post-solve jump into
+the body dispatches one Enter on that same tick whose contact point is the
+committed overlap (not the solve-time separation), the next tick reports Stay and
+no second Enter, and moving the owner away dispatches one Exit on that tick and
+no Stay for the pair. The same gate selects a static trigger in a coordinated
+scene and checks a falling body produces exactly one trigger enter and one exit
+on the reconciled path. Removing the reconciled dispatch (a temporary local
+variant, raw log below) fails exactly these assertions while the trigger
+selection still passes, so the gate distinguishes the new path from the legacy
+collector. Host conformance is 82 `RESULT PASS`, 0 `FAIL`; the runner exits 133
+from the pre-existing Debug static-teardown trap after all PASS output. The
+unchanged 3D fixture still reports `D1 RESULT PASS y=0.4800`, and the headless
+run exits 0.
+
 `python3 tools/test_physics2d_surface.py` passes all fixtures. Its `ray-all` and
 `stub` initializers were missing the `collider` field added by the compound-body
 work (a pre-existing `-Werror=missing-field-initializers` break, unrelated to
@@ -261,33 +322,34 @@ upgraded on its next save, while untouched legacy content stays schema 0. The
 | Beef Launcher/workspace Debug build (`BeefBuild -config=Debug -platform=Linux64`) | PASS; only pre-existing warnings, `EXIT=0`, no native or managed API change |
 | Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 81 `RESULT PASS`, 0 `FAIL`, including `D3b pose-coordinator owner transition RESULT PASS` ([raw](pose-coordinator/owner-transition-conformance.txt)); pre-existing Debug teardown exit 133 |
 | Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters, exit 0 ([raw](pose-coordinator/owner-transition-baseline-headless.txt)) |
+| `./build.sh --config Debug --jobs 8 --skip-shaders` (listener policy) | PASS; generated 746 native/C# bindings (ABI `fb6e0ad74e96bd2f`) including the seven bindings from the unrelated uncommitted physics-snapshot API files present in this worktree, so this checkpoint itself adds no managed binding ([raw](pose-coordinator/listener-policy-engine-build.txt)) |
+| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` (listener policy) | 82 `RESULT PASS`, 0 `FAIL`, including `D3b pose-coordinator follower listeners RESULT PASS` ([raw](pose-coordinator/listener-policy-scene-test.txt)); pre-existing Debug teardown exit 133 |
+| Same Launcher/project `--headless --frames 9000` (listener policy) | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters, exit 0 ([raw](pose-coordinator/listener-policy-baseline-headless.txt)) |
+| Temporary legacy-dispatch variant of the same tree, same gate run | `D3b pose-coordinator follower listeners RESULT FAIL` on the five reconciled-contact assertions, proving the new gate exercises the installed path ([raw](pose-coordinator/listener-policy-negative.txt)) |
 
 ## Exact remaining work
 
-Continue D3b4 from this checkpoint without repeating the installed owner
-resolution, persistence, follower motion, single commit, acknowledgement,
-teleport/parenting or contact-refresh work.
+D3b4 is complete. Its exit criteria are met: both physics worlds run in one
+scene with one writer per pose channel, the both-body conformance gates pass,
+the listener/material policy is installed and evidenced above, and this evidence
+is committed with the change. Continue with D3b5 and D3c without repeating the
+installed owner resolution, persistence, follower motion, single commit,
+acknowledgement, teleport/parenting, contact-refresh, action-authority or
+listener/material work.
 
-1. Follower listener/material policy. 3D follower force/velocity/point/impulse
-   actions now refuse with `NotAuthoritative` and a joint with a planar follower
-   endpoint reports `UnsupportedConstraint`; managed typed diagnostics and
-   planar component actions remain D3b5. The 3D endpoint wake/invalidate
-   compose, planar follower/owner-teleport sleeper wake and both
-   provider-failure diagnostics are installed.
-2. Owner-transition history reset is installed for the shared 3D generation
-   (including same-motion-class owner swaps), and the coordinator now checks every
-   planar mutation, keeps a refused teleport pending, retries failed restores and
-   acknowledges only a planar body that actually holds the shared pose. What
-   remains is a native fault injector or stub 2D provider to prove the
-   `SetMotion`/`SetKinematicTarget`/`SetPose` refusal branches in a host gate; the
-   3D refusal branch is covered by a real static-only mesh body. Rapier3D
-   mixed-owner handling is an explicit refusal; implementing its
-   probe/wake/invalidate seams would let it coordinate follower 3D bodies and
-   remove that refusal. The off-plane authored-frame refusal is documented in
-   Limits above, and owner-bearing documents now advertise revision 2.
-3. Managed APIs/bindings, full authored-feature and both-body conformance,
-   replay/networking, packed standalone and the full supported matrix (D13a).
-   D3c callback dispatch stays separate.
-
-D3b remains unchecked; managed APIs, listener/material policy, planar follower
-actions and renderer-free full conformance are not installed.
+1. D3b5: managed 2D APIs and bindings, managed typed diagnostics, full
+   authored-feature and both-body conformance (teleport/parent/off-plane/owner
+   transition/follower joint/debug/error), automatic simulation project
+   persistence and CCD limits. Full binding generation precedes Player
+   compilation; the full supported build matrix stays D13a.
+2. Optional hardening, not part of D3b4's exit criteria: a native fault
+   injector or stub 2D provider to prove the `SetMotion`/`SetKinematicTarget`/
+   `SetPose` refusal branches in a host gate (the 3D refusal branch is covered by
+   a real static-only mesh body), and Rapier3D probe/wake/invalidate seams so it
+   could coordinate follower 3D bodies instead of the explicit refusal. The
+   off-plane authored-frame refusal is documented in Limits above and
+   owner-bearing documents advertise revision 2.
+3. D3c: 2D contact/trigger callback dispatch. It consumes `Contacts2D`, which is
+   already captured after the planar follower refresh and after the planar
+   sleeper wake; the 3D listener policy above is the ordering and payload
+   precedent.

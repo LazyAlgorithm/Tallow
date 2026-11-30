@@ -529,6 +529,122 @@ static class PhysicsPoseCoordinatorTest
 		Console.WriteLine(sFailed == before ? "D3b pose-coordinator owner transition RESULT PASS" : "D3b pose-coordinator owner transition RESULT FAIL");
 	}
 
+	// How many dispatched events name this pair with a kind (0 enter, 1 exit,
+	// 2 stay) and sensor flag. Reads the world's conformance seam, not callbacks.
+	static int KindCount(PhysicsWorld physics, uint32 a, uint32 b, int32 kind, int32 sensor)
+	{
+		int count = 0;
+		for (int i = 0; i < physics.DispatchedCount; i++)
+		{
+			let event = physics.DispatchedAt(i);
+			bool pair = (event.bodyA == a && event.bodyB == b) || (event.bodyA == b && event.bodyB == a);
+			if (pair && event.kind == kind && event.sensor == sensor)
+				count++;
+		}
+		return count;
+	}
+
+	// Listener/material policy: after the final follower refresh the dispatch
+	// reconciles the committed geometry with the solve's swept events, so a
+	// follower that moves into or out of a contact reports it on the tick of the
+	// move at the committed pose, a persistent pair stays instead of re-entering,
+	// and trigger selection is unchanged. Materials take no part in refreshed
+	// geometry: the pair takes its response in the next integrate phase, by
+	// design (one-tick follower influence).
+	static void FollowerListeners()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		// Planar-owned platform: its 3D box is a kinematic follower moved only
+		// after the 3D solve, so only the refreshed geometry can see the contact.
+		let platform = MixedActor(scene, .Zero, .Physics2D);
+		platform.GetComponent<BoxCollider>().size = .(4, 0.5f, 4);
+		// A separate dynamic body floats above it, out of reach at solve time.
+		let ball = scene.CreateGameObject("listened ball");
+		ball.Transform.Position = .(0, 2, 0);
+		let ballBody = ball.AddComponent<Rigidbody>();
+		ballBody.useGravity = false;
+		ball.AddComponent<SphereCollider>();
+		scene.StartPlay();
+		if (scene.Physics2D == null) { Check(false,"listener provider"); return; }
+		scene.Physics2D.SetGravity(.Zero);
+		scene.Physics.Gravity = .Zero;
+		scene.Physics.RecordDispatchedContacts = true;
+		for (int i < 5) scene.FixedUpdate();
+		let platform3 = platform.GetComponent<Rigidbody>().BodyId;
+		let ball3 = ball.GetComponent<Rigidbody>().BodyId;
+		Check(scene.Physics.CoordinatedContactsEnabled, "coordinated scenes install the reconciled contact stream");
+		Check(KindCount(scene.Physics, platform3, ball3, 0, 0) == 0 &&
+			KindCount(scene.Physics, platform3, ball3, 1, 0) == 0,
+			"separated bodies start without an enter or exit");
+		// The planar owner jumps up after the solve; only the final geometry knows.
+		platform.Transform.Position = .(0, 1.3f, 0);
+		scene.FixedUpdate();
+		Check(scene.PoseCoordinator.LastError == .None, "reconciled dispatch reports no coordinator failure");
+		Check(KindCount(scene.Physics, platform3, ball3, 0, 0) == 1,
+			"a follower entering after the solve enters on that tick");
+		// The endpoint is the committed overlap, not the solve-time separation.
+		float contactY = 0;
+		for (int i = 0; i < scene.Physics.DispatchedCount; i++)
+		{
+			let event = scene.Physics.DispatchedAt(i);
+			if (event.kind == 0 && event.sensor == 0 &&
+				((event.bodyA == platform3 && event.bodyB == ball3) || (event.bodyA == ball3 && event.bodyB == platform3)))
+				contactY = event.point.y;
+		}
+		Check(contactY > 1.30f && contactY < 1.75f, scope $"the enter carries the committed contact point (y {contactY})");
+		scene.FixedUpdate();
+		Check(KindCount(scene.Physics, platform3, ball3, 0, 0) == 0,
+			"a persistent pair is not re-reported as an enter");
+		Check(KindCount(scene.Physics, platform3, ball3, 2, 0) >= 1,
+			"a persistent pair stays entered");
+		// Moving away separates them in the same tick.
+		platform.Transform.Position = .(0, 0.3f, 0);
+		scene.FixedUpdate();
+		Check(KindCount(scene.Physics, platform3, ball3, 1, 0) == 1,
+			"a follower leaving after the solve exits on that tick");
+		Check(KindCount(scene.Physics, platform3, ball3, 2, 0) == 0,
+			"an exited pair is not also reported as staying");
+
+		// Trigger selection matches the gameplay collector on the same stream.
+		let scene2 = scope Scene();
+		let pad = scene2.CreateGameObject("coordinated pad");
+		pad.Transform.Position = .(30,0,0);
+		pad.AddComponent<Rigidbody2D>().bodyType = .Static;
+		pad.AddComponent<Collider2D>();
+		let trigger = scene2.CreateGameObject("gate trigger");
+		trigger.Transform.Position = .(0,3,0);
+		let triggerCollider = trigger.AddComponent<BoxCollider>();
+		triggerCollider.isTrigger = true;
+		triggerCollider.size = .(3,1,3);
+		let faller = scene2.CreateGameObject("falling ball");
+		faller.Transform.Position = .(0,5,0);
+		faller.AddComponent<Rigidbody>();
+		faller.AddComponent<SphereCollider>();
+		scene2.StartPlay();
+		if (scene2.Physics2D == null) { Check(false,"trigger provider"); return; }
+		scene2.Physics2D.SetGravity(.Zero);
+		scene2.Physics.Gravity = .(0,-9.81f,0);
+		scene2.Physics.RecordDispatchedContacts = true;
+		int triggerEnters = 0, triggerExits = 0, triggerStays = 0;
+		for (int tick = 0; tick < 200; tick++)
+		{
+			scene2.FixedUpdate();
+			for (int i = 0; i < scene2.Physics.DispatchedCount; i++)
+			{
+				let event = scene2.Physics.DispatchedAt(i);
+				if (event.sensor != 1) continue;
+				if (event.kind == 0) triggerEnters++;
+				else if (event.kind == 1) triggerExits++;
+				else triggerStays++;
+			}
+		}
+		Check(scene2.Physics.CoordinatedContactsEnabled, "the trigger scene runs the reconciled stream");
+		Check(triggerEnters == 1, scope $"the trigger reports one enter (got {triggerEnters})");
+		Check(triggerExits == 1, scope $"the trigger reports one exit (got {triggerExits})");
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator follower listeners RESULT PASS" : "D3b pose-coordinator follower listeners RESULT FAIL");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -542,6 +658,7 @@ static class PhysicsPoseCoordinatorTest
 		FollowerJointConstraint();
 		RapierMixedOwners();
 		OwnerTransitionAndProviderFailure();
+		FollowerListeners();
 		Console.WriteLine(sFailed == 0 ? "D3b pose-coordinator RESULT PASS" : scope $"D3b pose-coordinator RESULT FAIL ({sFailed})");
 		return sFailed;
 	}

@@ -1,0 +1,88 @@
+D3b project minimum-engine RESULT PASS
+D3b minimum-engine RESULT PASS
+D3b project-metadata RESULT PASS
+D3b scene-migrations RESULT PASS
+D3b atomic-scene-save RESULT PASS
+D3b scene-format RESULT PASS
+D3b world-save-io RESULT PASS
+D3b held-standins RESULT PASS
+D3b floating-origin-save RESULT PASS
+D3b held-folders RESULT PASS
+D3b unloaded-standins RESULT PASS
+D3b cell-hierarchy RESULT PASS
+D3b offline-merges RESULT PASS
+D3b partial-transitions RESULT PASS
+D3b range-withdrawal RESULT PASS
+D3b source-changes RESULT PASS
+D3b offline-reassignment RESULT PASS
+D3b source-races RESULT PASS
+D3b world-save-transaction RESULT PASS
+D3b world-save-preflight RESULT PASS
+D3b pose-parent RESULT PASS (coordinator not installed)
+D3b pose-math RESULT PASS (coordinator not installed)
+D3b pose-coordinator planar RESULT PASS
+D3b pose-coordinator teleport RESULT PASS
+D3b pose-coordinator owner RESULT PASS
+D3b pose-coordinator persistence RESULT PASS
+D3b pose-coordinator follower contacts RESULT PASS
+D3b pose-coordinator planar follower contacts RESULT PASS
+D3b pose-coordinator action authority RESULT PASS
+D3b pose-coordinator follower joint RESULT PASS
+D3b pose-coordinator rapier3d RESULT PASS
+D3b pose-coordinator owner transition RESULT PASS
+FAIL: D3b pose-coordinator: a follower entering after the solve enters on that tick
+FAIL: D3b pose-coordinator: the enter carries the committed contact point (y 0)
+FAIL: D3b pose-coordinator: a persistent pair is not re-reported as an enter
+FAIL: D3b pose-coordinator: a persistent pair stays entered
+FAIL: D3b pose-coordinator: a follower leaving after the solve exits on that tick
+FAIL: D3b pose-coordinator: an exited pair is not also reported as staying
+D3b pose-coordinator follower listeners RESULT FAIL
+D3b pose-coordinator RESULT FAIL (6)
+D3b collider-transform RESULT PASS (authoring/coordinator not installed)
+D3b body-motion RESULT PASS (coordinator not installed)
+D3b step-phases RESULT PASS (coordinator not installed)
+D3b facade-motion RESULT PASS (coordinator not installed)
+D3b follower-wake RESULT PASS (coordinator not installed)
+D3b contact-probe RESULT PASS (event reconciliation/coordinator not installed)
+D3b contact-invalidation RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b contact-stream RESULT PASS (endpoint reconciliation/coordinator pending)
+D3b native-rigid-membership RESULT PASS
+D3b destroyed-transient RESULT PASS
+D3b rigid-reconciliation RESULT PASS (geometric; coordinator not installed)
+D3b point-forces RESULT PASS
+D3b ray-all RESULT PASS
+D3b joint-controls RESULT PASS
+D3b slider-axes RESULT PASS
+D3b fixed-frames RESULT PASS
+D3b live-sensor RESULT PASS
+D3b combine-rules RESULT PASS
+D3b live-materials RESULT PASS
+D3b live-continuous RESULT PASS
+D3b live-sleep-policy RESULT PASS
+D3b live-mass RESULT PASS
+D3b live-rotation-lock RESULT PASS
+D3b live-damping RESULT PASS
+D3b live-gravity-scale RESULT PASS
+D3b live-filters RESULT PASS
+D3b compound-provider RESULT PASS
+D3b authored-data RESULT PASS
+D3b body-preparation RESULT PASS (pose coordinator not installed)
+D3b body-creation RESULT PASS (pose coordinator not installed)
+D3b body-automatic RESULT PASS
+D3b body-geometry RESULT PASS
+D3b body-compound RESULT PASS
+D3b body-live-settings RESULT PASS
+D3b body-ownership RESULT PASS (pose coordinator pending)
+D3b joint-preparation RESULT PASS (pose coordinator pending)
+D3b joint-creation RESULT PASS (pose coordinator pending)
+D3b joint-geometry RESULT PASS
+D3b joint-live-controls RESULT PASS
+D3b joint-automatic RESULT PASS
+D3b joint-ownership RESULT PASS
+D3b joint-resolution RESULT PASS (owner/follower selection pending)
+D3b contact-assignments RESULT PASS
+D3b binding-generation RESULT PASS
+D3b body-identity RESULT PASS (pose coordinator not installed)
+D3b contact-validation RESULT PASS
+D3b contact-state RESULT PASS
+D3a RESULT FAIL (1)
