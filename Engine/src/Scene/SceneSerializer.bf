@@ -429,8 +429,9 @@ static class SceneSerializer
 		{
 			Save(scene, text);
 			// New semantics are activated before they are persisted: a save that
-			// writes the format-1 envelope publishes the project's data revision
-			// first, and a failed document write restores the previous floor.
+			// writes a versioned envelope (and, for pose ownership, revision 2)
+			// publishes the project's data revision first, and a failed document
+			// write restores the previous floor.
 			let activationError = scope String();
 			uint32 previous = 0;
 			if (!ProjectMetadata.Activate(SceneFormat.DataRevision(text), out previous, activationError))

@@ -114,7 +114,7 @@ static class ProjectMetadataTest
 
 		// A future or malformed floor on disk refuses activation instead of
 		// overwriting it or lowering it.
-		let future = scope $"minimumEngineDataVersion = 2\nname = Probe\nengine = {engine}\n";
+		let future = scope $"minimumEngineDataVersion = 3\nname = Probe\nengine = {engine}\n";
 		Write(document, future);
 		ProjectMetadata.Bind(project, 0);
 		error.Clear();

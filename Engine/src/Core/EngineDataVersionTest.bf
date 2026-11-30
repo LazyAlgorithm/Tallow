@@ -9,7 +9,8 @@ static class EngineDataVersionTest
 		int failed = 0;
 		let error = scope String();
 		for (let text in StringView[]("name = Legacy\n", "minimumEngineDataVersion = 0", "minimumEngineDataVersion = 1",
-			"\xEF\xBB\xBFminimumEngineDataVersion\t=\t0001\r\n", "# minimumEngineDataVersion = 2\nname = IgnoreComment"))
+			"minimumEngineDataVersion = 2",
+			"\xEF\xBB\xBFminimumEngineDataVersion\t=\t0001\r\n", "# minimumEngineDataVersion = 3\nname = IgnoreComment"))
 		{
 			if (!EngineDataVersion.Accept(text, var minimum, error)) failed++;
 		}
@@ -18,7 +19,7 @@ static class EngineDataVersionTest
 			if (EngineDataVersion.Accept(scope $"minimumEngineDataVersion = {value}", var minimum, error)) failed++;
 		}
 		for (let text in StringView[]("minimumEngineDataVersion", "minimumEngineDataVersion 2", "minimumEngineDataVersion = 1\nminimumEngineDataVersion = 0",
-			"minimumEngineDataVersion = 2", "\xEF\xBB\xBFminimumEngineDataVersion = 4294967295", "name = Late\nminimumEngineDataVersion = 2"))
+			"minimumEngineDataVersion = 3", "\xEF\xBB\xBFminimumEngineDataVersion = 4294967295", "name = Late\nminimumEngineDataVersion = 3"))
 		{
 			if (EngineDataVersion.Accept(text, var minimum, error)) failed++;
 		}

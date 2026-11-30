@@ -17,7 +17,8 @@ LEGACY_NAME = re.compile(r'\bTessera(?=\.[A-Z]|;|::)')
 
 
 # Mirrors Engine/src/Core/EngineDataVersion.bf and Managed/Tallow.Build/EngineDataVersion.cs.
-ENGINE_DATA_VERSION = 1
+# Revision 2 advertises persisted shared physics pose ownership (format 2 0).
+ENGINE_DATA_VERSION = 2
 MINIMUM_DATA_KEY = 'minimumEngineDataVersion'
 
 

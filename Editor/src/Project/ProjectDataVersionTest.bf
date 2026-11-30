@@ -35,7 +35,7 @@ static class ProjectDataVersionTest
 		if (!saved.Contains("minimumEngineDataVersion = 1\n") || !saved.Contains("name = SavedProbe\n") ||
 			!reopened.Load(dir) || reopened.MinimumEngineDataVersion != 1) failed++;
 		// Refuse before relocation can rewrite an unknown requirement.
-		let future = "minimumEngineDataVersion = 2\nname = Future\nengine = /missing/tallow\n";
+		let future = "minimumEngineDataVersion = 3\nname = Future\nengine = /missing/tallow\n";
 		File.WriteAllText(file, future).IgnoreError();
 		let refused = scope Project();
 		if (refused.Load(dir)) failed++;

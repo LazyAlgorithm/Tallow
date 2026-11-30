@@ -597,7 +597,7 @@ class WorldStreamer
 			if (!parts.TryGetValue(key, var destination))
 			{
 				parts[key] = destination = new String();
-				if (major == 1) destination.Append("format 1 0\n");
+				if (major >= 1) destination.AppendF("format {} 0\n", major);
 				destination.AppendF("cell {} {}\n", KeyX(key), KeyZ(key));
 			}
 			AppendTree(unit.Id, destination);
@@ -617,7 +617,8 @@ class WorldStreamer
 	}
 
 	// Both fragments have already passed format preflight. Keep opaque component
-	// text intact while composing one version header (including legacy + schema 1).
+	// text intact while composing one version header (including legacy, schema 1
+	// and owner-advertising schema 2). The merged cell keeps the newest revision.
 	static bool AppendCellText(String destination, StringView addition)
 	{
 		if (!SceneFormat.Accept(destination, var destinationMajor)) return false;
@@ -627,10 +628,22 @@ class WorldStreamer
 		for (let line in addition.Split('\n'))
 		{
 			var trimmed = line; trimmed.Trim();
-			if (trimmed == "format 1 0") continue;
+			if (trimmed == "format 1 0" || trimmed == "format 2 0") continue;
 			destination.Append(line); destination.Append('\n');
 		}
-		if (destinationMajor == 0 && additionMajor == 1) destination.Insert(0, "format 1 0\n");
+		let revision = Math.Max(destinationMajor, additionMajor);
+		// Legacy fragments may already carry an owner from before the gate.
+		let contentRevision = SceneFormat.HasPhysicsOwner(destination) ? 2 : revision;
+		if (destinationMajor == 0)
+		{
+			if (contentRevision >= 1) destination.Insert(0, contentRevision >= 2 ? "format 2 0\n" : "format 1 0\n");
+		}
+		else if (contentRevision >= 2 && destinationMajor < 2)
+		{
+			let body = scope String(destination.Substring("format 1 0\n".Length));
+			destination.Set("format 2 0\n");
+			destination.Append(body);
+		}
 		return true;
 	}
 

@@ -9,10 +9,13 @@ namespace Tallow;
 ///
 /// Revision 1 adds only the `format 1 0` envelope: schema-0 documents keep the
 /// same grammar and gain explicit component defaults, so 0 -> 1 rewrites nothing.
-/// Later revisions register their steps here before persisting owner fields.
+/// Revision 2 advertises persisted shared physics pose ownership; it adds only
+/// optional `poseowner` lines, so 1 -> 2 rewrites nothing either. A document that
+/// carries an owner is written as `format 2 0`; older engines refuse that major
+/// rather than ignoring the ownership. Later revisions register their steps here.
 static class SceneMigrations
 {
-	public const uint32 Current = 1;
+	public const uint32 Current = 2;
 
 	public delegate bool Step(String text);
 
@@ -67,10 +70,16 @@ static class SceneMigrations
 			}
 			if (!found)
 			{
-				// Revision 1 is an additive envelope; schema-0 content reads unchanged.
+				// Revisions 1 and 2 are additive envelopes: schema-0 content and
+				// revision-1 content without owners read unchanged.
 				if (revision == 0 && target >= 1)
 				{
 					revision = 1;
+					continue;
+				}
+				if (revision == 1 && target >= 2)
+				{
+					revision = 2;
 					continue;
 				}
 				text.Set(original);

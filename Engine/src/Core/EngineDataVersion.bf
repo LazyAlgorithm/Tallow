@@ -5,10 +5,13 @@ namespace Tallow;
 
 /// Monotonic data-compatibility revision, independent of release names and Git
 /// ancestry. Revision 1 provides scene/prefab format 1 0 and this manifest gate.
-/// It does not advertise unfinished physics ownership or component semantics.
+/// Revision 2 advertises persisted shared physics pose ownership: a document
+/// carrying a `poseowner` line is written as format 2 0 and raises the bound
+/// project's floor, so a revision-1 engine refuses it instead of dropping the
+/// owner. Documents without an explicit owner keep revision 1.
 static class EngineDataVersion
 {
-	public const uint32 Current = 1;
+	public const uint32 Current = 2;
 	public const String Key = "minimumEngineDataVersion";
 
 	/// Missing means legacy revision zero. Reject duplicate/malformed declarations

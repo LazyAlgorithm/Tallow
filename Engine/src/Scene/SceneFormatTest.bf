@@ -22,13 +22,14 @@ static class SceneFormatTest
 			"format 1 -1", "format 1 0.0", "format 1e0 0", "format 4294967296 0", "format 1 4294967296",
 			"format \"1\" 0", "format 1 0\nformat 1 0"))
 			Check(SceneFormat.Read(header, var ignored) == .InvalidHeader, "malformed/duplicate header refused");
-		Check(SceneFormat.Read("format 2 0", var future) == .UnsupportedMajor, "future major refused");
-		Check(SceneFormat.Read("\xEF\xBB\xBFformat 2 0", var bom) == .UnsupportedMajor, "BOM cannot hide a future header");
+		Check(SceneFormat.Read("format 2 0", var revisionTwo) == .None && revisionTwo == 2, "revision 2 is accepted");
+		Check(SceneFormat.Read("format 3 0", var future) == .UnsupportedMajor, "future major refused");
+		Check(SceneFormat.Read("\xEF\xBB\xBFformat 3 0", var bom) == .UnsupportedMajor, "BOM cannot hide a future header");
 		Check(SceneFormat.Read("format 0 0", var zero) == .UnsupportedMajor, "explicit zero header is not defined");
 		Check(SceneFormat.Read("format 1 1", var minor) == .UnsupportedMinor, "future additive minor refused until lossless editing exists");
-		Check(SceneFormat.Read(scope $"{Legacy}format 2 0\n", var late) == .UnsupportedMajor,
+		Check(SceneFormat.Read(scope $"{Legacy}format 3 0\n", var late) == .UnsupportedMajor,
 			"entire document scanned before any objects can load");
-		Check(SceneFormat.Read("field message \"format 2 0\"\n", var field) == .None && field == 0,
+		Check(SceneFormat.Read("field message \"format 3 0\"\n", var field) == .None && field == 0,
 			"field contents are not mistaken for a header");
 	}
 
@@ -105,7 +106,7 @@ static class SceneFormatTest
 		let current = scope String(SceneManager.Current);
 		let pending = scope String(SceneManager.Pending);
 		defer SceneManager.Load(pending);
-		for (let header in StringView[]("format 2 0", "format 1 1", "format broken", "format 1 0\nformat 1 0", "\xEF\xBB\xBFformat 2 0"))
+		for (let header in StringView[]("format 3 0", "format 1 1", "format broken", "format 1 0\nformat 1 0", "\xEF\xBB\xBFformat 3 0"))
 		{
 			let invalid = scope $"{Legacy}{header}\n";
 			let file = scope $"{dir}/unsupported.tscene";
@@ -133,6 +134,48 @@ static class SceneFormatTest
 			Check(File.ReadAllText(file, untouched) case .Ok && untouched == invalid, "rejected source bytes remain intact");
 			Prefab.ClearCache();
 		}
+	}
+
+	// A document carrying an explicit shared physics pose owner advertises data
+	// revision 2: it is written as format 2 0, so a revision-1 engine refuses it
+	// instead of silently dropping `poseowner`. Revision-1 owner content written
+	// before this gate still loads and upgrades on its next save.
+	static void Ownership(StringView dir)
+	{
+		let scene = scope Scene();
+		let owner = scene.CreateGameObject("owner");
+		owner.Transform.physicsPoseOwner = .Physics2D;
+		let text = scope String();
+		SceneSerializer.Save(scene, text);
+		Check(text.StartsWith("format 2 0\n") && text.Contains("poseowner 2\n"),
+			"owner content is written as revision 2");
+		Check(SceneFormat.DataRevision(text) == 2, "owner content declares revision 2");
+		let loaded = scope Scene();
+		Check(SceneSerializer.Load(loaded, text) && loaded.SerializedFormat == 2 &&
+			loaded.Objects[0].Transform.physicsPoseOwner == .Physics2D, "revision-2 owner content reloads");
+		loaded.Objects[0].Transform.physicsPoseOwner = .Auto;
+		let retained = scope String(); SceneSerializer.Save(loaded, retained);
+		Check(retained.StartsWith("format 2 0\n") && !retained.Contains("poseowner "),
+			"a revision-2 document keeps its revision after the owner is cleared");
+		let file = scope $"{dir}/owner.tscene";
+		Check(SceneSerializer.SaveToFile(loaded, file) && SceneSerializer.LoadFromFile(loaded, file) &&
+			loaded.SerializedFormat == 2, "owner document file round trip keeps revision 2");
+
+		let old = scope String("format 1 0\n");
+		old.Append(text.Substring("format 2 0\n".Length));
+		Check(SceneFormat.DataRevision(old) == 2, "revision-1 owner content declares revision 2");
+		Check(SceneFormat.Accept(old, var oldMajor) && oldMajor == 1, "revision-1 owner content is still readable");
+		let migrated = scope Scene();
+		Check(SceneSerializer.Load(migrated, old) && migrated.SerializedFormat == 1 &&
+			migrated.Objects[0].Transform.physicsPoseOwner == .Physics2D, "revision-1 owner content loads");
+		let upgraded = scope String(); SceneSerializer.Save(migrated, upgraded);
+		Check(upgraded.StartsWith("format 2 0\n"), "the next save upgrades owner content to revision 2");
+
+		let plain = scope Scene();
+		plain.CreateGameObject("plain");
+		let plainText = scope String(); SceneSerializer.Save(plain, plainText);
+		Check(!plainText.StartsWith("format ") && SceneFormat.DataRevision(plainText) == 0,
+			"untouched legacy content stays schema 0");
 	}
 
 	static void AtomicFiles(StringView dir)
@@ -179,7 +222,7 @@ static class SceneFormatTest
 		let dir = scope $"{Path.GetTempPath(.. scope .())}tallow-d3b-format-{(uint32)Internal.GetTickCountMicro()}";
 		Check(Directory.CreateDirectory(dir) case .Ok, "create isolated test folder");
 		defer { Prefab.ClearCache(); Directory.DelTree(dir); }
-		Parser(); RoundTrip(dir); Refusal(dir); AtomicFiles(dir);
+		Parser(); RoundTrip(dir); Ownership(dir); Refusal(dir); AtomicFiles(dir);
 		Console.WriteLine(scope $"D3b scene-format RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

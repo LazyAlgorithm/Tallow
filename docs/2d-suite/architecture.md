@@ -272,9 +272,12 @@ Use shared Transform controls, with an optional XY tool view; no object-wide
 2. Before persisting new shared Transform/camera fields, introduce a shared
    scene/prefab schema header `format <major> <minor>`; initial extension is
    `format 1 0`. Define the same gate for prefab load/instantiate. Missing header
-   reads schema 0. A new reader reads 0 and 1; writes 0 for untouched legacy
-   content, upgrades on explicit save requiring new fields. Keep original files
-   until atomic save succeeds. No automatic bulk conversion on project open.
+   reads schema 0. A new reader reads 0 and 1 and, for persisted physics pose
+   ownership, 2; writes 0 for untouched legacy content, upgrades on explicit
+   save requiring new fields, and writes `format 2 0` for a document carrying a
+   `poseowner` line so a revision-1 engine refuses rather than drops it. Keep
+   original files until atomic save succeeds. No automatic bulk conversion on
+   project open.
 3. Unknown major versions must refuse editable loading/saving and explain the
    required engine version. Unknown additive minor fields/blocks must be kept
    verbatim and warned about, or editing must be read-only if preservation is

@@ -38,11 +38,11 @@ static class SceneFormat
 			}
 			if (!(uint32.Parse(tokens[1]) case .Ok(let parsedMajor))) return .InvalidHeader;
 			if (!(uint32.Parse(tokens[2]) case .Ok(let minor))) return .InvalidHeader;
-			if (parsedMajor != 1) return .UnsupportedMajor;
+			if (parsedMajor != 1 && parsedMajor != 2) return .UnsupportedMajor;
 			// Unknown known-component fields cannot yet be preserved verbatim.
 			// Refuse the whole document rather than permit a lossy editable load.
 			if (minor != 0) return .UnsupportedMinor;
-			major = 1;
+			major = (int32)parsedMajor;
 		}
 		return .None;
 	}
@@ -52,7 +52,7 @@ static class SceneFormat
 		let error = Read(text, out major);
 		if (error != .None)
 		{
-			Log.Error(scope $"Scene/prefab format rejected ({error}). This build reads unversioned content and format 1 0; use an engine supporting the document's format. Content was not loaded.");
+			Log.Error(scope $"Scene/prefab format rejected ({error}). This build reads unversioned content, format 1 0 and format 2 0; use an engine supporting the document's format. Content was not loaded.");
 			return false;
 		}
 		let migrationError = scope String();
@@ -65,17 +65,68 @@ static class SceneFormat
 	}
 
 	/// The data revision a serialized document declares. The format-1 envelope is
-	/// revision 1; unversioned legacy content is revision 0.
+	/// revision 1 and format 2 is revision 2; unversioned legacy content is
+	/// revision 0. A format-1 document that already carries a `poseowner` line is
+	/// revision 2 in effect, so the revision-1 save that produced it is upgraded
+	/// on the next explicit save and advertised to older engines now.
 	public static uint32 DataRevision(StringView text)
 	{
 		if (Read(text, var major) != .None) return 0;
-		return SceneMigrations.DocumentRevision(major);
+		let revision = SceneMigrations.DocumentRevision(major);
+		return HasPhysicsOwner(text) ? Math.Max(revision, 2u) : revision;
 	}
 
+	/// One `poseowner <policy>` line at the start of a line. Field contents are
+	/// never matched, and Auto is not serialized, so any such line needs revision 2.
+	public static bool HasPhysicsOwner(StringView text)
+	{
+		for (var line in text.Split('\n'))
+		{
+			line.Trim();
+			if (line.StartsWith("\xEF\xBB\xBF")) line = line.Substring(3);
+			if (!line.StartsWith("poseowner") || line.Length <= "poseowner".Length) continue;
+			let separator = line["poseowner".Length];
+			if (separator == ' ' || separator == '\t') return true;
+		}
+		return false;
+	}
+
+	/// An explicit physics pose owner anywhere in the scene requires revision 2.
+	/// The envelope is written before objects are serialized, so this inspects the
+	/// authored scene rather than the partial text.
+	static bool SceneHasPhysicsOwner(Scene scene)
+	{
+		if (scene == null) return false;
+		for (let object in scene.Objects)
+		{
+			if (object == null || object.IsDestroyed) continue;
+			if (object.Transform.physicsPoseOwner != .Auto) return true;
+		}
+		return false;
+	}
+
+	/// Writes the shared document envelope. Untouched legacy content stays
+	/// schema 0; a revision-1 save writes 1 0; a document carrying an explicit
+	/// physics pose owner writes 2 0, even when the scene was never versioned, so
+	/// an older engine refuses it instead of silently dropping the owner.
 	public static void Write(Scene scene, String text)
 	{
-		if (scene.SerializedFormat == 1 && !text.StartsWith("format 1 0\n"))
-			text.Insert(0, "format 1 0\n");
+		if (scene == null) return;
+		let owner = SceneHasPhysicsOwner(scene);
+		if (scene.SerializedFormat <= 0 && !owner) return;
+		let revision = (owner || scene.SerializedFormat >= 2) ? 2 : 1;
+		if (text.StartsWith("format 2 0\n")) return;
+		if (text.StartsWith("format 1 0\n"))
+		{
+			if (revision >= 2)
+			{
+				let body = scope String(text.Substring("format 1 0\n".Length));
+				text.Set("format 2 0\n");
+				text.Append(body);
+			}
+			return;
+		}
+		text.Insert(0, revision >= 2 ? "format 2 0\n" : "format 1 0\n");
 	}
 
 	/// Also protect a future document chosen as a save destination. Refusing

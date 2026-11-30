@@ -55,15 +55,18 @@ static class SceneMigrationsTest
 		let error = scope String();
 		let text = scope String("legacy");
 
-		// Revision 1 is an additive envelope: legacy and versioned documents
-		// need no rewrite, and a newer document is refused.
+		// Revisions 1 and 2 are additive envelopes: legacy, revision-1 and
+		// owner-advertising revision-2 documents need no rewrite, and a newer
+		// document is refused.
 		Check(SceneMigrations.Run(text, 0, error) && text == "legacy", "revision 0 reads unchanged");
 		error.Clear();
 		Check(SceneMigrations.Run(text, 1, error) && text == "legacy", "revision 1 needs no migration");
 		error.Clear();
-		Check(!SceneMigrations.Run(text, 2, error) && text == "legacy", "a future document revision is refused");
-		Check(SceneMigrations.DocumentRevision(0) == 0 && SceneMigrations.DocumentRevision(1) == 1,
-			"format majors map to data revisions");
+		Check(SceneMigrations.Run(text, 2, error) && text == "legacy", "revision 2 needs no migration");
+		error.Clear();
+		Check(!SceneMigrations.Run(text, 3, error) && text == "legacy", "a future document revision is refused");
+		Check(SceneMigrations.DocumentRevision(0) == 0 && SceneMigrations.DocumentRevision(1) == 1 &&
+			SceneMigrations.DocumentRevision(2) == 2, "format majors map to data revisions");
 
 		// Ordered steps run once each, in ascending order.
 		let chain = scope List<SceneMigrations.Migration>();
@@ -91,7 +94,8 @@ static class SceneMigrationsTest
 		let incomplete = scope List<SceneMigrations.Migration>();
 		incomplete.Add(Step(0, 1, "one", scope => First));
 		text.Set("document"); sOrder.Clear(); error.Clear();
-		Check(!SceneMigrations.Run(incomplete, 2, text, 0, error) && text == "document" && sOrder == "1",
+		// Revision 2 is additive; revision 3 has no step.
+		Check(!SceneMigrations.Run(incomplete, 3, text, 0, error) && text == "document" && sOrder == "1",
 			"a missing continuation refuses and restores the document");
 		let failing = scope List<SceneMigrations.Migration>();
 		failing.Add(Step(0, 1, "breaks", scope => Fails));
@@ -100,8 +104,9 @@ static class SceneMigrationsTest
 
 		// The gate every scene/prefab read path uses.
 		error.Clear();
-		Check(SceneMigrations.Validate(0, error) && SceneMigrations.Validate(1, error), "the load gate accepts 0 and 1");
-		Check(!SceneMigrations.Validate(2, error), "the load gate refuses a future revision");
+		Check(SceneMigrations.Validate(0, error) && SceneMigrations.Validate(1, error) &&
+			SceneMigrations.Validate(2, error), "the load gate accepts 0, 1 and 2");
+		Check(!SceneMigrations.Validate(3, error), "the load gate refuses a future revision");
 
 		if (sFailed == 0) Console.WriteLine("D3b scene-migrations RESULT PASS");
 		return sFailed == 0 ? 0 : 1;

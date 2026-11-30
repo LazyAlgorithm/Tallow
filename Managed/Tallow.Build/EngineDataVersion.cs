@@ -6,7 +6,8 @@ namespace Tallow.ManagedBuild;
 /// <summary>Mirrors Engine/Core/EngineDataVersion.bf, including strict manifest grammar.</summary>
 internal static class EngineDataVersion
 {
-    public const uint Current = 1;
+    /// <summary>Revision 2 advertises persisted shared physics pose ownership (format 2 0).</summary>
+    public const uint Current = 2;
     public const string Key = "minimumEngineDataVersion";
 
     public static uint Read(string text)

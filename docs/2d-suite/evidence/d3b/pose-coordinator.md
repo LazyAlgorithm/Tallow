@@ -1,11 +1,11 @@
 # D3b checkpoint: shared-pose coordinator
 
 Verified portion, 2026-11-29. **D3b remains open.** This checkpoint resumed the
-worktree at `0c6639c7` and read the generated context, `ARCHITECTURE.md` and this
-document. It covers the Rapier3D mixed-owner policy only; earlier checkpoints in
-this file cover owner resolution, persistence, follower motion, the single
-commit, teleport/parenting, contact refresh and action authority. No other item
-started.
+worktree at `560d159a` and read the generated context, `ARCHITECTURE.md` and this
+document. It covers the revision-2 owner-document advertisement only; earlier
+checkpoints in this file cover owner resolution, persistence, follower motion,
+the single commit, teleport/parenting, contact refresh, action authority and
+Rapier3D mixed owners. No other item started.
 
 ## Change and boundary
 
@@ -94,6 +94,38 @@ velocities are cleared by the effective-motion transition, and both bodies are
 synchronized to the committed pose. Transform edits after capture naturally
 become next-tick external edits.
 
+## Owner-document advertisement
+
+`physicsPoseOwner` was persisted by the first D3b4 checkpoint, but revision 1 did
+not advertise it: an older engine could read a document containing `poseowner`
+and silently drop the line. Data revision 2 closes that hole.
+
+- `EngineDataVersion.Current` is 2 in the engine, `Managed/Tallow.Build` and
+  `tools/engine_versions.py`. Revision 2 means persisted shared physics pose
+  ownership; project/export floors of 2 are accepted and 3 is still future.
+- `SceneMigrations.Current` is 2, and 1 -> 2 is a rewrite-free additive step like
+  0 -> 1. `SceneMigrations.Validate` accepts 0, 1 and 2.
+- `SceneFormat` accepts `format 1 0` and `format 2 0`. `SceneFormat.Write` writes
+  `2 0` whenever any scene object has a non-Auto owner, including a
+  never-versioned scene; an existing `format 1 0` header is upgraded in place so
+  repeated object-tree appends cannot leave an owner under a revision-1 header.
+  A document once written as revision 2 keeps it after the owner is cleared.
+- `SceneFormat.DataRevision` treats a format-1 document that already carries a
+  `poseowner` line as revision 2. A save therefore raises the bound project's
+  floor through the existing `ProjectMetadata.Activate` path even for owner
+  content produced by the earlier checkpoint, and the next explicit save rewrites
+  it as `format 2 0`. Saving through a selected engine or player that supports
+  only revision 1 is refused before the document changes.
+- Streamed cells keep the newest header when split or merged: the splitter copies
+  the source major, and `AppendCellText` drops either known header and
+  inserts/upgrades to the maximum revision.
+- Existing revision-1 content without owners is unchanged: schema 0 stays
+  untouched and versioned content stays `format 1 0`. No bulk conversion on open.
+
+Change ownership is still explicit and applies on the next fixed tick through the
+existing coordinator; this checkpoint changes only how that persisted policy is
+advertised, loaded and written.
+
 ## Limits
 
 - The deliberately strict `PhysicsColliderTransform2D` refuses authored
@@ -171,11 +203,21 @@ fixture still reports `D1 RESULT PASS y=0.4800`, and the headless run exits 0.
 work (a pre-existing `-Werror=missing-field-initializers` break, unrelated to
 this change); only those two test initializers were corrected.
 
+The `D3b scene-format` gate now also covers the owner envelope: a fresh scene
+with an explicit owner saves as `format 2 0` with a `poseowner` line and reloads
+at revision 2, a cleared owner does not downgrade the document, a revision-1
+owner document is readable, declares revision 2 to `DataRevision`, and is
+upgraded on its next save, while untouched legacy content stays schema 0. The
+`D3b scene-migrations` and `D3b minimum-engine` gates cover the additive
+1 -> 2 step and accept a floor of 2 while still refusing 3.
+
 | Command from the worktree root | Result/evidence |
 |---|---|
-| `./build.sh --config Debug --jobs 8 --skip-shaders` | PASS; no native or managed API change, so no tracked generated API diff from this checkpoint ([raw](pose-coordinator/rapier3d-engine-build.txt)) |
-| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 80 `RESULT PASS`, 0 `FAIL`, including `D3b pose-coordinator rapier3d RESULT PASS` ([raw](pose-coordinator/rapier3d-scene-test.txt)); pre-existing Debug teardown exit 133 |
-| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters, exit 0 ([raw](pose-coordinator/rapier3d-baseline-headless.txt)) |
+| `./build.sh --config Debug --jobs 8 --skip-shaders` | PASS; no native or managed API change, so no tracked generated API diff from this checkpoint ([raw](pose-coordinator/revision2-engine-build.txt)) |
+| `dotnet build Managed/Tallow.Build/Tallow.Build.csproj --no-restore --verbosity quiet` | PASS; the managed-build revision mirror reports `Current = 2` ([raw](pose-coordinator/revision2-managed-build.txt)) |
+| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 80 `RESULT PASS`, 0 `FAIL`, including the owner-envelope `D3b scene-format RESULT PASS` ([raw](pose-coordinator/revision2-scene-test.txt)); pre-existing Debug teardown exit 133 |
+| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters, exit 0 ([raw](pose-coordinator/revision2-baseline-headless.txt)) |
+| `python3 tools/test_engine_data_version.py` | all 16 launcher/build/export/Python refusal cases PASS and floors 0, 1 and 2 are accepted ([raw](pose-coordinator/revision2-engine-data-version.txt)) |
 | `python3 tools/test_physics2d_surface.py` | all native fixtures PASS from the previous checkpoint; unchanged here because no native code changed ([raw](pose-coordinator/planar-follower-contacts-native-surface.txt)) |
 
 ## Exact remaining work
@@ -190,13 +232,11 @@ teleport/parenting or contact-refresh work.
    planar component actions remain D3b5. The 3D endpoint wake/invalidate
    compose, planar follower/owner-teleport sleeper wake and both
    provider-failure diagnostics are installed.
-2. Off-plane authored collision frames or an explicitly documented refusal
-   policy, owner-transition history/rollback reset, provider failure recovery
-   and a revision-2 advertisement/migration for owner-bearing documents
-   (revision 1 deliberately does not advertise physics ownership). Rapier3D
-   mixed-owner handling is now an explicit refusal; implementing its
-   probe/wake/invalidate seams would let it coordinate follower 3D bodies and
-   remove that refusal.
+2. Owner-transition history/rollback reset and transactional provider-failure
+   recovery. Rapier3D mixed-owner handling is an explicit refusal; implementing
+   its probe/wake/invalidate seams would let it coordinate follower 3D bodies and
+   remove that refusal. The off-plane authored-frame refusal is documented in
+   Limits above, and owner-bearing documents now advertise revision 2.
 3. Managed APIs/bindings, full authored-feature and both-body conformance,
    replay/networking, packed standalone and the full supported matrix (D13a).
    D3c callback dispatch stays separate.

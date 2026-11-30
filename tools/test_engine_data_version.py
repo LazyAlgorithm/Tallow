@@ -58,8 +58,8 @@ def main():
     texts = [f'minimumEngineDataVersion = {value}\n' for value in bad]
     texts += ['minimumEngineDataVersion\n', 'minimumEngineDataVersion 2\n',
               'minimumEngineDataVersion = 1\nminimumEngineDataVersion = 0\n',
-              'minimumEngineDataVersion = 2\n', '\ufeffminimumEngineDataVersion = 4294967295\n',
-              'name = Late\nminimumEngineDataVersion = 2\n']
+              'minimumEngineDataVersion = 3\n', '\ufeffminimumEngineDataVersion = 4294967295\n',
+              'name = Late\nminimumEngineDataVersion = 3\n']
     with tempfile.TemporaryDirectory(prefix='tallow-d3b-minimum-engine-') as folder:
         root = Path(folder)
         project = root / 'project'
@@ -109,7 +109,7 @@ def main():
         if options.player:
             packed = root / 'packed-game'
             packed.mkdir()
-            for text in ['minimumEngineDataVersion = 2\n', 'minimumEngineDataVersion = 1\nminimumEngineDataVersion = 0\n']:
+            for text in ['minimumEngineDataVersion = 3\n', 'minimumEngineDataVersion = 1\nminimumEngineDataVersion = 0\n']:
                 manifest_pack(packed / 'game.tpak', text + 'name = PackedRefusal\n')
                 before = snapshot(root)
                 result = run([options.player.resolve(), '--game', packed, '--headless', '--frames', '1'])
@@ -117,8 +117,9 @@ def main():
                 assert snapshot(root) == before
             print('Packed manifest future/duplicate refusal before game startup PASS')
         for text, minimum in [('', 0), ('minimumEngineDataVersion = 0', 0), ('minimumEngineDataVersion = 1', 1),
+                              ('minimumEngineDataVersion = 2', 2),
                               ('\ufeffminimumEngineDataVersion\t=\t0001\r\n', 1),
-                              ('# minimumEngineDataVersion = 2\nminimumEngineDataVersionNote = 2\n', 0)]:
+                              ('# minimumEngineDataVersion = 3\nminimumEngineDataVersionNote = 3\n', 0)]:
             (project / 'project.tallow').write_text(text)
             assert engine_versions.check_project_data(project) == minimum
             result = run(['dotnet', build, '--project', project, '--engine-root', ROOT, '--generate-only'])

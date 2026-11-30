@@ -65,7 +65,7 @@ static class WorldSavePreflightTest
 		let oldPeer = scope String(); File.ReadAllText(peer, oldPeer).IgnoreError();
 		Write(standIn, "retained stand-in bytes");
 
-		for (let header in StringView[]("format 2 0\n", "format 1 1\n", "format broken\n", "format 1 0\nformat 1 0\n"))
+		for (let header in StringView[]("format 3 0\n", "format 1 1\n", "format broken\n", "format 1 0\nformat 1 0\n"))
 		{
 			let future = scope $"{oldCell}{header}";
 			Write(cell, future);
@@ -82,10 +82,10 @@ static class WorldSavePreflightTest
 		let copyFolder = scope $"{dir}/copy.cells";
 		Check(Directory.CreateDirectory(copyFolder) case .Ok, "create Save As destination");
 		let copyCell = scope $"{copyFolder}/0_0.tcell";
-		Write(copyCell, "format 2 0\n");
+		Write(copyCell, "format 3 0\n");
 		Write(copy, "scene \"prior destination\"\n");
 		Refused(scene, copy);
-		Bytes(copy, "scene \"prior destination\"\n"); Bytes(copyCell, "format 2 0\n"); Bytes(peer, oldPeer);
+		Bytes(copy, "scene \"prior destination\"\n"); Bytes(copyCell, "format 3 0\n"); Bytes(peer, oldPeer);
 		File.Delete(copyCell).IgnoreError();
 		Check(Directory.CreateDirectory(copyCell) case .Ok, "cell destination is directory");
 		Refused(scene, copy);
@@ -93,7 +93,7 @@ static class WorldSavePreflightTest
 
 		// Unloaded source requirements are checked before merging moved objects into it.
 		streamer.Unload(scene, key, false);
-		Write(cell, "format 2 0\n");
+		Write(cell, "format 3 0\n");
 		let moved = scene.CreateGameObject("Moved into unloaded cell"); moved.Transform.Position = .(2,0,2);
 		let fresh = scope $"{dir}/fresh.tscene";
 		Refused(scene, path); Refused(scene, fresh);
@@ -118,7 +118,7 @@ static class WorldSavePreflightTest
 		Check(heldState.held.ContainsKey(key), "editor unload holds a cell");
 		let heldText = heldState.held[key];
 		let validHeld = scope String(heldText);
-		heldText.Append("format 2 0\n");
+		heldText.Append("format 3 0\n");
 		streamer.RestoreState(heldState);
 		Refused(scene, fresh);
 		Check(!streamer.LoadNow(scene, key) && streamer.IsHeld(key), "synchronous rejection retains held text");
@@ -908,7 +908,7 @@ static class WorldSavePreflightTest
 			{
 			case 0: Write(file, latest);
 			case 1: Check(File.Delete(file) case .Ok, "delete captured source");
-			case 2: Write(file, scope $"{latest}format 2 0\n");
+			case 2: Write(file, scope $"{latest}format 3 0\n");
 			case 3: stream.[Friend]mHeld[key].Set(latest);
 			case 4: stream.[Friend]mHeld[key] = new String(latest);
 			case 5:
@@ -929,7 +929,7 @@ static class WorldSavePreflightTest
 				stream.CellsAdded == added && stream.CellsRemoved == removed,
 				"changed source refuses stale activation without entities, bodies or bookkeeping changes");
 			if (mode == 1) Check(!File.Exists(file), "rejection does not recreate deleted source");
-			else Bytes(file, mode == 0 || mode == 5 ? latest : mode == 2 ? scope $"{latest}format 2 0\n" : original);
+			else Bytes(file, mode == 0 || mode == 5 ? latest : mode == 2 ? scope $"{latest}format 3 0\n" : original);
 			if (mode == 3 || mode == 4)
 				Check(stream.IsHeld(key) && stream.[Friend]mHeld[key] == latest, "rejection retains replacement held edits");
 			else Check(!stream.IsHeld(key), "rejection does not manufacture held text");
