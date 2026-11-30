@@ -494,7 +494,9 @@ class RenderView
 		var shadowRange = env.shadowDistance * ShadowDistanceScale + ShadowRangeMargin;
 		for (let tile in mLights.Tiles)
 			shadowRange = Math.Max(shadowRange, (tile.light.Transform.Position - camera.position).Length + tile.light.range);
-		mOcclusionOn = camera.occlusionCulling && !camera.orthographic;
+		// A Sprites-only camera gathers no meshes (and nothing that depends on them).
+		let meshes = camera.SeesMeshes;
+		mOcclusionOn = meshes && camera.occlusionCulling && !camera.orthographic;
 		mGpuOccludes = GpuOcclusionWanted(camera);
 		sCullMarker.Begin();
 		if (mOcclusionOn)
@@ -505,12 +507,15 @@ class RenderView
 			Occluders = mOcclusion.Occluders;
 			OccluderTriangles = mOcclusion.OccluderTriangles;
 		}
-		using (sGatherMarker.Sample())
-			GatherRenderers(scene, camera, frustum, castShadows || mHasLocalShadows, shadowRange);
-		if (mOcclusionOn)
-			OcclusionCulled = mOcclusion.Culled;
-		GatherFoliage(scene, camera, frustum, castShadows || mHasLocalShadows, shadowRange);
-		GatherInstanced(scene, frustum, castShadows || mHasLocalShadows, camera, shadowRange);
+		if (meshes)
+		{
+			using (sGatherMarker.Sample())
+				GatherRenderers(scene, camera, frustum, castShadows || mHasLocalShadows, shadowRange);
+			if (mOcclusionOn)
+				OcclusionCulled = mOcclusion.Culled;
+			GatherFoliage(scene, camera, frustum, castShadows || mHasLocalShadows, shadowRange);
+			GatherInstanced(scene, frustum, castShadows || mHasLocalShadows, camera, shadowRange);
+		}
 		Wind.Gather(scene, camera.position, out mWind, ref mWindZone, ref mWindPush);
 		FoliageBender.Gather(scene, camera.position, ref mBender, ref mBenderPush);
 		GpuRoute(castShadows);
@@ -1203,15 +1208,19 @@ class RenderView
 		SetUpView(view, "Scene", mSceneFb, 0, 0, mWidth, mHeight, Gfx.ClearColor | Gfx.ClearDepth, SceneClearColor);
 		bgfx.set_view_transform(view, &viewMatrix, &projMatrix);
 		bgfx.touch(view);
-		SubmitSky(view, scene, env);
-		SubmitMeshes(view, mItems);
-		GpuCullScene(camera);
-		if (ViewBase == 10)
-			GpuDrawVtFeedback(viewMatrix, projMatrix, (int32)mWidth, (int32)mHeight);
-		GpuDrawScene(view);
-		GpuDrawDebugHzb(view, camera);
-		SubmitMeshes(view, mFoliageItems);
-		SubmitParticles(view, scene, frustum);
+		// A Sprites-only camera still clears here, but draws neither the sky nor any mesh.
+		if (camera.SeesMeshes)
+		{
+			SubmitSky(view, scene, env);
+			SubmitMeshes(view, mItems);
+			GpuCullScene(camera);
+			if (ViewBase == 10)
+				GpuDrawVtFeedback(viewMatrix, projMatrix, (int32)mWidth, (int32)mHeight);
+			GpuDrawScene(view);
+			GpuDrawDebugHzb(view, camera);
+			SubmitMeshes(view, mFoliageItems);
+			SubmitParticles(view, scene, frustum);
+		}
 		SubmitLines(view, DebugDraw.Lines);
 		if (DrawGizmos)
 		{

@@ -36,6 +36,8 @@ struct SpriteDraw
 	public bgfx.TextureHandle texture;
 	/// Draw-local sampler flags; uint32.MaxValue keeps the texture's own.
 	public uint32 sampler;
+	/// Render-only offset that puts the pivot on the camera's reference pixel grid.
+	public Vector3 snap;
 }
 
 /// The sprite pass (D4b): every SpriteRenderer in a camera's view, sorted by layer, order, depth and ID, batched by
@@ -63,6 +65,8 @@ static class SpritePass
 	static List<SpriteDraw> sItems = new .() ~ delete _;
 	static List<SpriteBatch> sBatches = new .() ~ delete _;
 	static List<SpriteVertex> sVertices = new .() ~ delete _;
+	// Objects already warned that Snap On needs a pixel-perfect camera (one warning each, not one a frame).
+	static HashSet<uint32> sSnapWarned = new .() ~ delete _;
 	// Sprites of a whole view in one buffer: each batch is a range of it.
 	static bgfx.DynamicVertexBufferHandle sBuffer = .() { idx = uint16.MaxValue };
 	static int32 sBufferCount;
@@ -73,6 +77,27 @@ static class SpritePass
 	public static int32 BatchCount => (int32)sBatches.Count;
 	/// One gathered sprite's sort key, in draw order.
 	public static SpriteSortKey SortKeyAt(int32 index) => sItems[index].key;
+	/// One gathered vertex's render position, in the order they were built (tests check snapping here).
+	public static Vector3 VertexPositionAt(int32 index) => sVertices[index].position;
+
+	/// Whether a sprite's pivot snaps this frame: Off never, Inherit follows the camera, On forces it.
+	public static bool Snaps(SpriteRendererData data, CameraData camera) =>
+		data.pixelSnapping != .Off && camera.pixelPerfect && camera.referencePixelsPerUnit > 0;
+
+	/// Whether Snap On was asked for on a camera that cannot snap: the sprite draws unsnapped and is diagnosed.
+	public static bool SnapUnsupported(SpriteRendererData data, CameraData camera) =>
+		data.pixelSnapping == .On && (!camera.pixelPerfect || camera.referencePixelsPerUnit <= 0);
+
+	/// The offset that puts a world point's camera-relative X/Y on the reference pixel grid. Pixel-perfect cameras
+	/// are axis-aligned, so the view-space offset is also the world-space one. Zero when the camera cannot snap.
+	public static Vector3 PixelSnapOffset(CameraData camera, Vector3 worldCenter)
+	{
+		if (!camera.pixelPerfect || camera.referencePixelsPerUnit <= 0)
+			return .Zero;
+		let v = camera.view.TransformPoint(worldCenter);
+		let ppu = camera.referencePixelsPerUnit;
+		return .(Camera.Quantize(v.x, ppu) - v.x, Camera.Quantize(v.y, ppu) - v.y, 0);
+	}
 
 	/// The picture's region in texture coordinates: left, bottom, right, top. region.xy is the bottom-left texel of the
 	/// source image, so the image's bottom edge is texture v 1 and its top edge v 0. Flips swap the edges.
@@ -121,6 +146,9 @@ static class SpritePass
 		sItems.Clear();
 		sBatches.Clear();
 		sVertices.Clear();
+		// A Meshes-only camera draws none of the scene's sprites.
+		if (!camera.SeesSprites)
+			return false;
 		for (let sprite in scene.Components<SpriteRenderer>(.. scope .()))
 		{
 			let gameObject = sprite.GameObject;
@@ -155,6 +183,19 @@ static class SpritePass
 			item.uv = UvRect(data, path.IsEmpty ? .(1, 1) : Assets.TextureSize(path));
 			item.sampler = data.textureFilter == .Point ? (uint32)Gfx.SamplerPointClamp : uint32.MaxValue;
 			let center = item.world.TransformPoint(Vector3(item.pivot.x, item.pivot.y, 0));
+			item.snap = .Zero;
+			if (Snaps(data, camera))
+				item.snap = PixelSnapOffset(camera, center);
+			else if (SnapUnsupported(data, camera))
+			{
+				if (!sSnapWarned.Contains(gameObject.Id))
+				{
+					sSnapWarned.Add(gameObject.Id);
+					Log.Warning(scope $"Sprite '{gameObject.Name}' has Snap On but its camera is not pixel-perfect; drawing it unsnapped.");
+				}
+			}
+			else
+				sSnapWarned.Remove(gameObject.Id);
 			item.key = .()
 			{
 				layer = data.sortingLayer,
@@ -181,10 +222,10 @@ static class SpritePass
 		let y0 = -item.pivot.y;
 		let x1 = item.size.x - item.pivot.x;
 		let y1 = item.size.y - item.pivot.y;
-		let p00 = item.world.TransformPoint(Vector3(x0, y0, 0));
-		let p10 = item.world.TransformPoint(Vector3(x1, y0, 0));
-		let p11 = item.world.TransformPoint(Vector3(x1, y1, 0));
-		let p01 = item.world.TransformPoint(Vector3(x0, y1, 0));
+		let p00 = item.world.TransformPoint(Vector3(x0, y0, 0)) + item.snap;
+		let p10 = item.world.TransformPoint(Vector3(x1, y0, 0)) + item.snap;
+		let p11 = item.world.TransformPoint(Vector3(x1, y1, 0)) + item.snap;
+		let p01 = item.world.TransformPoint(Vector3(x0, y1, 0)) + item.snap;
 		uint32 color = item.color.ToABGR();
 		let uv = item.uv;
 		let start = (int32)sVertices.Count;

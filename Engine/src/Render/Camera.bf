@@ -19,6 +19,9 @@ struct Camera : ComponentHandle<CameraSettings>
 	/// trails turn to face it.
 	public static Vector3 ViewerPosition;
 
+	// One warning is enough per run: a camera cannot change its own ortho/rotation compatibility silently.
+	static bool sPixelPerfectWarned;
+
 	/// From the world to the camera's view.
 	public Matrix4 ViewMatrix
 	{
@@ -30,6 +33,19 @@ struct Camera : ComponentHandle<CameraSettings>
 			return Matrix4.LookAt(position, position + rotation * Vector3.Forward, rotation * Vector3.Up);
 		}
 	}
+
+	/// Whether the camera's axes line up with the world's: the reference pixel grid only makes sense then.
+	public bool AxisAligned
+	{
+		get
+		{
+			let q = Transform.Rotation.Normalized;
+			return Math.Abs(q.x) < 1.0e-5f && Math.Abs(q.y) < 1.0e-5f && Math.Abs(q.z) < 1.0e-5f;
+		}
+	}
+
+	/// A value put on the reference pixel grid: pixel edges are at whole multiples of 1/ppu, ties toward +infinity.
+	public static float Quantize(float value, float pixelsPerUnit) => Math.Floor(value * pixelsPerUnit + 0.5f) / pixelsPerUnit;
 
 	/// From the camera's view to the screen, for a picture of a width-to-height ratio.
 	public Matrix4 GetProjection(float aspect)
@@ -48,10 +64,24 @@ struct Camera : ComponentHandle<CameraSettings>
 	public CameraData GetCameraData(float aspect)
 	{
 		let settings = Data;
+		let requested = settings.pixelPerfect;
+		let supported = requested && settings.orthographic && AxisAligned;
+		var position = Transform.Position;
+		if (supported && settings.referencePixelsPerUnit > 0)
+		{
+			// Render-only: the camera rides the reference pixel grid; the Transform keeps its authored pose.
+			position.x = Quantize(position.x, settings.referencePixelsPerUnit);
+			position.y = Quantize(position.y, settings.referencePixelsPerUnit);
+		}
+		else if (requested && !sPixelPerfectWarned)
+		{
+			sPixelPerfectWarned = true;
+			Log.Warning(scope $"Camera '{GameObject.Name}' is set to pixel-perfect but is not an axis-aligned orthographic camera; drawing it normally.");
+		}
 		CameraData data;
-		data.view = ViewMatrix;
+		data.view = Matrix4.LookAt(position, position + Transform.Rotation * Vector3.Forward, Transform.Rotation * Vector3.Up);
 		data.projection = GetProjection(aspect);
-		data.position = Transform.Position;
+		data.position = position;
 		data.forward = Transform.Forward;
 		data.near = settings.nearClip;
 		data.far = settings.farClip;
@@ -64,6 +94,10 @@ struct Camera : ComponentHandle<CameraSettings>
 		data.viewmodelCastsShadows = settings.viewmodelCastsShadows;
 		data.occlusionCulling = settings.occlusionCulling;
 		data.viewmodelProjection = Matrix4.Perspective(settings.viewmodelFieldOfView, aspect, Math.Max(settings.viewmodelNearClip, 0.001f), 50.0f, Gfx.HomogeneousDepth);
+		data.renderMask = settings.renderMask;
+		data.pixelPerfect = supported;
+		data.pixelPerfectIncompatible = requested && !supported;
+		data.referencePixelsPerUnit = settings.referencePixelsPerUnit;
 		return data;
 	}
 
@@ -119,7 +153,34 @@ struct CameraSettings
 	/// indoors, where much of the scene is behind walls. See tallowengine.com/docs/occlusion-culling.
 	public bool occlusionCulling = false;
 
+	/// What this camera draws: solid meshes, 2D sprites, or both. Rendering only; components stay in the Inspector
+	/// and in queries whichever is chosen.
+	public CameraRenderMask renderMask = .Both;
+	/// Draws 2D at a reference resolution: sprites snap to that pixel grid, and (D4c2) presentation stays crisp at
+	/// whole-number scales. Needs an axis-aligned orthographic camera; otherwise it is ignored with a warning.
+	public bool pixelPerfect = false;
+	/// The pixel-perfect reference picture's width, in pixels.
+	[Range(1, 4096)]
+	public int32 referenceWidth = 320;
+	/// The pixel-perfect reference picture's height, in pixels.
+	[Range(1, 4096)]
+	public int32 referenceHeight = 180;
+	/// Reference texels per world unit: the grid sprites snap to in pixel-perfect mode.
+	[Range(1, 1000)]
+	public float referencePixelsPerUnit = 100;
+
 	public this() { }
+}
+
+/// Which renderer types a camera draws.
+public enum CameraRenderMask
+{
+	/// Only MeshRenderers and the effects that go with them.
+	Meshes = 1,
+	/// Only SpriteRenderers.
+	Sprites = 2,
+	/// Both (the legacy default).
+	Both = 3
 }
 
 /// Everything the renderer needs to know about a viewpoint.
@@ -156,6 +217,20 @@ struct CameraData
 	public bool viewmodelCastsShadows;
 	/// The viewmodel's own projection, with its field of view and near clip.
 	public Matrix4 viewmodelProjection;
+	/// What the view draws (Camera.renderMask). A default-constructed CameraData counts as Both, for the editor's
+	/// own views, which have no camera settings behind them.
+	public CameraRenderMask renderMask;
+	/// Whether the view is pixel-perfect: Camera.pixelPerfect on an axis-aligned orthographic camera.
+	public bool pixelPerfect;
+	/// Whether pixel-perfect was asked for but the camera is tilted or perspective: it draws normally.
+	public bool pixelPerfectIncompatible;
+	/// Reference texels per world unit, the grid sprites snap to.
+	public float referencePixelsPerUnit;
+
+	/// Whether the view draws meshes (and the effects that go with them).
+	public bool SeesMeshes => renderMask != .Sprites;
+	/// Whether the view draws 2D sprites.
+	public bool SeesSprites => renderMask != .Meshes;
 
 	/// Where a point of the world appears in the viewport, in 0..1 coordinates from the top left (z: its depth,
 	/// above 1 or below the near plane when it is behind the camera).

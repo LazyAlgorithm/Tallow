@@ -198,12 +198,115 @@ static class SpriteRendererTest
 			"a different alpha mode starts a new batch");
 	}
 
+	/// D4c: the camera render mask, pixel-perfect compatibility and sprite snapping. No graphics device: the CPU
+	/// side of each is checked; presentation is D4c2.
+	static void Cameras()
+	{
+		let scene = scope Scene();
+		let cameraObject = scene.CreateGameObject("2D camera");
+		let camera = cameraObject.AddComponent<Camera>();
+		Check(camera.renderMask == .Both && !camera.pixelPerfect && camera.referenceWidth == 320 &&
+			camera.referenceHeight == 180 && camera.referencePixelsPerUnit == 100,
+			"camera defaults draw both renderers at a 320x180 reference");
+
+		CameraData both = .();
+		Check(both.SeesMeshes && both.SeesSprites, "a default CameraData draws both (the editor's own views)");
+		var meshOnly = both; meshOnly.renderMask = .Meshes;
+		Check(meshOnly.SeesMeshes && !meshOnly.SeesSprites, "a Meshes mask skips sprites");
+		var spriteOnly = both; spriteOnly.renderMask = .Sprites;
+		Check(!spriteOnly.SeesMeshes && spriteOnly.SeesSprites, "a Sprites mask skips meshes");
+
+		camera.orthographic = true;
+		camera.pixelPerfect = true;
+		cameraObject.Transform.Position = .(1.004f, -2.006f, -10);
+		let data = camera.GetCameraData(16.0f / 9.0f);
+		Check(data.pixelPerfect && !data.pixelPerfectIncompatible && data.SeesMeshes && data.SeesSprites,
+			"an axis-aligned orthographic camera supports pixel-perfect");
+		Check(data.position == Vector3(1, -2.01f, -10) && cameraObject.Transform.Position == Vector3(1.004f, -2.006f, -10),
+			"the render camera quantizes to the reference grid without moving the Transform");
+		cameraObject.Transform.Rotation = Quaternion.Euler(0, 0, 10);
+		let tilted = camera.GetCameraData(16.0f / 9.0f);
+		Check(!tilted.pixelPerfect && tilted.pixelPerfectIncompatible,
+			"a tilted camera diagnoses pixel-perfect instead of switching to orthographic");
+		cameraObject.Transform.Rotation = Quaternion.Identity;
+		camera.orthographic = false;
+		let perspective = camera.GetCameraData(16.0f / 9.0f);
+		Check(!perspective.pixelPerfect && perspective.pixelPerfectIncompatible,
+			"a perspective camera diagnoses pixel-perfect instead of switching to orthographic");
+
+		CameraData pixel = .();
+		pixel.view = Matrix4.LookAt(.Zero, .(0, 0, 1), .(0, 1, 0));
+		pixel.pixelPerfect = true; pixel.referencePixelsPerUnit = 100;
+		let at = pixel.view.TransformPoint(.(0.003f, 0.006f, 5));
+		let snap = SpritePass.PixelSnapOffset(pixel, .(0.003f, 0.006f, 5));
+		Check(Math.Abs((at.x + snap.x) - 0) < 1e-5f && Math.Abs((at.y + snap.y) - 0.01f) < 1e-5f,
+			"snapping puts the camera-relative pivot on the pixel-edge grid");
+		let tie = SpritePass.PixelSnapOffset(pixel, .(0.005f, -0.006f, 5));
+		let tieAt = pixel.view.TransformPoint(.(0.005f, -0.006f, 5));
+		Check(Math.Abs((tieAt.x + tie.x) - 0.01f) < 1e-5f && Math.Abs((tieAt.y + tie.y) - -0.01f) < 1e-5f,
+			"snap ties go toward +infinity and negative values round the same way");
+
+		SpriteRendererData settings = .();
+		settings.pixelSnapping = .Inherit;
+		Check(SpritePass.Snaps(settings, pixel), "Inherit snaps on a pixel-perfect camera");
+		var noPixel = pixel; noPixel.pixelPerfect = false;
+		Check(!SpritePass.Snaps(settings, noPixel), "Inherit leaves sprites alone on an ordinary camera");
+		settings.pixelSnapping = .Off;
+		Check(!SpritePass.Snaps(settings, pixel), "Off never snaps");
+		settings.pixelSnapping = .On;
+		Check(SpritePass.Snaps(settings, pixel) && !SpritePass.SnapUnsupported(settings, pixel),
+			"On snaps on a pixel-perfect camera");
+		Check(!SpritePass.Snaps(settings, noPixel) && SpritePass.SnapUnsupported(settings, noPixel),
+			"On without a pixel-perfect camera diagnoses and draws unsnapped");
+
+		let sprites = scope Scene();
+		let view = scope RenderView(10);
+		CameraData gatherCamera = .();
+		gatherCamera.view = Matrix4.LookAt(.Zero, .(0, 0, 1), .(0, 1, 0));
+		gatherCamera.projection = Matrix4.Ortho(-1.6f, 1.6f, -0.9f, 0.9f, 0.1f, 100, false);
+		let frustum = Frustum(gatherCamera.projection * gatherCamera.view, false);
+		let actor = sprites.CreateGameObject("snapped sprite");
+		actor.Transform.Position = .(0.003f, 0, 5);
+		actor.AddComponent<SpriteRenderer>().region = .(0, 0, 100, 50);
+		gatherCamera.renderMask = .Meshes;
+		Check(!SpritePass.Gather(sprites, gatherCamera, frustum, view), "a Meshes-only camera gathers no sprites");
+		gatherCamera.renderMask = .Sprites;
+		gatherCamera.pixelPerfect = true; gatherCamera.referencePixelsPerUnit = 100;
+		Check(SpritePass.Gather(sprites, gatherCamera, frustum, view), "a Sprites-only camera gathers sprites");
+		Check(SpritePass.GatheredCount == 1 && Math.Abs(SpritePass.VertexPositionAt(0).x - -0.5f) < 1e-5f,
+			"the sprite quad is moved onto the grid");
+		Check(actor.Transform.Position == Vector3(0.003f, 0, 5), "snapping never writes back into ECS");
+
+		// A hand-authored scene (the editor and older scenes write text, not the serializer's own output).
+		let authored = scope Scene();
+		let authoredText = scope String();
+		authoredText.Append("scene \"mask\"\nobject 1 parent 0 active 1 name \"camera\"\ntransform 0 0 0 0 0 0 1 1 1 1\ncomponent Tallow.Camera enabled 1\nfield renderMask 2\nfield pixelPerfect 1\n");
+		Check(SceneSerializer.Load(authored, authoredText), "load a hand-written camera scene");
+		let authoredCamera = authored.Find("camera").GetComponent<Camera>();
+		Check(authoredCamera.renderMask == .Sprites && authoredCamera.pixelPerfect,
+			"hand-written camera fields apply");
+
+		let saveScene = scope Scene();
+		let savedCamera = saveScene.CreateGameObject("save camera").AddComponent<Camera>();
+		savedCamera.renderMask = .Sprites; savedCamera.pixelPerfect = true;
+		savedCamera.referenceWidth = 640; savedCamera.referenceHeight = 360; savedCamera.referencePixelsPerUnit = 50;
+		let saved = scope String(); SceneSerializer.Save(saveScene, saved);
+		let restored = scope Scene();
+		Check(SceneSerializer.Load(restored, saved), "load camera scene");
+		let back = restored.Find("save camera").GetComponent<Camera>();
+		Check(back.renderMask == .Sprites && back.pixelPerfect && back.referenceWidth == 640 &&
+			back.referenceHeight == 360 && back.referencePixelsPerUnit == 50,
+			"camera render mask and pixel settings survive a scene round trip");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0; Persistence(); Validation(); Geometry(); Ordering();
 		Console.WriteLine(scope $"D4 sprite-authoring RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		let before = sFailed; RenderPass();
 		Console.WriteLine(scope $"D4b sprite-pass RESULT {(sFailed == before ? "PASS" : "FAIL")}");
+		let camerasBefore = sFailed; Cameras();
+		Console.WriteLine(scope $"D4c camera-render RESULT {(sFailed == camerasBefore ? "PASS" : "FAIL")}");
 		return sFailed;
 	}
 }

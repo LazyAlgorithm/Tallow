@@ -322,6 +322,28 @@ public readonly partial record struct Camera(GameObject GameObject) : IComponent
     /// indoors, where much of the scene is behind walls. See tallowengine.com/docs/occlusion-culling.
     /// </summary>
     public bool OcclusionCulling { get => Data.GetBool("occlusionCulling"); set => Data.Set("occlusionCulling", value); }
+    /// <summary>
+    /// What this camera draws: solid meshes, 2D sprites, or both. Rendering only; components stay in the Inspector
+    /// and in queries whichever is chosen.
+    /// </summary>
+    public CameraRenderMask RenderMask { get => Data.GetEnum<CameraRenderMask>("renderMask"); set => Data.Set("renderMask", value); }
+    /// <summary>
+    /// Draws 2D at a reference resolution: sprites snap to that pixel grid, and (D4c2) presentation stays crisp at
+    /// whole-number scales. Needs an axis-aligned orthographic camera; otherwise it is ignored with a warning.
+    /// </summary>
+    public bool PixelPerfect { get => Data.GetBool("pixelPerfect"); set => Data.Set("pixelPerfect", value); }
+    /// <summary>
+    /// The pixel-perfect reference picture's width, in pixels.
+    /// </summary>
+    public int ReferenceWidth { get => Data.GetInt("referenceWidth"); set => Data.Set("referenceWidth", value); }
+    /// <summary>
+    /// The pixel-perfect reference picture's height, in pixels.
+    /// </summary>
+    public int ReferenceHeight { get => Data.GetInt("referenceHeight"); set => Data.Set("referenceHeight", value); }
+    /// <summary>
+    /// Reference texels per world unit: the grid sprites snap to in pixel-perfect mode.
+    /// </summary>
+    public float ReferencePixelsPerUnit { get => Data.GetFloat("referencePixelsPerUnit"); set => Data.Set("referencePixelsPerUnit", value); }
 }
 
 /// <summary>
@@ -3167,6 +3189,25 @@ public enum AudioRolloff
     /// Falls away faster than Inverse.
     /// </summary>
     Exponential = 3,
+}
+
+/// <summary>
+/// Values of the engine's CameraRenderMask.
+/// </summary>
+public enum CameraRenderMask
+{
+    /// <summary>
+    /// Only MeshRenderers and the effects that go with them.
+    /// </summary>
+    Meshes = 1,
+    /// <summary>
+    /// Only SpriteRenderers.
+    /// </summary>
+    Sprites = 2,
+    /// <summary>
+    /// Both (the legacy default).
+    /// </summary>
+    Both = 3,
 }
 
 /// <summary>
