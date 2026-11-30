@@ -2350,6 +2350,80 @@ public readonly partial record struct SpawnPoint(GameObject GameObject) : ICompo
 }
 
 /// <summary>
+/// The built-in SpriteRenderer component.
+/// </summary>
+[NativeComponent("Tallow.SpriteRenderer")]
+public readonly partial record struct SpriteRenderer(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.SpriteRenderer");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    /// <summary>
+    /// The image, relative to the project. Empty draws a plain white quad.
+    /// </summary>
+    public string Texture { get => Data.GetString("texture"); set => Data.Set("texture", value); }
+    /// <summary>
+    /// x, y: the region's bottom-left texel in the source image; z, w: its width and height in texels.
+    /// A zero width or height draws the whole image.
+    /// </summary>
+    public Vector4 Region { get => Data.GetVector4("region"); set => Data.Set("region", value); }
+    /// <summary>
+    /// The untrimmed source size in texels, for pivot placement and natural size. Zero uses the region
+    /// size, so a trimmed region keeps its saved pivot when Source Size is set.
+    /// </summary>
+    public Vector2 SourceSize { get => Data.GetVector2("sourceSize"); set => Data.Set("sourceSize", value); }
+    /// <summary>
+    /// Multiplies the texture and material colour. An alpha below 1 makes it see-through.
+    /// </summary>
+    public Color Color { get => Data.GetColor("color"); set => Data.Set("color", value); }
+    /// <summary>
+    /// A .tmat made in the editor. With one set it decides how the sprite is drawn; Color still tints it.
+    /// </summary>
+    public string Material { get => Data.GetString("material"); set => Data.Set("material", value); }
+    /// <summary>
+    /// Mirrors the region left to right (UVs only; pivot, pose and colliders do not move).
+    /// </summary>
+    public bool FlipX { get => Data.GetBool("flipX"); set => Data.Set("flipX", value); }
+    /// <summary>
+    /// Mirrors the region top to bottom (UVs only).
+    /// </summary>
+    public bool FlipY { get => Data.GetBool("flipY"); set => Data.Set("flipY", value); }
+    /// <summary>
+    /// The point of the untrimmed region that sits on the object's position, normalized with the
+    /// origin bottom-left. Outside [0, 1] is allowed for an unusual anchor.
+    /// </summary>
+    public Vector2 Pivot { get => Data.GetVector2("pivot"); set => Data.Set("pivot", value); }
+    /// <summary>
+    /// Explicit world size in metres, per axis. Zero uses the natural size: region texels / Pixels Per Unit.
+    /// </summary>
+    public Vector2 Size { get => Data.GetVector2("size"); set => Data.Set("size", value); }
+    /// <summary>
+    /// Source texels per metre at scale 1. A 100 texel wide region is 1 m at 100.
+    /// </summary>
+    public float PixelsPerUnit { get => Data.GetFloat("pixelsPerUnit"); set => Data.Set("pixelsPerUnit", value); }
+    /// <summary>
+    /// The sorting layer's rank (0 is the default layer, lower draws first).
+    /// </summary>
+    public int SortingLayer { get => Data.GetInt("sortingLayer"); set => Data.Set("sortingLayer", value); }
+    /// <summary>
+    /// Draw order within the sorting layer, then by camera depth. Signed.
+    /// </summary>
+    public int SortingOrder { get => Data.GetInt("sortingOrder"); set => Data.Set("sortingOrder", value); }
+    /// <summary>
+    /// When the pivot is quantized to the camera's pixel grid.
+    /// </summary>
+    public SpriteSnapMode PixelSnapping { get => Data.GetEnum<SpriteSnapMode>("pixelSnapping"); set => Data.Set("pixelSnapping", value); }
+    /// <summary>
+    /// Straight alpha, opaque or cutout.
+    /// </summary>
+    public SpriteAlphaMode AlphaMode { get => Data.GetEnum<SpriteAlphaMode>("alphaMode"); set => Data.Set("alphaMode", value); }
+    /// <summary>
+    /// Drawn in its own colour with no lighting. Off is reserved for the lit sprite material (D8).
+    /// </summary>
+    public bool Unlit { get => Data.GetBool("unlit"); set => Data.Set("unlit", value); }
+}
+
+/// <summary>
 /// What a streamed world loads round (tallowengine.com/docs/world-streaming): put one on the player (on a server every player's
 /// object has one, so the world is loaded round each of them), a vehicle or a camera. With none in the scene, the
 /// world streams round the scene's cameras.
@@ -3398,6 +3472,36 @@ public enum ShellDentMode
 }
 
 /// <summary>
+/// How a sprite blends with what is behind it.
+/// </summary>
+public enum SpriteAlphaMode
+{
+    /// <summary>
+    /// Straight alpha, the default: texture and tint alpha, SrcAlpha/OneMinusSrcAlpha.
+    /// </summary>
+    Straight = 0,
+    /// <summary>
+    /// No blending: the sprite writes its colour (and depth, in the sprite pass).
+    /// </summary>
+    Opaque = 1,
+    /// <summary>
+    /// Blended, but texels below the cutout threshold are discarded.
+    /// </summary>
+    Cutout = 2,
+}
+
+/// <summary>
+/// When a sprite snaps its pivot to the camera's pixel grid. Inherit follows the camera's
+/// pixel-perfect setting; On without a compatible camera falls back to unsnapped geometry.
+/// </summary>
+public enum SpriteSnapMode
+{
+    Inherit = 0,
+    Off = 1,
+    On = 2,
+}
+
+/// <summary>
 /// How a terrain decides where it has ground.
 /// </summary>
 public enum TerrainMode
@@ -3600,6 +3704,7 @@ internal static partial class NativeComponentTypes
         Known[typeof(SequencePlayer)] = ("Tallow.SequencePlayer", o => new SequencePlayer(o));
         Known[typeof(SkinnedMeshRenderer)] = ("Tallow.SkinnedMeshRenderer", o => new SkinnedMeshRenderer(o));
         Known[typeof(SpawnPoint)] = ("Tallow.SpawnPoint", o => new SpawnPoint(o));
+        Known[typeof(SpriteRenderer)] = ("Tallow.SpriteRenderer", o => new SpriteRenderer(o));
         Known[typeof(StreamingSource)] = ("Tallow.StreamingSource", o => new StreamingSource(o));
         Known[typeof(TrailRenderer)] = ("Tallow.TrailRenderer", o => new TrailRenderer(o));
         Known[typeof(Vehicle)] = ("Tallow.Vehicle", o => new Vehicle(o));

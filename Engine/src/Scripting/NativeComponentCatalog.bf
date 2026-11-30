@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Reflection;
 
 namespace Tallow;
 
@@ -29,8 +30,11 @@ static class NativeComponentCatalog
 		// Class components ([Component] classes such as Rope or NavigationObstacle): their fields from the type alone.
 		for (let info in ComponentRegistry.Types)
 		{
-			// The editor's own [Component] classes are test fixtures (contact probes), not engine components.
+			// The editor's own and test-runner's [Component] classes are test fixtures (contact probes), not engine
+			// components: fixtures are nested in a test class.
+			let nested = info.type as TypeInstance;
 			if (info.type == typeof(CSharpBehaviour) || !info.type.HasCustomAttribute<ComponentAttribute>() ||
+				(nested != null && nested.OuterType != null) ||
 				!info.fullName.StartsWith("Tallow.") || info.fullName.StartsWith("Tallow.Editor."))
 				continue;
 			text.AppendF("component\t{}\n", info.fullName);

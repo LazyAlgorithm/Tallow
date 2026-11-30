@@ -629,3 +629,9 @@ public readonly partial record struct MeshRenderer
     /// <summary>The mesh's transform.</summary>
     public Transform Transform => GameObject.Transform;
 }
+
+public readonly partial record struct SpriteRenderer
+{
+    /// <summary>The sprite's transform: its position, rotation and scale.</summary>
+    public Transform Transform => GameObject.Transform;
+}
