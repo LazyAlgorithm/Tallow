@@ -405,6 +405,16 @@ class Application
 			GetArg("--image2d-vector-sample", ImageVectorEditorTest.SamplePath);
 			return ImageDocumentTest.Run();
 		}
+		if (HasArg("--normalmap-render-test"))
+		{
+			if (!(this is NormalMapRenderApp))
+			{
+				GetArg("--normalmap-render-test", NormalMapRenderApp.OutputPath);
+				let test = scope NormalMapRenderApp();
+				let code = test.Run(args);
+				return code != 0 ? code : test.Result;
+			}
+		}
 		// The vector cost measurements (D7d): the CPU part needs no window, `gpu` draws the exported textures in one.
 		let vectorBench = scope String();
 		if (HasArg("--image2d-vector-bench"))

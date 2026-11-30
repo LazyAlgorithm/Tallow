@@ -6,8 +6,10 @@ namespace Tallow.ManagedBuild.Export;
 /// Compresses a game's pictures for the graphics card (tallowengine.com/docs/textures): each becomes
 /// <c>&lt;picture&gt;.ktx</c> beside it, BC1 (opaque) or BC3 (with transparency) with all its mip levels, made with
 /// bgfx's texturec. The engine uses the .ktx in place of the picture; the picture stays for code that reads its pixels.
-/// Normal maps are left alone; pictures named as a material's metallicRoughnessMap or occlusionMap are compressed as
-/// data, without colour correction.
+/// What a picture holds is decided as the engine decides it: the material slot naming it, else <c>textureKind</c> in its
+/// <c>.import</c>, else its name containing "normal". Normal maps are left alone (block compression and its mip levels
+/// would bend their directions); data is compressed with <c>--linear</c> (which the bundled texturec does not apply to
+/// its mip levels: those are still averaged as colour).
 /// </summary>
 internal static class Textures
 {
@@ -99,6 +101,22 @@ internal static class Textures
         return found.Select(pair => (pair.Key, pair.Value)).ToList();
     }
 
+    /// <summary>What a picture holds ("color", "data" or "normal") and, into <paramref name="notes"/>, where its
+    /// <c>.import</c> disagrees with how it will be loaded.</summary>
+    static string KindOf(string relative, HashSet<string> normal, HashSet<string> data, string? declared, string? normalY, List<string>? notes)
+    {
+        if (declared is not ("color" or "data" or "normal"))
+            declared = null;
+        string? slot = normal.Contains(relative) ? "normal" : data.Contains(relative) ? "data" : null;
+        string kind = slot ?? declared ??
+            (Path.GetFileName(relative).Contains("normal", StringComparison.OrdinalIgnoreCase) ? "normal" : "color");
+        if (slot != null && declared != null && slot != declared)
+            notes?.Add($"{relative}: a material uses it as {slot} but its .import says textureKind = {declared} (the material wins)");
+        if (kind == "normal" && normalY == "directx")
+            notes?.Add($"{relative}: normalY = directx but the renderer reads normal maps as OpenGL, so its up and down are swapped (flip its green channel)");
+        return kind;
+    }
+
     /// <summary>Rewrites a KTX file's sRGB internal format to the plain one.</summary>
     static void PlainSrgb(string path)
     {
@@ -135,8 +153,10 @@ internal static class Textures
 
     /// <summary>Compresses every picture under a folder. Returns (made, reused, skipped, errors). With
     /// <paramref name="cacheFolder"/>, a picture whose compressed copy is already there and whose source has not
-    /// changed is hard-linked in instead of compressed again.</summary>
-    public static (int Made, int Reused, int Skipped, List<string> Errors) CompressFolder(string folder, string engine, string exclude, string? cacheFolder = null)
+    /// changed is hard-linked in instead of compressed again. Mismatched texture metadata is described in
+    /// <paramref name="notes"/>.</summary>
+    public static (int Made, int Reused, int Skipped, List<string> Errors) CompressFolder(string folder, string engine, string exclude, string? cacheFolder = null,
+        List<string>? notes = null)
     {
         string? texturec = TexturecPath(engine);
         if (texturec == null)
@@ -151,17 +171,18 @@ internal static class Textures
                 continue;
             var options = ExportUtil.ReadSettings(picture + ".import");
             string name = Path.GetFileName(picture);
+            string kind = KindOf(relative, normal, data, options.Get("textureKind"), options.Get("normalY"), notes);
             // Baked lightmaps (tallowengine.com/docs/baked-lighting) are RGBM: block compression would spoil the range
             // in alpha. A picture whose .import turns compressed copies off, or mip levels off (the engine would not
             // use a compressed copy then), is left as it is.
-            if (patterns.Any(pattern => ExportUtil.FnMatch(relative, pattern, ExportUtil.HostWindows)) || normal.Contains(relative) ||
-                name.Contains("normal", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Lightmap-", StringComparison.Ordinal) ||
-                options.Get("textureKind") == "normal" || options.Get("compression") == "0" || options.Get("mipmaps") == "0")
+            if (patterns.Any(pattern => ExportUtil.FnMatch(relative, pattern, ExportUtil.HostWindows)) || kind == "normal" ||
+                name.StartsWith("Lightmap-", StringComparison.Ordinal) ||
+                options.Get("compression") == "0" || options.Get("mipmaps") == "0")
             {
                 skipped++;
                 continue;
             }
-            bool linear = data.Contains(relative) || options.Get("textureKind") == "data";
+            bool linear = kind == "data";
             string cache = cacheFolder != null ? Path.Combine(cacheFolder, relative + ".ktx") : "";
             string stamp = cacheFolder != null
                 ? ExportCache.Hash(ExportCache.FileStamp(picture), ExportCache.FileStamp(picture + ".import"),

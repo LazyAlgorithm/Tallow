@@ -69,10 +69,13 @@ internal static class AssetCommands
             Console.Error.WriteLine("usage: compress-textures <folder> [--exclude 'UI/*;Fonts/*'] [--engine-root E]");
             return 2;
         }
-        var (made, reused, skipped, errors) = Textures.CompressFolder(Path.GetFullPath(folder), Engine(args), Option(args, "--exclude") ?? Textures.DefaultExclude);
+        var notes = new List<string>();
+        var (made, reused, skipped, errors) = Textures.CompressFolder(Path.GetFullPath(folder), Engine(args), Option(args, "--exclude") ?? Textures.DefaultExclude, notes: notes);
         Console.WriteLine($"Compressed {made} pictures, reused {reused}, left {skipped} alone" + (errors.Count > 0 ? $"; {errors.Count} failed" : ""));
         foreach (string error in errors)
             Console.WriteLine("  " + error);
+        foreach (string note in notes)
+            Console.WriteLine("  note: " + note);
         return errors.Count > 0 && made == 0 ? 1 : 0;
     }
 }

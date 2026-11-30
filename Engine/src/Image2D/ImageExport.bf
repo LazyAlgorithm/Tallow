@@ -246,7 +246,27 @@ extension ImageDocument
 			}
 			TextureOptionsFor.Forget(target);
 		}
+		if (warning != null && exportSettings.texture.Content == .Normal)
+			DiagnoseNormalExport(target, warning);
 		outWritten?.Set(target);
 		return true;
+	}
+
+	/// Notes why an export declared as a normal map may not light as drawn: a green convention the renderer does not
+	/// read or that the slopes contradict, and pixels that are not normals.
+	void DiagnoseNormalExport(StringView target, String warning)
+	{
+		let declared = exportSettings.texture.NormalY ?? .OpenGL;
+		if (declared == .DirectX)
+			warning.AppendF("{} is a DirectX normal map; the renderer reads OpenGL, so its up and down are swapped (flip its green channel).\n", target);
+		let flat = scope List<uint8>();
+		if (!CompositeScaled(flat, width, height, null)) return;
+		let report = NormalMap.Inspect(flat, width, height);
+		if (report.denormalized > 0 || report.backFacing > 0)
+			warning.AppendF("{} has {} pixels that are not unit length and {} pointing into the surface (renormalize the layers).\n",
+				target, report.denormalized, report.backFacing);
+		if (report.convention != .Unknown && (report.convention == .DirectX) != (declared == .DirectX))
+			warning.AppendF("{} is declared {} but its slopes look {}.\n", target,
+				declared == .DirectX ? "DirectX" : "OpenGL", report.convention == .DirectX ? "DirectX" : "OpenGL");
 	}
 }

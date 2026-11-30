@@ -11,7 +11,7 @@ preview (D8d) remain. The document format is unchanged.
   `NormalMap.Encode`/`Decode` know the difference.
 - Channel byte = `floor((v * 0.5 + 0.5) * 255 + 0.5)`; flat is (128, 128, 255). Values are linear data: nothing
   applies an sRGB curve. Because 128 is not exactly zero, flat decodes 1/255 off axis.
-- The convention is a tool parameter. It is not yet stored in the document or the `.import` (D8b).
+- The convention is a tool parameter; D8b below also records it in the document's export settings and `.import`.
 
 ## Implemented
 
@@ -58,12 +58,49 @@ through save, reopen, PNG export and reimport.
   with inverted height from a correct one.
 - No editor controls, lit preview or runtime use yet.
 
-## D8b partial: import keys (2026-11-30)
+## D8b: import metadata, colour space and compression (2026-11-30)
 
-- Optional `textureKind = color|data|normal` and `normalY = opengl|directx` in `TextureOptions`, saved with a document's
-  export settings and written to `.import`; omitted when unset, and then existing lines are kept on re-export. The
-  texture inspector preserves them. A material's slot hint still wins over `textureKind`, which wins over the file name.
-- The build skips compression for `textureKind = normal` and compresses `data` as linear.
-- `normalY` is recorded only; nothing converts or diagnoses it yet.
-- Linux x64: Debug BeefBuild, `--image2d-test` (D8a gate now 190 checks), `Tallow.Build` compile and D1 baseline PASS.
-  The C# compression change has no runtime check yet.
+### Behaviour
+
+- Optional `textureKind = color|data|normal` and `normalY = opengl|directx` in `TextureOptions`, saved with a
+  document's export settings and written to `.import`; omitted when unset, and then existing lines are kept on
+  re-export. The texture inspector preserves them.
+- Normal tools, generation and green conversion set both keys when they change the topmost visible layer, in the same
+  undo step. Edits to a lower layer leave the export settings alone.
+- Load kind: material slot, then `textureKind`, then the file name. This holds for project-relative paths, direct
+  loads and streaming cooking. Normal maps get renormalized linear mips from `tn_image_mips`.
+- Build compression: normal maps are never compressed; `data` is passed to texturec with `--linear`.
+- Diagnostics: export warns about DirectX green, non-unit or back-facing pixels and a convention that contradicts the
+  slopes; loading and building report a slot that contradicts `textureKind`, and `normalY = directx`. Nothing converts
+  pixels.
+
+### Checks (Linux x64, Vulkan, RTX 3070)
+
+```
+BeefBuild -workspace="$PWD" -config=Debug -platform=Linux64 -verbosity=minimal          # PASS
+BeefBuild -workspace="$PWD/Player" -config=Debug -platform=Linux64 -verbosity=minimal   # PASS (the export copies it)
+dotnet build Managed/Tallow.Build/Tallow.Build.csproj --no-restore --verbosity quiet    # 0 warnings, 0 errors
+TallowLauncher --image2d-test                          # D8a normal-map: 208 checks; all D6/D7 gates PASS; exit 0
+TallowLauncher --normalmap-render-test out.png         # D8b normal-render RESULT PASS; exit 0
+python3 docs/2d-suite/evidence/d8/metadata-gate.py     # D8b metadata RESULT PASS; exit 0
+TallowLauncher --game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --frames 9000
+                                                       # D1 RESULT PASS y=0.4800; exit 0
+```
+
+- `metadata-gate.py` exports a temporary copy of the D1 project with ten textures and checks, in the package, which
+  get a `.ktx`, how its first smaller level was filtered, the kind stored in each `.tmips`, and both build notes.
+- `NormalMapRenderTest.bf` compares maps exported by `ImageDocument.Export` with real tilted vertex normals under one
+  directional light. `handedness-upright.png` is the upright case.
+
+### Findings left unchanged
+
+- **Mesh red is mirrored.** `fs_mesh.sc` (and `fs_mirror.sc`, same derivative cotangent frame) ignores the sign of
+  `dot(n, cross(dp1, dp2))`, which is negative for camera-facing surfaces, so the tangent points against U. Green
+  follows the OpenGL convention. A likely fix is `handed = dot(n, cross(dp1, dp2)) < 0 ? -1 : 1; tangent *= handed;
+  bitangent *= -handed;` (untested). It changes how existing normal-mapped scenes look, so it was not applied; the
+  render gate expects the current result (`MeshReadsRedMirrored`).
+- **Data mips in `.ktx` are colour filtered.** The bundled texturec converts to linear light and back around its mip
+  downsampling even with `--linear`: a black/white checkerboard averages to 188, not 128. The gate expects this
+  (`TEXTUREC_FILTERS_DATA_AS_COLOUR`).
+- Only Vulkan was rendered. Sprites are unlit until D8c, so the sprite green convention has no render yet: D8c must
+  check it when sprites sample normal maps.

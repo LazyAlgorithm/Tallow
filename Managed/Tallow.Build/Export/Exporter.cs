@@ -662,10 +662,11 @@ internal static class Exporter
     static string CompressTextures(string project, string engine, string staging, Dictionary<string, string> settings, Options options, Target target)
     {
         string cache = Path.Combine(ExportCache.Root(project, target, options.Config), "textures");
+        var notes = new List<string>();
         var (made, reused, skipped, errors) = Textures.CompressFolder(Path.Combine(staging, "Assets"), engine,
-            settings.Get("textureCompressExclude", Textures.DefaultExclude), cache);
+            settings.Get("textureCompressExclude", Textures.DefaultExclude), cache, notes);
         string message = $"Textures: {made} compressed, {reused} unchanged, {skipped} left as they are" +
-            string.Concat(errors.Select(error => "\n  note: " + error));
+            string.Concat(errors.Concat(notes).Select(note => "\n  note: " + note));
         long bytes = ExportCache.Size(cache);
         if (bytes > ExportCache.LimitBytes)
         {

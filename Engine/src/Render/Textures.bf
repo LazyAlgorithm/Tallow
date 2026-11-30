@@ -69,7 +69,7 @@ static class Textures
 	{
 		if (sKinds.TryGetValueAlt(path, let kind))
 			return kind;
-		if (let content = TextureOptionsFor.Of(path).Content)
+		if (let content = TextureOptionsFor.Of(Assets.ResolvePath(path, .. scope .())).Content)
 			return content;
 		var name = path;
 		let slash = name.LastIndexOf('/');
@@ -80,6 +80,26 @@ static class Textures
 			return .Data;
 		return name.IndexOf("normal", true) >= 0 ? .Normal : .Color;
 	}
+
+	/// What is wrong with how a picture's `.import` (path resolved) describes it for the way it is about to be loaded;
+	/// leaves `message` empty when nothing is. Loading changes no pixels: this only says why a picture may look wrong.
+	public static void Diagnose(StringView path, TextureKind kind, String message)
+	{
+		let options = TextureOptionsFor.Of(path);
+		if (let content = options.Content)
+		{
+			if (content != kind)
+				message.AppendF("{} is loaded as {} but its .import says textureKind = {}", path, KindName(kind), KindName(content));
+		}
+		if (kind == .Normal && options.NormalY == .DirectX)
+		{
+			if (!message.IsEmpty)
+				message.Append("; ");
+			message.AppendF("{} is stored with normalY = directx but the renderer reads normal maps as OpenGL, so its up and down are swapped (flip its green channel)", path);
+		}
+	}
+
+	static StringView KindName(TextureKind kind) => kind == .Normal ? "normal" : kind == .Data ? "data" : "color";
 
 	/// What each image in a glTF scene holds, from the materials that use it (normal, metal / roughness and
 	/// occlusion images; any other is a colour).

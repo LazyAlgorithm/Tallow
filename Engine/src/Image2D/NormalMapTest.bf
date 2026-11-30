@@ -456,10 +456,134 @@ static class NormalMapTest
 		Check(Textures.KindOf(picture) == .Normal, "the .import decides the texture kind");
 	}
 
+	/// The tools that write the exported normal map record its texture keys in the same undo step.
+	static void AutoKeys()
+	{
+		let doc = scope ImageDocument(32, 32);
+		let sprite = doc.AddRasterLayer("sprite");
+		doc.DrawShape(sprite, .Ellipse, .(4, 4, 24, 24), true, 0, .(180, 120, 60, 255));
+		let error = scope String();
+		var settings = NormalMapSettings();
+		settings.source = .Alpha; settings.bevel = 4; settings.strength = 4; settings.convention = .DirectX;
+		bool Stated(NormalYConvention convention) =>
+			doc.exportSettings.texture.Content == .Normal && doc.exportSettings.texture.NormalY == convention;
+		bool Unstated() => doc.exportSettings.texture.Content == null && doc.exportSettings.texture.NormalY == null;
+
+		var undo = doc.History.UndoCount;
+		let normals = doc.AddNormalMapLayer(sprite, settings, "normals", error);
+		Check(normals != null && Stated(.DirectX) && doc.History.UndoCount == undo + 1, "a generated top layer states its keys in one step");
+		doc.History.Undo(doc);
+		Check(Unstated() && doc.layers.Count == 1, "undo removes the layer and the keys");
+		doc.History.Redo(doc);
+		Check(Stated(.DirectX) && doc.layers.Count == 2, "redo restores both");
+		let top = doc.layers[1];
+
+		undo = doc.History.UndoCount;
+		Check(doc.FlipNormalGreen(top) && Stated(.OpenGL) && doc.History.UndoCount == undo + 1, "flipping green flips normalY");
+		doc.History.Undo(doc);
+		Check(Stated(.DirectX), "one undo restores the flip and normalY");
+		doc.History.Redo(doc);
+
+		// A layer under the visible top one, or a hidden one, is not what the export shows.
+		let fresh = scope ImageDocument(32, 32);
+		let below = fresh.AddRasterLayer("below");
+		fresh.AddRasterLayer("above");
+		let points = ImagePoint[?](.(16, 16));
+		Check(fresh.NormalBrushStroke(below, points, .(4, 1), .(0.5f, 0, 0.8f), .OpenGL) &&
+			fresh.exportSettings.texture.Content == null, "a covered layer states nothing");
+		let hidden = fresh.layers[1];
+		var properties = hidden.Properties; properties.visible = false; fresh.SetLayerProperties(hidden.id, properties);
+		Check(fresh.FlipNormalGreen(hidden) && fresh.exportSettings.texture.NormalY == null, "a hidden layer states nothing");
+		undo = fresh.History.UndoCount;
+		let away = ImagePoint[?](.(-100, -100));
+		Check(fresh.NormalBrushStroke(below, away, .(4, 1), .(0.5f, 0, 0.8f), .OpenGL) && fresh.History.UndoCount == undo &&
+			fresh.exportSettings.texture.Content == null, "a stroke off the canvas records nothing");
+		Check(fresh.NormalBrushStroke(below, points, .(4, 1), .(0, 0.5f, 0.8f), .OpenGL) &&
+			fresh.exportSettings.texture.Content == .Normal && fresh.exportSettings.texture.NormalY == .OpenGL,
+			"a stroke on the visible top layer states its keys");
+	}
+
+	/// What loading and exporting say about metadata that does not match the picture.
+	static void Diagnostics(StringView folder)
+	{
+		let error = scope String(), warning = scope String();
+		let doc = scope ImageDocument(32, 32);
+		let sprite = doc.AddRasterLayer("sprite");
+		doc.DrawShape(sprite, .Ellipse, .(4, 4, 24, 24), true, 0, .(180, 120, 60, 255));
+		var settings = NormalMapSettings();
+		settings.source = .Alpha; settings.bevel = 8; settings.strength = 8;
+		let normals = doc.AddNormalMapLayer(sprite, settings, "normals", error);
+		let path = scope $"{folder}/diagnose.timage";
+		Check(normals != null && doc.Export(path, error, null, warning) && warning.IsEmpty, scope $"a matching export warns of nothing: {warning}{error}");
+
+		let wrong = scope ImageExportSettings();
+		wrong.CopyFrom(doc.exportSettings);
+		wrong.texture.NormalY = .DirectX;
+		doc.SetExportSettings(wrong);
+		warning.Clear();
+		Check(doc.Export(path, error, null, warning) && warning.Contains("renderer reads OpenGL") &&
+			warning.Contains("declared DirectX but its slopes look OpenGL"), scope $"a wrong convention is reported: {warning}");
+
+		wrong.texture.NormalY = .OpenGL;
+		doc.SetExportSettings(wrong);
+		doc.DrawShape(normals, .Rectangle, .(0, 0, 4, 4), true, 0, .(255, 255, 255, 255));
+		warning.Clear();
+		Check(doc.Export(path, error, null, warning) && warning.Contains("16 pixels that are not unit length"),
+			scope $"pixels that are not normals are reported: {warning}");
+
+		// Loading: the .import against the slot the picture is loaded for.
+		let picture = scope $"{folder}/slot.png";
+		File.WriteAllText(scope $"{picture}.import", "textureKind = data\n").IgnoreError();
+		TextureOptionsFor.Forget(picture);
+		let message = scope String();
+		Textures.Diagnose(picture, .Normal, message);
+		Check(message.Contains("loaded as normal") && message.Contains("textureKind = data"), scope $"slot mismatch: {message}");
+		message.Clear();
+		Textures.Diagnose(picture, .Data, message);
+		Check(message.IsEmpty, "matching metadata says nothing");
+		File.WriteAllText(scope $"{picture}.import", "textureKind = normal\nnormalY = directx\n").IgnoreError();
+		TextureOptionsFor.Forget(picture);
+		Textures.Diagnose(picture, .Normal, message);
+		Check(message.Contains("normalY = directx"), scope $"unread convention: {message}");
+	}
+
+	/// A project-relative name finds its `.import`, and a normal map's smaller levels are unit length again.
+	static void Loading(StringView folder)
+	{
+		let project = scope String(Assets.ProjectPath);
+		Assets.ProjectPath.Set(folder);
+		File.WriteAllText(scope $"{folder}/relative-bumps.png.import", "textureKind = normal\n").IgnoreError();
+		File.WriteAllText(scope $"{folder}/relative-normal.png.import", "textureKind = color\n").IgnoreError();
+		TextureOptionsFor.ForgetAll();
+		Check(Textures.KindOf("relative-bumps.png") == .Normal && Textures.KindOf("relative-normal.png") == .Color,
+			"a project-relative picture's .import decides its kind");
+		Assets.ProjectPath.Set(project);
+		TextureOptionsFor.ForgetAll();
+
+		// Columns leaning +X and -X by turns: their average is short, and only a normal map's is made unit again.
+		let pixels = scope List<uint8>(); pixels.Count = 4 * 4 * 4;
+		for (int i < 16)
+		{
+			let p = pixels.Ptr + i * 4;
+			float lean = (i & 1) == 0 ? 0.6f : -0.6f;
+			NormalMap.Encode(.(lean, 0, 0.8f), .OpenGL, p);
+			p[3] = 255;
+		}
+		for (let kind in TextureKind[?](.Normal, .Data))
+		{
+			int blue = kind == .Normal ? 255 : 230;
+			let mips = Textures.MakeMips(pixels, 4, 4, kind, 0, let w, let h, let levels);
+			defer delete mips;
+			Check(mips != null && w == 4 && levels == 3 && Math.Abs(mips[4 * 4 * 4 + 2] - blue) <= 1,
+				scope $"{kind} mip level 1 blue");
+		}
+	}
+
 	public static int Run(StringView folder)
 	{
 		sFailed = sChecks = 0;
 		KnownAnswers(); AlphaBevel(); Tiling(); Handedness(); Tools(folder); ImportKeys(folder);
+		AutoKeys(); Diagnostics(folder); Loading(folder);
 		Console.WriteLine(scope $"D8a normal-map: {sChecks} checks, RESULT {(sFailed == 0 ? "PASS" : "FAIL")}");
 		return sFailed;
 	}

@@ -46,11 +46,13 @@ static class StreamingCook
 				kinds.Add((new String(path.Value)..Trim(), textureKind));
 			}
 		}
-		for (let (path, kind) in kinds)
+		for (let (path, listed) in kinds)
 		{
 			let full = scope $"{assets}/{path}";
 			if (!File.Exists(full))
 				continue;
+			// No material slot decides a "color" picture's kind: its .import or its name may, as when the game loads it.
+			let kind = listed == .Color ? Textures.KindOf(full) : listed;
 			let options = TextureOptionsFor.Of(full);
 			int32 w = 0, h = 0;
 			let known = VirtualTextures.PngSize(full, out w, out h);

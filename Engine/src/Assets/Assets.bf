@@ -597,6 +597,8 @@ static class Assets
 	{
 		// Its .import may have changed (the editor's texture inspector saved it): read it again on the next load.
 		TextureOptionsFor.Forget(path);
+		if (!path.IsEmpty)
+			TextureOptionsFor.Forget(ResolvePath(path, .. scope .()));
 		if (!(sTextures.GetAndRemoveAlt(path) case .Ok(let pair)))
 			return false;
 		if (Gfx.Initialized && pair.value != Gfx.WhiteTexture.idx)
@@ -668,6 +670,9 @@ static class Assets
 		let full = scope String();
 		ResolvePath(path, full);
 		let texKind = kind == .Color ? Textures.KindOf(path) : kind;
+		let mismatch = Textures.Diagnose(full, texKind, .. scope .());
+		if (!mismatch.IsEmpty)
+			Log.Warning(mismatch);
 		// A big picture a surface shows streams its mip levels in (StreamedTextures): its tail now, the rest as it is seen.
 		bgfx.TextureHandle texture = .() { idx = uint16.MaxValue };
 		if (streamable && texKind == .Color)

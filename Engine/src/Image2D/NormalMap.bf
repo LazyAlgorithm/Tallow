@@ -346,7 +346,8 @@ extension ImageDocument
 
 	/// Moves the normals of `target` inside `rect` towards `wanted(canvasX, canvasY, current)` by
 	/// `coverage` times the selection, as one undo step. A transparent pixel counts as flat and becomes opaque. The
-	/// callback returns false to leave a pixel alone.
+	/// callback returns false to leave a pixel alone. A change to the picture the export shows records its texture
+	/// kind and green convention in the export settings, in the same step (NoteNormalExport).
 	void EditNormals(ImageLayer target, ImageRect rect, Span<float> coverage, NormalYConvention convention,
 		delegate bool(int32 x, int32 y, Vector3 current, out Vector3 normal) wanted)
 	{
@@ -356,6 +357,7 @@ extension ImageDocument
 		if (area.IsEmpty) return;
 		GrowLayer(target, area);
 		let local = BeginPixelEdit(target, area);
+		bool changed = false;
 		for (int32 ly = local.y; ly < local.y + local.height; ly++)
 			for (int32 lx = local.x; lx < local.x + local.width; lx++)
 			{
@@ -370,10 +372,31 @@ extension ImageDocument
 				if (c < 1)
 					normal = NormalMap.Normalize(.(current.x + (normal.x - current.x) * c, current.y + (normal.y - current.y) * c,
 						current.z + (normal.z - current.z) * c));
+				let before = *(uint32*)p;
 				NormalMap.Encode(normal, convention, p);
 				p[3] = 255;
+				changed |= *(uint32*)p != before;
 			}
 		EndPixelEdit();
+		if (changed) NoteNormalExport(target, convention);
+	}
+
+	/// When `layer` is the topmost visible layer, the exported picture is its normal map: the export settings then say
+	/// `textureKind = normal` and the green convention written. Nothing is recorded when they already do.
+	void NoteNormalExport(ImageLayer layer, NormalYConvention convention)
+	{
+		for (int i = layers.Count - 1; i >= 0; i--)
+		{
+			let top = layers[i];
+			if (!top.visible || top.opacity <= 0) continue;
+			if (top != layer) return;
+			let settings = scope ImageExportSettings();
+			settings.CopyFrom(exportSettings);
+			settings.texture.Content = .Normal;
+			settings.texture.NormalY = convention;
+			SetExportSettings(settings);
+			return;
+		}
 	}
 
 	/// Writes the normal map of `source` (a raster layer, read before anything changes, so it may be `target`) into
@@ -423,6 +446,7 @@ extension ImageDocument
 		BeginPixelEdit(layer, CanvasRect);
 		layer.WriteRegion(CanvasRect, normals);
 		EndPixelEdit();
+		NoteNormalExport(layer, settings.convention);
 		return layer;
 	}
 
@@ -554,14 +578,24 @@ extension ImageDocument
 	}
 
 	/// Converts a whole normal layer between the OpenGL and DirectX conventions (255 - green; doing it twice restores
-	/// every byte). The selection is ignored: a map must not mix conventions.
+	/// every byte). The selection is ignored: a map must not mix conventions. A stated `normalY` follows the flip of
+	/// the exported layer: the convention its slopes show, or the other one when they do not tell.
 	public bool FlipNormalGreen(ImageLayer layer)
 	{
 		if (layer == null || layer.kind != .Raster) return false;
+		History.BeginGroup();
+		defer History.EndGroup(this);
 		let local = BeginPixelEdit(layer, layer.Bounds);
 		for (int i = 0; i < local.width * local.height; i++)
 			layer.pixels[i * 4 + 1] = (uint8)(255 - layer.pixels[i * 4 + 1]);
 		EndPixelEdit();
+		if (let stated = exportSettings.texture.NormalY)
+		{
+			NormalYConvention flipped = .OpenGL;
+			let seen = InspectNormals(layer).convention;
+			if (seen == .DirectX || (seen == .Unknown && stated == .OpenGL)) flipped = .DirectX;
+			NoteNormalExport(layer, flipped);
+		}
 		return true;
 	}
 
