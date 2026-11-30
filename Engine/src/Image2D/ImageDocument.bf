@@ -322,14 +322,16 @@ class ImageDocument
 	/// source-over. Vector layers are rasterized at that size; raster layers are area-averaged to it (exact at 1x,
 	/// pixel repetition at whole-number upscales). Works one row at a time so a large canvas costs a few rows of
 	/// scratch memory. A fully transparent result pixel is written as 0,0,0,0. Returns false (with `error`) when a
-	/// visible vector layer could not be read and so is missing from the result.
-	public bool CompositeScaled(List<uint8> outPixels, int32 outWidth, int32 outHeight, String error = null)
+	/// visible vector layer could not be read and so is missing from the result. `layerCount` composites only that many
+	/// layers from the bottom.
+	public bool CompositeScaled(List<uint8> outPixels, int32 outWidth, int32 outHeight, String error = null, int layerCount = -1)
 	{
+		let used = Span<ImageLayer>(layers.Ptr, layerCount < 0 ? layers.Count : Math.Min(layerCount, layers.Count));
 		outPixels.Count = outWidth * outHeight * 4;
 		bool complete = true;
 		let vectors = scope List<VectorRaster>();
 		defer { for (let raster in vectors) delete raster; }
-		for (let layer in layers)
+		for (let layer in used)
 		{
 			VectorRaster raster = null;
 			if (layer.kind == .Vector && layer.visible && layer.opacity > 0)
@@ -346,7 +348,7 @@ class ImageDocument
 		for (int32 y < outHeight)
 		{
 			Internal.MemSet(row.Ptr, 0, row.Count * sizeof(float));
-			for (let layer in layers)
+			for (let layer in used)
 			{
 				if (!layer.visible || layer.opacity <= 0) continue;
 				if (layer.kind == .Vector)

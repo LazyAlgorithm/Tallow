@@ -8,12 +8,13 @@ namespace Tallow.Editor;
 
 /// The Image Editor tab (D6d): edits a layered `.timage` document (Engine/src/Image2D). Tool palette, colours and
 /// palette on the left; the canvas with zoom/pan, guides and the drag preview in the middle; layers, guides and export
-/// settings on the right. Every command goes through `ImageEditorSession`, which `--image2d-test` drives headless.
-/// Opened from the Project panel (double-click a `.timage`, "Edit in Image Editor" / "Import as Image Layer" on a
-/// picture, + > Image) or Window > Image Editor. Vector layer tools and panels are in `ImageEditorVector.bf`.
+/// settings on the right, and the lit preview beside the canvas. Every command goes through `ImageEditorSession`,
+/// which `--image2d-test` drives headless. Opened from the Project panel (double-click a `.timage`, "Edit in Image
+/// Editor" / "Import as Image Layer" on a picture, + > Image) or Window > Image Editor. Vector layer tools and panels
+/// are in `ImageEditorVector.bf`, normal-map ones in `ImageEditorNormal.bf`.
 extension EditorApp
 {
-	enum ImagePathAction { None, SaveAs, ImportLayer, OpenPicture, OpenDocument }
+	enum ImagePathAction { None, SaveAs, ImportLayer, OpenPicture, OpenDocument, PreviewColor }
 	enum ImageUnsavedAction { None, New, OpenDocument, OpenPicture, Close }
 
 	ImageEditorSession mImage ~ delete _;
@@ -169,11 +170,29 @@ extension EditorApp
 			ImGui.EndChild();
 			ImGui.SameLine();
 			let panelWidth = 260.0f;
-			ImGui.BeginChild("imagecanvas", .(Math.Max(ImGui.GetContentRegionAvail().x - panelWidth - 8, 120), height), 1,
-				ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse);
-			DrawImageCanvas(s);
-			ImGui.EndChild();
-			ImGui.SameLine();
+			if (mImagePreviewShown != s.PreviewMode)
+			{
+				mImagePreviewShown = s.PreviewMode;
+				mImagePreviewOpenPanels = s.PreviewMode != .Off;
+				mImageFitPending = true;
+			}
+			var viewWidth = Math.Max(ImGui.GetContentRegionAvail().x - panelWidth - 8, 120);
+			if (s.PreviewMode == .SideBySide) viewWidth = (viewWidth - 8) * 0.5f;
+			if (s.PreviewMode != .Lit)
+			{
+				ImGui.BeginChild("imagecanvas", .(viewWidth, height), 1, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse);
+				DrawImageCanvas(s);
+				ImGui.EndChild();
+				ImGui.SameLine();
+			}
+			else mImageCursorOn = false;
+			if (s.PreviewMode != .Off)
+			{
+				ImGui.BeginChild("imagepreview", .(viewWidth, height), 1, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse);
+				DrawImagePreview(s);
+				ImGui.EndChild();
+				ImGui.SameLine();
+			}
 			ImGui.BeginChild("imagelayers", .(0, height), 1);
 			DrawImageLayers(s);
 			ImGui.EndChild();
@@ -254,6 +273,10 @@ extension EditorApp
 			if (ImGui.MenuItem("Snap to Anchors (vector)", null, s.snapToPoints)) s.snapToPoints = !s.snapToPoints;
 			if (ImGui.MenuItem("Add Vertical Guide")) s.AddGuide(true, s.document.width * 0.5f);
 			if (ImGui.MenuItem("Add Horizontal Guide")) s.AddGuide(false, s.document.height * 0.5f);
+			ImGui.Separator();
+			if (ImGui.MenuItem("No Lit Preview", null, s.PreviewMode == .Off)) s.SetPreviewMode(.Off);
+			if (ImGui.MenuItem("Side-by-side Lit Preview", null, s.PreviewMode == .SideBySide)) s.SetPreviewMode(.SideBySide);
+			if (ImGui.MenuItem("Lit Preview Only", null, s.PreviewMode == .Lit)) s.SetPreviewMode(.Lit);
 			ImGui.EndMenu();
 		}
 		ImGui.EndMenuBar();
@@ -294,6 +317,7 @@ extension EditorApp
 			if (ImGui.Selectable(label, s.tool == tool)) s.SelectTool(tool);
 		}
 		DrawImageVectorToolList(s);
+		DrawImageNormalToolList(s);
 		ImGui.SeparatorText("Options");
 		ImGui.PushID("opts");
 		switch (s.tool)
@@ -319,6 +343,7 @@ extension EditorApp
 			ImGui.TextWrapped("Drags the selection; with nothing selected it moves the whole layer.");
 		default:
 			if (s.tool.IsVector) DrawImageVectorOptions(s);
+			else if (s.tool.IsNormal) DrawImageNormalOptions(s);
 		}
 		ImGui.PopID();
 
@@ -452,7 +477,7 @@ extension EditorApp
 		DrawImageDragPreview(s, origin, size);
 		DrawImageVectorOverlay(s, origin, size, hovered, mouse);
 		// brush cursor
-		if (hovered && (s.tool == .Brush || s.tool == .Eraser))
+		if (hovered && s.tool.IsStroke)
 			ImGui.DrawCircle(mouse, s.brush.radius * s.zoom, .(1, 1, 1, 0.7f));
 		ImGui.PopClipRect();
 	}
@@ -503,8 +528,16 @@ extension EditorApp
 			if (s.tool == .Ellipse) DrawImageEllipse(pa, pb, color, s.shapeFilled, thickness);
 			else if (s.shapeFilled) ImGui.DrawRectFilled(pa, pb, color);
 			else ImGui.DrawRect(pa, pb, color, 0, thickness);
-		case .Brush, .Eraser:
-			let strokeColor = s.tool == .Eraser ? Color(1, 1, 1, 0.5f) : Color(color.r, color.g, color.b, color.a * s.brush.opacity);
+		case .Brush, .Eraser, .NormalBrush, .NormalEmboss, .NormalBlur:
+			var strokeColor = s.tool == .Brush ? Color(color.r, color.g, color.b, color.a * s.brush.opacity) : Color(1, 1, 1, 0.5f);
+			if (s.tool == .NormalBrush)
+			{
+				// the colour the stroke stores
+				uint8[4] stored = ?;
+				NormalMap.Encode(s.NormalDirection, s.ToolConvention, &stored[0]);
+				stored[3] = (uint8)(Math.Clamp(s.brush.opacity, 0, 1) * 255);
+				strokeColor = ToColor(stored);
+			}
 			let thickness = Math.Max(1, s.brush.radius * 2 * s.zoom);
 			for (int i = 1; i < s.strokePoints.Count; i++)
 			{
@@ -578,6 +611,7 @@ extension EditorApp
 		}
 
 		DrawImageVectorPanel(s);
+		DrawImageNormalPanels(s);
 
 		ImGui.SeparatorText("Guides");
 		if (ImGui.SmallButton("+ Vertical")) s.AddGuide(true, s.document.width * 0.5f);
@@ -655,6 +689,8 @@ extension EditorApp
 		if (ImGui.IsKeyPressed(ImGui.Key.U)) s.SelectTool(s.tool == .Rectangle ? .Ellipse : .Rectangle);
 		if (ImGui.IsKeyPressed(ImGui.Key.I)) s.SelectTool(.Picker);
 		if (ImGui.IsKeyPressed(ImGui.Key.X)) s.SwapColors();
+		for (int i < sImageNormalTools.Count)
+			if (ImGui.IsKeyPressed(i == 0 ? ImGui.Key.J : i == 1 ? ImGui.Key.K : ImGui.Key.H)) s.SelectTool(sImageNormalTools[i]);
 		if (ImGui.IsKeyPressed(ImGui.Key.LeftBracket, true)) s.brush.radius = Math.Max(0.5f, s.brush.radius / 1.25f);
 		if (ImGui.IsKeyPressed(ImGui.Key.RightBracket, true)) s.brush.radius = Math.Min(128, s.brush.radius * 1.25f);
 		if (ImGui.IsKeyPressed(ImGui.Key.Equal) || ImGui.IsKeyPressed(ImGui.Key.KeypadAdd)) s.ZoomStep(true, 800, 600);
@@ -785,6 +821,7 @@ extension EditorApp
 			case .SaveAs: prompt = "Save the image as (.timage):";
 			case .ImportLayer: prompt = "Picture to add as a layer (PNG, JPG, TGA, BMP):";
 			case .OpenPicture: prompt = "Picture to edit as a new image (the picture is kept):";
+			case .PreviewColor: prompt = "Colour picture for the lit preview (only read):";
 			default: prompt = "Image document to open (.timage):";
 			}
 			ImGui.Text(StringView(prompt));
@@ -799,6 +836,7 @@ extension EditorApp
 				case .SaveAs: if (!s.SaveAs(full, error)) Log.Error(error);
 				case .ImportLayer: ImportImageLayer(full);
 				case .OpenPicture: OpenImageFromPicture(full);
+				case .PreviewColor: if (!s.LoadPreviewAlbedo(full, error)) Log.Error(error);
 				case .OpenDocument: OpenImageDocument(full);
 				default:
 				}

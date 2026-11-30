@@ -2,7 +2,7 @@
 
 Scope: tangent-space normal maps as ordinary `.timage` raster layers. Import metadata, colour space and compression
 (D8b), 2D lights and sprite materials at runtime with samples and captures (D8c) and the editor window with lit
-preview (D8d) remain. The document format is unchanged.
+preview (D8d) have their own sections below. The document format is unchanged.
 
 ## Convention
 
@@ -56,7 +56,7 @@ through save, reopen, PNG export and reimport.
 - `FlipNormalGreen` turns a flat green 128 into 127 (flipping twice is exact).
 - Convention detection returns Unknown for flat, one-directional or ambiguous maps, and cannot tell a map generated
   with inverted height from a correct one.
-- No editor controls, lit preview or runtime use yet.
+- Editor controls, the lit preview and runtime use came in D8b–D8d.
 
 ## D8b: import metadata, colour space and compression (2026-11-30)
 
@@ -149,4 +149,52 @@ TallowLauncher --game --project <copy of 2d-lit-sprites> --headless --frames 120
 - No shadows, specular or 3D lights on sprites. A lit sprite with no `Light2D` is black.
 - Lit sprites with different normal maps, strengths or orientations do not share a batch.
 - DirectX maps are not converted. Captures were recorded and compared on Vulkan only; other backends compile.
-- No editor lit preview or light authoring beyond the inspector and gizmos (D8d).
+- Scene `Light2D` objects are authored with the inspector and gizmos; the image editor's preview lights (D8d) are
+  separate view settings.
+
+## D8d: image editor normal authoring and preview (2026-11-30)
+
+### Behaviour
+
+- Tools: Normal Brush (J; lean direction and tilt, tilt 0 flattens), Emboss (K; signed depth) and Normal Blur (H),
+  with the brush settings. One drag is one undo step. Raster layers only.
+- "Normal Map" panel: height source (selected layer, a layer or the visible picture), channel, strength, bevel and
+  profile, smoothing, invert, wrap and green for new maps; new normal layer, or generate into the selected layer
+  (replace or combine; not from the visible picture); blur, renormalize and flip green; inspection text; declare the
+  export as an OpenGL or DirectX normal map.
+- Painting, and combined or selected-area generation, use the green the document declares, else the one chosen for new
+  maps.
+- "Lit Preview" panel and View menu: off, side by side with the canvas, or lit only. Normals come from a chosen layer,
+  else the topmost visible raster layer that is a valid normal map (a declared normal map: the topmost visible raster
+  layer), else flat. Colour comes from the visible layers below it, a chosen layer or a picture file (only read); light
+  grey where that is empty.
+- Up to 16 directional and point lights, ambient and normal strength. Click a marker to pick a light; drag to place a
+  point light or aim a directional one. Preview settings are not saved and have no undo.
+- The preview is drawn on the CPU with `SpriteLighting.Shade` (as lit sprites), at most 384 pixels a side. It reads
+  green in the map's convention; "As sprites read it" reads OpenGL, as runtime sprites do.
+
+### Checks (Linux x64, Vulkan, RTX 3070)
+
+```
+BeefBuild -workspace="$PWD" -config=Debug -platform=Linux64 -verbosity=minimal          # PASS
+BeefBuild -workspace="$PWD/Player" -config=Debug -platform=Linux64 -verbosity=minimal   # PASS
+TallowLauncher --image2d-test                          # D8d normal-editor RESULT PASS, D6-D8a PASS; exit 0
+TallowLauncher --render2d-test                         # D4 gates and D8c sprite-light RESULT PASS
+TallowLauncher --sprite-light-test "$PWD/tests/fixtures/2d-lit-sprites"   # D8c sprite-render RESULT PASS
+TallowLauncher --normalmap-render-test out.png         # D8b normal-render RESULT PASS
+python3 docs/2d-suite/evidence/d8/metadata-gate.py     # D8b metadata RESULT PASS (.NET 11 SDK on PATH)
+TallowLauncher --game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --frames 9000
+                                                       # D1 RESULT PASS y=0.4800
+```
+
+- `ImageNormalEditorTest.bf` drives every panel command (one undo step each), the conventions, refusals, preview
+  handedness, colour sources, lights and save/reopen on `ImageEditorSession`.
+- `editor-normal.png`: `--image2d-test --image2d-normal-sample <copy>/Assets/Art/normal.timage`, then, on a scratch
+  copy of the D1 project:
+  `TallowLauncher --editor --project <copy> --image-editor <copy>/Assets/Art/normal.timage --image-editor-preview side --frames 240 --screenshot docs/2d-suite/evidence/d8/editor-normal.png`
+
+### Limits
+
+- The window's mouse and widget handling has no automated test; only the session commands and the screenshot do.
+- The preview has no specular, shadows or sprite flip/rotation, and is not a GPU render.
+- No normal-direction pick from the canvas.

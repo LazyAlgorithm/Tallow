@@ -403,6 +403,7 @@ class Application
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);
 			GetArg("--image2d-vector-sample", ImageVectorEditorTest.SamplePath);
+			GetArg("--image2d-normal-sample", ImageNormalEditorTest.SamplePath);
 			return ImageDocumentTest.Run();
 		}
 		if (HasArg("--normalmap-render-test"))

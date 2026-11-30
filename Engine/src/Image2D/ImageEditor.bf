@@ -9,7 +9,9 @@ enum ImageEditorTool : uint8
 {
 	case SelectRect, SelectEllipse, Move, Brush, Eraser, Fill, Line, Rectangle, Ellipse, Picker,
 		// vector layer tools (D7c)
-		SelectObject, EditPoints, Pen, ShapeRectangle, ShapeEllipse, ShapePolygon, ShapeLine, Count;
+		SelectObject, EditPoints, Pen, ShapeRectangle, ShapeEllipse, ShapePolygon, ShapeLine,
+		// normal-map tools (D8d, `ImageNormalEditor.bf`)
+		NormalBrush, NormalEmboss, NormalBlur, Count;
 
 	public StringView Name
 	{
@@ -34,13 +36,22 @@ enum ImageEditorTool : uint8
 			case .ShapeEllipse: return "Ellipse Shape";
 			case .ShapePolygon: return "Polygon / Star";
 			case .ShapeLine: return "Line Shape";
+			case .NormalBrush: return "Normal Brush";
+			case .NormalEmboss: return "Emboss";
+			case .NormalBlur: return "Normal Blur";
 			default: return "";
 			}
 		}
 	}
 
 	/// Tools that change pixels of the active layer (refused on a vector layer).
-	public bool Paints => this == .Brush || this == .Eraser || this == .Fill || this == .Line || this == .Rectangle || this == .Ellipse || this == .Move;
+	public bool Paints => this == .Brush || this == .Eraser || this == .Fill || this == .Line || this == .Rectangle || this == .Ellipse || this == .Move || this.IsNormal;
+
+	/// Tools that paint or reshape the normals of a raster layer (D8d).
+	public bool IsNormal => this == .NormalBrush || this == .NormalEmboss || this == .NormalBlur;
+
+	/// Tools whose drag collects a stroke of points.
+	public bool IsStroke => this == .Brush || this == .Eraser || this.IsNormal;
 
 	/// Tools that edit the drawing of a vector layer (D7c, `ImageVectorEditor.bf`).
 	public bool IsVector => this == .SelectObject || this == .EditPoints || this == .Pen || this.IsShape;
@@ -165,6 +176,7 @@ class ImageEditorSession
 	{
 		CancelDrag();
 		ResetVectorState();
+		ResetNormalState();
 		delete document;
 		document = next;
 		path.Set(nextPath);
@@ -555,7 +567,7 @@ class ImageEditorSession
 		let p = Snap(at);
 		dragEnd = p;
 		if (tool == .Picker) { Pick(p); return; }
-		if (tool == .Brush || tool == .Eraser)
+		if (tool.IsStroke)
 		{
 			let last = strokePoints.Back;
 			if ((last.x - p.x) * (last.x - p.x) + (last.y - p.y) * (last.y - p.y) >= 0.25f)
@@ -584,6 +596,12 @@ class ImageEditorSession
 			document.BrushStroke(layer, strokePoints, brush, color);
 		case .Eraser:
 			document.EraseStroke(layer, strokePoints, brush);
+		case .NormalBrush:
+			document.NormalBrushStroke(layer, strokePoints, brush, NormalDirection, ToolConvention);
+		case .NormalEmboss:
+			document.NormalEmbossStroke(layer, strokePoints, brush, embossDepth, ToolConvention);
+		case .NormalBlur:
+			document.NormalBlurStroke(layer, strokePoints, brush, normalBlurSigma, normalSettings.wrap);
 		case .Line:
 			document.DrawLine(layer, dragStart, dragEnd, lineWidth, color);
 		case .Rectangle, .Ellipse:

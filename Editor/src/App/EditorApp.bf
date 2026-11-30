@@ -264,6 +264,10 @@ class EditorApp : Application
 			let node = scope String();
 			if (GetArg("--image-editor-vector", node) && int.Parse(node) case .Ok(let index))
 				ImageSession.ShowVectorObject(index);
+			// `--image-editor-preview side|lit`: open the lit preview on the document's normal layer
+			let preview = scope String();
+			if (GetArg("--image-editor-preview", preview))
+				ImageSession.ShowNormalPreview(preview == "lit" ? .Lit : .SideBySide);
 		}
 		if (AssetArg("--behavior", full..Clear()) && File.Exists(full))
 		{

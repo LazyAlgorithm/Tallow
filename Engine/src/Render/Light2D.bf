@@ -110,7 +110,8 @@ static class SpriteLighting
 		public uint32 id;
 	}
 
-	static Vector3 Linear(Color c, float scale) =>
+	/// A light's linear colour times its intensity, from its stored colour.
+	public static Vector3 Linear(Color c, float scale) =>
 		.(Math.Pow(Math.Max(c.r, 0), 2.2f) * scale, Math.Pow(Math.Max(c.g, 0), 2.2f) * scale, Math.Pow(Math.Max(c.b, 0), 2.2f) * scale);
 
 	static bool Finite(Vector3 v) => v.x.IsFinite && v.y.IsFinite && v.z.IsFinite;
