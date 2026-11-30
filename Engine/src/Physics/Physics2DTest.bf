@@ -936,6 +936,7 @@ static class Physics2DTest
 		Check(PhysicsBackends.Find("Rapier2D", .Three) == null, "provider is planar only");
 		ProjectConfig.SetPhysics2DBackend("Rapier2D");
 		Check(PhysicsAuthoring2DTest.Run() == 0, "D3b authored planar ECS configuration");
+		Check(PhysicsAuthoringGizmos2DTest.Run() == 0, "D5 planar authoring gizmos");
 		Check(PhysicsBodyPreparation2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b authored body provider preparation");
 		Check(PhysicsBodyCreation2DTest.Run() == 0, "D3b transactional planar body creation and assignment");
 		Check(PhysicsBodyOwnership2DTest.Run() == 0, "D3b scene-owned planar body lifetime and recovery");

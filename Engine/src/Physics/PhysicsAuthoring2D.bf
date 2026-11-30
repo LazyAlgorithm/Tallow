@@ -64,6 +64,16 @@ struct Collider2D : ComponentHandle<Collider2DData>
 {
 	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
 	public PhysicsAuthoringError2D SimulationStatus => PhysicsAuthoring2D.ColliderStatus(GameObject, ValidationError);
+
+	/// The authored shape's outline, only while selected (as the 3D colliders').
+	static void DrawGizmos(GameObject gameObject, bool selected)
+	{
+		if (!selected)
+			return;
+		let collider = Tallow.GameObject.ComponentOn<Collider2D>(gameObject);
+		if (collider)
+			PhysicsAuthoring2D.DrawCollider(gameObject, collider.Data);
+	}
 }
 
 /// Local anchors in metres. Hinge limits/targets use degrees and degrees/second;
@@ -95,6 +105,16 @@ struct Joint2D : ComponentHandle<Joint2DData>
 	}
 	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
 	public PhysicsAuthoringError2D SimulationStatus => PhysicsAuthoring2D.JointStatus(GameObject, ValidationError);
+
+	/// The local anchor, its axis and the line to the other body's anchor, only while selected.
+	static void DrawGizmos(GameObject gameObject, bool selected)
+	{
+		if (!selected)
+			return;
+		let joint = Tallow.GameObject.ComponentOn<Joint2D>(gameObject);
+		if (joint)
+			PhysicsAuthoring2D.DrawJoint(gameObject, joint.Data);
+	}
 }
 
 /// Shared, side-effect-free configuration preflight. Invalid values are retained
@@ -211,5 +231,86 @@ static class PhysicsAuthoring2D
 		// Motors and limits are available only on hinges/sliders at this pin.
 		if ((data.limitEnabled || data.motorEnabled) && data.kind != .Hinge && data.kind != .Slider) return .InvalidControls;
 		return .None;
+	}
+
+	/// Draws the collider the provider will build: PhysicsColliderTransform2D prepares the
+	/// same world pose and scaled primitive as body creation, so rotation, scale, an offset
+	/// centre and a descendant collider all read correctly. Invalid authoring draws nothing.
+	public static void DrawCollider(GameObject gameObject, Collider2DData data)
+	{
+		if (Validate(data) != .None)
+			return;
+		PhysicsColliderGeometry2D geometry = .();
+		geometry.shape = data.shape; geometry.center = data.center;
+		geometry.halfExtents = data.halfExtents; geometry.radius = data.radius;
+		PhysicsBodyDesc2D shape = default; Vector2 center; float localAngle;
+		if (PhysicsColliderTransform2D.Prepare(gameObject.Transform, geometry, out shape, out center, out localAngle) != .None)
+			return;
+		let color = data.isTrigger ? Color(1, 0.75f, 0.2f, 1) : Color(0.5f, 1, 0.5f, 1);
+		let angle = shape.pose.angle;
+		let offset = PhysicsPoseMath.PlanarRotation(angle) * Vector3(center.x, center.y, 0);
+		// The Scene view's depth is the object's own plane, not the collider's planar XY origin.
+		let position = Vector3(shape.pose.position.x + offset.x, shape.pose.position.y + offset.y, gameObject.Transform.Position.z);
+		let rotation = PhysicsPoseMath.PlanarRotation(angle + localAngle);
+		switch (data.shape)
+		{
+		case .Box: Polygon(position, rotation, shape.halfExtents, color);
+		case .Circle: Gizmos.Lines.Circle(position, .Forward, shape.radius, color);
+		case .Capsule: Capsule(position, rotation, shape.halfExtents.y, shape.radius, color);
+		}
+	}
+
+	static void Polygon(Vector3 position, Quaternion rotation, Vector2 halfExtents, Color color)
+	{
+		let a = position + rotation * Vector3(-halfExtents.x, -halfExtents.y, 0);
+		let b = position + rotation * Vector3(halfExtents.x, -halfExtents.y, 0);
+		let c = position + rotation * Vector3(halfExtents.x, halfExtents.y, 0);
+		let d = position + rotation * Vector3(-halfExtents.x, halfExtents.y, 0);
+		Gizmos.Lines.Line(a, b, color); Gizmos.Lines.Line(b, c, color);
+		Gizmos.Lines.Line(c, d, color); Gizmos.Lines.Line(d, a, color);
+	}
+
+	/// A capsule's outline: its straight Y section takes halfExtents.y each way from the centre,
+	/// with a radius arc at each end (matching the provider's capsule-Y primitive).
+	static void Capsule(Vector3 position, Quaternion rotation, float halfStraight, float radius, Color color, int segments = 8)
+	{
+		let start = position + rotation * Vector3(radius, halfStraight, 0);
+		var previous = start;
+		for (int i = 1; i <= segments; i++)
+		{
+			let angle = Math.PI_f * (float)i / segments;
+			let point = position + rotation * Vector3(Math.Cos(angle) * radius, halfStraight + Math.Sin(angle) * radius, 0);
+			Gizmos.Lines.Line(previous, point, color);
+			previous = point;
+		}
+		let left = position + rotation * Vector3(-radius, -halfStraight, 0);
+		Gizmos.Lines.Line(previous, left, color);
+		previous = left;
+		for (int i = 1; i <= segments; i++)
+		{
+			let angle = Math.PI_f + Math.PI_f * (float)i / segments;
+			let point = position + rotation * Vector3(Math.Cos(angle) * radius, -halfStraight + Math.Sin(angle) * radius, 0);
+			Gizmos.Lines.Line(previous, point, color);
+			previous = point;
+		}
+		Gizmos.Lines.Line(previous, start, color);
+	}
+
+	/// The anchor, its local axis and the line to the connected body's anchor.
+	public static void DrawJoint(GameObject gameObject, Joint2DData data)
+	{
+		if (Validate(data) != .None)
+			return;
+		let transform = gameObject.Transform;
+		let point = transform.TransformPoint(Vector3(data.anchor.x, data.anchor.y, 0));
+		let color = Color(1, 0.7f, 0.2f, 1);
+		Gizmos.Lines.Sphere(point, 0.08f, color);
+		let axis = Vector3(data.axis.x, data.axis.y, 0);
+		if (axis.LengthSquared > 0)
+			Gizmos.Lines.Line(point, point + transform.Rotation * axis.Normalized * 0.4f, color);
+		let target = Tallow.GameObject.ComponentOn<Rigidbody2D>(data.connectedTo.Object(gameObject.Scene));
+		if (target)
+			Gizmos.Lines.Line(point, target.GameObject.Transform.TransformPoint(Vector3(data.connectedAnchor.x, data.connectedAnchor.y, 0)),
+				Color(1, 0.7f, 0.2f, 0.5f));
 	}
 }

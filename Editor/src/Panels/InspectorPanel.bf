@@ -1207,8 +1207,8 @@ extension EditorApp
 	static StringView ComponentCategory(StringView fullName, StringView name)
 	{
 		if (!fullName.StartsWith("Tallow.")) return "Scripts";
-		if (name == "Camera" || name == "Light" || name == "MeshRenderer" || name == "WorldText" || name == "Decal" || name == "LODGroup" || name == "ReflectionProbe" || name == "LightProbeVolume" || name == "FogVolume") return "Rendering";
-		if (name == "Rigidbody" || name == "SoftBody" || name == "Rope" || name.EndsWith("Collider") || name == "CharacterController" || name == "Ragdoll" || name == "Vehicle" || name == "Water" || name == "Floater") return "Physics";
+		if (name == "Camera" || name == "Light" || name == "MeshRenderer" || name == "WorldText" || name == "Decal" || name == "LODGroup" || name == "ReflectionProbe" || name == "LightProbeVolume" || name == "FogVolume" || name == "SpriteRenderer") return "Rendering";
+		if (name == "Rigidbody" || name == "Rigidbody2D" || name == "SoftBody" || name == "Rope" || name.EndsWith("Collider") || name == "Collider2D" || name == "Joint2D" || name == "CharacterController" || name == "Ragdoll" || name == "Vehicle" || name == "Water" || name == "Floater") return "Physics";
 		if (name == "SkinnedMeshRenderer" || name == "Animator" || name == "SequencePlayer") return "Animation";
 		if (name == "UIDocument") return "UI";
 		if (name.StartsWith("Audio") || name == "DialogueRunner") return "Audio";
@@ -1227,8 +1227,8 @@ extension EditorApp
 		if (typeName == "WorldText") return Icons.Text;
 		if (typeName == "SkinnedMeshRenderer" || typeName == "Animator") return Icons.Character;
 		if (typeName == "UIDocument") return Icons.Script;
-		if (typeName == "Rigidbody" || typeName == "SoftBody" || typeName == "Rope") return Icons.Body;
-		if (typeName.EndsWith("Collider")) return Icons.Collider;
+		if (typeName == "Rigidbody" || typeName == "Rigidbody2D" || typeName == "SoftBody" || typeName == "Rope") return Icons.Body;
+		if (typeName.EndsWith("Collider") || typeName == "Collider2D") return Icons.Collider;
 		if (typeName == "VoxelTerrain") return Icons.Terrain;
 		if (typeName == "VoxelObject") return Icons.Voxel;
 		if (typeName == "ParticleSystem") return Icons.Particles;
