@@ -6,7 +6,8 @@ namespace Tallow;
 enum PhysicsPoseCoordinatorError
 {
 	None, NotPlaying, DeferredWorld, InvalidPolicy, OwnerUnavailable, InvalidPose,
-	InvalidAngle, InvalidParent, ReadbackFailed, CommitFailed, FollowerFailed, MotionFailed
+	InvalidAngle, InvalidParent, ReadbackFailed, CommitFailed, FollowerFailed, MotionFailed,
+	FollowerContactFailed
 }
 
 /// Shared-pose coordinator for scenes that run both physics dimensions.
@@ -45,6 +46,15 @@ class PhysicsPoseCoordinator
 		public PhysicsMotion motion3D = .Dynamic;
 		public bool hasFollowerAngle2;
 		public float followerAngle2;
+		// A 3D follower's contact endpoints captured before this tick moves it, so
+		// the peers it leaves or enters can be woken after the final refresh.
+		public List<PhysicsBodyContact> beforeContacts = new .() ~ delete _;
+		public bool hasBefore3D;
+		public bool moved3D;
+		// The last pose the coordinator gave this 3D follower, so an unchanged
+		// follower is not touched again (which would wake what it supports).
+		public PhysicsPose followerPose3D;
+		public bool hasFollowerPose3D;
 	}
 
 	Scene mScene;
@@ -245,7 +255,11 @@ class PhysicsPoseCoordinator
 				bool follow = entry.source != .Physics3D;
 				if (follow)
 				{
-					if (!entry.follower3D) entry.motion3D = CurrentMotion(entry.body3D);
+					if (!entry.follower3D)
+					{
+						entry.motion3D = CurrentMotion(entry.body3D);
+						entry.hasFollowerPose3D = false;
+					}
 					if (mScene.Physics.[Friend]SetStepMotion(entry.body3DId, .Kinematic) != .None)
 					{
 						if (LastError == .None) LastError = .MotionFailed;
@@ -290,6 +304,20 @@ class PhysicsPoseCoordinator
 					}
 				}
 			}
+		}
+		// Capture each 3D follower's endpoint set before the commit can move it;
+		// after the final refresh the union wakes any sleeping peers it left or
+		// entered. A provider that cannot probe leaves the follower unwoken rather
+		// than transferring authority, and the failure is reported below.
+		for (let entry in mActive)
+		{
+			entry.moved3D = false;
+			entry.hasBefore3D = false;
+			entry.beforeContacts.Clear();
+			if (entry.frozen || !entry.live3D || entry.source == .Physics3D) continue;
+			if (mScene.Physics.[Friend]ProbeStepContacts(entry.body3DId, entry.beforeContacts) >= 0)
+				entry.hasBefore3D = true;
+			else if (LastError == .None) LastError = .FollowerContactFailed;
 		}
 		if (LastError != .None) error = LastError;
 		return true;
@@ -349,8 +377,23 @@ class PhysicsPoseCoordinator
 			if (entry.frozen || !entry.hasMerged) continue;
 			if (solved3D && entry.live3D && entry.source != .Physics3D)
 			{
-				if (!mScene.Physics.[Friend]SetStepFollowerPose(entry.body3DId, entry.merged.position, entry.merged.rotation))
-					error = .FollowerFailed;
+				// Only a follower at a different pose is moved again; an unchanged
+				// kinematic body must keep its contacts (and sleeping supported
+				// bodies) untouched. The tracked pose also repositions a follower on
+				// an ownership transition even when its Transform did not change.
+				entry.moved3D = false;
+				bool needsMove = !entry.hasFollowerPose3D || !SamePose(entry.followerPose3D, entry.merged);
+				if (needsMove)
+				{
+					if (!mScene.Physics.[Friend]SetStepFollowerPose(entry.body3DId, entry.merged.position, entry.merged.rotation))
+						error = .FollowerFailed;
+					else
+					{
+						entry.followerPose3D = entry.merged;
+						entry.hasFollowerPose3D = true;
+						entry.moved3D = true;
+					}
+				}
 			}
 			if (stepped2D && entry.live2D && entry.source != .Physics2D)
 			{
@@ -366,6 +409,31 @@ class PhysicsPoseCoordinator
 					.() { position = .(planar.input.position.x, planar.input.position.y), angle = planar.angle });
 			}
 		}
+		return error;
+	}
+
+	/// After the solved-phase follower refresh and before the step completes,
+	/// wake the sleeping peers a moved 3D follower left or entered and invalidate
+	/// its cached contacts for the next integration. Never integrates twice.
+	/// A failure leaves authority with the committed pose and is reported for the
+	/// next tick's ordinary solves.
+	public PhysicsPoseCoordinatorError RefreshFollowerContacts()
+	{
+		var error = PhysicsPoseCoordinatorError.None;
+		for (let entry in mActive)
+		{
+			if (entry.frozen || !entry.live3D || entry.source == .Physics3D || !entry.moved3D) continue;
+			if (entry.hasBefore3D)
+			{
+				let after = scope List<PhysicsBodyContact>();
+				if (mScene.Physics.[Friend]ProbeStepContacts(entry.body3DId, after) < 0 ||
+					mScene.Physics.[Friend]WakeStepContactPeers(entry.beforeContacts, after) < 0)
+					error = .FollowerContactFailed;
+			}
+			if (!mScene.Physics.[Friend]InvalidateStepContacts(entry.body3DId))
+				error = .FollowerContactFailed;
+		}
+		if (error != .None && LastError == .None) LastError = error;
 		return error;
 	}
 

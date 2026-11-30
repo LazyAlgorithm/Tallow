@@ -1248,6 +1248,42 @@ class PhysicsWorld
 		return true;
 	}
 
+	/// Coordinator follower refresh: reads one live body's current contact endpoints
+	/// without stepping, activating or mutating. Returns the endpoint count, or -1
+	/// when the body is unknown/external/out of world or its provider cannot probe.
+	int32 ProbeStepContacts(uint32 bodyId, List<PhysicsBodyContact> into)
+	{
+		into.Clear();
+		if (mBackend == null) return -1;
+		if (!mByBody.TryGetValue(bodyId, let entry)) return -1;
+		if (entry.external || entry.outOfWorld) return -1;
+		EnsureQueryPrepared();
+		let count = mBackend.ProbeBodyContacts(bodyId, .());
+		if (count <= 0) return count < 0 ? -1 : 0;
+		into.Resize(count);
+		if (mBackend.ProbeBodyContacts(bodyId, .(into.Ptr, into.Count)) != count)
+		{
+			into.Clear();
+			return -1;
+		}
+		return count;
+	}
+
+	/// Conservative activation for a follower that moved after the solve: the union
+	/// of its pre- and post-movement nonsensor peers wakes sleeping dynamics. Returns
+	/// the count awakened, or -1 for an unsupported provider or a stale endpoint.
+	/// Does not integrate, invalidate caches or dispatch contacts.
+	int32 WakeStepContactPeers(List<PhysicsBodyContact> before, List<PhysicsBodyContact> after)
+	{
+		if (mBackend == null) return -1;
+		return mBackend.WakeContactPeers(.(before.Ptr, before.Count), .(after.Ptr, after.Count));
+	}
+
+	/// Invalidates the cached solver contacts of a post-solve follower, so the next
+	/// integration sees its refresh. Sleepers stay asleep; callers choose activation
+	/// separately. False means unsupported or an untracked/stale body.
+	bool InvalidateStepContacts(uint32 bodyId) => mBackend != null && mBackend.InvalidateBodyContacts(bodyId);
+
 	/// After the coordinator's one shared Transform commit and backend follower refresh, acknowledge exactly
 	/// that published version before CompleteStep(false). Does not publish, move a body or consume late edits.
 	/// A late edit must remain unacknowledged for next prepare. Caller owns pose/refresh success validation;

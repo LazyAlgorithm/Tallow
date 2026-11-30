@@ -209,6 +209,41 @@ static class PhysicsPoseCoordinatorTest
 		Console.WriteLine(sFailed == before ? "D3b pose-coordinator persistence RESULT PASS" : "D3b pose-coordinator persistence RESULT FAIL");
 	}
 
+	// A 3D follower moved by the shared commit wakes the sleeping body it
+	// supported and invalidates its cached contacts, without a second integration.
+	static void FollowerContactRefresh()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		// Planar-owned platform: its 3D box is a kinematic follower of the planar pose.
+		let platform = MixedActor(scene, .Zero, .Physics2D);
+		// A separate 3D dynamic sphere rests on the platform and falls asleep.
+		let ball = scene.CreateGameObject("supported ball");
+		ball.Transform.Position = .(0,1.2f,0);
+		let ballBody = ball.AddComponent<Rigidbody>();
+		ballBody.useGravity = true;
+		ball.AddComponent<SphereCollider>();
+		scene.StartPlay();
+		if (scene.Physics2D == null) { Check(false,"follower contact provider"); return; }
+		scene.Physics2D.SetGravity(.Zero);
+		scene.Physics.Gravity = .(0,-9.81f,0);
+		for (int i < 300) scene.FixedUpdate();
+		let platform2 = PlanarId(scene, platform);
+		let ball3 = ball.GetComponent<Rigidbody>().BodyId;
+		Check(scene.Physics.IsSleeping(ball3), "supported ball reaches real sleep");
+		let rest = scene.Physics.GetState(ball3).position;
+		// The planar owner starts moving only after the 3D solve, so the sleeper
+		// is woken by the coordinator's follower contact refresh, not by the solve.
+		Check(scene.Physics2D.SetVelocity(platform2, .() { linear = .(20,0) }), "planar owner accepts velocity");
+		scene.FixedUpdate();
+		Check(!scene.Physics.IsSleeping(ball3), "moving follower wakes the supported sleeper");
+		Check(scene.PoseCoordinator.LastError == .None, "follower contact refresh reports no failure");
+		for (int i < 30) scene.FixedUpdate();
+		Check(scene.Physics.GetState(ball3).position.y < rest.y - 0.25f,
+			"woken body leaves the departed support");
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator follower contacts RESULT PASS" : "D3b pose-coordinator follower contacts RESULT FAIL");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -216,6 +251,7 @@ static class PhysicsPoseCoordinatorTest
 		TeleportsAndParenting();
 		SpatialAndTransformOwnership();
 		Persistence();
+		FollowerContactRefresh();
 		Console.WriteLine(sFailed == 0 ? "D3b pose-coordinator RESULT PASS" : scope $"D3b pose-coordinator RESULT FAIL ({sFailed})");
 		return sFailed;
 	}

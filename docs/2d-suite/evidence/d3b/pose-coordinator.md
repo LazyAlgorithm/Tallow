@@ -36,9 +36,14 @@ authored planar body or an explicit policy; a scene with none keeps the legacy
 5. Read back the owner without flushing, merge the selected channels through
    `PhysicsPoseMath.Merge` (planar XY/angle plus captured world Z, residual tilt
    and scale, or the 3D world pose), and publish one shared Transform commit.
-6. Refresh 3D followers in the solved phase (`SetStepFollowerPose`) and planar
-   followers after their solve; capture `Contacts2D` after the final
-   `PrepareQueries`/`RefreshContacts`, then prune `Bodies2D`.
+6. Refresh 3D followers in the solved phase (`SetStepFollowerPose`, only when
+   their tracked pose actually changes) and planar followers after their solve.
+   Each moved 3D follower contributes its pre-movement and post-refresh endpoint
+   snapshots to `WakeStepContactPeers` (the conservative union wakes sleeping
+   peers it left or entered), then its cached solver contacts are invalidated
+   through `InvalidateStepContacts` before the step completes. `Contacts2D` is
+   captured after the final `PrepareQueries`/`RefreshContacts`, then `Bodies2D`
+   prunes.
 7. Acknowledge exactly the committed Transform version through
    `AcknowledgeStepTransform`; other 3D bodies publish through the new
    `CompleteStepExcept`. A failed commit stays unacknowledged for the next
@@ -57,11 +62,13 @@ become next-tick external edits.
   capture/merge keeps Z, residual tilt and scale for poses that reach it (the
   [pose math](pose-math.md) gate covers that math). Reconciling authored
   off-plane collision frames is not part of this checkpoint.
-- Listener/material/recontact/waking authority for followers, follower point
+- 3D follower recontact/waking and cache invalidation are installed for the Jolt
+  host. Planar sleeper wake, listener/material policy, follower point/force
   action rejection (typed non-authoritative errors) and authored-joint
   pose/settings authority remain pending. Joints whose endpoint becomes a
   follower keep their provider limits but are not given a separate unsupported
-  diagnostic.
+  diagnostic. A provider that cannot probe endpoints leaves its followers
+  unwoken and reports `FollowerContactFailed` instead of transferring authority.
 - Only the Jolt 3D world and the Rapier2D provider were exercised together.
   Rapier3D mixed-owner runtime conformance is not available on this host; the
   facade code is provider-neutral. Managed APIs, bindings, replay/networking,
@@ -77,16 +84,20 @@ tracking, Transform teleports reaching both worlds, preserve-world parenting, a
 moving parent without a double-applied delta, reverse 3D ownership with a
 kinematic planar follower, Transform ownership with no solver writer,
 explicit-unavailable-owner freeze, Auto planar-only Transform writes, and
-scene-format persistence/invalid-token handling. Host conformance is 75
-`RESULT PASS`, 0 `FAIL`; the runner exits 133 from the pre-existing Debug
-static-teardown trap after all PASS output. The unchanged 3D fixture still
-reports `D1 RESULT PASS y=0.4800`.
+scene-format persistence/invalid-token handling. The new
+`D3b pose-coordinator follower contacts` gate drops a sleeping 3D sphere onto a
+planar-owned platform until it sleeps, moves the planar owner (whose 3D body is
+a follower refreshed only after the solve), and checks the coordinator wakes the
+sleeper, reports no `FollowerContactFailed`, and lets the body leave the
+departed support. Host conformance is 76 `RESULT PASS`, 0 `FAIL`; the runner
+exits 133 from the pre-existing Debug static-teardown trap after all PASS
+output. The unchanged 3D fixture still reports `D1 RESULT PASS y=0.4800`.
 
 | Command from the worktree root | Result/evidence |
 |---|---|
-| `./build.sh --config Debug --jobs 8 --skip-shaders` | PASS; 739 bindings, unchanged ABI `4600cc108391b7e5`, no tracked generated API diff |
-| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 75 `RESULT PASS`, 0 `FAIL`, including the new coordinator gate; pre-existing Debug teardown exit 133 |
-| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters |
+| `./build.sh --config Debug --jobs 8 --skip-shaders` | PASS ([raw](pose-coordinator/follower-contacts-engine-build.txt)); 739 bindings, unchanged ABI `4600cc108391b7e5`, no tracked generated API diff |
+| Launcher `--game --project "$PWD/tests/fixtures/2d-suite-baseline" --headless --physics2d-test` | 76 `RESULT PASS`, 0 `FAIL`, including the new follower-contacts gate ([raw](pose-coordinator/follower-contacts-scene-test.txt)); pre-existing Debug teardown exit 133 |
+| Same Launcher/project `--headless --frames 9000` | D1 baseline PASS, unchanged y=0.4800 and lifecycle counters ([raw](pose-coordinator/follower-contacts-baseline-headless.txt)) |
 
 ## Exact remaining work
 
@@ -94,11 +105,11 @@ Continue D3b4 from this checkpoint without repeating the installed owner
 resolution, persistence, follower motion, single commit, acknowledgement,
 teleport/parenting or contact-refresh work.
 
-1. Follower listener/material/recontact/waking policy and provider validation
-   (Jolt `InvalidateBodyContacts`/`WakeContactPeers` compose), typed
+1. Follower listener/material policy, planar sleeper wake, typed
    non-authoritative errors for follower forces/velocity/point actions, and
    authored-joint pose/settings authority with unsupported-constraint
-   diagnostics for follower endpoints.
+   diagnostics for follower endpoints. The 3D endpoint wake/invalidate compose
+   and its provider-failure diagnostic are installed.
 2. Off-plane authored collision frames or an explicitly documented refusal
    policy, owner-transition history/rollback reset, provider failure recovery,
    a revision-2 advertisement/migration for owner-bearing documents (revision 1
@@ -108,5 +119,5 @@ teleport/parenting or contact-refresh work.
    replay/networking, packed standalone and the full supported matrix (D13a).
    D3c callback dispatch stays separate.
 
-D3b remains unchecked; managed APIs, listener/material/waking/action authority
-and full mixed-provider conformance are not installed.
+D3b remains unchecked; managed APIs, planar sleeper wake, listener/material and
+follower action authority and full mixed-provider conformance are not installed.

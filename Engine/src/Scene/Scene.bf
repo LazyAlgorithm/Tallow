@@ -1949,6 +1949,11 @@ class Scene
 							let poseError = PoseCoordinator.CommitAndRefresh(solved3D, stepped2D);
 							if (poseError != .None) Log.Error(scope $"Shared physics pose commit failed ({poseError}); authority not transferred.");
 							PoseCoordinator.Acknowledge();
+							// Follower snapshots are read and their caches invalidated
+							// while the solved step still owns the bodies.
+							let followerContactError = solved3D ? PoseCoordinator.RefreshFollowerContacts() : PhysicsPoseCoordinatorError.None;
+							if (followerContactError != .None)
+								Log.Error(scope $"Shared physics follower contact refresh failed ({followerContactError}); peers unawakened, caches recomputed next step.");
 							if (prepared3D) Physics.[Friend]CompleteStepExcept(true, PoseCoordinator.Coordinated3DBodies);
 						}
 						else if (prepared3D)
