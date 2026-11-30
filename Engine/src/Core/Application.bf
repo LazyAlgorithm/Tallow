@@ -410,6 +410,8 @@ class Application
 			return SpriteAtlasTest.Run();
 		if (HasArg("--sprite-reference-test"))
 			return SpriteReferenceTest.Run();
+		if (HasArg("--tileset-test"))
+			return TileSetTest.Run();
 		if (HasArg("--image2d-test"))
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);

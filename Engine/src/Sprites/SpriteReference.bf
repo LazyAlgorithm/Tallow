@@ -83,11 +83,13 @@ static class SpriteAssets
 		for (let entry in sAtlases) { delete entry.key; delete entry.value; }
 		sAtlases.Clear();
 		ClearAndDeleteItems!(sWarned);
+		TileAssets.Invalidate();
 		for (let name in pages)
 			Assets.RemoveTexture(name);
 	}
 
-	static void Warn(StringView message)
+	/// Logs a sprite or tile asset warning once until the cache is dropped.
+	public static void Warn(StringView message)
 	{
 		if (sWarned.ContainsAlt(message))
 			return;
@@ -121,7 +123,16 @@ static class SpriteAssets
 		message?.Clear();
 		if (data.sheet.IsEmpty)
 			return .Ok;
-		let path = StringView(data.sheet);
+		return ResolveRegion(data.sheet, data.regionId > 0 ? (uint32)data.regionId : 0, data.regionName, out source, message);
+	}
+
+	/// The same resolution for any saved region reference: the sheet (relative to the project), the region ID (0: look
+	/// up by name) and the name it had.
+	public static SpriteRefStatus ResolveRegion(StringView path, uint32 regionId, StringView regionName, out SpriteSource source,
+		String message = null)
+	{
+		source = default;
+		message?.Clear();
 		let cached = FindSheet(path);
 		let text = scope String();
 		let sheet = cached.sheet;
@@ -130,12 +141,12 @@ static class SpriteAssets
 			text.Set(cached.problem);
 		else
 		{
-			uint32 id = data.regionId > 0 ? (uint32)data.regionId : 0;
+			var id = regionId;
 			if (id == 0)
-				if (let named = sheet.FindName(data.regionName))
+				if (let named = sheet.FindName(regionName))
 					id = named.id;
 			let resolution = scope SpriteResolution();
-			sheet.Resolve(id, data.regionName, resolution);
+			sheet.Resolve(id, regionName, resolution);
 			status = resolution.status;
 			text.Set(resolution.message);
 			let region = resolution.region;
