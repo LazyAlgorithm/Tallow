@@ -683,6 +683,41 @@ extern "C" int32_t tn_physics2d_pair_events(void* ptr, TnPairEvent2D* out, int32
     if (capacity) std::copy_n(w->events.begin(),std::min(count,capacity),out);
     return count;
 }
+extern "C" int32_t tn_physics2d_body_contacts(void* ptr, uint32_t id, TnContactPeer2D* out, int32_t capacity) {
+    auto w = static_cast<World*>(ptr); auto body = find(w,id);
+    if (!w || !body || capacity < 0 || (capacity && !out)) return -1;
+    std::vector<uint32_t> peers;
+    for (auto collider : body->colliders) {
+        auto count = r2Collider_ContactPairs(collider,nullptr,0);
+        if (r2LastStatus() != R2_OK) return -1;
+        std::vector<R2ContactPair> pairs(count);
+        r2Collider_ContactPairs(collider,pairs.data(),pairs.size());
+        if (r2LastStatus() != R2_OK) return -1;
+        for (const auto& pair : pairs) {
+            if (!pair.has_any_active_contact) continue;
+            // The queried collider is always one side; the peer is the other.
+            const auto other = colliderKey(pair.collider1) == colliderKey(collider) ? pair.collider2 : pair.collider1;
+            const auto ref = findCollider(w,other);
+            if (!ref || ref->body == 0 || ref->body == id) continue;
+            // A sensor does not support or push anything, so it never wakes a sleeper.
+            if (r2Collider_IsSensor(other) != 0) continue;
+            peers.push_back(ref->body);
+        }
+    }
+    std::sort(peers.begin(),peers.end());
+    peers.erase(std::unique(peers.begin(),peers.end()),peers.end());
+    if (peers.size() > INT32_MAX) return -1;
+    const auto total = static_cast<int32_t>(peers.size());
+    const auto written = std::min<int32_t>(total,capacity);
+    for (int32_t i=0; i<written; ++i) out[i] = {peers[i]};
+    return total;
+}
+extern "C" int32_t tn_physics2d_wake(void* ptr, uint32_t id) {
+    auto body = find(static_cast<World*>(ptr),id);
+    if (!body) return 0;
+    // Only dynamics sleep; waking a static/kinematic handle is already satisfied.
+    return body->motion != 2 || r2RigidBody_WakeUp(body->body,1) == R2_OK;
+}
 static uint32_t createJoint(void* ptr, uint32_t a, uint32_t b, int32_t kind,
     float ax, float ay, float bx, float by, float length, float stiffness, float damping, int32_t collide,
     float frameA, float frameB) {
@@ -803,6 +838,8 @@ extern "C" int32_t tn_physics2d_query_shape(void*,const TnPose2D*,int32_t,float,
 extern "C" int32_t tn_physics2d_debug_lines(void*,uint32_t,TnDebugLine2D*,int32_t) { return -1; }
 extern "C" int32_t tn_physics2d_contacts(void*,TnContact2D*,int32_t) { return -1; }
 extern "C" int32_t tn_physics2d_pair_events(void*,TnPairEvent2D*,int32_t) { return -1; }
+extern "C" int32_t tn_physics2d_body_contacts(void*,uint32_t,TnContactPeer2D*,int32_t) { return -1; }
+extern "C" int32_t tn_physics2d_wake(void*,uint32_t) { return 0; }
 extern "C" uint32_t tn_physics2d_joint(void*,uint32_t,uint32_t,int32_t,float,float,float,float,float,float,float,int32_t) { return 0; }
 extern "C" uint32_t tn_physics2d_slider(void*,uint32_t,uint32_t,float,float,float,float,float,float,float,float,int32_t) { return 0; }
 extern "C" uint32_t tn_physics2d_fixed(void*,uint32_t,uint32_t,const TnPose2D*,const TnPose2D*,int32_t) { return 0; }

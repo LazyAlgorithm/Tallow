@@ -33,13 +33,16 @@ int main() {
     assert(!tn_physics2d_push(nullptr,1,0,1,1)); assert(!tn_physics2d_sleep(nullptr,1,1));
     assert(!tn_physics2d_push_at_point(nullptr,1,0,1,2,3,4));
     assert(!tn_physics2d_target(nullptr,1,&p));
-    TnQueryHit2D hit{1,2,3,4,5,6};
+    TnQueryHit2D hit{1,2,3,4,5,6,7};
     assert(!tn_physics2d_ray_hit(nullptr,0,0,0,-1,10,UINT32_MAX,0,1,&hit) && hit.body == 0);
     hit.body = 123;
     assert(tn_physics2d_ray_all(nullptr,0,0,0,-1,10,UINT32_MAX,0,1,&hit,1) == -1 && hit.body == 123);
     assert(tn_physics2d_query_shape(nullptr,&p,0,1,1,1,0,0,0,UINT32_MAX,0,1,&hit,1) == -1);
     assert(tn_physics2d_contacts(nullptr,nullptr,0) == -1);
     assert(tn_physics2d_pair_events(nullptr,nullptr,0) == -1);
+    TnContactPeer2D peer{123};
+    assert(tn_physics2d_body_contacts(nullptr,1,&peer,1) == -1 && peer.body == 123);
+    assert(!tn_physics2d_wake(nullptr,1));
     assert(tn_physics2d_debug_lines(nullptr,1,nullptr,0) == -1);
     assert(!tn_physics2d_joint(nullptr,1,2,0,0,0,0,0,1,1,1,0));
     assert(!tn_physics2d_slider(nullptr,1,2,0,0,0,0,0,1,0,1,0));

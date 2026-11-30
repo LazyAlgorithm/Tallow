@@ -244,6 +244,53 @@ static class PhysicsPoseCoordinatorTest
 		Console.WriteLine(sFailed == before ? "D3b pose-coordinator follower contacts RESULT PASS" : "D3b pose-coordinator follower contacts RESULT FAIL");
 	}
 
+	// A planar follower moved after the 2D solve wakes the sleeping planar body it
+	// supported, without a second integration, while an unchanged follower leaves
+	// the sleeper alone.
+	static void PlanarFollowerContactWake()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		// 3D-owned platform: its planar body is a kinematic follower moved only after
+		// the planar solve, exactly as the 3D-owned counterpart above.
+		let platform = MixedActor(scene, .Zero, .Physics3D);
+		// A planar-only dynamic body rests on the platform and falls asleep.
+		let ball = scene.CreateGameObject("planar supported ball");
+		ball.Transform.Position = .(0,1.2f,0);
+		let ballBody = ball.AddComponent<Rigidbody2D>();
+		ballBody.bodyType = .Dynamic;
+		ball.AddComponent<Collider2D>();
+		scene.StartPlay();
+		if (scene.Physics2D == null) { Check(false,"planar follower contact provider"); return; }
+		scene.Physics2D.SetGravity(.(0,-9.81f));
+		scene.Physics.Gravity = .Zero;
+		for (int i < 300) scene.FixedUpdate();
+		let platform2 = PlanarId(scene, platform);
+		let ball2 = PlanarId(scene, ball);
+		let platform3 = platform.GetComponent<Rigidbody>().BodyId;
+		Check(platform2 != 0 && ball2 != 0, "both planar bodies exist");
+		Check(scene.Physics2D.SleepOperation(ball2, 2), "planar supported ball reaches real sleep");
+		PhysicsPose2D rest = default;
+		Check(scene.Physics2D.GetPose(ball2, out rest), "planar sleeper pose readable");
+		// An unchanged follower is not repositioned, so it does not disturb the sleeper.
+		scene.FixedUpdate();
+		Check(scene.Physics2D.SleepOperation(ball2, 2), "unchanged planar follower leaves the sleeper asleep");
+		// The 3D owner moves after the planar solve; the planar follower catches up
+		// in the commit, so only the follower contact refresh can wake the sleeper.
+		scene.Physics.SetLinearVelocity(platform3, .(20,0,0));
+		scene.FixedUpdate();
+		PhysicsPose2D follower = default;
+		Check(scene.PoseCoordinator.LastError == .None, "planar follower contact refresh reports no failure");
+		Check(scene.Physics2D.GetPose(platform2, out follower) && follower.position.x > 0.05f,
+			"planar follower moved after the solve");
+		Check(!scene.Physics2D.SleepOperation(ball2, 2), "moving planar follower wakes the supported sleeper");
+		for (int i < 30) scene.FixedUpdate();
+		PhysicsPose2D dropped = default;
+		Check(scene.Physics2D.GetPose(ball2, out dropped) && dropped.position.y < rest.position.y - 0.25f,
+			"woken planar body leaves the departed support");
+		Console.WriteLine(sFailed == before ? "D3b pose-coordinator planar follower contacts RESULT PASS" : "D3b pose-coordinator planar follower contacts RESULT FAIL");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -252,6 +299,7 @@ static class PhysicsPoseCoordinatorTest
 		SpatialAndTransformOwnership();
 		Persistence();
 		FollowerContactRefresh();
+		PlanarFollowerContactWake();
 		Console.WriteLine(sFailed == 0 ? "D3b pose-coordinator RESULT PASS" : scope $"D3b pose-coordinator RESULT FAIL ({sFailed})");
 		return sFailed;
 	}

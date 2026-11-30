@@ -78,6 +78,13 @@ struct PhysicsColliderSettings2D
 	public uint32 membership = 1, mask = uint32.MaxValue;
 }
 
+/// One nonsensor contact peer of a body in the current narrow phase.
+[CRepr]
+struct PhysicsContactPeer2D
+{
+	public uint32 body;
+}
+
 /// Ordered transitions for the last solve plus its follower refreshes. No Stay
 /// synthesis or gameplay dispatch here. A swept pair can start and stop in one
 /// tick without appearing in Contacts. IDs remain meaningful after removal.
@@ -282,6 +289,17 @@ abstract class PhysicsWorld2D
 	public abstract bool RefreshContacts();
 	/// Current overlap/contact state, consumed after fixed steps; no gameplay dispatch.
 	public abstract bool PairTouching(uint32 a, uint32 b, bool sensor);
+	/// Active nonsensor contact peers of one body in the current narrow phase, in
+	/// ascending body-id order and deduplicated across its colliders. Returns the
+	/// total count, possibly greater than the span's capacity; -1 for an invalid/
+	/// stale/foreign body or provider failure. Reads the last detection only:
+	/// callers that moved bodies refresh detection first. No integration, waking
+	/// or event consumption, so this is safe inside the post-solve follower phase.
+	public abstract int32 ProbeBodyContacts(uint32 body, Span<PhysicsContactPeer2D> peers);
+	/// Wakes a live body without moving it. True for a dynamic body now awake or a
+	/// static/kinematic handle; false for an invalid/stale/foreign handle or
+	/// provider failure. Does not detect or integrate.
+	public abstract bool WakeBody(uint32 body);
 	/// Closest nonsensor hit. Direction must be normalized; zero means no hit.
 	public abstract uint32 Raycast(Vector2 origin, Vector2 direction, float distance, out float hitDistance);
 }

@@ -81,6 +81,8 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_debug_lines(void* world, uint32 mode, PhysicsDebugLine2D* lines, int32 capacity);
 	[CLink] public static extern int32 tn_physics2d_contacts(void* world, PhysicsContact2D* contacts, int32 capacity);
 	[CLink] public static extern int32 tn_physics2d_pair_events(void* world, PhysicsPairEvent2D* events, int32 capacity);
+	[CLink] public static extern int32 tn_physics2d_body_contacts(void* world, uint32 body, PhysicsContactPeer2D* peers, int32 capacity);
+	[CLink] public static extern int32 tn_physics2d_wake(void* world, uint32 body);
 	[CLink] public static extern uint32 tn_physics2d_joint(void* world, uint32 a, uint32 b, int32 kind,
 		float ax, float ay, float bx, float by, float length, float stiffness, float damping, int32 collide);
 	[CLink] public static extern uint32 tn_physics2d_slider(void* world, uint32 a, uint32 b,
@@ -202,6 +204,9 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 	public override bool PrepareQueries() => Rapier2DNative.tn_physics2d_refresh(mWorld, 0) == 1;
 	public override bool RefreshContacts() => Rapier2DNative.tn_physics2d_refresh(mWorld, 1) == 1;
 	public override bool PairTouching(uint32 a, uint32 b, bool sensor) => Rapier2DNative.tn_physics2d_pair(mWorld, a, b, sensor ? 1 : 0) == 1;
+	public override int32 ProbeBodyContacts(uint32 body, Span<PhysicsContactPeer2D> peers) =>
+		Rapier2DNative.tn_physics2d_body_contacts(mWorld, body, peers.Ptr, (int32)peers.Length);
+	public override bool WakeBody(uint32 body) => Rapier2DNative.tn_physics2d_wake(mWorld, body) == 1;
 	public override uint32 Raycast(Vector2 o, Vector2 d, float distance, out float hitDistance) =>
 		Rapier2DNative.tn_physics2d_ray(mWorld, o.x, o.y, d.x, d.y, distance, out hitDistance);
 }

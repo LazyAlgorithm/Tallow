@@ -82,7 +82,7 @@ void validationAndState() {
     std::array<TnPairEvent2D,4> events{}, still{};
     int count = tn_physics2d_pair_events(w.p,events.data(),4); assert(count == 1);
     std::array<TnQueryHit2D,4> hits{};
-    for (auto& h : hits) h = {123,2,3,4,5,6};
+    for (auto& h : hits) h = {123,2,3,4,5,6,7};
     const auto sentinel = hits;
     auto invalid = [&](float x, float y, float dx, float dy, float distance, int sensors,
                        uint32_t exclude = 0, int capacity = 4) {

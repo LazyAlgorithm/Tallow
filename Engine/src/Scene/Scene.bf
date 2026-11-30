@@ -1966,8 +1966,16 @@ class Scene
 							// Contacts follow the final follower refresh, before capture and pruning.
 							if (!Physics2D.PrepareQueries() || !Physics2D.RefreshContacts())
 								Log.Error("2D physics follower contact refresh failed; previous tick retained.");
-							else if (!Contacts2D.Capture(Physics2D))
-								Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
+							else
+							{
+								// The refreshed narrow phase reveals which bodies a moved
+								// planar follower left; wake those sleepers before capture.
+								let planarContactError = PoseCoordinator.RefreshPlanarFollowerContacts();
+								if (planarContactError != .None)
+									Log.Error(scope $"Shared planar follower contact refresh failed ({planarContactError}); peers unawakened until the next solve.");
+								if (!Contacts2D.Capture(Physics2D))
+									Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
+							}
 							Bodies2D.Prune();
 						}
 						else if (planarReady) Bodies2D.Prune();

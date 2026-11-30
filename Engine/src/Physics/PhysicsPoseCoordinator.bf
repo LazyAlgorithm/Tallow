@@ -55,6 +55,14 @@ class PhysicsPoseCoordinator
 		// follower is not touched again (which would wake what it supports).
 		public PhysicsPose followerPose3D;
 		public bool hasFollowerPose3D;
+		// The planar follower's contact peers captured before this tick moves it,
+		// so the sleeping bodies it leaves or enters can be woken after the
+		// post-solve narrow-phase refresh. The last committed planar follower pose
+		// keeps an unchanged follower from touching what it supports.
+		public List<uint32> beforePeers2D = new .() ~ delete _;
+		public bool hasBefore2D, moved2D;
+		public PhysicsPose2D followerPose2D;
+		public bool hasFollowerPose2D;
 	}
 
 	Scene mScene;
@@ -101,6 +109,39 @@ class PhysicsPoseCoordinator
 		let delta = a.position - b.position;
 		if (delta.LengthSquared > 1.0e-12f) return false;
 		return Math.Abs(Quaternion.Dot(a.rotation, b.rotation)) > 1.0f - 1.0e-6f;
+	}
+
+	static bool SamePose2D(PhysicsPose2D a, PhysicsPose2D b)
+	{
+		let delta = a.position - b.position;
+		if (delta.LengthSquared > 1.0e-12f) return false;
+		// Angles use the unwrapped representative kept across ticks, so a direct
+		// difference is safe and a full turn is a real change.
+		return Math.Abs(a.angle - b.angle) <= 1.0e-6f;
+	}
+
+	/// Snapshot a planar body's current nonsensor contact peers before the tick
+	/// moves it. Returns the peer count, or -1 when the provider cannot read them.
+	int32 ProbePlanarPeers(uint32 body, List<uint32> peers)
+	{
+		peers.Clear();
+		let count = mScene.Physics2D.ProbeBodyContacts(body, .());
+		if (count <= 0) return count;
+		let buffer = scope PhysicsContactPeer2D[count];
+		if (mScene.Physics2D.ProbeBodyContacts(body, .(buffer.Ptr, count)) != count) return -1;
+		for (let peer in buffer) peers.Add(peer.body);
+		return count;
+	}
+
+	/// Wake one contact peer of a moved planar body if it is a live dynamic body.
+	/// Stale snapshots and non-dynamics are skipped without a diagnostic.
+	PhysicsPoseCoordinatorError WakePlanarPeer(Entry entry, uint32 peer)
+	{
+		if (peer == 0 || peer == entry.body2DId) return .None;
+		let status = mScene.Physics2D.BodyStatus(peer);
+		if (status < 0) return .None;
+		if ((status & 4) == 0) return .None;
+		return mScene.Physics2D.WakeBody(peer) ? .None : .FollowerContactFailed;
 	}
 
 	PhysicsBodyReference2D BoundBody(GameObject gameObject)
@@ -244,6 +285,10 @@ class PhysicsPoseCoordinator
 
 		for (let entry in mActive)
 		{
+			// This tick's planar movement is decided below; clear last tick's.
+			entry.moved2D = false;
+			entry.hasBefore2D = false;
+			entry.beforePeers2D.Clear();
 			if (entry.frozen) continue;
 			// 3D body: owner simulates, every other source follows kinematically.
 			// Repeated same-type motion calls are no-ops, so a recreated follower
@@ -280,6 +325,9 @@ class PhysicsPoseCoordinator
 				bool follow = entry.source != .Physics2D;
 				if (follow)
 				{
+					// A body that has just become a follower repositions from its
+					// current commit even if that pose matches an older follow role.
+					if (!entry.follower2D) entry.hasFollowerPose2D = false;
 					mScene.Physics2D.SetMotion(entry.body2DId, .Kinematic);
 					entry.follower2D = true;
 					mScene.Physics2D.SetKinematicTarget(entry.body2DId,
@@ -299,6 +347,15 @@ class PhysicsPoseCoordinator
 					if (version != entry.lastVersion2D)
 					{
 						entry.lastVersion2D = version;
+						// The teleport can take support away from a sleeping body,
+						// so remember what this owner touched before it moves and
+						// wake the union after the post-solve refresh below.
+						if (ProbePlanarPeers(entry.body2DId, entry.beforePeers2D) >= 0)
+						{
+							entry.hasBefore2D = true;
+							entry.moved2D = true;
+						}
+						else if (LastError == .None) LastError = .FollowerContactFailed;
 						mScene.Physics2D.SetPose(entry.body2DId,
 							.() { position = .(entry.snapshot.input.position.x, entry.snapshot.input.position.y), angle = entry.snapshot.angle });
 					}
@@ -317,6 +374,15 @@ class PhysicsPoseCoordinator
 			if (entry.frozen || !entry.live3D || entry.source == .Physics3D) continue;
 			if (mScene.Physics.[Friend]ProbeStepContacts(entry.body3DId, entry.beforeContacts) >= 0)
 				entry.hasBefore3D = true;
+			else if (LastError == .None) LastError = .FollowerContactFailed;
+		}
+		// The same for a planar follower: its pre-move peers are the sleeping
+		// bodies the post-solve refresh may need to wake when it leaves them.
+		for (let entry in mActive)
+		{
+			if (entry.frozen || !entry.live2D || entry.source == .Physics2D) continue;
+			if (ProbePlanarPeers(entry.body2DId, entry.beforePeers2D) >= 0)
+				entry.hasBefore2D = true;
 			else if (LastError == .None) LastError = .FollowerContactFailed;
 		}
 		if (LastError != .None) error = LastError;
@@ -405,8 +471,21 @@ class PhysicsPoseCoordinator
 				}
 				entry.hasFollowerAngle2 = true;
 				entry.followerAngle2 = planar.angle;
-				mScene.Physics2D.SetPose(entry.body2DId,
-					.() { position = .(planar.input.position.x, planar.input.position.y), angle = planar.angle });
+				PhysicsPose2D target = .() { position = .(planar.input.position.x, planar.input.position.y), angle = planar.angle };
+				// An unchanged follower is not repositioned: moving the same pose
+				// would disturb the sleeping bodies it supports without cause.
+				entry.moved2D = false;
+				if (!entry.hasFollowerPose2D || !SamePose2D(entry.followerPose2D, target))
+				{
+					if (!mScene.Physics2D.SetPose(entry.body2DId, target))
+						error = .FollowerFailed;
+					else
+					{
+						entry.followerPose2D = target;
+						entry.hasFollowerPose2D = true;
+						entry.moved2D = true;
+					}
+				}
 			}
 		}
 		return error;
@@ -432,6 +511,36 @@ class PhysicsPoseCoordinator
 			}
 			if (!mScene.Physics.[Friend]InvalidateStepContacts(entry.body3DId))
 				error = .FollowerContactFailed;
+		}
+		if (error != .None && LastError == .None) LastError = error;
+		return error;
+	}
+
+	/// After the post-solve narrow-phase refresh, wakes the sleeping dynamic
+	/// bodies a moved planar follower or teleported planar owner left or entered.
+	/// This is the planar counterpart of RefreshFollowerContacts: the 2D world
+	/// has no separate contact cache to invalidate, so the refresh step already
+	/// recomputed the narrow phase and only the sleepers remain. Never integrates
+	/// and never transfers authority; failures leave the committed pose intact.
+	public PhysicsPoseCoordinatorError RefreshPlanarFollowerContacts()
+	{
+		var error = PhysicsPoseCoordinatorError.None;
+		for (let entry in mActive)
+		{
+			if (entry.frozen || !entry.live2D || !entry.moved2D) continue;
+			let after = scope List<uint32>();
+			if (ProbePlanarPeers(entry.body2DId, after) < 0)
+			{
+				error = .FollowerContactFailed;
+				continue;
+			}
+			// The union of the peers it touched before and after the move: the
+			// departed support wakes what it left, and an entered body wakes too.
+			for (let peer in after)
+				if (WakePlanarPeer(entry, peer) != .None) error = .FollowerContactFailed;
+			if (entry.hasBefore2D)
+				for (let peer in entry.beforePeers2D)
+					if (WakePlanarPeer(entry, peer) != .None) error = .FollowerContactFailed;
 		}
 		if (error != .None && LastError == .None) LastError = error;
 		return error;

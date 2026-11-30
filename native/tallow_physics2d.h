@@ -205,6 +205,19 @@ int32_t tn_physics2d_contacts(void*, TnContact2D*, int32_t capacity);
    stop in one tick without an endpoint contact. No synthesized Stay events. */
 typedef struct TnPairEvent2D { uint32_t a, b; int32_t started, sensor, removed; } TnPairEvent2D;
 int32_t tn_physics2d_pair_events(void*, TnPairEvent2D*, int32_t capacity);
+/* Active nonsensor contact peers of one body in the current narrow phase, as
+   world-local body IDs in ascending order and deduplicated across the body's
+   colliders. Returns the total count, writing only the first capacity entries;
+   capacity zero permits a null buffer. Returns -1 for an invalid/stale/foreign
+   body or provider failure, leaving the output untouched. Reads the last
+   detection only: it does not detect, integrate, wake or drain events, so a
+   caller that has moved bodies refreshes detection first. */
+typedef struct TnContactPeer2D { uint32_t body; } TnContactPeer2D;
+int32_t tn_physics2d_body_contacts(void*, uint32_t body, TnContactPeer2D* peers, int32_t capacity);
+/* Wake a live body without moving it: 1 when a dynamic body is awake (or sent
+   to wake) or the handle names a static/kinematic body, 0 for an invalid/stale/
+   foreign handle or provider failure. Does not detect or integrate. */
+int32_t tn_physics2d_wake(void*, uint32_t body);
 /* Local anchors, kind: fixed=0, hinge=1, slider=2, rope=3, spring=4. */
 uint32_t tn_physics2d_joint(void*, uint32_t a, uint32_t b, int32_t kind,
     float ax, float ay, float bx, float by, float length, float stiffness, float damping,
