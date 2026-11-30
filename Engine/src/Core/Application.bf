@@ -399,6 +399,8 @@ class Application
 			return Physics2DTest.Run();
 		if (HasArg("--render2d-test"))
 			return SpriteRendererTest.Run();
+		if (HasArg("--sprite-asset-test"))
+			return SpriteSheetTest.Run();
 		if (HasArg("--image2d-test"))
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);
