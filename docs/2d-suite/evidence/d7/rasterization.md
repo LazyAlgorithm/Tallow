@@ -58,4 +58,5 @@ Composite CRC-32 of the gate's sample drawing, identical across repeated runs: 0
 - Colour and coverage blend in the stored (sRGB) space, as raster layers do.
 - Two shapes sharing an edge can show a faint seam (independent coverage per shape).
 - Determinism was verified on Linux x64 only; Windows output was not compared.
-- Draw cost is not measured here (D7d). The editor preview re-rasterizes vector layers on each composite.
+- Draw cost and the runtime-renderer decision: `runtime-decision.md` (D7d). The editor preview re-rasterizes vector
+  layers on each composite.

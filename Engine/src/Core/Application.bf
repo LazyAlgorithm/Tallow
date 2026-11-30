@@ -62,6 +62,8 @@ namespace Tallow;
 ///                                                      the timings, and exit 0 or 1 (sphere:1000x700, a model)
 ///   --gpu-bench <scene> [--frames N] [--out f.json]    benchmark scene (mixed, crowd, closeup, stream, tiny or 1-5): old
 ///                                                      path then GPU path along one camera path, JSON out (Render/GpuBench.bf)
+///   --image2d-vector-bench [gpu]                       measure vector layer rasterization (no window), or with gpu the
+///                                                      draw cost of the exported textures (Image2D/VectorBench.bf)
 [CSharpExpose]
 class Application
 {
@@ -402,6 +404,19 @@ class Application
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);
 			GetArg("--image2d-vector-sample", ImageVectorEditorTest.SamplePath);
 			return ImageDocumentTest.Run();
+		}
+		// The vector cost measurements (D7d): the CPU part needs no window, `gpu` draws the exported textures in one.
+		let vectorBench = scope String();
+		if (HasArg("--image2d-vector-bench"))
+		{
+			if (!GetArg("--image2d-vector-bench", vectorBench) || vectorBench != "gpu")
+				return VectorBench.Run();
+			if (!(this is VectorDrawBenchApp))
+			{
+				let bench = scope VectorDrawBenchApp();
+				let code = bench.Run(args);
+				return code != 0 ? code : bench.Result;
+			}
 		}
 		if (HasArg("--quality-test"))
 			return QualityTest.Run();

@@ -63,6 +63,7 @@ class VectorRaster
 		public int next;
 		public uint8[4] color;
 		public VectorFillRule rule;
+		public int64 vertices, triangles;
 		public int64 minX = int64.MaxValue, minY = int64.MaxValue, maxX = int64.MinValue, maxY = int64.MinValue;
 	}
 
@@ -91,6 +92,15 @@ class VectorRaster
 	List<int32> mPartial = new .() ~ delete _;
 
 	public bool IsEmpty => mShapes.IsEmpty;
+
+	// D7d measurements: what a renderer drawing this geometry directly would be given at this output size.
+	/// Fills and strokes that reach the output.
+	public int ShapeCount => mShapes.Count;
+	/// Flattened polygon vertices of those shapes, and the triangles a fan per contour would take.
+	public int64 VertexCount { get; private set; }
+	public int64 TriangleCount { get; private set; }
+	/// Pixel writes of the rows rendered so far, counting every shape that covers a pixel (overdraw).
+	public int64 PixelWrites { get; private set; }
 
 	/// Prepares `drawing` for a `width` x `height` output where output = (drawing + offset) * scale.
 	public this(VectorDrawing drawing, int32 width, int32 height, double offsetX = 0, double offsetY = 0, double scaleX = 1, double scaleY = 1)
@@ -315,6 +325,7 @@ class VectorRaster
 	{
 		let count = points.Count;
 		if (count < 3) return;
+		shape.vertices += count; shape.triangles += count - 2;
 		bool reverse = false;
 		if (orient)
 		{
@@ -349,6 +360,7 @@ class VectorRaster
 			return;
 		}
 		shape.edges.Sort(scope (l, r) => l.y0 <=> r.y0);
+		VertexCount += shape.vertices; TriangleCount += shape.triangles;
 		mShapes.Add(shape);
 	}
 
@@ -416,6 +428,7 @@ class VectorRaster
 				let dst = row + x * 4;
 				for (int c < 3) dst[c] = shape.color[c] / 255.0f * alpha + dst[c] * (1 - alpha);
 				dst[3] = alpha + dst[3] * (1 - alpha);
+				PixelWrites++;
 				painted = true;
 			}
 		}
