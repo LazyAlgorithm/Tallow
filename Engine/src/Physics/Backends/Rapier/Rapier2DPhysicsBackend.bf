@@ -41,6 +41,10 @@ static class Rapier2DNative
 		float hx, float hy, float radius, int32 sensor, float cx, float cy, PhysicsBodySettings2D* settings, float localAngle);
 	[CLink] public static extern int32 tn_physics2d_add_collider(void* world, uint32 body, int32 shape,
 		float hx, float hy, float radius, int32 sensor, float cx, float cy, float localAngle, PhysicsColliderSettings2D* settings);
+	[CLink] public static extern uint32 tn_physics2d_create_polygon(void* world, PhysicsPose2D* pose, int32 motion, int32 shape,
+		Vector2* xy, int32 count, int32 sensor, float cx, float cy, PhysicsBodySettings2D* settings, float localAngle);
+	[CLink] public static extern int32 tn_physics2d_add_collider_polygon(void* world, uint32 body, int32 shape,
+		Vector2* xy, int32 count, int32 sensor, float cx, float cy, float localAngle, PhysicsColliderSettings2D* settings);
 	[CLink] public static extern int32 tn_physics2d_collider_count(void* world, uint32 body);
 	[CLink] public static extern int32 tn_physics2d_collider_mass(void* world, uint32 body, uint32 collider, float mass);
 	[CLink] public static extern int32 tn_physics2d_collider_friction(void* world, uint32 body, uint32 collider, float coefficient);
@@ -116,6 +120,18 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 		var config = settings;
 		return Rapier2DNative.tn_physics2d_add_collider(mWorld, body, (int32)d.shape,
 			d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor, center.x, center.y, localAngle, &config);
+	}
+	public override uint32 CreateConfiguredPolygonBody(PhysicsBodyDesc2D d, Vector2 center, PhysicsBodySettings2D settings, float localAngle)
+	{
+		var p = d.pose; var config = settings; var points = d.points;
+		return Rapier2DNative.tn_physics2d_create_polygon(mWorld, &p, (int32)d.motion, (int32)d.shape,
+			&points.points[0], points.count, d.sensor, center.x, center.y, &config, localAngle);
+	}
+	public override int32 AddPolygonCollider(uint32 body, PhysicsBodyDesc2D d, Vector2 center, PhysicsColliderSettings2D settings, float localAngle)
+	{
+		var config = settings; var points = d.points;
+		return Rapier2DNative.tn_physics2d_add_collider_polygon(mWorld, body, (int32)d.shape,
+			&points.points[0], points.count, d.sensor, center.x, center.y, localAngle, &config);
 	}
 	public override int32 ColliderCount(uint32 body) => Rapier2DNative.tn_physics2d_collider_count(mWorld, body);
 	public override bool SetColliderMass(uint32 body, uint32 collider, float mass) =>

@@ -10,6 +10,8 @@ struct PhysicsColliderGeometry2D
 	public Vector2 center = .Zero;
 	public Vector2 halfExtents = .(0.5f,0.5f);
 	public float radius = 0.5f;
+	/// Polygon/EdgeChain points relative to `center`, in object-local metres.
+	public PhysicsPoints2D points = default;
 	public this() { }
 }
 
@@ -66,9 +68,11 @@ static class PhysicsColliderTransform2D
 		out PhysicsBodyDesc2D body, out Vector2 center, out float localAngle)
 	{
 		body = default; center = .Zero; localAngle = 0;
-		if (!Finite(local.center) || (int32)local.shape < 0 || (int32)local.shape > 2 ||
+		let pointShape = PhysicsAuthoring2D.IsPointShape(local.shape);
+		if (!Finite(local.center) || (int32)local.shape < 0 || (int32)local.shape > 4 ||
+			(pointShape && !PhysicsAuthoring2D.ValidPoints(local.shape, local.points)) ||
 			(local.shape == .Box && (!Finite(local.halfExtents) || local.halfExtents.x <= 0 || local.halfExtents.y <= 0)) ||
-			(local.shape != .Box && !Positive(local.radius)) ||
+			((local.shape == .Circle || local.shape == .Capsule) && !Positive(local.radius)) ||
 			(local.shape == .Capsule && (!local.halfExtents.y.IsFinite || local.halfExtents.y < 0)))
 			return .InvalidGeometry;
 		if (transform == null || transform.GameObject.IsDestroyed) return .InvalidTransform;
@@ -100,7 +104,8 @@ static class PhysicsColliderTransform2D
 			!Axis(matrix.Up,shapeRotation*Vector3.Up,out sy) || !Axis(matrix.Forward,Vector3.Forward,out sz))
 			return .UnsupportedFrame;
 		let x = Math.Abs(sx), y = Math.Abs(sy);
-		if (local.shape != .Box && Math.Abs(x-y)/Math.Max(x,y) > Tolerance)
+		// Points take any XY scale exactly; only round primitives need it uniform.
+		if ((local.shape == .Circle || local.shape == .Capsule) && Math.Abs(x-y)/Math.Max(x,y) > Tolerance)
 			return .UnsupportedScale;
 		var result = PhysicsBodyDesc2D();
 		result.shape = local.shape;
@@ -109,7 +114,20 @@ static class PhysicsColliderTransform2D
 		let bodyDelta = PhysicsPoseMath.PlanarRotation(-snapshot.angle) * delta;
 		let offset = Vector2(bodyDelta.x,bodyDelta.y);
 		if (!Finite(offset)) return .InvalidGeometry;
-		if (local.shape == .Box)
+		if (pointShape)
+		{
+			// matrix.Right/Up are the shape axes times the signed scales, so a
+			// reflected frame mirrors the points rather than only resizing them.
+			result.points.count = local.points.count;
+			for (int i < local.points.count)
+			{
+				let p = Vector2(local.points.points[i].x*sx, local.points.points[i].y*sy);
+				if (!Finite(p)) return .InvalidGeometry;
+				result.points.points[i] = p;
+			}
+			if (!PhysicsAuthoring2D.ValidPoints(local.shape, result.points)) return .InvalidGeometry;
+		}
+		else if (local.shape == .Box)
 		{
 			result.halfExtents = .(local.halfExtents.x*x,local.halfExtents.y*y);
 			if (!Positive(result.halfExtents.x) || !Positive(result.halfExtents.y)) return .InvalidGeometry;

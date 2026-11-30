@@ -51,9 +51,7 @@ static class PhysicsBodyPreparation2D
 		if (bodyError != .None) return bodyError;
 		let colliderError = PhysicsAuthoring2D.Validate(collider);
 		if (colliderError != .None) return colliderError;
-		PhysicsColliderGeometry2D geometry = .();
-		geometry.shape = collider.shape; geometry.center = collider.center;
-		geometry.halfExtents = collider.halfExtents; geometry.radius = collider.radius;
+		let geometry = PhysicsAuthoring2D.Geometry(collider);
 		var result = PhysicsPreparedBody2D();
 		let error = PhysicsColliderTransform2D.Prepare(transform,geometry,
 			out result.body,out result.center,out result.localAngle);
@@ -90,9 +88,7 @@ static class PhysicsBodyPreparation2D
 		prepared = default;
 		let error = PhysicsAuthoring2D.Validate(data);
 		if (error != .None) return error;
-		PhysicsColliderGeometry2D geometry = .();
-		geometry.shape = data.shape; geometry.center = data.center;
-		geometry.halfExtents = data.halfExtents; geometry.radius = data.radius;
+		let geometry = PhysicsAuthoring2D.Geometry(data);
 		PhysicsBodyDesc2D shape = default; Vector2 center; float localAngle;
 		let frame = PhysicsColliderTransform2D.Prepare(colliderTransform,geometry,out shape,out center,out localAngle);
 		switch (frame)

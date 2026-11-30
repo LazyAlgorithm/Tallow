@@ -3502,13 +3502,16 @@ public enum PhysicsPrediction
 }
 
 /// <summary>
-/// Values of the engine's PhysicsShape2D.
+/// Polygon is the convex hull of its points; EdgeChain is an open strip through
+/// consecutive points (two-sided, no area). Both take PhysicsBodyDesc2D.points.
 /// </summary>
 public enum PhysicsShape2D
 {
     Box = 0,
     Circle = 1,
     Capsule = 2,
+    Polygon = 3,
+    EdgeChain = 4,
 }
 
 /// <summary>

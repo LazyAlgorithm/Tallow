@@ -37,7 +37,10 @@ struct Rigidbody2D : ComponentHandle<Rigidbody2DData>
 }
 
 /// One primitive, in local metres. Capsule halfExtents.y is half the straight
-/// section, in addition to its radius. Filters are dimension-local bitsets.
+/// section, in addition to its radius. Polygon (the convex hull of `points`, at
+/// least 3 not all on one line) and EdgeChain (an open strip through `points`, at
+/// least 2, consecutive points distinct) take up to PhysicsPoints2D.Capacity
+/// points relative to `center`, and any XY scale. Filters are dimension-local bitsets.
 /// A collider on the Rigidbody2D's own object is that body's creation collider;
 /// colliders on descendant objects without their own Rigidbody2D join the nearest
 /// ancestor body as additional colliders, and `mass` is then this collider's
@@ -50,6 +53,10 @@ struct Collider2DData
 	public PhysicsShape2D shape = .Box;
 	public Vector2 center = .Zero, halfExtents = .(0.5f,0.5f);
 	public float radius = 0.5f;
+	/// Polygon/EdgeChain points relative to `center`, in object-local metres. The
+	/// data owns the list (HandleComponents.OwnLists): the engine copies and frees it
+	/// with the component.
+	public List<Vector2> points = new .();
 	/// Kilograms contributed by this additional collider; unused on the body's own
 	/// object, whose collider keeps the body-level Rigidbody2D.mass contract.
 	public float mass = 1;
@@ -75,6 +82,8 @@ struct Collider2D : ComponentHandle<Collider2DData>
 		if (collider)
 			PhysicsAuthoring2D.DrawCollider(gameObject, collider.Data);
 	}
+
+	static void OnRemove(void* world, uint64 entity) => HandleComponents.FreeLists(world, entity, typeof(Collider2D));
 }
 
 /// Local anchors in metres. Hinge limits/targets use degrees and degrees/second;
@@ -125,6 +134,9 @@ struct PhysicsColliderWorld2D
 	public PhysicsShape2D shape = .Box;
 	public Vector2 halfExtents = .Zero;
 	public float radius = 0;
+	/// Polygon/EdgeChain points, scaled (and mirrored) as the provider builds them,
+	/// relative to `position` in the collider's own rotated frame.
+	public PhysicsPoints2D points = default;
 	/// Centre of the primitive on the object's plane (world XY, the object's Z).
 	public Vector3 position = .Zero;
 	/// World planar angle from +X to +Y, including any collider-local angle.
@@ -134,12 +146,14 @@ struct PhysicsColliderWorld2D
 
 /// A Scene-view drag point on an authored collider, in object-local metres: the axes
 /// `center`, `halfExtents` and `radius` are written in.
-enum PhysicsColliderHandle2DKind { None, Center, Corner, CircleRim, CapsuleCap, CapsuleSide }
+enum PhysicsColliderHandle2DKind { None, Center, Corner, CircleRim, CapsuleCap, CapsuleSide, Vertex }
 
 struct PhysicsColliderHandle2D
 {
 	public PhysicsColliderHandle2DKind kind = .None;
 	public Vector2 local = .Zero;
+	/// The point's index for a Vertex handle; -1 otherwise.
+	public int32 index = -1;
 	public this() { }
 }
 
@@ -155,6 +169,88 @@ static class PhysicsAuthoring2D
 	static bool Nonnegative(float v) => v.IsFinite && v >= 0;
 	static bool Positive(float v) => v.IsFinite && v > 0;
 	static bool Combine(PhysicsMaterialCombine v) => (int32)v >= 0 && (int32)v <= 3;
+	/// Scene-view reach of an edge chain, which has no inside, in world metres.
+	const float ChainPickDistance = 0.05f;
+
+	/// Polygon and EdgeChain are built from points instead of extents.
+	public static bool IsPointShape(PhysicsShape2D shape) => shape == .Polygon || shape == .EdgeChain;
+
+	static float Cross(Vector2 a, Vector2 b) => a.x*b.y - a.y*b.x;
+
+	/// Point-shape geometry the provider accepts: enough finite points within the
+	/// capacity, a polygon whose hull has area, a chain without repeated neighbours.
+	/// Tolerances are relative to the points' extent so the check is scale-free.
+	public static bool ValidPoints(PhysicsShape2D shape, PhysicsPoints2D points)
+	{
+		if (!IsPointShape(shape) || points.count < (shape == .Polygon ? 3 : 2) || points.count > PhysicsPoints2D.Capacity)
+			return false;
+		float extent = 0;
+		for (int i < points.count)
+		{
+			let p = points.points[i];
+			if (!Finite(p)) return false;
+			extent = Math.Max(extent, Math.Max(Math.Abs(p.x - points.points[0].x), Math.Abs(p.y - points.points[0].y)));
+		}
+		if (!(extent > 0) || !extent.IsFinite) return false;
+		if (shape == .EdgeChain)
+		{
+			for (int i = 1; i < points.count; i++)
+			{
+				let d = points.points[i] - points.points[i - 1];
+				if (Math.Max(Math.Abs(d.x), Math.Abs(d.y)) <= 1.0e-6f * extent) return false;
+			}
+			return true;
+		}
+		// The farthest point from the first spans the hull; any point off that line gives it area.
+		var far = points.points[0];
+		for (int i < points.count)
+			if ((points.points[i] - points.points[0]).LengthSquared > (far - points.points[0]).LengthSquared)
+				far = points.points[i];
+		let axis = far - points.points[0];
+		for (int i < points.count)
+			if (Math.Abs(Cross(axis, points.points[i] - points.points[0])) > 1.0e-6f * extent * extent)
+				return true;
+		return false;
+	}
+
+	/// The authored collider as preparation geometry. Points beyond the capacity are
+	/// left out (count 0), which validation reports as InvalidGeometry.
+	public static PhysicsColliderGeometry2D Geometry(Collider2DData data)
+	{
+		PhysicsColliderGeometry2D geometry = .();
+		geometry.shape = data.shape; geometry.center = data.center;
+		geometry.halfExtents = data.halfExtents; geometry.radius = data.radius;
+		if (IsPointShape(data.shape) && data.points != null && data.points.Count <= PhysicsPoints2D.Capacity)
+		{
+			geometry.points.count = (int32)data.points.Count;
+			for (int i < data.points.Count)
+				geometry.points.points[i] = data.points[i];
+		}
+		return geometry;
+	}
+
+	/// The convex hull of the points, counter-clockwise (monotone chain): what the
+	/// provider builds for a Polygon, so the outline and picking match it.
+	public static void Hull(PhysicsPoints2D points, List<Vector2> hull)
+	{
+		hull.Clear();
+		let sorted = scope List<Vector2>();
+		for (int i < points.count) sorted.Add(points.points[i]);
+		sorted.Sort(scope (a, b) => a.x != b.x ? a.x <=> b.x : a.y <=> b.y);
+		if (sorted.Count < 3) { hull.AddRange(sorted); return; }
+		for (int pass < 2)
+		{
+			let start = hull.Count;
+			for (int k < sorted.Count)
+			{
+				let p = pass == 0 ? sorted[k] : sorted[sorted.Count - 1 - k];
+				while (hull.Count >= start + 2 && Cross(hull[hull.Count - 1] - hull[hull.Count - 2], p - hull[hull.Count - 2]) <= 0)
+					hull.PopBack();
+				hull.Add(p);
+			}
+			hull.PopBack();
+		}
+	}
 
 	/// Per-handle runtime status. Validation errors are reported unchanged; a valid
 	/// body reports Synchronized only while the scene's automatic synchronizer holds
@@ -237,8 +333,13 @@ static class PhysicsAuthoring2D
 	public static PhysicsAuthoringError2D Validate(Collider2DData data)
 	{
 		if (data.schemaVersion != 1) return .UnsupportedSchema;
-		if ((int32)data.shape < 0 || (int32)data.shape > 2) return .InvalidShape;
-		if (!Finite(data.center) || !Finite(data.halfExtents) || !Positive(data.radius) ||
+		if ((int32)data.shape < 0 || (int32)data.shape > 4) return .InvalidShape;
+		if (IsPointShape(data.shape))
+		{
+			if (!Finite(data.center) || data.points == null || data.points.Count > PhysicsPoints2D.Capacity ||
+				!ValidPoints(data.shape, Geometry(data).points)) return .InvalidGeometry;
+		}
+		else if (!Finite(data.center) || !Finite(data.halfExtents) || !Positive(data.radius) ||
 			data.halfExtents.x <= 0 || data.halfExtents.y < 0 ||
 			(data.shape == .Box && data.halfExtents.y == 0)) return .InvalidGeometry;
 		if (!Positive(data.mass)) return .InvalidMass;
@@ -271,9 +372,7 @@ static class PhysicsAuthoring2D
 		world = default;
 		if (gameObject == null || Validate(data) != .None)
 			return false;
-		PhysicsColliderGeometry2D geometry = .();
-		geometry.shape = data.shape; geometry.center = data.center;
-		geometry.halfExtents = data.halfExtents; geometry.radius = data.radius;
+		let geometry = Geometry(data);
 		PhysicsBodyDesc2D shape = default; Vector2 center; float localAngle;
 		if (PhysicsColliderTransform2D.Prepare(gameObject.Transform, geometry, out shape, out center, out localAngle) != .None)
 			return false;
@@ -285,6 +384,7 @@ static class PhysicsAuthoring2D
 		world.shape = shape.shape;
 		world.halfExtents = shape.halfExtents;
 		world.radius = shape.radius;
+		world.points = shape.points;
 		return true;
 	}
 
@@ -301,6 +401,16 @@ static class PhysicsAuthoring2D
 		case .Box: Polygon(world.position, rotation, world.halfExtents, color);
 		case .Circle: Gizmos.Lines.Circle(world.position, .Forward, world.radius, color);
 		case .Capsule: Capsule(world.position, rotation, world.halfExtents.y, world.radius, color);
+		case .Polygon:
+			let hull = scope List<Vector2>();
+			Hull(world.points, hull);
+			for (int i < hull.Count)
+				Gizmos.Lines.Line(world.position + rotation * Vector3(hull[i].x, hull[i].y, 0),
+					world.position + rotation * Vector3(hull[(i + 1) % hull.Count].x, hull[(i + 1) % hull.Count].y, 0), color);
+		case .EdgeChain:
+			for (int i = 1; i < world.points.count; i++)
+				Gizmos.Lines.Line(world.position + rotation * Vector3(world.points.points[i - 1].x, world.points.points[i - 1].y, 0),
+					world.position + rotation * Vector3(world.points.points[i].x, world.points.points[i].y, 0), color);
 		}
 	}
 
@@ -324,6 +434,23 @@ static class PhysicsAuthoring2D
 			inside = Math.Abs(local.x) <= world.halfExtents.x && Math.Abs(local.y) <= world.halfExtents.y;
 		case .Circle:
 			inside = local.Length <= world.radius;
+		case .Polygon:
+			let hull = scope List<Vector2>();
+			Hull(world.points, hull);
+			inside = hull.Count >= 3;
+			for (int i < hull.Count)
+				if (Cross(hull[(i + 1) % hull.Count] - hull[i], local - hull[i]) < 0)
+					inside = false;
+		case .EdgeChain:
+			inside = false;
+			for (int i = 1; i < world.points.count; i++)
+			{
+				let a = world.points.points[i - 1];
+				let ab = world.points.points[i] - a;
+				let along = Math.Clamp(Vector2.Dot(local - a, ab) / ab.LengthSquared, 0, 1);
+				if ((local - (a + ab * along)).Length <= ChainPickDistance)
+					inside = true;
+			}
 		default:
 			// Capsule-Y: the straight section runs along local Y.
 			let y = Math.Clamp(local.y, -world.halfExtents.y, world.halfExtents.y);
@@ -338,6 +465,14 @@ static class PhysicsAuthoring2D
 		PhysicsColliderWorld2D world;
 		if (!TryWorldShape(gameObject, data, out world))
 			return .Empty;
+		if (IsPointShape(world.shape))
+		{
+			let pointRotation = PhysicsPoseMath.PlanarRotation(world.angle);
+			var pointBounds = Bounds.Empty;
+			for (int i < world.points.count)
+				pointBounds.Encapsulate(world.position + pointRotation * Vector3(world.points.points[i].x, world.points.points[i].y, 0));
+			return pointBounds;
+		}
 		if (world.shape == .Circle)
 			return .(world.position - Vector3(world.radius, world.radius, 0), world.position + Vector3(world.radius, world.radius, 0));
 		Vector2 x, y;
@@ -379,6 +514,9 @@ static class PhysicsAuthoring2D
 			handles.Add(.() { kind = .CapsuleCap, local = data.center - cap });
 			handles.Add(.() { kind = .CapsuleSide, local = data.center + side });
 			handles.Add(.() { kind = .CapsuleSide, local = data.center - side });
+		case .Polygon, .EdgeChain:
+			for (int i < data.points.Count)
+				handles.Add(.() { kind = .Vertex, local = data.center + data.points[i], index = (int32)i });
 		}
 		return true;
 	}
@@ -387,7 +525,12 @@ static class PhysicsAuthoring2D
 	/// snapping each written value to `step` when that is positive. Sizes are kept at the
 	/// smallest valid value instead of becoming invalid mid-drag. Invalid authoring is left
 	/// alone. Returns whether the data changed.
-	public static bool ApplyHandle(ref Collider2DData data, PhysicsColliderHandle2DKind kind, Vector2 local, float step)
+	public static bool ApplyHandle(ref Collider2DData data, PhysicsColliderHandle2DKind kind, Vector2 local, float step) =>
+		ApplyHandle(ref data, kind, -1, local, step);
+
+	/// As above, with the point index a Vertex handle moves. A vertex move that would
+	/// make the points invalid (a flat polygon, a repeated chain neighbour) is refused.
+	public static bool ApplyHandle(ref Collider2DData data, PhysicsColliderHandle2DKind kind, int index, Vector2 local, float step)
 	{
 		if (Validate(data) != .None)
 			return false;
@@ -429,6 +572,21 @@ static class PhysicsAuthoring2D
 			if (radius == data.radius)
 				return false;
 			data.radius = radius;
+		}
+		case .Vertex:
+		{
+			if (!IsPointShape(data.shape) || index < 0 || index >= data.points.Count)
+				return false;
+			let point = Vector2(Snap(local.x), Snap(local.y)) - data.center;
+			let previous = data.points[index];
+			if (point == previous)
+				return false;
+			data.points[index] = point;
+			if (Validate(data) != .None)
+			{
+				data.points[index] = previous;
+				return false;
+			}
 		}
 		default:
 			return false;

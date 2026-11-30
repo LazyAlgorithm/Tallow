@@ -142,6 +142,8 @@ class PhysicsBodyOwnership2D
 	static bool SameGeometry(PhysicsPreparedBody2D a, PhysicsPreparedBody2D b)
 	{
 		if (a.body.shape != b.body.shape || !Near(a.center,b.center)) return false;
+		if (PhysicsAuthoring2D.IsPointShape(a.body.shape))
+			return a.body.points.Near(b.body.points,1.0e-5f) && Near(a.localAngle,b.localAngle);
 		if (a.body.shape == .Box && !Near(a.body.halfExtents,b.body.halfExtents)) return false;
 		if (a.body.shape != .Box && !Near(a.body.radius,b.body.radius)) return false;
 		if (a.body.shape == .Capsule && !Near(a.body.halfExtents.y,b.body.halfExtents.y)) return false;
@@ -159,6 +161,7 @@ class PhysicsBodyOwnership2D
 	static bool SameCollider(PhysicsPreparedCollider2D a, PhysicsPreparedCollider2D b)
 	{
 		if (!(a.entity == b.entity) || a.shape.shape != b.shape.shape || a.shape.sensor != b.shape.sensor) return false;
+		if (!a.shape.points.Near(b.shape.points,1.0e-5f)) return false;
 		if (!Near(a.shape.halfExtents,b.shape.halfExtents) || !Near(a.shape.radius,b.shape.radius) ||
 			!Near(a.center,b.center) || !Near(a.localAngle,b.localAngle)) return false;
 		if (a.settings.mass != b.settings.mass || a.settings.friction != b.settings.friction ||

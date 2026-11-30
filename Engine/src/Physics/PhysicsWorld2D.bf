@@ -17,8 +17,34 @@ struct PhysicsPose2D
 [Reflect(.All)]
 enum PhysicsMaterialCombine : int32 { Average, Minimum, Multiply, Maximum }
 
+/// Polygon is the convex hull of its points; EdgeChain is an open strip through
+/// consecutive points (two-sided, no area). Both take PhysicsBodyDesc2D.points.
 [Reflect(.All)]
-enum PhysicsShape2D : int32 { Box, Circle, Capsule }
+enum PhysicsShape2D : int32 { Box, Circle, Capsule, Polygon, EdgeChain }
+
+/// Polygon/edge-chain points in collider-local metres, relative to the collider
+/// centre. The inline capacity keeps prepared bodies plain values the
+/// synchronizer copies and compares; authored lists longer than this are invalid.
+struct PhysicsPoints2D
+{
+	public const int32 Capacity = 64;
+	public int32 count;
+	public Vector2[Capacity] points;
+
+	/// Same count and every point within the relative tolerance.
+	public bool Near(PhysicsPoints2D other, float tolerance)
+	{
+		if (count != other.count) return false;
+		for (int i < count)
+		{
+			let a = points[i];
+			let b = other.points[i];
+			let scale = Math.Max(1.0f, Math.Max(Math.Max(Math.Abs(a.x), Math.Abs(a.y)), Math.Max(Math.Abs(b.x), Math.Abs(b.y))));
+			if (!(Math.Abs(a.x - b.x) <= tolerance * scale) || !(Math.Abs(a.y - b.y) <= tolerance * scale)) return false;
+		}
+		return true;
+	}
+}
 
 [CRepr]
 struct PhysicsBodyDesc2D
@@ -30,6 +56,8 @@ struct PhysicsBodyDesc2D
 	public PhysicsMotion motion = .Static;
 	public PhysicsShape2D shape = .Box;
 	public int32 sensor;
+	/// Polygon/EdgeChain geometry only; primitives ignore it.
+	public PhysicsPoints2D points = default;
 }
 
 /// Provider settings in metres/kilograms/seconds. Contact filtering is dimension-local.
@@ -144,6 +172,15 @@ abstract class PhysicsWorld2D
 	/// through the per-collider setters. Main thread between solves only; the body
 	/// keeps collider 0 as its creation collider, which body-level setters address.
 	public abstract int32 AddCollider(uint32 body, PhysicsBodyDesc2D shape, Vector2 center,
+		PhysicsColliderSettings2D settings, float localAngle);
+	/// Polygon (convex hull) and edge-chain counterparts of the two creation calls,
+	/// taking desc.points with the same centre/angle/settings conventions. A
+	/// polygon needs at least 3 non-collinear points, a chain at least 2. An edge
+	/// chain has no area, so on a dynamic body it contributes the configured mass
+	/// without rotational inertia from its own shape. Zero/-1 on failure.
+	public abstract uint32 CreateConfiguredPolygonBody(PhysicsBodyDesc2D desc, Vector2 center,
+		PhysicsBodySettings2D settings, float localAngle);
+	public abstract int32 AddPolygonCollider(uint32 body, PhysicsBodyDesc2D shape, Vector2 center,
 		PhysicsColliderSettings2D settings, float localAngle);
 	/// Collider count (>= 1), or -1 for an invalid/stale/foreign body.
 	public abstract int32 ColliderCount(uint32 body);

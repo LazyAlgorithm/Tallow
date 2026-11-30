@@ -4,14 +4,16 @@ using Tallow;
 
 namespace Tallow.Editor;
 
-/// Drag handles on the selected 2D collider's outline: the centre, a box's corners, a circle's rim
-/// or a capsule's caps and sides. They edit the authored Collider2DData in place, on the same
+/// Drag handles on the selected 2D collider's outline: the centre, a box's corners, a circle's rim,
+/// a capsule's caps and sides or each polygon/edge-chain point. They edit the authored Collider2DData in place, on the same
 /// selection, snapping (Ctrl inverts it, as for the transform gizmo) and undo workflow: a whole
 /// drag marks the scene dirty once and becomes one step when the mouse is let go.
 extension EditorApp
 {
 	/// The handle being dragged (None: not dragging) and the object it belongs to.
 	PhysicsColliderHandle2DKind mCollider2DHandle;
+	/// The dragged point of a polygon/edge chain (Vertex handles only).
+	int32 mCollider2DIndex = -1;
 	uint32 mCollider2DObject;
 
 	/// The Scene view while a collider handle is pointed at or dragged. True: the handle owns the
@@ -34,11 +36,12 @@ extension EditorApp
 			if (!mSceneHovered || mFlying)
 				return false;
 			let hit = NearestCollider2DHandle(selected, handles, mouse);
-			if (hit == .None)
+			if (hit.kind == .None)
 				return false;
 			if (!ImGui.IsMouseClicked(0))
 				return true;
-			mCollider2DHandle = hit;
+			mCollider2DHandle = hit.kind;
+			mCollider2DIndex = hit.index;
 			mCollider2DObject = selected.Id;
 		}
 		// The dragged point on the collider's own plane, written in object-local metres.
@@ -49,17 +52,17 @@ extension EditorApp
 		if (t < 0)
 			return true;
 		let local = selected.Transform.WorldToLocal.TransformPoint(ray.GetPoint(t));
-		if (PhysicsAuthoring2D.ApplyHandle(ref collider.Data, mCollider2DHandle, Vector2(local.x, local.y), SnapActive ? mSnapMove : 0))
+		if (PhysicsAuthoring2D.ApplyHandle(ref collider.Data, mCollider2DHandle, mCollider2DIndex, Vector2(local.x, local.y), SnapActive ? mSnapMove : 0))
 			MarkDirty();
 		return true;
 	}
 
 	/// The handle under a point (pixels from the view's corner) within reach, or None.
-	PhysicsColliderHandle2DKind NearestCollider2DHandle(GameObject selected, List<PhysicsColliderHandle2D> handles, ImGui.Vec2 mouse)
+	PhysicsColliderHandle2D NearestCollider2DHandle(GameObject selected, List<PhysicsColliderHandle2D> handles, ImGui.Vec2 mouse)
 	{
 		let viewProjection = mSceneCamera.projection * mSceneCamera.view;
 		let toWorld = selected.Transform.LocalToWorld;
-		PhysicsColliderHandle2DKind best = .None;
+		PhysicsColliderHandle2D best = .();
 		float bestDistance = 10;
 		for (let handle in handles)
 		{
@@ -70,7 +73,7 @@ extension EditorApp
 			if (distance < bestDistance)
 			{
 				bestDistance = distance;
-				best = handle.kind;
+				best = handle;
 			}
 		}
 		return best;
@@ -97,7 +100,7 @@ extension EditorApp
 				? 2 * mSceneCamera.orthographicSize / height
 				: 2 * (position - mSceneCamera.position).Length * Math.Tan(Math.PI_f / 6) / height;
 			var color = Color(1, 0.9f, 0.3f, 0.9f);
-			if (mCollider2DHandle == handle.kind && mCollider2DObject == selected.Id)
+			if (mCollider2DHandle == handle.kind && mCollider2DIndex == handle.index && mCollider2DObject == selected.Id)
 				color = Color(1, 1, 1, 1);
 			Gizmos.OnTopLines.Circle(position, .Forward, 6 * perPixel, color);
 		}

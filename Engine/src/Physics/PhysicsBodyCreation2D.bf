@@ -38,7 +38,9 @@ static class PhysicsBodyCreation2D
 		if (effectiveMotion != .Static && effectiveMotion != .Dynamic && effectiveMotion != .Kinematic) return .InvalidMotion;
 		var desc = p.body; desc.motion = effectiveMotion;
 		let world = scene.Physics2D;
-		let created = world.CreateConfiguredBody(desc,p.center,p.settings,p.localAngle);
+		let created = PhysicsAuthoring2D.IsPointShape(desc.shape) ?
+			world.CreateConfiguredPolygonBody(desc,p.center,p.settings,p.localAngle) :
+			world.CreateConfiguredBody(desc,p.center,p.settings,p.localAngle);
 		if (created == 0) return .ProviderFailure;
 		PhysicsBodyCreationError2D error = .ProviderFailure;
 		if (world.SetFrictionCombine(created,p.frictionCombine) && world.SetRestitutionCombine(created,p.restitutionCombine) &&
@@ -59,7 +61,9 @@ static class PhysicsBodyCreation2D
 		if (colliders == null) return true;
 		for (let c in colliders.items)
 		{
-			let index = world.AddCollider(body,c.shape,c.center,c.settings,c.localAngle);
+			let index = PhysicsAuthoring2D.IsPointShape(c.shape.shape) ?
+				world.AddPolygonCollider(body,c.shape,c.center,c.settings,c.localAngle) :
+				world.AddCollider(body,c.shape,c.center,c.settings,c.localAngle);
 			if (index <= 0 || !world.SetColliderFrictionCombine(body,(uint32)index,c.frictionCombine) ||
 				!world.SetColliderRestitutionCombine(body,(uint32)index,c.restitutionCombine)) return false;
 		}
