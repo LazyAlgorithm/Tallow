@@ -199,6 +199,18 @@ abstract class Component
 	public virtual void OnTriggerStay(GameObject other) { }
 	/// It left (other is null when it was destroyed).
 	public virtual void OnTriggerExit(GameObject other) { }
+	/// This object's planar body began touching another's (after the 2D step of a tick). Once per pair of objects.
+	public virtual void OnCollisionEnter2D(Collision2D collision) { }
+	/// Every 2D step after Enter while the two still touch and either is awake (not while both sleep).
+	public virtual void OnCollisionStay2D(Collision2D collision) { }
+	/// The two stopped touching. collision.gameObject is null when the other object is gone.
+	public virtual void OnCollisionExit2D(Collision2D collision) { }
+	/// Something entered this object's planar trigger collider, or this object entered another's.
+	public virtual void OnTriggerEnter2D(GameObject other) { }
+	/// Every 2D step while it is inside and awake.
+	public virtual void OnTriggerStay2D(GameObject other) { }
+	/// It left the planar trigger (other is null when it was destroyed).
+	public virtual void OnTriggerExit2D(GameObject other) { }
 	/// Called on every machine when SendNetworkEvent is used on this component (and at once, with no session).
 	public virtual void OnNetworkEvent(StringView name, float value) { }
 	/// Tells this component on every machine that something happened. Allowed from the server, or from the

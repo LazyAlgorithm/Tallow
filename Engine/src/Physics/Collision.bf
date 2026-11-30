@@ -15,6 +15,20 @@ public struct Collision
 	public float relativeSpeed;
 }
 
+/// What Component.OnCollisionEnter2D and OnCollisionExit2D are told about the other object. The
+/// planar counterpart of Collision: point, normal and impulse are in the XY plane.
+public struct Collision2D
+{
+	/// The other object (null in OnCollisionExit2D when it was destroyed).
+	public GameObject gameObject;
+	/// Where they first touched, in world space (zero on exit).
+	public Vector2 point;
+	/// The contact normal pointing out of the other object, towards this one (zero on exit).
+	public Vector2 normal;
+	/// The total normal impulse the solver applied over the pair this step, in newton-seconds (zero on exit).
+	public float impulse;
+}
+
 /// What Component.OnControllerHit is told: something a CharacterController ran into while moving.
 public struct ControllerHit
 {

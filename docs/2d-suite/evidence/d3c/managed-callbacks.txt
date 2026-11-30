@@ -1,0 +1,1 @@
+D3c managed RESULT PASS floor=1/154 ball=1/154 trigger=1/10/1 fall=1 box3d=1/0 wrong=0 destroy=1/False normal=1.000 impulse=0.000

@@ -27,7 +27,7 @@ struct PhysicsContactPair2D
 
 /// One ordered transition during a fixed tick. Enter and Exit may both occur
 /// without an endpoint contact (CCD). Geometry, when present, is the endpoint
-/// snapshot, not a reconstructed time-of-impact manifold. No gameplay dispatch.
+/// snapshot, not a reconstructed time-of-impact manifold.
 struct PhysicsContactTransition2D
 {
 	public PhysicsContact2D contact;
@@ -220,6 +220,54 @@ class PhysicsContacts2D
 			if (!endpoints.ContainsKey(key)) Exit(key,false,endpoints);
 		LastError = .None;
 		return true;
+	}
+
+	/// Calls this tick's ordered transitions on every enabled component of each bound endpoint.
+	/// Both sides resolve fresh per transition, so a callback that destroys an object, removes a
+	/// component or disables one stops the remaining callbacks of that pair. Unbound endpoints
+	/// (native/test bodies) never report. Call after capture, and only for a tick that captured.
+	public void Dispatch()
+	{
+		if (mBodies == null || mTransitions.Count == 0) return;
+		// Copy first: a callback may clear or recapture this state.
+		let transitions = scope List<PhysicsContactTransition2D>();
+		for (let entity in mTransitions)
+			transitions.Add(*mWorld.Get<PhysicsContactTransition2D>(entity));
+		let components = scope List<Component>();
+		for (let data in transitions)
+		{
+			for (int side < 2)
+			{
+				let selfRef = side == 0 ? data.entities.referenceA : data.entities.referenceB;
+				let otherRef = side == 0 ? data.entities.referenceB : data.entities.referenceA;
+				let self = mBodies.ResolveGameObject(selfRef);
+				if (self == null || !self.ActiveInHierarchy) continue;
+				let other = mBodies.ResolveGameObject(otherRef);
+				Collision2D collision = .();
+				collision.gameObject = other;
+				collision.point = data.contact.point;
+				// Out of the other object, towards this one. Canonical normals point A -> B.
+				collision.normal = side == 0 ? data.contact.normal * -1 : data.contact.normal;
+				collision.impulse = data.contact.impulse;
+				components.Clear();
+				components.AddRange(self.Components);
+				for (let component in components)
+				{
+					// An earlier callback can remove a component or destroy the object.
+					if (mBodies.ResolveGameObject(selfRef) != self || !self.Components.Contains(component) || !component.Enabled)
+						continue;
+					if (data.contact.sensor != 0)
+					{
+						if (data.phase == .Enter) component.OnTriggerEnter2D(other);
+						else if (data.phase == .Stay) component.OnTriggerStay2D(other);
+						else component.OnTriggerExit2D(other);
+					}
+					else if (data.phase == .Enter) component.OnCollisionEnter2D(collision);
+					else if (data.phase == .Stay) component.OnCollisionStay2D(collision);
+					else component.OnCollisionExit2D(collision);
+				}
+			}
+		}
 	}
 
 	/// Stop/unload drops transient state without manufacturing gameplay exits.

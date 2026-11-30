@@ -71,7 +71,13 @@ static class CSharpRuntime
 		TriggerExit,
 		CollisionStay,
 		TriggerStay,
-		ControllerHit
+		ControllerHit,
+		CollisionEnter2D,
+		CollisionExit2D,
+		TriggerEnter2D,
+		TriggerExit2D,
+		CollisionStay2D,
+		TriggerStay2D
 	}
 
 	/// A running script's field values, for the editor during Play. allFields false: the Inspector's fields as

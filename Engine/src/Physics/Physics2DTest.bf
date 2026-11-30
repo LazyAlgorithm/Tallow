@@ -945,6 +945,7 @@ static class Physics2DTest
 		Check(PhysicsJointResolution2DTest.Run() == 0, "D3b authored joint endpoint resolution");
 		Check(PhysicsBodies2DTest.Run() == 0, "D3b ECS planar body identity");
 		Check(PhysicsContacts2DTest.Run() == 0, "D3b ECS contact-state conformance");
+		Check(PhysicsCallbacks2DTest.Run() == 0, "D3c planar gameplay callbacks");
 		let path = scope String(); path.AppendF("{}tallow-d3a-project.tconfig", Path.GetTempPath(.. scope .()));
 		Check(ProjectConfig.Save(path), "save project provider to disk");
 		defer File.Delete(path);

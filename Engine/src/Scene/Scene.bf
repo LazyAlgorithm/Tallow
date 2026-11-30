@@ -1900,6 +1900,9 @@ class Scene
 			{
 				using (sPhysicsMarker.Sample())
 				{
+					// 2D callbacks report only for a tick whose capture succeeded; a failed
+					// capture retains the previous transitions, which must not replay.
+					bool contacts2DFresh = false;
 					Water.Simulate(this, Time.FixedDeltaTime);
 					let jointOwnershipError = OwnedJoints2D.Sweep();
 					if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); world step withheld, ownership retained for retry.");
@@ -1929,6 +1932,7 @@ class Scene
 								Log.Error("2D physics fixed step failed.");
 							else if (!Contacts2D.Capture(Physics2D))
 								Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
+							else contacts2DFresh = true;
 							Bodies2D.Prune();
 						}
 					}
@@ -1975,6 +1979,7 @@ class Scene
 									Log.Error(scope $"Shared planar follower contact refresh failed ({planarContactError}); peers unawakened until the next solve.");
 								if (!Contacts2D.Capture(Physics2D))
 									Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
+								else contacts2DFresh = true;
 							}
 							Bodies2D.Prune();
 						}
@@ -1991,6 +1996,8 @@ class Scene
 					}
 					// Replayed steps (NetworkManager.ReplayPhysics) never report: only the real tick does.
 					Physics.DispatchContacts(this);
+					if (contacts2DFresh)
+						Contacts2D.Dispatch();
 					if (Network != null && Network.DesyncDebugger)
 						Network.[Friend]DesyncNotePhysics();
 				}

@@ -1722,6 +1722,21 @@ public abstract class Script : IComponent
     public virtual void OnTriggerStay(GameObject other) { }
     /// <summary>It left the trigger. <paramref name="other"/> is not valid when it was destroyed.</summary>
     public virtual void OnTriggerExit(GameObject other) { }
+    /// <summary>This object's planar body began touching another's, after the 2D physics step of a tick. Called
+    /// once per pair of objects, on both. A script can implement 2D callbacks, 3D callbacks or both; each family
+    /// fires only for contacts in its own physics dimension.</summary>
+    public virtual void OnCollisionEnter2D(Collision2D collision) { }
+    /// <summary>Every 2D step after <see cref="OnCollisionEnter2D"/> while the two still touch and either is
+    /// awake (not while both sleep).</summary>
+    public virtual void OnCollisionStay2D(Collision2D collision) { }
+    /// <summary>The two stopped touching. <c>collision.GameObject</c> is not valid when the other was destroyed.</summary>
+    public virtual void OnCollisionExit2D(Collision2D collision) { }
+    /// <summary>Something entered this object's planar trigger collider, or this object entered another's.</summary>
+    public virtual void OnTriggerEnter2D(GameObject other) { }
+    /// <summary>Every 2D step while <paramref name="other"/> is inside the planar trigger and awake.</summary>
+    public virtual void OnTriggerStay2D(GameObject other) { }
+    /// <summary>It left the planar trigger. <paramref name="other"/> is not valid when it was destroyed.</summary>
+    public virtual void OnTriggerExit2D(GameObject other) { }
     /// <summary>A field was changed in the Inspector during Play (or by the scene loader).</summary>
     public virtual void OnValidate() { }
     /// <summary>After a hot reload during Play, in the new code, once every script moved to it with its fields:

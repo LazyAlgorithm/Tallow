@@ -536,6 +536,46 @@ class CSharpBehaviour : Component
 			CSharpRuntime.Contact(mInstance, .TriggerExit, other);
 	}
 
+	// 2D callbacks carry XY point/normal; the shared contact record keeps its
+	// Vector3 slots and the solver's total impulse in relativeSpeed.
+	public override void OnCollisionEnter2D(Collision2D collision)
+	{
+		if (IsLoaded)
+			CSharpRuntime.Contact(mInstance, .CollisionEnter2D, collision.gameObject,
+				.(collision.point.x, collision.point.y, 0), .(collision.normal.x, collision.normal.y, 0), collision.impulse);
+	}
+
+	public override void OnCollisionStay2D(Collision2D collision)
+	{
+		if (IsLoaded)
+			CSharpRuntime.Contact(mInstance, .CollisionStay2D, collision.gameObject,
+				.(collision.point.x, collision.point.y, 0), .(collision.normal.x, collision.normal.y, 0), collision.impulse);
+	}
+
+	public override void OnCollisionExit2D(Collision2D collision)
+	{
+		if (IsLoaded)
+			CSharpRuntime.Contact(mInstance, .CollisionExit2D, collision.gameObject);
+	}
+
+	public override void OnTriggerEnter2D(GameObject other)
+	{
+		if (IsLoaded)
+			CSharpRuntime.Contact(mInstance, .TriggerEnter2D, other);
+	}
+
+	public override void OnTriggerStay2D(GameObject other)
+	{
+		if (IsLoaded)
+			CSharpRuntime.Contact(mInstance, .TriggerStay2D, other);
+	}
+
+	public override void OnTriggerExit2D(GameObject other)
+	{
+		if (IsLoaded)
+			CSharpRuntime.Contact(mInstance, .TriggerExit2D, other);
+	}
+
 	public override void OnDestroy()
 	{
 		ReleaseManaged();

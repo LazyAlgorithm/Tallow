@@ -507,6 +507,29 @@ public static unsafe class NativeEntrypoints
                     new Vector3(value.NormalX, value.NormalY, value.NormalZ),
                     value.RelativeSpeed));
                 break;
+            case 7:
+            case 8:
+            case 11:
+                var planar = new Collision2D(other,
+                    new Vector2(value.PointX, value.PointY),
+                    new Vector2(value.NormalX, value.NormalY),
+                    value.RelativeSpeed);
+                if (value.Kind == 7)
+                    script.OnCollisionEnter2D(planar);
+                else if (value.Kind == 11)
+                    script.OnCollisionStay2D(planar);
+                else
+                    script.OnCollisionExit2D(planar);
+                break;
+            case 9:
+                script.OnTriggerEnter2D(other);
+                break;
+            case 10:
+                script.OnTriggerExit2D(other);
+                break;
+            case 12:
+                script.OnTriggerStay2D(other);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(contact));
             }

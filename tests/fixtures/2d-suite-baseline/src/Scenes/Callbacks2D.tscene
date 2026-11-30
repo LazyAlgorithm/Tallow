@@ -1,0 +1,9 @@
+scene "D3c callbacks"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+object 1 parent 0 active 1 name "CallbackDriver"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.Callback2DDriver"
+field fieldOverrides ""
