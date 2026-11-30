@@ -401,6 +401,8 @@ class Application
 			return SpriteRendererTest.Run();
 		if (HasArg("--sprite-asset-test"))
 			return SpriteSheetTest.Run();
+		if (HasArg("--sprite-atlas-test"))
+			return SpriteAtlasTest.Run();
 		if (HasArg("--image2d-test"))
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);

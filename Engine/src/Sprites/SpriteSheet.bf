@@ -519,8 +519,8 @@ class SpriteSheet
 		}
 	}
 
-	/// The tokens of one line; a quoted token keeps its quotes.
-	class Line
+	/// The tokens of one line of a sprite asset file; a quoted token keeps its quotes.
+	public class Line
 	{
 		public List<StringView> tokens = new .() ~ delete _;
 		int mAt;
