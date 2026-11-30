@@ -1,0 +1,18 @@
+# D5g playable fixture: result lines (same fixture, four runs)
+## Beef headless gate (--physics2d-test)
+D5g fixture enter=1 tick=56 other=Ground y=-2.2001
+D5g fixture save/reopen RESULT PASS
+D5g mixed enter=1 other=Mixed Sign y=-1.5001
+D5g mixed prefab RESULT PASS
+D5g playable fixture RESULT PASS
+## Launcher --game --headless (source project)
+D5g playable RESULT PASS enter=1 tick=56 other=Ground x=BF800000 y=C00CCE3E y~-2.2001
+## Editor --play (scratch copy, after editor save and reopen)
+D5g playable RESULT PASS enter=1 tick=56 other=Ground x=BF800000 y=C00CCE3E y~-2.2001
+## Exported Linux player, headless (game.tpak)
+D5g playable RESULT PASS enter=1 tick=56 other=Ground x=BF800000 y=C00CCE3E y~-2.2001
+## Exported Linux player, windowed Vulkan
+D5g playable RESULT PASS enter=1 tick=56 other=Ground x=BF800000 y=C00CCE3E y~-2.2001
+## Baseline --headless --frames 9000
+D3b5 managed-authoring RESULT PASS
+D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1

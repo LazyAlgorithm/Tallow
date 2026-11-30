@@ -942,6 +942,7 @@ static class Physics2DTest
 		Check(PhysicsPolygonColliders2DTest.Run() == 0, "D5d 2D polygon and edge-chain colliders");
 		Check(PhysicsComposite2DTest.Run() == 0, "D5e 2D composite collider generation");
 		Check(PhysicsDebug2DTest.Run() == 0, "D5f 2D physics debug visualization");
+		Check(PlayableFixture2DTest.Run() == 0, "D5g playable 2D fixture and mixed prefab");
 		Check(PhysicsBodyPreparation2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b authored body provider preparation");
 		Check(PhysicsBodyCreation2DTest.Run() == 0, "D3b transactional planar body creation and assignment");
 		Check(PhysicsBodyOwnership2DTest.Run() == 0, "D3b scene-owned planar body lifetime and recovery");
