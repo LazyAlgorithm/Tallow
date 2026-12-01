@@ -31,7 +31,7 @@ namespace Tallow;
 ///   --gpu-driven-min-triangles N                       the fewest triangles a mesh needs to be drawn that way (2000)
 ///   --cook-streaming <staging> [--cook-kinds <file>]  the export's cooking step: .tmips/.tvt beside pictures, .tclod/.tclodp
 ///   --sprite-script <file>                             runs Sprite Editor commands from a text file and exits
-///   --tilemap-script <file>                            runs Tilemap Editor commands on the project's assets and exits
+///   --tilemap-script <file>                            runs Tilemap Editor commands on the project's assets and exits (with --game)
 ///   --cook-sprite-atlases <staging>                    the export's atlas step: .tatlasc beside each .tatlas under
 ///                                                      <staging>/Assets, no window
 ///   --cook-skyboxes <staging> --cook-list <file>  the export's skybox step: <skybox>.sky16.ktx beside each listed skybox

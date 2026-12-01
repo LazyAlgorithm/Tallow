@@ -32,12 +32,14 @@ repeated neighbours). Points are in cell coordinates: (0,0) bottom-left, (1,1) t
 `TileShape.Points(cellSize)` gives metres about the cell centre, the form `Collider2DData.points` takes. Combine modes
 are not stored. Merging adjacent tiles' outlines is D9a's work.
 
-## File format 1.0
+## File format 1.0 and 1.1
 
 Line-based text: `ttileset 1 0`, `cell`, `next`, then `tile` and `retired` lines, each followed by exactly the number of
-`shape` lines it declares, then `end`. Other versions, unknown lines, invalid collision, redirects to missing IDs and a
-missing `end` are refused; a failed parse changes nothing. Saving is atomic, refuses text that would not load, and is
-deterministic (ID order, round-trip floats). Loading goes through `AssetPack` (loose or packed). The export scans
+`shape` lines it declares, then `end`. 1.1 (D9b auto-tiling, `tilemap-editor.md`) adds, after those, `terrain "name"
+edges|blob N` lines, each followed by N `rule <mask> <tileId>` lines in ascending mask order. A set without terrains is
+still written as 1.0, and readers from before D9b refuse 1.1. Other versions, unknown lines, invalid collision,
+redirects to missing IDs and a missing `end` are refused; a failed parse changes nothing. Saving is atomic, refuses
+text that would not load, and is deterministic (ID order, round-trip floats). Loading goes through `AssetPack` (loose or packed). The export scans
 `.ttileset` for the sheets it names.
 
 ## Import and diagnostics
@@ -75,5 +77,5 @@ deterministic (ID order, round-trip floats). Loading goes through `AssetPack` (l
 
 The launcher adds an `engine =` line to the fixture's `project.tallow` when run; it was reverted.
 
-Not covered: editor tooling and command-line import (D9.5), tilemaps, drawing and physics from tiles (D9a), palettes
-and auto-tiling (D9b), a managed API, a real export containing a tile set, Windows and other targets.
+Not covered here: tilemaps, drawing, physics and exports (`tilemap-runtime.md`), palettes, auto-tiling and tile
+editing (`tilemap-editor.md`). Not covered anywhere yet: a managed API, Windows and other targets.

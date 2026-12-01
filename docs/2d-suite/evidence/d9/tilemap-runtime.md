@@ -64,6 +64,6 @@ share this property; it was not changed.
   `--physics2d-test`: 102 `RESULT PASS`, no `FAIL`, then the pre-existing Debug teardown exit 133.
 
 Not covered: managed C# tile editing and queries (only the component fields are bound); editor painting, picking,
-bounds and previews (D9b); 2D lighting (tiles are unlit); per-cell polygons are not merged, and stacked boxes of
-differing widths meet at internal edges (walls beside wider floors); one contact pair per body, so editing under a
+bounds and previews (added by D9b, `tilemap-editor.md`); 2D lighting (tiles are unlit); per-cell polygons are not
+merged, and stacked boxes of differing widths meet at internal edges (walls beside wider floors); one contact pair per body, so editing under a
 resting body can repeat enter and exit; in edit mode a removed tilemap's caches stay until Play or Clear; Windows.

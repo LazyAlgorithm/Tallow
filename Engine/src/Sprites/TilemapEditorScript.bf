@@ -364,7 +364,7 @@ extension TilemapEditorSession
 		}
 		if (Assets.ProjectPath.IsEmpty)
 		{
-			Console.Error.WriteLine("tilemap-script: needs --project.");
+			Console.Error.WriteLine("tilemap-script: needs a loaded project: run with --game --project <folder> --headless.");
 			return 1;
 		}
 		let session = scope TilemapEditorSession();
