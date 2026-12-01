@@ -339,67 +339,144 @@ extension EditorApp
 		}
 		if (ImGui.BeginMenu("Window"))
 		{
-			if (ImGui.MenuItem("Flecs Explorer"))
-				OpenFlecsExplorer();
-			if (ImGui.MenuItem("Achievements"))
-				mShowAchievements = true;
-			if (ImGui.MenuItem("Input Actions"))
-				mShowInputActions = true;
-			if (ImGui.MenuItem("Animator"))
+			if (ImGui.BeginMenu("Animation"))
 			{
-				mShowAnimator = true;
-				mDockAnimator = true;
+				if (ImGui.MenuItem("Animator"))
+				{
+					mShowAnimator = true;
+					mDockAnimator = true;
+				}
+				if (ImGui.MenuItem("Animation"))
+					mShowAnimation = true;
+				if (ImGui.MenuItem("Avatar Mask"))
+				{
+					mShowAvatarMask = true;
+					mDockAvatarMask = true;
+				}
+				if (ImGui.MenuItem("Sequencer"))
+				{
+					mShowSequencer = true;
+					mDockSequencer = true;
+				}
+				if (ImGui.MenuItem("Rigging", null, mShowRig))
+				{
+					mShowRig = !mShowRig;
+					mDockRig = mFocusRig = mShowRig;
+				}
+				ImGui.EndMenu();
 			}
-			if (ImGui.MenuItem("Animation"))
-				mShowAnimation = true;
-			if (ImGui.MenuItem("Avatar Mask"))
+			if (ImGui.BeginMenu("Modelling"))
 			{
-				mShowAvatarMask = true;
-				mDockAvatarMask = true;
+				if (ImGui.MenuItem("Model Views", null, mShowModelViews))
+					mShowModelViews = mFocusModelViews = !mShowModelViews;
+				if (ImGui.MenuItem("Model", null, mShowModel))
+				{
+					mShowModel = !mShowModel;
+					mDockModel = mModelFocus = mShowModel;
+				}
+				if (ImGui.MenuItem("UV Editor", null, mShowUVEditor))
+					mShowUVEditor = !mShowUVEditor;
+				ImGui.EndMenu();
 			}
-			if (ImGui.MenuItem("Dialogue"))
+			if (ImGui.BeginMenu("2D"))
 			{
-				mShowDialogue = true;
-				mDockDialogue = true;
+				if (ImGui.MenuItem("Image Editor"))
+					ShowImageEditor();
+				if (ImGui.MenuItem("Sprite Editor"))
+					ShowSpriteEditor();
+				if (ImGui.MenuItem("Tilemap Editor"))
+					ShowTilemapEditor();
+				if (ImGui.MenuItem("2D Animation"))
+					ShowAnimation2DEditor();
+				if (ImGui.MenuItem("2D Rig & Animation"))
+					ShowSkeleton2DEditor();
+				ImGui.EndMenu();
 			}
-			if (ImGui.MenuItem("Image Editor"))
-				ShowImageEditor();
-			if (ImGui.MenuItem("Sprite Editor"))
-				ShowSpriteEditor();
-			if (ImGui.MenuItem("Tilemap Editor"))
-				ShowTilemapEditor();
-			if (ImGui.MenuItem("2D Animation"))
-				ShowAnimation2DEditor();
-			if (ImGui.MenuItem("2D Rig & Animation"))
-				ShowSkeleton2DEditor();
-			if (ImGui.MenuItem("Sequencer"))
+			if (ImGui.BeginMenu("Gameplay"))
 			{
-				mShowSequencer = true;
-				mDockSequencer = true;
+				if (ImGui.MenuItem("Input Actions"))
+					mShowInputActions = true;
+				if (ImGui.MenuItem("Achievements"))
+					mShowAchievements = true;
+				if (ImGui.MenuItem("Dialogue"))
+				{
+					mShowDialogue = true;
+					mDockDialogue = true;
+				}
+				if (mShowUI)
+				{
+					// The UI editor's own panels, which dock after the Hierarchy and the Inspector.
+					if (ImGui.MenuItem("UI Elements", null, mShowUITree))
+						mShowUITree = !mShowUITree;
+					if (ImGui.MenuItem("UI Properties", null, mShowUIProps))
+						mShowUIProps = !mShowUIProps;
+				}
+				if (ImGui.MenuItem("Network", null, mShowNetwork))
+					mShowNetwork = !mShowNetwork;
+				if (ImGui.MenuItem("World Map", null, mShowWorldMap))
+					mShowWorldMap = !mShowWorldMap;
+				ImGui.EndMenu();
 			}
-			if (mShowUI)
+			if (ImGui.BeginMenu("View"))
 			{
-				// The UI editor's own panels, which dock after the Hierarchy and the Inspector.
-				if (ImGui.MenuItem("UI Elements", null, mShowUITree))
-					mShowUITree = !mShowUITree;
-				if (ImGui.MenuItem("UI Properties", null, mShowUIProps))
-					mShowUIProps = !mShowUIProps;
+				if (ImGui.MenuItem("Scene Grid", null, mShowGrid))
+					mShowGrid = !mShowGrid;
+				if (ImGui.MenuItem("Lighting", null, mShowLighting))
+					mShowLighting = !mShowLighting;
+				if (ImGui.MenuItem("Graphics Quality", null, mShowQuality))
+					mShowQuality = !mShowQuality;
+				if (ImGui.MenuItem("Scene Occlusion Culling", null, mSceneOcclusion))
+					mSceneOcclusion = !mSceneOcclusion;
+				ImGui.EndMenu();
 			}
-			if (ImGui.MenuItem("Model Views", null, mShowModelViews))
-				mShowModelViews = mFocusModelViews = !mShowModelViews;
-			if (ImGui.MenuItem("Model", null, mShowModel))
+			if (ImGui.BeginMenu("Debug"))
 			{
-				mShowModel = !mShowModel;
-				mDockModel = mModelFocus = mShowModel;
+				if (ImGui.MenuItem("Flecs Explorer"))
+					OpenFlecsExplorer();
+				if (ImGui.MenuItem("Profiler", null, mShowProfiler))
+					mShowProfiler = !mShowProfiler;
+				if (ImGui.MenuItem("C# Debugging", null, mShowCSharpDebugging))
+					mShowCSharpDebugging = !mShowCSharpDebugging;
+				// The 2D provider's live bodies, colliders, joints and contacts while playing (D5f).
+				if (ImGui.BeginMenu("Physics 2D Debug"))
+				{
+					if (ImGui.MenuItem("Scene View", null, PhysicsDebug2D.InScene))
+						PhysicsDebug2D.InScene = !PhysicsDebug2D.InScene;
+					if (ImGui.MenuItem("Game View", null, PhysicsDebug2D.InGame))
+						PhysicsDebug2D.InGame = !PhysicsDebug2D.InGame;
+					ImGui.Separator();
+					PhysicsDebugCategory2D[4] categories = .(.Colliders, .BodyAxes, .Joints, .Contacts);
+					StringView[4] names = .("Colliders", "Body Axes", "Joints", "Contacts");
+					for (int k < 4)
+					{
+						let on = PhysicsDebug2D.Categories.HasFlag(categories[k]);
+						if (ImGui.MenuItem(scope String(names[k]).CStr(), null, on))
+							PhysicsDebug2D.Categories = on ? (.)((uint32)PhysicsDebug2D.Categories & ~(uint32)categories[k]) :
+								(.)((uint32)PhysicsDebug2D.Categories | (uint32)categories[k]);
+					}
+					ImGui.EndMenu();
+				}
+				if (ImGui.MenuItem("Occlusion Picture", null, mShowOcclusionPicture))
+					mShowOcclusionPicture = !mShowOcclusionPicture;
+				// What the GPU-driven draw shows (GpuDriven.DebugView): the viewport's debug views. The fog views need
+				// volumetric fog to be on; without it they show the normal picture.
+				if (ImGui.BeginMenu("GPU Debug View", GpuDriven.Available || RenderResources.VFogReady))
+				{
+					StringView[10] names = .("Off", "Clusters", "LOD Level", "Triangles", "HZB", "Residency", "Virtual Texture Pages", "Fog Density", "Fog Light", "Cloud Rays");
+					for (int k < 10)
+					{
+						if (ImGui.MenuItem(scope String(names[k]).CStr(), null, (int)GpuDriven.View == k))
+							GpuDriven.View = (GpuDriven.DebugView)k;
+					}
+					if (GpuDriven.View == .Hzb)
+					{
+						ImGui.DragInt("HZB level", ref GpuDriven.DebugMip, 0.2f, 0, 10);
+					}
+					ImGui.EndMenu();
+				}
+				ImGui.EndMenu();
 			}
-			if (ImGui.MenuItem("UV Editor", null, mShowUVEditor))
-				mShowUVEditor = !mShowUVEditor;
-			if (ImGui.MenuItem("Graphics Quality", null, mShowQuality))
-				mShowQuality = !mShowQuality;
-			if (ImGui.MenuItem("Profiler", null, mShowProfiler))
-				mShowProfiler = !mShowProfiler;
-			if (ImGui.MenuItem("C# Debugging", null, mShowCSharpDebugging))
-				mShowCSharpDebugging = !mShowCSharpDebugging;
+			ImGui.Separator();
 			if (ImGui.MenuItem("Package Manager", null, mShowPackageManager))
 			{
 				if (mShowPackageManager)
@@ -407,60 +484,8 @@ extension EditorApp
 				else
 					OpenPackageManager();
 			}
-			if (ImGui.MenuItem("Network", null, mShowNetwork))
-				mShowNetwork = !mShowNetwork;
-			if (ImGui.MenuItem("World Map", null, mShowWorldMap))
-				mShowWorldMap = !mShowWorldMap;
-			if (ImGui.MenuItem("Lighting", null, mShowLighting))
-				mShowLighting = !mShowLighting;
-			if (ImGui.MenuItem("Rigging", null, mShowRig))
-			{
-				mShowRig = !mShowRig;
-				mDockRig = mFocusRig = mShowRig;
-			}
 			if (ImGui.MenuItem("Reset Layout"))
 				mResetLayout = true;
-			if (ImGui.MenuItem("Scene Grid", null, mShowGrid))
-				mShowGrid = !mShowGrid;
-			// The 2D provider's live bodies, colliders, joints and contacts while playing (D5f).
-			if (ImGui.BeginMenu("Physics 2D Debug"))
-			{
-				if (ImGui.MenuItem("Scene View", null, PhysicsDebug2D.InScene))
-					PhysicsDebug2D.InScene = !PhysicsDebug2D.InScene;
-				if (ImGui.MenuItem("Game View", null, PhysicsDebug2D.InGame))
-					PhysicsDebug2D.InGame = !PhysicsDebug2D.InGame;
-				ImGui.Separator();
-				PhysicsDebugCategory2D[4] categories = .(.Colliders, .BodyAxes, .Joints, .Contacts);
-				StringView[4] names = .("Colliders", "Body Axes", "Joints", "Contacts");
-				for (int k < 4)
-				{
-					let on = PhysicsDebug2D.Categories.HasFlag(categories[k]);
-					if (ImGui.MenuItem(scope String(names[k]).CStr(), null, on))
-						PhysicsDebug2D.Categories = on ? (.)((uint32)PhysicsDebug2D.Categories & ~(uint32)categories[k]) :
-							(.)((uint32)PhysicsDebug2D.Categories | (uint32)categories[k]);
-				}
-				ImGui.EndMenu();
-			}
-			if (ImGui.MenuItem("Scene Occlusion Culling", null, mSceneOcclusion))
-				mSceneOcclusion = !mSceneOcclusion;
-			if (ImGui.MenuItem("Occlusion Picture", null, mShowOcclusionPicture))
-				mShowOcclusionPicture = !mShowOcclusionPicture;
-			// What the GPU-driven draw shows (GpuDriven.DebugView): the viewport's debug views. The fog views need
-			// volumetric fog to be on; without it they show the normal picture.
-			if (ImGui.BeginMenu("GPU Debug View", GpuDriven.Available || RenderResources.VFogReady))
-			{
-				StringView[10] names = .("Off", "Clusters", "LOD Level", "Triangles", "HZB", "Residency", "Virtual Texture Pages", "Fog Density", "Fog Light", "Cloud Rays");
-				for (int k < 10)
-				{
-					if (ImGui.MenuItem(scope String(names[k]).CStr(), null, (int)GpuDriven.View == k))
-						GpuDriven.View = (GpuDriven.DebugView)k;
-				}
-				if (GpuDriven.View == .Hzb)
-				{
-					ImGui.DragInt("HZB level", ref GpuDriven.DebugMip, 0.2f, 0, 10);
-				}
-				ImGui.EndMenu();
-			}
 			ImGui.EndMenu();
 		}
 		DrawExtensionsMenu();

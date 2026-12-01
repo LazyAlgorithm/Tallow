@@ -155,6 +155,8 @@ static class EditorMain
 			SceneTemplates.BuildVehicle(scene, project.Name);
 		else if (template == "thirdperson")
 			SceneTemplates.BuildThirdPerson(scene, project.Name);
+		else if (template == "2d")
+			Scene2DTemplate.Build(scene);
 		else if (template == "blank")
 			SceneTemplates.BuildDefault(scene, false);
 		else

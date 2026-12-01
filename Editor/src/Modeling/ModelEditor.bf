@@ -138,6 +138,22 @@ extension EditorApp
 		mSceneView.onlyObject = hide ? mModelObject : 0;
 	}
 
+	/// Undo and redo make the model's component again, so picked element numbers, a tool's start copy and a drag
+	/// in progress belong to a mesh that is gone: dropping them stops stale indices being read.
+	void ResetModelAfterUndo()
+	{
+		if (!mModelEditing)
+			return;
+		mModelTool = .None;
+		mModelTyped.Clear();
+		mModelDragging = false;
+		mModelDragFrom.Clear();
+		mModelBoxing = false;
+		mModelPaintStroke = false;
+		mModelDraw = .Off;
+		ClearModelSelection();
+	}
+
 	void ClearModelSelection()
 	{
 		mModelVerts.Clear();

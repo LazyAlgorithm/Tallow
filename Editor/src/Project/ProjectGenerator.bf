@@ -7,7 +7,7 @@ namespace Tallow.Editor;
 
 enum ProjectTemplate
 {
-	Empty, FirstPerson, ThirdPerson, Vehicle, Showcase
+	Empty, FirstPerson, ThirdPerson, Vehicle, Showcase, TwoD
 }
 
 /// Creates new projects from built-in templates.
@@ -248,6 +248,15 @@ static class ProjectGenerator
 			for (let sub in StringView[?]("Scripts", "Materials", "Textures", "Models", "Scenes"))
 				Directory.CreateDirectory(scope $"{folder}/src/{sub}").IgnoreError();
 			Write(scope $"{folder}/.template" , "blank");
+			return true;
+		}
+
+		if (template == .TwoD)
+		{
+			// A 2D game: the first scene is built by the editor on open (Scene2DTemplate).
+			for (let sub in StringView[?]("Scripts", "Sprites", "Materials", "Scenes"))
+				Directory.CreateDirectory(scope $"{folder}/src/{sub}").IgnoreError();
+			Write(scope $"{folder}/.template" , "2d");
 			return true;
 		}
 

@@ -1062,7 +1062,27 @@ extension EditorApp
 		{
 			if (!searching && !ImGui.BeginMenu(scope String(category).CStr()))
 				continue;
-			AddComponentChoices(gameObject, category, searching);
+			if (searching || category == "Scripts")
+				AddComponentChoices(gameObject, category, searching, "");
+			else
+			{
+				// Components for either kind of scene first, then 3D and 2D ones in their own submenus; a submenu is left out when it would be empty.
+				for (let dimension in StringView[?]("Both", "3D", "2D"))
+				{
+					if (!HasComponents(category, dimension))
+						continue;
+					if (dimension == "Both")
+					{
+						AddComponentChoices(gameObject, category, false, dimension);
+						continue;
+					}
+					if (ImGui.BeginMenu(scope String(dimension).CStr()))
+					{
+						AddComponentChoices(gameObject, category, false, dimension);
+						ImGui.EndMenu();
+					}
+				}
+			}
 			if (!searching)
 				ImGui.EndMenu();
 		}
@@ -1103,12 +1123,12 @@ extension EditorApp
 	}
 
 	/// The components of one category that can be added (those matching the search, when searching).
-	void AddComponentChoices(GameObject gameObject, StringView category, bool searching)
+	void AddComponentChoices(GameObject gameObject, StringView category, bool searching, StringView dimension)
 	{
 		// Built-in components that are handles (Light...): one of each per object.
 		for (let info in HandleComponents.Types)
 		{
-			if (ComponentCategory(info.fullName, info.name) != category)
+			if (ComponentCategory(info.fullName, info.name) != category || !InDimension(info.name, dimension))
 				continue;
 			if (!ComponentAvailability.CanAdd(info.handleType, gameObject.Scene, let unavailable))
 				continue;
@@ -1129,7 +1149,7 @@ extension EditorApp
 			// Native adapter is an implementation detail; users choose their C# type.
 			if (info.name == "CSharpBehaviour")
 				continue;
-			if (!mScriptCatalog.IsVisible(info) || ComponentCategory(info.fullName, info.name) != category)
+			if (!mScriptCatalog.IsVisible(info) || ComponentCategory(info.fullName, info.name) != category || !InDimension(info.name, dimension))
 				continue;
 			if (!ComponentAvailability.CanAdd(info.type, gameObject.Scene, let unavailable))
 				continue;
@@ -1202,6 +1222,33 @@ extension EditorApp
 		changed |= ImGui.DragFloat("##z", ref value.z, speed);
 		ImGui.PopID();
 		return changed;
+	}
+
+	/// "2D" or "3D" for components made for one kind of scene, "Both" for those used in either (Camera, text, audio...).
+	static StringView Dimension(StringView name)
+	{
+		if (name.EndsWith("2D") || name == "SpriteRenderer" || name.StartsWith("Tilemap"))
+			return "2D";
+		if (name == "Light" || name == "MeshRenderer" || name == "SkinnedMeshRenderer" || name == "Animator" || name == "Decal" || name == "LODGroup" ||
+			name == "ReflectionProbe" || name == "LightProbeVolume" || name == "FogVolume" || name == "Rigidbody" || name == "SoftBody" ||
+			name == "Rope" || name.EndsWith("Collider") || name == "CharacterController" || name == "Ragdoll" || name == "Vehicle" ||
+			name == "Water" || name == "Floater" || name.StartsWith("Voxel") || name.StartsWith("Navigation"))
+			return "3D";
+		return "Both";
+	}
+
+	/// An empty dimension matches everything (searching).
+	static bool InDimension(StringView name, StringView dimension) => dimension.IsEmpty || Dimension(name) == dimension;
+
+	static bool HasComponents(StringView category, StringView dimension)
+	{
+		for (let info in HandleComponents.Types)
+			if (ComponentCategory(info.fullName, info.name) == category && InDimension(info.name, dimension))
+				return true;
+		for (let info in ComponentRegistry.Types)
+			if (info.name != "CSharpBehaviour" && ComponentCategory(info.fullName, info.name) == category && InDimension(info.name, dimension))
+				return true;
+		return false;
 	}
 
 	static StringView ComponentCategory(StringView fullName, StringView name)

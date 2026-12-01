@@ -262,6 +262,7 @@ extension EditorApp
 		SceneSerializer.LoadEnvironment(mScene, to);
 		if (mSelectedId != 0 && mScene.FindById(mSelectedId) == null)
 			mSelectedId = 0;
+		ResetModelAfterUndo();
 	}
 
 	/// True, and the change made, when the only lines of an object that differ are a terrain's tiles and Foliage

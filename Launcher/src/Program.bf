@@ -614,16 +614,16 @@ class LauncherApp : Application
 		ImGui.SetNextItemWidth(-1);
 		ImGui.InputText("##location", mLocation);
 		ImGui.Text("Template");
-		StringView[5] templateLabels = .("Empty", "First person", "Third person", "Drivable car", "Tallow Gallery (showcase of eight areas)");
-		ProjectTemplate[5] templateKinds = .(.Empty, .FirstPerson, .ThirdPerson, .Vehicle, .Showcase);
+		StringView[6] templateLabels = .("Empty", "2D game", "First person", "Third person", "Drivable car", "Tallow Gallery (showcase of eight areas)");
+		ProjectTemplate[6] templateKinds = .(.Empty, .TwoD, .FirstPerson, .ThirdPerson, .Vehicle, .Showcase);
 		int32 currentTemplate = 0;
-		for (int32 i = 0; i < 5; i++)
+		for (int32 i = 0; i < 6; i++)
 			if (templateKinds[i] == mTemplate)
 				currentTemplate = i;
 		ImGui.SetNextItemWidth(-1);
 		if (ImGui.BeginCombo("##template", scope String(templateLabels[currentTemplate]).CStr()))
 		{
-			for (int32 i = 0; i < 5; i++)
+			for (int32 i = 0; i < 6; i++)
 			{
 				if (ImGui.Selectable(scope String(templateLabels[i]).CStr(), i == currentTemplate))
 					mTemplate = templateKinds[i];
@@ -1214,6 +1214,8 @@ class Program
 				template = .ThirdPerson;
 			else if (arg == "--showcase")
 				template = .Showcase;
+			else if (arg == "--2d")
+				template = .TwoD;
 			else if (arg == "--vehicle")
 				template = .Vehicle;
 		}
