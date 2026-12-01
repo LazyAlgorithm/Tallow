@@ -225,6 +225,24 @@ extension ImageDocument
 		return true;
 	}
 
+	/// --image2d-export <document.timage>: exports it with its own settings, with no window; returns the exit code.
+	public static int ExportFile(StringView documentPath)
+	{
+		let document = scope ImageDocument();
+		let error = scope String();
+		let written = scope String();
+		let warning = scope String();
+		if (!document.Load(documentPath, error) || !document.Export(documentPath, error, written, warning))
+		{
+			Log.Error(error);
+			return 1;
+		}
+		if (!warning.IsEmpty)
+			Log.Warning(warning);
+		Console.WriteLine(scope $"Exported {written}");
+		return 0;
+	}
+
 	/// Exports with the document's own settings: the picture at `ExportPath`, then (when enabled) its `.import`
 	/// texture metadata, merged into any existing one so keys this engine does not write are kept.
 	public bool Export(StringView documentPath, String error, String outWritten = null, String warning = null)

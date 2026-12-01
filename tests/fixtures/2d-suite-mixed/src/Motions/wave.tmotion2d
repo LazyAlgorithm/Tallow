@@ -1,0 +1,13 @@
+tmotion2d 1 0
+loop loop
+length 1.2
+bone "torso" rotation
+key 0 90 bezier 0.4 0 0.6 1
+key 0.6 70 bezier 0.4 0 0.6 1
+key 1.2 90
+target "arm"
+key 0 180 130 bezier 0.4 0 0.6 1
+key 0.4 140 250 bezier 0.4 0 0.6 1
+key 0.8 20 300 bezier 0.4 0 0.6 1
+key 1.2 180 130
+event 0.4 "wave" 0

@@ -1,0 +1,7 @@
+filter = nearest
+wrap = repeat
+mipmaps = 1
+compression = 1
+fullResolution = 0
+virtual = 0
+textureKind = color

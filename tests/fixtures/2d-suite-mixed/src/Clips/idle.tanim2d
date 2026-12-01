@@ -1,0 +1,4 @@
+tanim2d 1 0
+loop loop
+frame image "Art/blink_open.png" 0.25
+frame image "Art/blink_shut.png" 0.25

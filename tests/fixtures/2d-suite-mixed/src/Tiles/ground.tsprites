@@ -1,0 +1,10 @@
+tsprites 1 0
+source "ground.png"
+size 32 8
+ppu 8
+next 5
+slicing grid cell 8 8 count 0 0 offset 0 0 spacing 0 0 skipEmpty 1 alpha 0 merge 0 min 1 pivot 0.5 0.5 prefix ""
+region 1 "grass" rect 0 0 8 8 pivot 0.5 0.5 border 0 0 0 0 hash 7239366895227212997 auto
+region 2 "slab" rect 8 0 8 8 pivot 0.5 0.5 border 0 0 0 0 hash 4937668031068410693 auto
+region 3 "block" rect 16 0 8 8 pivot 0.5 0.5 border 0 0 0 0 hash 9315515369247103813 auto
+region 4 "decor" rect 24 0 8 8 pivot 0.5 0.5 border 0 0 0 0 hash 1721837409643002949 auto

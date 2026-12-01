@@ -1,0 +1,9 @@
+# D12d sample input: walk, hop, then a controller click on the focused HUD button.
+120 key D down
+180 key D up
+215 key Space down
+220 key Space up
+360 pad DpadDown down
+362 pad DpadDown up
+380 pad South down
+382 pad South up

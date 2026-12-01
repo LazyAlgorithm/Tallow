@@ -1,0 +1,32 @@
+diff --git a/src/geometry/narrow_phase/solver_graph.rs b/src/geometry/narrow_phase/solver_graph.rs
+index a97a86a..243ea39 100644
+--- a/src/geometry/narrow_phase/solver_graph.rs
++++ b/src/geometry/narrow_phase/solver_graph.rs
+@@ -123,6 +123,15 @@ impl NarrowPhase {
+         }
+     }
+ 
++    /// Forces the next solve to rebuild its contact graph and force-event list. A contact
++    /// update that is not followed by a solve (collision-only detection) must call this: the
++    /// next update clears the dirty-edge list, so the solver would otherwise keep manifolds
++    /// that have since lost their contacts.
++    pub(crate) fn invalidate_solver_graph(&mut self) {
++        self.solver_graph_valid = false;
++        self.force_list_valid = false;
++    }
++
+     /// Maintains the persistent per-color [`SolverContactGraph`]:
+     /// full rebuild when the awake set shifts (epoch bump),
+     /// else only this step's fully-updated pairs reconcile — unchanged manifolds keep their slots.
+diff --git a/src/pipeline/collision_pipeline.rs b/src/pipeline/collision_pipeline.rs
+index 9c051bf..d05dcde 100644
+--- a/src/pipeline/collision_pipeline.rs
++++ b/src/pipeline/collision_pipeline.rs
+@@ -117,6 +117,7 @@ impl CollisionPipeline {
+             events,
+             None,
+         );
++        narrow_phase.invalidate_solver_graph();
+         narrow_phase.compute_intersections(
+             islands,
+             bodies,

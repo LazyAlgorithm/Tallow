@@ -1,0 +1,7 @@
+<panel id="screen">
+	<panel id="card">
+		<image id="art" src="Art/badge.png" />
+		<button id="play" onclick="OnPlaySound" autofocus="true">Sound</button>
+		<text id="status">Ready</text>
+	</panel>
+</panel>

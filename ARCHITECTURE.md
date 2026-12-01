@@ -141,6 +141,15 @@ solid planar collider only) and `Transform.PhysicsPoseOwner` /
 [runtime rows](docs/2d-suite/evidence/d12/runtime-rows.md). Coordinator pose
 followers are placed without velocity.
 
+`Scenes/MixedContent.tscene` (D12d) adds vector-authored UI art, a normal-mapped
+sprite, a tilemap, frame and skeletal animation, and shared audio, UI and input
+(`Content*Probe.cs`, `mixed-content.input`); see
+[content evidence](docs/2d-suite/evidence/d12/content.md). Automated runs replay
+input with `--input-script` (`Engine/src/Core/InputScript.bf`);
+`--image2d-export <document.timage>` exports art without the editor. The 2D
+provider needs `third_party/rapier2d/provider-changes/0003`: without it the
+post-step contact refresh panics the next solve when contacts separate.
+
 ## Planar collider preparation
 
 `Engine/src/Physics/PhysicsAuthoring2D.bf` adds configuration-only

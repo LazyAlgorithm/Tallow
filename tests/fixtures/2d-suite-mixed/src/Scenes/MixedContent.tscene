@@ -1,0 +1,118 @@
+scene "D12d mixed sample content"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+env ambientIntensity 0.6
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -10 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field orthographic 1
+field orthographicSize 1.8
+field nearClip 0.1
+field farClip 100
+component Tallow.AudioListener enabled 1
+object 2 parent 0 active 1 name "Ground"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.Tilemap enabled 1
+field map "Maps/mixed.ttilemap"
+field textureFilter 1
+component Tallow.BoxCollider enabled 1
+field center 0 -1.5 0
+field size 6.5 0.5 1
+object 3 parent 0 active 1 name "Hero"
+transform -1.6 -0.6 0 0 0 0 1 1 1 1
+poseowner 2
+component Tallow.SpriteRenderer enabled 1
+field texture "Sprites/detailed.png"
+field sourceSize 64 64
+field normalMap "Sprites/detailed_n.png"
+field unlit 0
+field pixelsPerUnit 100
+field textureFilter 1
+component Tallow.Rigidbody2D enabled 1
+field freezeRotation 1
+field allowSleeping 0
+component Tallow.Collider2D enabled 1
+field halfExtents 0.32 0.32
+component Tallow.BoxCollider enabled 1
+field size 0.64 0.64 0.64
+component Tallow.Rigidbody enabled 1
+field mass 1
+field freezeRotation 1
+component Tallow.AudioSource enabled 1
+field audioClip "Sounds/blip.wav"
+field volume 0.3
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.ContentHeroProbe"
+field fieldOverrides ""
+object 4 parent 0 active 1 name "Crate"
+transform -1.6 0 0 0 0 0 1 0.24 0.24 0.24
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+field color 0.9 0.35 0.1 1
+field unlit 1
+component Tallow.BoxCollider enabled 1
+component Tallow.Rigidbody enabled 1
+field mass 0.5
+field freezeRotation 1
+object 5 parent 0 active 1 name "Lamp"
+transform -0.9 -0.25 -0.1 0 0 0 1 0.1 0.1 0.1
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+field color 1 0.9 0.4 1
+field unlit 1
+component Tallow.Light2D enabled 1
+field type Point
+field color 1 0.75 0.45 1
+field intensity 1.5
+field range 2
+field height 0.4
+object 6 parent 0 active 1 name "Blinker"
+transform 0.1 -1.1 0 0 0 0 1 0.3 0.3 0.3
+component Tallow.SpriteRenderer enabled 1
+field texture "Art/blink_open.png"
+field size 1.333333 1.333333
+field pivot 0.5 -0.6
+field pixelsPerUnit 3
+field textureFilter 1
+field unlit 1
+component Tallow.Animator2D enabled 1
+field clips "Clips/idle.tanim2d"
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+field color 0.2 0.7 0.9 1
+field unlit 1
+object 7 parent 0 active 1 name "Puppet"
+transform 1.4 -1.25 0 0 0 0 1 0.4 0.4 0.4
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/hero.trig2d"
+component Tallow.Animator2D enabled 1
+field clips "Motions/wave.tmotion2d"
+component Tallow.BoxCollider enabled 1
+field center 0 0.75 0
+field size 1 1.5 1
+component Tallow.Rigidbody enabled 1
+field mass 1
+field freezeRotation 1
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.ContentPuppetProbe"
+field fieldOverrides ""
+object 8 parent 0 active 1 name "Badge"
+transform 2.45 1.2 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Art/badge.png"
+field sourceSize 160 112
+field pixelsPerUnit 200
+field unlit 1
+object 9 parent 0 active 1 name "HUD"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.UIDocument enabled 1
+field document "UI/mixed-hud.tui"
+field referenceWidth 640
+field referenceHeight 360
+component Tallow.AudioSource enabled 1
+field audioClip "Sounds/blip.wav"
+field volume 0.3
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.ContentHudProbe"
+field fieldOverrides ""

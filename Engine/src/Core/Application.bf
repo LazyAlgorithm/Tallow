@@ -14,6 +14,8 @@ namespace Tallow;
 ///   --window-size WIDTHxHEIGHT                         open the window at this size (pixel captures)
 ///   --fixed-step                                       every frame advances exactly one fixed tick, however
 ///                                                      long it took (automated tests, replays, benchmarks)
+///   --input-script <file>                              press keys and controller buttons at given frames in place
+///                                                      of the real devices (InputScript; automated runs)
 ///   --crash-test                                       crash on purpose at frame 100, to check a build's crash
 ///                                                      report and its private symbols
 ///   --clod-test <mesh>                                 build a mesh's cluster LOD hierarchy with no window, check it
@@ -130,6 +132,9 @@ class Application
 	/// --crash-test: crash on purpose on frame 100, once the game is up, to check a build's crash report.
 	bool mCrashTest;
 	String mScreenshotPath = new .() ~ delete _;
+	/// --input-script: scripted keys and buttons in place of the real devices.
+	InputScript mInputScript ~ delete _;
+	bool mInputScriptFailed;
 	/// --profile-save: where the profiler's recording is written when the program ends.
 	String mProfileSavePath = new .() ~ delete _;
 	/// --profile-report: where a text report of the recording is written when the program ends.
@@ -384,6 +389,19 @@ class Application
 			FixedStep = true;
 		if (HasArg("--crash-test"))
 			mCrashTest = true;
+		let inputScript = scope String();
+		if (GetArg("--input-script", inputScript))
+		{
+			mInputScript = new .();
+			let error = scope String();
+			if (mInputScript.Load(inputScript, error))
+				mInputScript.Begin();
+			else
+			{
+				Log.Error(error);
+				mInputScriptFailed = true;
+			}
+		}
 		// Either one overrides how the game was built to start.
 		if (HasArg("--fullscreen"))
 			GameWindow.StartsFullscreen = true;
@@ -413,6 +431,8 @@ class Application
 		for (let arg in args)
 			Args.Add(new String(arg));
 		ParseCommonArgs();
+		if (mInputScriptFailed)
+			return 1;
 		let clodTest = scope String();
 		if (GetArg("--clod-test", clodTest))
 			return ClusterMeshTest.Run(clodTest);
@@ -515,6 +535,9 @@ class Application
 				return code != 0 ? code : test.Result;
 			}
 		}
+		let imageDocument = scope String();
+		if (GetArg("--image2d-export", imageDocument))
+			return ImageDocument.ExportFile(imageDocument);
 		let spriteSample = scope String();
 		if (GetArg("--sprite-light-sample", spriteSample))
 			return SpriteLightSample.Write(spriteSample);
@@ -818,6 +841,11 @@ class Application
 				OnEvent(ref event);
 			}
 			Input.Poll();
+			if (mInputScript != null)
+			{
+				mInputScript.Apply(Time.FrameCount + 1);
+				Input.SimulateEnd();
+			}
 			int32 pointsWide = 0, pointsHigh = 0;
 			if (Window != null && SDL.SDL_GetWindowSize(Window, &pointsWide, &pointsHigh) && pointsWide > 0 && pointsHigh > 0)
 			{
@@ -829,6 +857,13 @@ class Application
 				InterfaceWidth = Width;
 				InterfaceHeight = Height;
 			}
+		}
+		else if (mInputScript != null)
+		{
+			// With no window there is nothing to poll; the script is the whole of the input.
+			Input.SimulateStep();
+			mInputScript.Apply(Time.FrameCount + 1);
+			Input.SimulateEnd();
 		}
 		Profiler.End();
 

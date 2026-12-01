@@ -33,5 +33,14 @@ The extension is confined to the isolated planar build, leaving Rapier3D and
 external sources untouched. Retire/recheck it on pin updates. Coverage and
 limitations: `docs/2d-suite/evidence/d3b/live-sleep-policy.md`.
 
+`provider-changes/0003-invalidate-solver-graph-after-detection.patch` fixes
+collision-only detection, which the engine runs after every solve to refresh
+contacts. At this pin the next contact update discards the detection pass's
+changed-pair list, so the solver kept a manifold whose contacts were gone and
+panicked (a body jumping off its support was enough). The patch makes detection
+force a full solver-graph rebuild on the next solve; constraint equations are
+unchanged, and each refreshed step pays that rebuild. Recheck and retire it on
+pin updates. Regression: `tests/physics2d/follower-contacts.cpp`.
+
 See `docs/2d-suite/physics-world-integration.md` for the planar boundary,
 scene lifetime, host tests and limitations.

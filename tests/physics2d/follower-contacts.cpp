@@ -69,5 +69,25 @@ int main() {
     }
     assert(tn_physics2d_destroy(w.p,sleeper));
     assert(tn_physics2d_body_contacts(w.p,sleeper,&untouched,1) == -1 && !tn_physics2d_wake(w.p,sleeper));
+    {
+        // The engine refreshes contacts after every solve. A body that then
+        // separates from its support must not break the next solve.
+        World hop;
+        assert(tn_physics2d_body(hop.p,0,0,0,0,0,2.0f,0.25f,0.5f,0));
+        auto box = tn_physics2d_body(hop.p,0,0.55f,0,2,0,0.3f,0.3f,0,0);
+        auto refreshedTick = [&](int count) {
+            for (int i=0; i<count; ++i) { tick(hop.p); assert(tn_physics2d_refresh(hop.p,1)); }
+        };
+        refreshedTick(60);
+        const float floorY = pose(hop.p,box).y;
+        for (int jump=0; jump<2; ++jump) {
+            TnVelocity2D up{0,2.5f,0};
+            assert(tn_physics2d_set_velocity(hop.p,box,&up));
+            refreshedTick(10);
+            assert(pose(hop.p,box).y > floorY + 0.15f);
+            refreshedTick(80);
+            assert(std::abs(pose(hop.p,box).y - floorY) < 0.02f);
+        }
+    }
     std::puts("D3b planar follower-contacts native RESULT PASS");
 }

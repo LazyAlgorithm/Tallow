@@ -1,0 +1,51 @@
+PASS vector document re-exports the committed PNG byte for byte
+PASS headless: exit 0, no error or warning line
+    D12d puppet rest=-1.2500 top=-0.9546 RESULT PASS checks=2 failed=[]
+    D12d world contacts 2d=[Ground] 3d=[Crate] hero=(-0.6255,-0.9300) top=-0.6167 arm=78.6303..205.3148
+    D12d world RESULT PASS checks=13 failed=[]
+    D12d ui NOT-RUN no click (needs a window and the scripted controller presses)
+PASS headless: hero and world checks
+PASS headless: skeletal puppet checks
+PASS headless: UI is reported not run without a window
+PASS scripted: exit 0, no error or warning line
+    D12d puppet rest=-1.2500 top=-0.9546 RESULT PASS checks=2 failed=[]
+    D12d world contacts 2d=[Ground] 3d=[Crate] hero=(-0.6255,-0.9300) top=-0.6167 arm=78.6303..205.3148
+    D12d world RESULT PASS checks=13 failed=[]
+    D12d ui RESULT PASS checks=5 failed=[]
+PASS scripted: hero and world checks
+PASS scripted: skeletal puppet checks
+PASS scripted: UI click and both sounds
+PASS scripted: capture size
+PASS still: exit 0, no error or warning line
+PASS still: capture size
+PASS UI image shows the exported art 236 points, 4 colours, 0 wrong
+PASS no-badge: exit 0, no error or warning line
+PASS no-badge: capture size
+PASS world sprite shows the exported art 4480
+PASS UI image is independent of the world sprite
+PASS tilemap grass row
+PASS tilemap block row
+PASS no-tilemap: exit 0, no error or warning line
+PASS no-tilemap: capture size
+PASS no tilemap, no tiles
+PASS flat-normal: exit 0, no error or warning line
+PASS flat-normal: capture size
+PASS lamp-left: exit 0, no error or warning line
+PASS lamp-left: capture size
+PASS lamp-off: exit 0, no error or warning line
+PASS lamp-off: capture size
+PASS normal map changes the lit sprite 1801
+PASS moving the lamp changes the normal-mapped shading 3110
+PASS the lamp lights the sprite
+PASS later: exit 0, no error or warning line
+PASS later: capture size
+PASS frame animation shows its dark frame, then its light frame ((29, 29, 29), (230, 230, 230))
+PASS the mesh on the animated entity draws (0, 198, 222)
+PASS the 3D crate draws 1492
+PASS skeleton body draws
+PASS skeleton upper bone draws
+PASS skeleton hand bone draws
+PASS skeletal animation moves the hand ((487, 205), (532, 252))
+PASS click changed the status text 113
+PASS scripted keys moved the sprite
+D12d content RESULT PASS checks=42 failed=[]
