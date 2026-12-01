@@ -81,9 +81,9 @@ Script changes override the animation until reset; `ResetPose` keeps the animati
 Left for D11a:
 
 - The rig and animation editor window followed: [window.md](window.md).
-- CPU against GPU skinning is not evaluated, and nothing is measured. Skinning stays on the CPU, and poses are sampled
-  and skinned again for every camera that gathers the object.
-- Deformation quality is not assessed (linear blend skinning narrows strongly bent joints).
+- Skinning cost, deformation quality, determinism and a capture of an animated skeleton followed:
+  [skinning.md](skinning.md). Skinning stays on the CPU, and poses are sampled and skinned again for every camera that
+  gathers the object.
 
 Not planned in this slice: additive motions, layers and masks, root motion.
 
