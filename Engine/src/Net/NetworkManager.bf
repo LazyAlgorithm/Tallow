@@ -808,6 +808,7 @@ class NetworkManager
 			Stop();
 			return false;
 		}
+		Refuse2DLockstep();
 		mMode = hostAlsoPlays ? .Host : .Server;
 		mConnected = true;
 		mSessionPort = port;
@@ -819,6 +820,17 @@ class NetworkManager
 			SpawnPlayer(0);
 		Log.Info(scope $"Server listening on port {port}.");
 		return true;
+	}
+
+	bool mReported2D;
+
+	void Refuse2DLockstep()
+	{
+		if (Lockstep && PhysicsNetwork2D.HasBodies(mScene))
+		{
+			Lockstep = false;
+			Log.Error(PhysicsNetwork2D.LockstepRefusal);
+		}
 	}
 
 	/// Connects to a server. False if the connection could not be started (whether it succeeds shows in IsConnected).
@@ -834,6 +846,7 @@ class NetworkManager
 			Stop();
 			return false;
 		}
+		Refuse2DLockstep();
 		mMode = .Client;
 		mSessionPort = port;
 		LocalClientId = -1;
@@ -865,6 +878,7 @@ class NetworkManager
 		if (mMode == .Client)
 			Time.TickScale = 1;
 		mMode = .Offline;
+		mReported2D = false;
 		mConnected = false;
 		mMigrating = false;
 		mHostGone = false;

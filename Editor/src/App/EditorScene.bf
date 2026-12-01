@@ -208,6 +208,7 @@ extension EditorApp
 		SceneSerializer.Save(mScene, mSnapshot);
 		StartPlayStreaming();
 		mPlay = .Playing;
+		mPlayStartFrame = Time.FrameCount;
 		mStopPlayRequested = false;
 		mFocusGame = true;
 		// Each Play is a fresh run of the game: a save set to load at start is loaded again.

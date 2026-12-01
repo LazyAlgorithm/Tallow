@@ -502,7 +502,8 @@ class NetworkIdentityState
 	{
 		get
 		{
-			if (physicsPrediction == .Off || ownerId != 0)
+			// A replayed tick never steps the 2D world, so an object with a planar body is not predicted.
+			if (physicsPrediction == .Off || ownerId != 0 || GameObject.HasComponent<Rigidbody2D>())
 				return false;
 			let body = GetComponent<Rigidbody>();
 			if (!body.IsValid || body.isKinematic || !body.HasBody)

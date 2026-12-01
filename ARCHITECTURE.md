@@ -150,6 +150,14 @@ input with `--input-script` (`Engine/src/Core/InputScript.bf`);
 provider needs `third_party/rapier2d/provider-changes/0003`: without it the
 post-step contact refresh panics the next solve when contacts separate.
 
+Networked 2D bodies are unsupported (`Engine/src/Physics/PhysicsNetwork2D.bf`):
+in a session `Rigidbody2D.NetworkSupport` reports `Unsupported`, the session
+warns once, lockstep is refused and an object with a `Rigidbody2D` is not
+predicted. With `--play`, the editor counts `--input-script` frames from Play.
+[Delivery evidence](docs/2d-suite/evidence/d12/delivery.md) covers editor Play
+and packed and loose exports; export reuses an existing `Player/build`, so
+rebuild the player after engine changes.
+
 ## Planar collider preparation
 
 `Engine/src/Physics/PhysicsAuthoring2D.bf` adds configuration-only

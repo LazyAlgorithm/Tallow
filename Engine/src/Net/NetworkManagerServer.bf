@@ -291,6 +291,12 @@ extension NetworkManager
 	{
 		if (mMode == .Offline)
 			return;
+		// Said once a session, whenever the first 2D body appears (a loaded scene's or a spawned one's).
+		if (!mReported2D && PhysicsNetwork2D.HasBodies(mScene))
+		{
+			mReported2D = true;
+			Log.Warning(PhysicsNetwork2D.UnsupportedWarning);
+		}
 		if (IsServer)
 		{
 			mTick++;

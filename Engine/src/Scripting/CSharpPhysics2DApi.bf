@@ -28,6 +28,15 @@ static class Physics2D
 		return (int32)obj.GetComponent<Rigidbody2D>().SimulationStatus;
 	}
 
+	/// PhysicsNetworkSupport2D: 0 no session, 1 the running session does not replicate this body.
+	[CSharpExpose]
+	public static int32 RigidbodyNetworkSupport(uint64 session, uint64 entity)
+	{
+		let obj = Live(session, entity);
+		if (obj == null || !obj.HasComponent<Rigidbody2D>()) return -1;
+		return (int32)obj.GetComponent<Rigidbody2D>().NetworkSupport;
+	}
+
 	[CSharpExpose]
 	public static int32 ColliderValidationError(uint64 session, uint64 entity)
 	{

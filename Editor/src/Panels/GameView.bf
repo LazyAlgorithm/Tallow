@@ -29,7 +29,9 @@ extension EditorApp
 				{
 					ImGui.Picture(mGameView.OutputTexture, .(mGameView.Width, mGameView.Height));
 					// While the mouse is locked to the view the pointer is hidden and cannot hover: the view keeps the game.
-					mGameFocused = (ImGui.IsWindowFocused() && ImGui.IsItemHovered()) || (mPlay == .Playing && Input.CursorLocked);
+					// An automated run's input script has no pointer to hover with: its keys go to the game.
+					mGameFocused = Input.SimulateOnly || (ImGui.IsWindowFocused() && ImGui.IsItemHovered()) ||
+						(mPlay == .Playing && Input.CursorLocked);
 					if (ImGui.IsItemClicked())
 						mLockHeldOff = false;
 				}

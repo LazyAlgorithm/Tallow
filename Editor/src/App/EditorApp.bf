@@ -41,6 +41,8 @@ class EditorApp : Application
 	bool mLayoutBuilt;
 	bool mResetLayout;
 	bool mGameFocused;
+	/// The frame Play last started on, for --play runs driven by an --input-script.
+	int64 mPlayStartFrame;
 	/// Toolbar button: games may lock the mouse to the Game view while it is being played in.
 	bool mLockMouse = true;
 	/// Escape was pressed while the mouse was locked: the lock stays off until the Game view is clicked again.
@@ -575,6 +577,17 @@ class EditorApp : Application
 			let file = *(char8**)((uint8*)&event + 40);
 			if (file != null)
 				ImportExternalFile(StringView(file));
+		}
+	}
+
+	/// With --play, a script's frames count from Play, which waits for the scripts to compile.
+	protected override int64 InputScriptFrame
+	{
+		get
+		{
+			if (!HasArg("--play"))
+				return Time.FrameCount + 1;
+			return mPlay == .Edit ? 0 : Time.FrameCount + 1 - mPlayStartFrame;
 		}
 	}
 

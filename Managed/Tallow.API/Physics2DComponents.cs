@@ -48,6 +48,18 @@ public enum PhysicsActionError2D
     Refused,
 }
 
+/// <summary>What a network session does with a 2D body. Replication, prediction and lockstep of 2D bodies are
+/// not supported.</summary>
+public enum PhysicsNetworkSupport2D
+{
+    /// <summary>The object has no <see cref="Rigidbody2D"/>.</summary>
+    Missing = -1,
+    /// <summary>No session is running.</summary>
+    NoSession = 0,
+    /// <summary>A session is running and does not replicate this body: each machine simulates its own.</summary>
+    Unsupported,
+}
+
 /// <summary>Who drives an object's world pose when physics is attached. A pose policy, not a dimension.</summary>
 public enum PhysicsPoseOwner
 {
@@ -131,6 +143,10 @@ public readonly partial record struct Rigidbody2D
     public PhysicsActionError2D SetVelocity(Vector2 linear, float angularDegrees = 0) => Act(2, linear, angularDegrees);
     private PhysicsActionError2D Act(int operation, Vector2 value, float angular) =>
         (PhysicsActionError2D)Physics2D.BodyAction(GameObject.SceneId, GameObject.Id, operation, value, angular);
+
+    /// <summary><see cref="PhysicsNetworkSupport2D.Unsupported"/> while a network session runs.</summary>
+    public PhysicsNetworkSupport2D NetworkSupport =>
+        (PhysicsNetworkSupport2D)Physics2D.RigidbodyNetworkSupport(GameObject.SceneId, GameObject.Id);
 
     /// <summary>Why the authored settings are invalid; <see cref="PhysicsAuthoringError2D.None"/> when they are valid.</summary>
     public PhysicsAuthoringError2D ValidationError =>

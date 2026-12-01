@@ -169,6 +169,8 @@ class Application
 
 	/// Something asked to quit (Running set to false, or Quit). Return true to have handled it and keep running.
 	protected virtual bool OnQuitRequested() => false;
+	/// The frame an --input-script is at. A tool that starts the game later counts from there.
+	protected virtual int64 InputScriptFrame => Time.FrameCount + 1;
 
 	/// Sets Instance to this application.
 	public this()
@@ -843,7 +845,7 @@ class Application
 			Input.Poll();
 			if (mInputScript != null)
 			{
-				mInputScript.Apply(Time.FrameCount + 1);
+				mInputScript.Apply(InputScriptFrame);
 				Input.SimulateEnd();
 			}
 			int32 pointsWide = 0, pointsHigh = 0;
@@ -862,7 +864,7 @@ class Application
 		{
 			// With no window there is nothing to poll; the script is the whole of the input.
 			Input.SimulateStep();
-			mInputScript.Apply(Time.FrameCount + 1);
+			mInputScript.Apply(InputScriptFrame);
 			Input.SimulateEnd();
 		}
 		Profiler.End();
