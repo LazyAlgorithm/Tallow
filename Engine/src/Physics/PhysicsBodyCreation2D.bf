@@ -38,7 +38,7 @@ static class PhysicsBodyCreation2D
 		if (effectiveMotion != .Static && effectiveMotion != .Dynamic && effectiveMotion != .Kinematic) return .InvalidMotion;
 		var desc = p.body; desc.motion = effectiveMotion;
 		let world = scene.Physics2D;
-		let created = PhysicsAuthoring2D.IsPointShape(desc.shape) ?
+		let created = p.hollow ? world.CreateEmptyBody(desc,p.settings) : PhysicsAuthoring2D.IsPointShape(desc.shape) ?
 			world.CreateConfiguredPolygonBody(desc,p.center,p.settings,p.localAngle) :
 			world.CreateConfiguredBody(desc,p.center,p.settings,p.localAngle);
 		if (created == 0) return .ProviderFailure;

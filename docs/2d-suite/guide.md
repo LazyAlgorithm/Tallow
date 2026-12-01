@@ -84,6 +84,10 @@ All are project-relative. Cooked forms are made by the export.
 | `Collider2D` | `Shape` (Box, Circle, Capsule, Polygon, EdgeChain; polygons and chains up to 64 points), `Center`, `HalfExtents`, `Radius`, `Mass`, `IsTrigger`, `Membership`, `Mask`, `Friction`, `Bounciness`, `FrictionCombine`, `RestitutionCombine` |
 | `Joint2D` | `Kind` (Fixed, Hinge, Slider, Rope, Spring), anchors, axes, angles, `Distance`, `Stiffness`, `Damping`, limits and motor, `CollideConnected` |
 
+A `Rigidbody2D` simulates without a `Collider2D`: it falls, takes forces and joints, and touches nothing. Boxes,
+polygons and chains that line up act as one surface, but a body moving more than half its thickness per fixed step
+can still cover a little less ground over their joins.
+
 A `SpriteRenderer` with a plain texture draws nothing until its `SourceSize`, `Region` or `Size` is set.
 
 ## C# API

@@ -280,11 +280,9 @@ static class PhysicsAuthoring2D
 	/// it (a tilted or sheared object, a singular parent), else SynchronizationPending.
 	static PhysicsAuthoringError2D Unowned(GameObject bodyObject)
 	{
-		let body = bodyObject.GetComponent<Rigidbody2D>();
-		let collider = bodyObject.GetComponent<Collider2D>();
-		if (!body || !collider) return .SynchronizationPending;
+		if (!bodyObject.HasComponent<Rigidbody2D>()) return .SynchronizationPending;
 		PhysicsPreparedBody2D prepared = default;
-		let error = PhysicsBodyPreparation2D.Prepare(bodyObject.Transform, body.Data, collider.Data, out prepared);
+		let error = PhysicsBodyPreparation2D.PrepareObject(bodyObject, out prepared);
 		if (error != .None) return error;
 		let colliders = scope List<PhysicsPreparedCollider2D>();
 		let compound = PhysicsBodyPreparation2D.Gather(bodyObject, prepared, colliders);

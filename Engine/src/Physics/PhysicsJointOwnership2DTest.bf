@@ -118,7 +118,7 @@ static class PhysicsJointOwnership2DTest
 			// A still-eligible authored joint is recreated automatically once its
 			// invalid/stale ledger entry is retired. Disabled/removed components, a
 			// disabled/removed endpoint or a destroyed object retire without recreation.
-			let recreated = reason == 2 || reason >= 7;
+			let recreated = reason == 2 || reason == 4 || reason >= 7;
 			scene.FixedUpdate();
 			let count = owner.Count; let status = world.JointStatus(first.joint);
 			let release = owner.Release(first);
@@ -188,14 +188,14 @@ static class PhysicsJointOwnership2DTest
 			"status retry retires then recreates the eligible authored joint before one resumed solve");
 		Check(owner.Release(scene.World.Get<PhysicsOwnedJoint2D>(a.Entity).reference) == .None,"status retry cleanup");
 		Check(owner.Create(a,out reference) == .None,"ordered endpoint cleanup setup");
-		world.refuseDestroy = true; b.GetComponent<Collider2D>().enabled = false;
+		world.refuseDestroy = true; b.GetComponent<Rigidbody2D>().enabled = false;
 		scene.FixedUpdate();
 		Check(world.steps == 3 && owner.Count == 1 && scene.OwnedBodies2D.Count == 2,
 			"failed joint release withholds endpoint teardown as well as solve");
 		world.refuseDestroy = false; scene.FixedUpdate();
 		Check(world.steps == 4 && owner.Count == 0 && scene.OwnedBodies2D.Count == 1,
 			"joint release precedes disabled endpoint release and resumed solve");
-		b.GetComponent<Collider2D>().enabled = true; Body(scene,b);
+		b.GetComponent<Rigidbody2D>().enabled = true; Body(scene,b);
 		Check(owner.Create(a,out reference) == .None,"retirement setup");
 		scene.Bodies2D.Clear(); let calls = world.destroys;
 		Check(owner.Release(reference) == .WorldChanged && owner.Sweep(true) == .WorldChanged && world.destroys == calls &&
@@ -545,11 +545,11 @@ static class PhysicsJointOwnership2DTest
 		scene.FixedUpdate();
 		Check(owner.Count == 1 && joint.SimulationStatus == .Synchronized,
 			"re-enabled authored joint is recreated automatically");
-		anchor.GetComponent<Collider2D>().enabled = false;
+		anchor.GetComponent<Rigidbody2D>().enabled = false;
 		scene.FixedUpdate();
 		Check(owner.Count == 0 && scene.OwnedBodies2D.Count == 1 && !anchor.HasComponent<PhysicsOwnedBody2D>(),
 			"disabled endpoint retires the joint without recreation");
-		anchor.GetComponent<Collider2D>().enabled = true;
+		anchor.GetComponent<Rigidbody2D>().enabled = true;
 		scene.FixedUpdate();
 		Check(owner.Count == 1 && scene.OwnedBodies2D.Count == 2 && joint.SimulationStatus == .Synchronized,
 			"restored endpoint body and joint are recreated automatically");

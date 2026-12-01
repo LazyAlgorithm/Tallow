@@ -23,8 +23,8 @@ static class PhysicsJointResolution2D
 
 	static bool Enabled(GameObject obj)
 	{
-		let body = obj.GetComponent<Rigidbody2D>(); let collider = obj.GetComponent<Collider2D>();
-		return obj.ActiveInHierarchy && body && collider && body.enabled && collider.enabled;
+		let body = obj.GetComponent<Rigidbody2D>();
+		return obj.ActiveInHierarchy && body && body.enabled;
 	}
 
 	static bool Assignment(Scene scene, GameObject obj, out PhysicsBodyReference2D reference)

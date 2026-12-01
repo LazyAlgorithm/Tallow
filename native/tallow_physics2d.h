@@ -53,6 +53,12 @@ uint32_t tn_physics2d_create(void*, const TnPose2D*, int32_t motion, int32_t sha
 uint32_t tn_physics2d_create_rotated(void*, const TnPose2D*, int32_t motion, int32_t shape,
     float hx, float hy, float radius, int32_t sensor, float cx, float cy,
     const TnBodySettings2D* settings, float localAngle);
+/* Create a body with no collider of its own. It falls, moves and takes joints
+   and forces, and nothing collides with it or finds it in queries. It carries
+   settings->mass itself, with the inertia of a 0.5 m disc; material and filter
+   settings are ignored. Added colliders add their mass and start at index 1. */
+uint32_t tn_physics2d_create_empty(void*, const TnPose2D*, int32_t motion,
+    const TnBodySettings2D* settings);
 /* Add an additional collider to a live body. Shape, offset centre and collider-
    local angle use the creation conventions above; centre stays in body-local
    axes. Per-collider settings carry this collider's mass, material, filtering

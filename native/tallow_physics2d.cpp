@@ -1,6 +1,7 @@
 #include "tallow_physics2d.h"
 #ifdef TALLOW_RAPIER2D
 #include "rapier.h"
+#include "tallow_physics2d_seams.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -11,7 +12,12 @@
 namespace {
 // The collider at index 0 is the body's creation collider; additional colliders
 // are appended in insertion order and keep their index for the body's lifetime.
-struct Body { R2RigidBodyHandle body; std::vector<R2ColliderHandle> colliders; int32_t motion; };
+// A body without a collider keeps a disabled one in slot 0, so additional
+// collider indices and the body-level setters work as for any other body.
+struct Body {
+    R2RigidBodyHandle body; std::vector<R2ColliderHandle> colliders; int32_t motion;
+    float ownMass = 0; // mass carried by the body itself; 0 when slot 0 carries it
+};
 struct ColliderRef { uint32_t body, index; };
 struct Joint { R2ImpulseJointHandle handle; uint32_t a, b; int32_t kind; };
 struct World {
@@ -26,6 +32,10 @@ struct World {
     std::vector<TnPairEvent2D> events;
     bool pendingInsert = false;
     bool stepped = false;
+    // Every collider's outline, and the join index over the static ones.
+    std::unordered_map<uint64_t, tallow_seams::Shape> shapes;
+    tallow_seams::Index seams;
+    bool seamsDirty = false;
 };
 // Process-wide monotonic IDs reject stale and cross-world body use, including after reload.
 std::atomic<uint64_t> nextId{1};
@@ -64,6 +74,74 @@ bool collectEvents(World* w, bool replace) {
     w->removedColliders.clear();
     return r2EventCollector_Clear(w->collector) == R2_OK;
 }
+// Box, circle or capsule, matching the collider descs built from the same values.
+tallow_seams::Shape primitiveOutline(int32_t shape, float hx, float hy, float radius,
+    float cx, float cy, float localAngle) {
+    return shape == 0 ? tallow_seams::box(hx,hy,cx,cy,localAngle) :
+        tallow_seams::round(radius,shape == 2 ? hy : 0,cx,cy,localAngle);
+}
+// Only static colliders need the join hooks.
+uint32_t hooksFor(int32_t motion) { return motion == 0 ? R2_MODIFY_SOLVER_CONTACTS : 0; }
+// Record a new collider's outline for the join filter.
+void track(World* w, R2ColliderHandle collider, tallow_seams::Shape shape, int32_t motion) {
+    if (shape.vertices.empty()) return;
+    w->shapes[colliderKey(collider)] = std::move(shape);
+    if (motion == 0) w->seamsDirty = true;
+}
+void rebuildSeams(World* w) {
+    if (!w->seamsDirty) return;
+    w->seams.clear();
+    for (const auto& item : w->bodies) {
+        if (item.second.motion != 0) continue;
+        const auto pose = r2RigidBody_Position(item.second.body);
+        if (r2LastStatus() != R2_OK) continue;
+        for (auto collider : item.second.colliders) {
+            auto shape = w->shapes.find(colliderKey(collider));
+            if (shape != w->shapes.end()) w->seams.add(collider,shape->second,pose);
+        }
+    }
+    w->seamsDirty = false;
+}
+// Rapier passes a manifold's normal to the first callback and its points to the
+// second, back to back on the stepping thread.
+thread_local R2Vector manifoldNormal{0,0};
+void RAPIER_CALL readNormal(void*, const R2ReadContext*, R2ColliderHandle, R2ColliderHandle,
+                            R2ContactModification* contact) {
+    manifoldNormal = contact->normal;
+}
+void RAPIER_CALL removeSeamContacts(void* data, const R2ReadContext* read, R2ColliderHandle first,
+                                    R2ColliderHandle second, R2ContactModificationContext* context) {
+    auto w = static_cast<const World*>(data);
+    for (int side = 0; side < 2; ++side) {
+        const auto fixed = side == 0 ? first : second, moving = side == 0 ? second : first;
+        const auto parent = r2ReadCollider_Parent(read,moving);
+        const auto shape = w->shapes.find(colliderKey(moving));
+        if (!w->seams.byCollider.count(colliderKey(fixed)) || shape == w->shapes.end() ||
+            !r2ReadRigidBody_IsDynamic(read,parent)) continue;
+        const auto groups = r2ReadCollider_CollisionGroups(read,moving);
+        auto collides = [&](R2ColliderHandle other) {
+            if (r2ReadCollider_IsSensor(read,other)) return false;
+            const auto g = r2ReadCollider_CollisionGroups(read,other);
+            return (g.memberships & groups.filter) != 0 && (groups.memberships & g.filter) != 0;
+        };
+        const R2Vector normal = side == 0 ? manifoldNormal : R2Vector{-manifoldNormal.x,-manifoldNormal.y};
+        const auto pose = r2ReadRigidBody_Position(read,parent);
+        // A manifold has one normal: if it is false at any of its points, drop them all.
+        const auto count = r2ContactModificationContext_SolverContactCount(context);
+        for (size_t i = 0; i < count; ++i) {
+            const auto contact = r2ContactModificationContext_SolverContact(context,i);
+            if (!tallow_seams::ghost(w->seams,fixed,side == 0 ? contact.point1 : contact.point2,normal,
+                                     shape->second,pose,collides))
+                continue;
+            for (size_t j = count; j-- > 0;) r2ContactModificationContext_RemoveSolverContact(context,j);
+            break;
+        }
+        return;
+    }
+}
+R2PhysicsHooks seamHooks(World* w) {
+    return {w,nullptr,nullptr,readNormal,removeSeamContacts};
+}
 }
 extern "C" int32_t tn_physics2d_available() {
     return r2CheckAbi(R2_ABI_VERSION, R2_DIMENSION, sizeof(R2Real), sizeof(R2Vector),
@@ -101,19 +179,24 @@ extern "C" uint32_t tn_physics2d_body(void* ptr, float x, float y, float angle, 
     collider.userData.low = id;
     collider.activeEvents = R2_COLLISION_EVENTS;
     collider.activeCollisionTypes |= R2_COLLISION_TYPES_KINEMATIC_FIXED;
+    collider.activeHooks = hooksFor(motion);
     auto bh = r2InsertRigidBody(w->raw, &body);
     if (r2LastStatus() != R2_OK) return 0;
     auto ch = r2InsertCollider(bh, &collider);
     if (r2LastStatus() != R2_OK) { r2RemoveRigidBody(bh, 1); return 0; }
     w->bodies.emplace(static_cast<uint32_t>(id), Body{bh,{ch},motion});
     w->colliderIds.emplace(colliderKey(ch),ColliderRef{static_cast<uint32_t>(id),0});
+    track(w,ch,primitiveOutline(shape,hx,hy,radius,0,0,0),motion);
     w->pendingInsert = true;
     return static_cast<uint32_t>(id);
 }
 extern "C" int32_t tn_physics2d_destroy(void* ptr, uint32_t id) {
     auto w = static_cast<World*>(ptr); auto b = find(w,id);
     if (!b || r2RemoveRigidBody(b->body, 1) != R2_OK) return 0;
-    for (auto collider : b->colliders) w->removedColliders.push_back(colliderKey(collider));
+    for (auto collider : b->colliders) {
+        w->removedColliders.push_back(colliderKey(collider));
+        if (w->shapes.erase(colliderKey(collider)) && b->motion == 0) w->seamsDirty = true;
+    }
     for (auto it = w->joints.begin(); it != w->joints.end();) {
         if (it->second.a == id || it->second.b == id) it = w->joints.erase(it); else ++it;
     }
@@ -131,7 +214,9 @@ extern "C" int32_t tn_physics2d_set_pose(void* ptr, uint32_t id, const TnPose2D*
     auto b = find(static_cast<World*>(ptr),id);
     if (!b || !p || !finite(p->x,p->y) || !std::isfinite(p->angle)) return 0;
     R2Pose pose{}; pose.translation = {p->x,p->y}; pose.rotation.angle = p->angle;
-    return r2RigidBody_SetPosition(b->body, pose, 1) == R2_OK;
+    if (r2RigidBody_SetPosition(b->body, pose, 1) != R2_OK) return 0;
+    if (b->motion == 0) static_cast<World*>(ptr)->seamsDirty = true;
+    return 1;
 }
 extern "C" int32_t tn_physics2d_gravity(void* ptr, float x, float y) {
     auto w = static_cast<World*>(ptr);
@@ -139,8 +224,10 @@ extern "C" int32_t tn_physics2d_gravity(void* ptr, float x, float y) {
 }
 extern "C" int32_t tn_physics2d_step(void* ptr, float dt) {
     auto w = static_cast<World*>(ptr);
-    if (!w || !std::isfinite(dt) || dt <= 0 || r2SetTimeStep(w->raw, dt) != R2_OK ||
-        r2Step(w->raw, nullptr, w->collector) != R2_OK || !collectEvents(w,true)) return 0;
+    if (!w || !std::isfinite(dt) || dt <= 0 || r2SetTimeStep(w->raw, dt) != R2_OK) return 0;
+    rebuildSeams(w);
+    const auto hooks = seamHooks(w);
+    if (r2Step(w->raw, &hooks, w->collector) != R2_OK || !collectEvents(w,true)) return 0;
     // Rapier user forces persist until reset; engine AddForce lasts one fixed tick.
     for (auto& item : w->bodies) {
         r2RigidBody_ResetForces(item.second.body, 0);
@@ -153,8 +240,12 @@ extern "C" int32_t tn_physics2d_refresh(void* ptr, int32_t contacts) {
     if (!w) return 0;
     // Full detection before integration consumes inserted-body change flags in this pin.
     // Refuse explicitly; query-only refresh is safe before the first/next solve.
-    if (contacts) return w->stepped && !w->pendingInsert &&
-        r2DetectCollisions(w->raw, nullptr, w->collector) == R2_OK && collectEvents(w,false);
+    if (contacts) {
+        if (!w->stepped || w->pendingInsert) return 0;
+        rebuildSeams(w);
+        const auto hooks = seamHooks(w);
+        return r2DetectCollisions(w->raw, &hooks, w->collector) == R2_OK && collectEvents(w,false);
+    }
     std::vector<R2RigidBodyHandle> bodies;
     for (const auto& item : w->bodies) bodies.push_back(item.second.body);
     return r2RefreshQueriesForBodies(w->raw, bodies.data(), bodies.size()) == R2_OK;
@@ -248,12 +339,38 @@ extern "C" uint32_t tn_physics2d_create_rotated(void* ptr, const TnPose2D* pose,
     c.friction = settings->friction; c.restitution = settings->restitution;
     c.collisionGroups = {settings->membership,settings->mask,0};
     c.activeCollisionTypes = (R2_COLLISION_TYPES_DEFAULT | R2_COLLISION_TYPES_KINEMATIC_KINEMATIC | R2_COLLISION_TYPES_KINEMATIC_FIXED | R2_COLLISION_TYPES_FIXED_FIXED);
+    c.activeHooks = hooksFor(motion);
     auto bh = r2InsertRigidBody(w->raw,&d); if (r2LastStatus() != R2_OK) return 0;
     auto ch = r2InsertCollider(bh,&c);
     if (r2LastStatus() != R2_OK) { r2RemoveRigidBody(bh,1); return 0; }
     w->bodies.emplace(static_cast<uint32_t>(id),Body{bh,{ch},motion});
     w->colliderIds.emplace(colliderKey(ch),ColliderRef{static_cast<uint32_t>(id),0});
+    track(w,ch,primitiveOutline(shape,hx,hy,radius,cx,cy,localAngle),motion);
     w->pendingInsert = true; return static_cast<uint32_t>(id);
+}
+namespace {
+// The body's own mass, with the rotational inertia of a 0.5 m disc. Colliders on
+// the body add theirs.
+bool setOwnMass(Body* b, float mass) {
+    R2MassProperties properties{};
+    properties.mass = mass; properties.principal_inertia = 0.125f*mass;
+    if (r2RigidBody_SetAdditionalMassProperties(b->body,properties,b->motion == 2) != R2_OK ||
+        r2RigidBody_RecomputeMassPropertiesFromColliders(b->body) != R2_OK) return false;
+    b->ownMass = mass;
+    return true;
+}
+}
+extern "C" uint32_t tn_physics2d_create_empty(void* ptr, const TnPose2D* pose, int32_t motion,
+    const TnBodySettings2D* settings) {
+    if (!settings) return 0;
+    auto none = *settings; none.membership = none.mask = 0;
+    const auto id = tn_physics2d_create_rotated(ptr,pose,motion,1,0,0,0.001f,1,0,0,&none,0);
+    auto b = find(static_cast<World*>(ptr),id);
+    if (!b) return 0;
+    if (r2Collider_SetEnabled(b->colliders[0],0) != R2_OK || !setOwnMass(b,none.mass)) {
+        tn_physics2d_destroy(ptr,id); return 0;
+    }
+    return id;
 }
 namespace {
 // Additional colliders use the creation material/filter conventions. The offset
@@ -277,6 +394,7 @@ bool addCollider(World* w, uint32_t id, int32_t shape, float hx, float hy, float
     c.friction = settings->friction; c.restitution = settings->restitution;
     c.collisionGroups = {settings->membership,settings->mask,0};
     c.activeCollisionTypes = (R2_COLLISION_TYPES_DEFAULT | R2_COLLISION_TYPES_KINEMATIC_KINEMATIC | R2_COLLISION_TYPES_KINEMATIC_FIXED | R2_COLLISION_TYPES_FIXED_FIXED);
+    c.activeHooks = hooksFor(b->motion);
     auto ch = r2InsertCollider(b->body,&c);
     if (r2LastStatus() != R2_OK) return false;
     // Any later failure rolls this collider back so a call is all-or-nothing.
@@ -284,6 +402,7 @@ bool addCollider(World* w, uint32_t id, int32_t shape, float hx, float hy, float
     if (recompute != R2_OK) { r2RemoveCollider(ch,1); return false; }
     w->colliderIds.emplace(colliderKey(ch),ColliderRef{id,static_cast<uint32_t>(b->colliders.size())});
     b->colliders.push_back(ch);
+    track(w,ch,primitiveOutline(shape,hx,hy,radius,cx,cy,localAngle),b->motion);
     w->pendingInsert = true;
     return true;
 }
@@ -323,6 +442,10 @@ bool polygonCollider(R2ColliderDesc& c, int32_t shape, const std::vector<R2Vecto
     c.isSensor = sensor != 0;
     return true;
 }
+tallow_seams::Shape polygonOutline(int32_t shape, const std::vector<R2Vector>& points,
+    float cx, float cy, float localAngle) {
+    return tallow_seams::place(shape == 3 ? tallow_seams::hull(points) : points,shape == 3,cx,cy,localAngle);
+}
 }
 extern "C" uint32_t tn_physics2d_create_polygon(void* ptr, const TnPose2D* pose, int32_t motion,
     int32_t shape, const float* xy, int32_t count, int32_t sensor, float cx, float cy,
@@ -354,11 +477,13 @@ extern "C" uint32_t tn_physics2d_create_polygon(void* ptr, const TnPose2D* pose,
     c.friction = settings->friction; c.restitution = settings->restitution;
     c.collisionGroups = {settings->membership,settings->mask,0};
     c.activeCollisionTypes = (R2_COLLISION_TYPES_DEFAULT | R2_COLLISION_TYPES_KINEMATIC_KINEMATIC | R2_COLLISION_TYPES_KINEMATIC_FIXED | R2_COLLISION_TYPES_FIXED_FIXED);
+    c.activeHooks = hooksFor(motion);
     auto bh = r2InsertRigidBody(w->raw,&d); if (r2LastStatus() != R2_OK) return 0;
     auto ch = r2InsertCollider(bh,&c);
     if (r2LastStatus() != R2_OK) { r2RemoveRigidBody(bh,1); return 0; }
     w->bodies.emplace(static_cast<uint32_t>(id),Body{bh,{ch},motion});
     w->colliderIds.emplace(colliderKey(ch),ColliderRef{static_cast<uint32_t>(id),0});
+    track(w,ch,polygonOutline(shape,points,cx,cy,localAngle),motion);
     w->pendingInsert = true; return static_cast<uint32_t>(id);
 }
 extern "C" int32_t tn_physics2d_add_collider_polygon(void* ptr, uint32_t id, int32_t shape,
@@ -379,12 +504,14 @@ extern "C" int32_t tn_physics2d_add_collider_polygon(void* ptr, uint32_t id, int
     c.friction = settings->friction; c.restitution = settings->restitution;
     c.collisionGroups = {settings->membership,settings->mask,0};
     c.activeCollisionTypes = (R2_COLLISION_TYPES_DEFAULT | R2_COLLISION_TYPES_KINEMATIC_KINEMATIC | R2_COLLISION_TYPES_KINEMATIC_FIXED | R2_COLLISION_TYPES_FIXED_FIXED);
+    c.activeHooks = hooksFor(b->motion);
     auto ch = r2InsertCollider(b->body,&c);
     if (r2LastStatus() != R2_OK) return -1;
     auto recompute = r2RigidBody_RecomputeMassPropertiesFromColliders(b->body);
     if (recompute != R2_OK) { r2RemoveCollider(ch,1); return -1; }
     w->colliderIds.emplace(colliderKey(ch),ColliderRef{id,static_cast<uint32_t>(b->colliders.size())});
     b->colliders.push_back(ch);
+    track(w,ch,polygonOutline(shape,points,cx,cy,localAngle),b->motion);
     w->pendingInsert = true;
     return static_cast<int32_t>(b->colliders.size()-1);
 }
@@ -546,6 +673,7 @@ extern "C" int32_t tn_physics2d_freeze_rotation(void* ptr, uint32_t id, int32_t 
 extern "C" int32_t tn_physics2d_mass(void* ptr, uint32_t id, float mass) {
     auto b = find(static_cast<World*>(ptr),id);
     if (!b || !std::isfinite(mass) || mass <= 0) return 0;
+    if (b->ownMass > 0) return b->ownMass == mass || setOwnMass(b,mass);
     const auto old = r2Collider_Mass(b->colliders[0]);
     if (r2LastStatus() != R2_OK) return 0;
     if (old == mass) return 1;
@@ -586,7 +714,8 @@ extern "C" int32_t tn_physics2d_motion(void* ptr, uint32_t id, int32_t motion) {
     r2RigidBody_ResetForces(b->body,0);
     r2RigidBody_ResetTorques(b->body,0);
     if (motion == 1) r2RigidBody_SetNextKinematicPosition(b->body,pose);
-    b->motion = motion; w->pendingInsert = true; return 1;
+    for (auto collider : b->colliders) r2Collider_SetActiveHooks(collider,hooksFor(motion));
+    b->motion = motion; w->seamsDirty = true; w->pendingInsert = true; return 1;
 }
 extern "C" int32_t tn_physics2d_status(void* ptr, uint32_t id) {
     auto b = find(static_cast<World*>(ptr),id); if (!b) return -1;
@@ -894,6 +1023,7 @@ extern "C" int32_t tn_physics2d_pair(void*,uint32_t,uint32_t,int32_t) { return 0
 extern "C" uint32_t tn_physics2d_ray(void*,float,float,float,float,float,float* d) { if (d) *d = 0; return 0; }
 extern "C" uint32_t tn_physics2d_create_rotated(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*,float) { return 0; }
 extern "C" uint32_t tn_physics2d_create(void*,const TnPose2D*,int32_t,int32_t,float,float,float,int32_t,float,float,const TnBodySettings2D*) { return 0; }
+extern "C" uint32_t tn_physics2d_create_empty(void*,const TnPose2D*,int32_t,const TnBodySettings2D*) { return 0; }
 extern "C" int32_t tn_physics2d_add_collider(void*,uint32_t,int32_t,float,float,float,int32_t,float,float,float,const TnColliderSettings2D*) { return -1; }
 extern "C" uint32_t tn_physics2d_create_polygon(void*,const TnPose2D*,int32_t,int32_t,const float*,int32_t,int32_t,float,float,const TnBodySettings2D*,float) { return 0; }
 extern "C" int32_t tn_physics2d_add_collider_polygon(void*,uint32_t,int32_t,const float*,int32_t,int32_t,float,float,float,const TnColliderSettings2D*) { return -1; }

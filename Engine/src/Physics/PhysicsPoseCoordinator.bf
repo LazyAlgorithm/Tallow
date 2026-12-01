@@ -191,7 +191,6 @@ class PhysicsPoseCoordinator
 		let rigidbody = gameObject.GetComponent<Rigidbody>();
 		let collider3 = gameObject.GetComponent<Collider>();
 		let rigidbody2 = gameObject.GetComponent<Rigidbody2D>();
-		let collider2 = gameObject.GetComponent<Collider2D>();
 		let binding = BoundBody(gameObject);
 		let body2 = binding.body;
 		// Only authored planar bodies take part; borrowed bodies bound to an
@@ -200,7 +199,7 @@ class PhysicsPoseCoordinator
 			mScene.Physics2D.BodyStatus(body2) >= 0;
 		bool body3 = has3 && rigidbody.HasBody;
 		bool eligible3 = has3 && collider3 != null && rigidbody.enabled && collider3.Enabled;
-		bool eligible2 = has2 && collider2.IsValid && rigidbody2.enabled && collider2.enabled;
+		bool eligible2 = has2 && rigidbody2.enabled;
 		entry.gameObject = gameObject;
 		entry.body3D = rigidbody;
 		entry.body2D = rigidbody2;

@@ -47,7 +47,7 @@ class PhysicsBodyOwnership2D
 		for (let (id, owned) in mOwned)
 		{
 			if (!(owned.entity == bodyEntity) || owned.recovery) continue;
-			if (colliderEntity == bodyEntity) return true;
+			if (colliderEntity == bodyEntity) return !owned.prepared.hollow;
 			if (owned.colliders != null)
 				for (let c in owned.colliders.items) if (c.entity == colliderEntity) return true;
 			return false;
@@ -64,8 +64,8 @@ class PhysicsBodyOwnership2D
 		let link = mScene.World.Get<ObjectLink>(entity);
 		let obj = link != null ? link.gameObject : null;
 		if (obj == null || obj.IsDestroyed || !obj.ActiveInHierarchy) return false;
-		let body = obj.GetComponent<Rigidbody2D>(); let collider = obj.GetComponent<Collider2D>();
-		return body && collider && body.enabled && collider.enabled;
+		let body = obj.GetComponent<Rigidbody2D>();
+		return body && body.enabled;
 	}
 
 	public PhysicsBodyOwnershipError2D Create(GameObject obj, PhysicsPreparedBody2D prepared,
@@ -141,6 +141,8 @@ class PhysicsBodyOwnership2D
 	static bool Near(Vector2 a, Vector2 b) => Near(a.x,b.x) && Near(a.y,b.y);
 	static bool SameGeometry(PhysicsPreparedBody2D a, PhysicsPreparedBody2D b)
 	{
+		// Gaining or losing the body's own collider replaces the body.
+		if (a.hollow || b.hollow) return a.hollow == b.hollow;
 		if (a.body.shape != b.body.shape || !Near(a.center,b.center)) return false;
 		if (PhysicsAuthoring2D.IsPointShape(a.body.shape))
 			return a.body.points.Near(b.body.points,1.0e-5f) && Near(a.localAngle,b.localAngle);
@@ -181,8 +183,8 @@ class PhysicsBodyOwnership2D
 	bool PrepareCurrent(Owned owned, out PhysicsPreparedBody2D current)
 	{
 		let obj = mScene.World.Get<ObjectLink>(owned.entity).gameObject;
-		if (PhysicsBodyPreparation2D.Prepare(obj.Transform,obj.GetComponent<Rigidbody2D>().Data,
-			obj.GetComponent<Collider2D>().Data,out current) != .None || !SameGeometry(owned.prepared,current)) return false;
+		if (PhysicsBodyPreparation2D.PrepareObject(obj,out current) != .None || !SameGeometry(owned.prepared,current))
+			return false;
 		let colliders = scope List<PhysicsPreparedCollider2D>();
 		if (PhysicsBodyPreparation2D.Gather(obj,current,colliders) != .None) return false;
 		return SameColliders(owned.colliders,colliders);
@@ -260,9 +262,9 @@ class PhysicsBodyOwnership2D
 	/// authoritative for every body the scene synchronizes.
 	static PhysicsMotion EffectiveMotion2D(Rigidbody2DData data) => data.bodyType;
 
-	/// Authored bodies the scene solves: active objects with enabled Rigidbody2D
-	/// and Collider2D, not already assigned through the borrowed registry or the
-	/// owned ledger. Deterministic entity id order keeps provider body ids stable.
+	/// Authored bodies the scene solves: active objects with an enabled Rigidbody2D
+	/// (with or without colliders), not already assigned through the borrowed registry
+	/// or the owned ledger. Deterministic entity id order keeps provider body ids stable.
 	void CreateMissing(out PhysicsBodyOwnershipError2D error)
 	{
 		error = .None;
@@ -276,13 +278,11 @@ class PhysicsBodyOwnership2D
 			if (obj == null || obj.IsDestroyed || !obj.ActiveInHierarchy || obj.Scene != mScene) continue;
 			let entity = obj.Entity;
 			if (!mScene.World.IsAlive(entity)) continue;
-			let collider = obj.GetComponent<Collider2D>();
-			if (!collider || !collider.enabled) continue;
 			// A borrowed assignment already owns this entity's provider body, and a
 			// published owned marker is handled by the sweep.
 			if (mScene.World.Has<PhysicsBodyBinding2D>(entity) || mScene.World.Has<PhysicsOwnedBody2D>(entity)) continue;
 			PhysicsPreparedBody2D prepared = default;
-			if (PhysicsBodyPreparation2D.Prepare(obj.Transform,body.Data,collider.Data,out prepared) != .None)
+			if (PhysicsBodyPreparation2D.PrepareObject(obj,out prepared) != .None)
 				continue; // Invalid authoring stays editable and is diagnosed through the component handles.
 			// Additional descendant colliders form a compound body. Invalid authoring
 			// anywhere in the compound keeps the whole body editable and uncreated.

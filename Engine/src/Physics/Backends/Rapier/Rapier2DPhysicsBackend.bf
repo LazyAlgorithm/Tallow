@@ -39,6 +39,7 @@ static class Rapier2DNative
 		float distance, out float hitDistance);
 	[CLink] public static extern uint32 tn_physics2d_create_rotated(void* world, PhysicsPose2D* pose, int32 motion, int32 shape,
 		float hx, float hy, float radius, int32 sensor, float cx, float cy, PhysicsBodySettings2D* settings, float localAngle);
+	[CLink] public static extern uint32 tn_physics2d_create_empty(void* world, PhysicsPose2D* pose, int32 motion, PhysicsBodySettings2D* settings);
 	[CLink] public static extern int32 tn_physics2d_add_collider(void* world, uint32 body, int32 shape,
 		float hx, float hy, float radius, int32 sensor, float cx, float cy, float localAngle, PhysicsColliderSettings2D* settings);
 	[CLink] public static extern uint32 tn_physics2d_create_polygon(void* world, PhysicsPose2D* pose, int32 motion, int32 shape,
@@ -114,6 +115,11 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 		var p = d.pose; var config = settings;
 		return Rapier2DNative.tn_physics2d_create_rotated(mWorld, &p, (int32)d.motion, (int32)d.shape,
 			d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor, center.x, center.y, &config, localAngle);
+	}
+	public override uint32 CreateEmptyBody(PhysicsBodyDesc2D d, PhysicsBodySettings2D settings)
+	{
+		var p = d.pose; var config = settings;
+		return Rapier2DNative.tn_physics2d_create_empty(mWorld, &p, (int32)d.motion, &config);
 	}
 	public override int32 AddCollider(uint32 body, PhysicsBodyDesc2D d, Vector2 center, PhysicsColliderSettings2D settings, float localAngle)
 	{

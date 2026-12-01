@@ -65,7 +65,10 @@ public sealed class MixedProbe : Script
         // 3D cube half height 0.5 on the 3D floor top (0); planar box half height 0.25 on the 2D floor top (-4).
         float expected = _planar ? -3.75f : 0.5f;
         Console.WriteLine($"D12 mixed settled owner={Transform.ResolvedPhysicsPoseOwner} x={p.X:F5} y={p.Y:F5} z={p.Z:F5}");
-        Check("owner", Transform.ResolvedPhysicsPoseOwner == (_planar ? PhysicsPoseSource.Physics2D : PhysicsPoseSource.Physics3D));
+        bool owned = Transform.ResolvedPhysicsPoseOwner == (_planar ? PhysicsPoseSource.Physics2D : PhysicsPoseSource.Physics3D);
+        Check("owner", owned);
+        // The probes below push the follower body; on an edited actor that body may be the owner.
+        if (!owned) return;
         Check("settled", MathF.Abs(p.Y - expected) < 0.05f && MathF.Abs(p.X) < 1e-4f && MathF.Abs(p.Z - 2) < 1e-5f);
 
         // The follower is where the owner put it: ray it from the side and from below in its own world.

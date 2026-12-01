@@ -80,9 +80,12 @@ static class PhysicsJointResolution2DTest
 			let obj = side == 0 ? a : b;
 			obj.GetComponent<Rigidbody2D>().enabled = false; Refuse(scene,a,.DisabledEndpoint);
 			obj.GetComponent<Rigidbody2D>().enabled = true;
-			obj.GetComponent<Collider2D>().enabled = false; Refuse(scene,a,.DisabledEndpoint);
-			obj.GetComponent<Collider2D>().enabled = true;
-			obj.RemoveComponent<Collider2D>(); Refuse(scene,a,.DisabledEndpoint); obj.AddComponent<Collider2D>();
+			// A body stays a valid endpoint without a collider.
+			obj.GetComponent<Collider2D>().enabled = false;
+			Check(PhysicsJointResolution2D.Resolve(scene,a,out resolved,out detail) == .None,"disabled collider keeps endpoint");
+			obj.RemoveComponent<Collider2D>();
+			Check(PhysicsJointResolution2D.Resolve(scene,a,out resolved,out detail) == .None,"removed collider keeps endpoint");
+			obj.AddComponent<Collider2D>();
 			obj.RemoveComponent<Rigidbody2D>(); Refuse(scene,a,.DisabledEndpoint); obj.AddComponent<Rigidbody2D>();
 		}
 		joint.schemaVersion = 2; Refuse(scene,a,.InvalidSettings,.UnsupportedSchema); joint.schemaVersion = 1;

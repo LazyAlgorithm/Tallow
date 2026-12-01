@@ -13,6 +13,8 @@ struct PhysicsPreparedBody2D
 	public Vector2 center;
 	public float localAngle;
 	public PhysicsMaterialCombine frictionCombine, restitutionCombine;
+	/// The body object has no enabled Collider2D: shape, centre and material are unused.
+	public bool hollow;
 }
 
 /// One additional collider of an authored compound body, already rebased into
@@ -55,27 +57,61 @@ static class PhysicsBodyPreparation2D
 		var result = PhysicsPreparedBody2D();
 		let error = PhysicsColliderTransform2D.Prepare(transform,geometry,
 			out result.body,out result.center,out result.localAngle);
+		if (error != .None) return FrameError(error);
+		ApplyBody(ref result,body);
+		result.body.sensor = collider.isTrigger ? 1 : 0;
+		result.settings.membership = collider.membership; result.settings.mask = collider.mask;
+		result.settings.friction = collider.friction; result.settings.restitution = collider.bounciness;
+		result.frictionCombine = collider.frictionCombine; result.restitutionCombine = collider.restitutionCombine;
+		prepared = result;
+		return .None;
+	}
+
+	/// The body of an object with both components, or a hollow one while it has no
+	/// enabled Collider2D of its own.
+	public static PhysicsAuthoringError2D PrepareObject(GameObject bodyObject, out PhysicsPreparedBody2D prepared)
+	{
+		let body = bodyObject.GetComponent<Rigidbody2D>();
+		let collider = bodyObject.GetComponent<Collider2D>();
+		if (collider && collider.enabled)
+			return Prepare(bodyObject.Transform,body.Data,collider.Data,out prepared);
+		prepared = default;
+		let bodyError = PhysicsAuthoring2D.Validate(body.Data);
+		if (bodyError != .None) return bodyError;
+		var result = PhysicsPreparedBody2D();
+		// The default box only supplies the planar pose and frame checks.
+		let error = PhysicsColliderTransform2D.Prepare(bodyObject.Transform,PhysicsColliderGeometry2D(),
+			out result.body,out result.center,out result.localAngle);
+		if (error != .None) return FrameError(error);
+		ApplyBody(ref result,body.Data);
+		result.settings.membership = 1; result.settings.mask = uint32.MaxValue;
+		result.settings.friction = 0.5f;
+		result.hollow = true;
+		prepared = result;
+		return .None;
+	}
+
+	static PhysicsAuthoringError2D FrameError(PhysicsColliderTransformError2D error)
+	{
 		switch (error)
 		{
-		case .None: break;
+		case .None: return .None;
 		case .InvalidTransform: return .InvalidTransform;
 		case .InvalidParent: return .InvalidParent;
 		case .UnsupportedFrame: return .UnsupportedFrame;
 		case .UnsupportedScale: return .UnsupportedScale;
 		case .InvalidGeometry: return .InvalidGeometry;
 		}
+	}
+
+	static void ApplyBody(ref PhysicsPreparedBody2D result, Rigidbody2DData body)
+	{
 		result.body.motion = body.bodyType;
-		result.body.sensor = collider.isTrigger ? 1 : 0;
 		result.settings.mass = body.mass; result.settings.gravityScale = body.gravityScale;
 		result.settings.linearDamping = body.linearDamping; result.settings.angularDamping = body.angularDamping;
 		result.settings.allowSleep = body.allowSleeping ? 1 : 0;
 		result.settings.continuous = body.continuousCollision ? 1 : 0;
 		result.settings.freezeRotation = body.freezeRotation ? 1 : 0;
-		result.settings.membership = collider.membership; result.settings.mask = collider.mask;
-		result.settings.friction = collider.friction; result.settings.restitution = collider.bounciness;
-		result.frictionCombine = collider.frictionCombine; result.restitutionCombine = collider.restitutionCombine;
-		prepared = result;
-		return .None;
 	}
 
 	/// Prepare one additional collider on a descendant of the body object. The
@@ -91,15 +127,7 @@ static class PhysicsBodyPreparation2D
 		let geometry = PhysicsAuthoring2D.Geometry(data);
 		PhysicsBodyDesc2D shape = default; Vector2 center; float localAngle;
 		let frame = PhysicsColliderTransform2D.Prepare(colliderTransform,geometry,out shape,out center,out localAngle);
-		switch (frame)
-		{
-		case .None: break;
-		case .InvalidTransform: return .InvalidTransform;
-		case .InvalidParent: return .InvalidParent;
-		case .UnsupportedFrame: return .UnsupportedFrame;
-		case .UnsupportedScale: return .UnsupportedScale;
-		case .InvalidGeometry: return .InvalidGeometry;
-		}
+		if (frame != .None) return FrameError(frame);
 		// shape.pose is the collider object's world pose; combine it with the
 		// prepared local centre and angle, then express the result in body axes.
 		let co = Math.Cos(shape.pose.angle), si = Math.Sin(shape.pose.angle);

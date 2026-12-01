@@ -150,9 +150,9 @@ static class PhysicsBodyOwnership2DTest
 		if (world == null) { Check(false,"provider"); return; }
 		Check(owner.Create(null,p,.Dynamic,out reference) == .InvalidComponents &&
 			owner.Create(other,p,.Dynamic,out reference) == .InvalidComponents,"null/foreign refused");
-		obj.GetComponent<Collider2D>().enabled = false;
+		obj.GetComponent<Rigidbody2D>().enabled = false;
 		Check(owner.Create(obj,p,.Dynamic,out reference) == .InvalidComponents,"disabled component refused");
-		obj.GetComponent<Collider2D>().enabled = true; obj.SetActive(false);
+		obj.GetComponent<Rigidbody2D>().enabled = true; obj.SetActive(false);
 		Check(owner.Create(obj,p,.Dynamic,out reference) == .InvalidComponents,"inactive object refused");
 		obj.SetActive(true);
 		obj.GetComponent<Rigidbody>().EnsureBody();
@@ -199,15 +199,15 @@ static class PhysicsBodyOwnership2DTest
 			if (reason == 7) actor.RemoveComponent<PhysicsOwnedBody2D>();
 			if (reason == 8) Check(world.DestroyBody(owned.body),"external provider removal");
 			scene.FixedUpdate();
-			// Removing the runtime marker or the native body leaves valid authored
-			// components, so automatic synchronization creates a replacement.
-			let automatic = reason == 7 || reason == 8;
+			// Losing the collider, the runtime marker or the native body leaves a
+			// valid authored body, so automatic synchronization creates a replacement.
+			let automatic = reason == 1 || reason == 3 || reason == 7 || reason == 8;
 			Check(owner.Count == (automatic ? 1 : 0) && world.BodyStatus(owned.body) < 0 && !scene.Bodies2D.TryResolve(owned,?) &&
 				owner.Release(owned) == .InvalidReference,scope $"fixed pipeline releases removed/disabled/dead/missing state before solve (reason {reason}, owned {owner.Count})");
 			if (automatic) Check(scene.Bodies2D.Count == 1,"automatic replacement registered once");
-			if (reason < 2)
+			if (reason == 0)
 			{
-				actor.GetComponent<Rigidbody2D>().enabled = true; actor.GetComponent<Collider2D>().enabled = true;
+				actor.GetComponent<Rigidbody2D>().enabled = true;
 				Check(owner.Create(actor,prepared,.Dynamic,out reference) == .None && reference != owned &&
 					owner.Release(owned) == .InvalidReference && scene.Bodies2D.TryResolve(reference,?),"reenable explicit creation rejects old teardown");
 				Check(owner.Release(reference) == .None,"reenabled teardown");
@@ -325,8 +325,7 @@ static class PhysicsBodyOwnership2DTest
 					"Exit retains historical complete owned assignment after release");
 			}
 			Check(world.ConfigureJoint(joint,.()) == .InvalidJoint && world.BodyStatus(sensor) >= 0 &&
-				scene.Bodies2D.TryResolve(borrowed,?) && scene.Bodies2D.Count == (edit == 0 ? 1 : 2) &&
-				scene.OwnedBodies2D.Count == (edit == 0 ? 0 : 1),
+				scene.Bodies2D.TryResolve(borrowed,?) && scene.Bodies2D.Count == 2 && scene.OwnedBodies2D.Count == 1,
 				"owned endpoint releases its native joint without claiming borrowed peer");
 			Check(scene.OwnedBodies2D.Sweep(true) == .None && world.BodyStatus(sensor) >= 0,"ownership sweep never destroys borrowed provider bodies");
 		}
@@ -542,7 +541,7 @@ static class PhysicsBodyOwnership2DTest
 		early.StartPlay();
 		earlyGone.RemoveComponent<Collider2D>();
 		early.FixedUpdate();
-		Check(early.OwnedBodies2D.Count == 1 && early.Contacts2D.PairCount == 0 && early.Contacts2D.TransitionCount == 0,
+		Check(early.OwnedBodies2D.Count == 2 && early.Contacts2D.PairCount == 0 && early.Contacts2D.TransitionCount == 0,
 			"removal before the first capture has no phantom contact history");
 		early.FixedUpdate();
 		Check(early.Contacts2D.TransitionCount == 0,"no delayed removal transitions");
@@ -817,9 +816,56 @@ static class PhysicsBodyOwnership2DTest
 		Console.WriteLine(sFailed == before ? "D3b body-live-settings RESULT PASS" : "D3b body-live-settings RESULT FAIL");
 	}
 
+	// A Rigidbody2D simulates without any Collider2D; gaining or losing one
+	// replaces the body, and joints can hold it.
+	static void Colliderless()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let floor = scene.CreateGameObject("hollow floor");
+		floor.Transform.Position = .(0,-0.5f,0);
+		floor.AddComponent<Rigidbody2D>().bodyType = .Static;
+		floor.AddComponent<Collider2D>().halfExtents = .(20,0.5f);
+		let actor = scene.CreateGameObject("hollow actor");
+		actor.Transform.Position = .(0,2,0);
+		let body = actor.AddComponent<Rigidbody2D>(); body.mass = 3;
+		let anchor = scene.CreateGameObject("hollow anchor");
+		anchor.Transform.Position = .(5,4,0);
+		anchor.AddComponent<Rigidbody2D>().bodyType = .Static;
+		let bob = scene.CreateGameObject("hollow bob");
+		bob.Transform.Position = .(7,4,0);
+		bob.AddComponent<Rigidbody2D>();
+		let joint = anchor.AddComponent<Joint2D>(); joint.kind = .Rope; joint.distance = 2;
+		joint.ConnectedTo = bob.GetComponent<Rigidbody2D>();
+		scene.StartPlay();
+		if (scene.Physics2D == null) { Check(false,"hollow provider"); return; }
+		for (int i < 60) scene.FixedUpdate();
+		Check(scene.OwnedBodies2D.Count == 4 && body.SimulationStatus == .Synchronized &&
+			scene.PoseCoordinator.Source(actor) == .Physics2D && actor.Transform.Position.y < -1,
+			"a body without a collider owns the pose and falls through geometry");
+		let hollow = scene.World.Get<PhysicsOwnedBody2D>(actor.Entity).reference;
+		Check(scene.Physics2D.ColliderCount(hollow.body) == 1,"only the placeholder slot exists");
+		let offset = bob.Transform.Position - anchor.Transform.Position;
+		Check(joint.SimulationStatus == .Synchronized && Math.Abs(offset.Length-2) < 0.2f && offset.y < -0.5f,
+			"a joint holds a body without a collider");
+		actor.Transform.Position = .(0,2,0);
+		let collider = actor.AddComponent<Collider2D>();
+		for (int i < 90) scene.FixedUpdate();
+		let solid = scene.World.Get<PhysicsOwnedBody2D>(actor.Entity).reference;
+		Check(solid.body != hollow.body && scene.Physics2D.BodyStatus(hollow.body) < 0 &&
+			Math.Abs(actor.Transform.Position.y-0.5f) < 0.05f,"adding a collider replaces the body and it lands");
+		collider.enabled = false;
+		for (int i < 30) scene.FixedUpdate();
+		let again = scene.World.Get<PhysicsOwnedBody2D>(actor.Entity).reference;
+		Check(again.body != solid.body && body.SimulationStatus == .Synchronized &&
+			actor.Transform.Position.y < 0,"disabling the collider leaves the body simulating");
+		scene.StopPlay();
+		Console.WriteLine(sFailed == before ? "D3b body-colliderless RESULT PASS" : "D3b body-colliderless RESULT FAIL");
+	}
+
 	public static int Run()
 	{
-		sFailed = 0; Automatic(); Persistence(); Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry(); Compound(); LiveSettings();
+		sFailed = 0; Colliderless(); Automatic(); Persistence(); Lifecycle(); Recovery(); ContactsAndBorrowedBodies(); Geometry(); Compound(); LiveSettings();
 		Console.WriteLine(scope $"D3b body-ownership RESULT {(sFailed == 0 ? "PASS" : "FAIL")} (pose coordinator pending)");
 		return sFailed;
 	}

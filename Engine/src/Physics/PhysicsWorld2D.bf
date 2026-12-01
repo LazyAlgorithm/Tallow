@@ -180,6 +180,10 @@ abstract class PhysicsWorld2D
 	/// without rotational inertia from its own shape. Zero/-1 on failure.
 	public abstract uint32 CreateConfiguredPolygonBody(PhysicsBodyDesc2D desc, Vector2 center,
 		PhysicsBodySettings2D settings, float localAngle);
+	/// A body with no collider of its own (only `desc.pose` and `desc.motion` apply): it
+	/// moves and takes joints and forces, carries `settings.mass`, and nothing touches
+	/// it. Added colliders start at index 1. Zero on failure.
+	public abstract uint32 CreateEmptyBody(PhysicsBodyDesc2D desc, PhysicsBodySettings2D settings);
 	public abstract int32 AddPolygonCollider(uint32 body, PhysicsBodyDesc2D shape, Vector2 center,
 		PhysicsColliderSettings2D settings, float localAngle);
 	/// Collider count (>= 1), or -1 for an invalid/stale/foreign body.
