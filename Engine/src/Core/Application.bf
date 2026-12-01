@@ -11,6 +11,7 @@ namespace Tallow;
 ///   --frames N                                         quit after N frames
 ///   --screenshot file.png                              save the last frame before quitting (with --frames)
 ///   --headless                                         no window or renderer (dedicated servers)
+///   --window-size WIDTHxHEIGHT                         open the window at this size (pixel captures)
 ///   --fixed-step                                       every frame advances exactly one fixed tick, however
 ///                                                      long it took (automated tests, replays, benchmarks)
 ///   --crash-test                                       crash on purpose at frame 100, to check a build's crash
@@ -388,6 +389,20 @@ class Application
 			GameWindow.StartsFullscreen = true;
 		if (HasArg("--windowed"))
 			GameWindow.StartsFullscreen = false;
+		let windowSize = scope String();
+		if (GetArg("--window-size", windowSize))
+		{
+			let cross = windowSize.IndexOf('x');
+			let width = cross > 0 ? SceneSerializer.ParseInt(windowSize.Substring(0, cross)) : 0;
+			let height = cross > 0 ? SceneSerializer.ParseInt(windowSize.Substring(cross + 1)) : 0;
+			if (width > 0 && height > 0)
+			{
+				GameWindow.StartWidth = (int32)width;
+				GameWindow.StartHeight = (int32)height;
+			}
+			else
+				Log.Warning(scope $"--window-size takes WIDTHxHEIGHT, not '{windowSize}'");
+		}
 	}
 
 	/// Opens the window and runs frames until Running is false; returns the program's exit code.

@@ -93,6 +93,8 @@ static class SpritePass
 	static List<SpriteMeshVertex> sMesh = new .() ~ delete _;
 	// Objects already warned that Snap On needs a pixel-perfect camera (one warning each, not one a frame).
 	static HashSet<uint32> sSnapWarned = new .() ~ delete _;
+	// Objects already warned that their material's shader cannot draw a sprite.
+	static HashSet<uint32> sShaderWarned = new .() ~ delete _;
 	struct ViewBuffer
 	{
 		public bgfx.DynamicVertexBufferHandle handle;
@@ -134,6 +136,20 @@ static class SpritePass
 	/// Whether a sprite's pivot snaps this frame: Off never, Inherit follows the camera, On forces it.
 	public static bool Snaps(SpriteRendererData data, CameraData camera) =>
 		data.pixelSnapping != .Off && camera.pixelPerfect && camera.referencePixelsPerUnit > 0;
+
+	/// The colour of the error sprite: a solid quad in the sprite's place.
+	public static Color ErrorColor => .(1, 0, 1, 1);
+
+	/// The custom shader of a sprite's material, which cannot draw it: custom shaders declare mesh vertices, and none
+	/// declares sprite support. Null for no material, a missing one or one on the standard shader. The shader is not
+	/// loaded.
+	public static String IncompatibleShader(SpriteRendererData data)
+	{
+		if (data.material.IsEmpty)
+			return null;
+		let material = Material.FindOrLoad(data.material);
+		return (material == null || material.shader.IsEmpty) ? null : material.shader;
+	}
 
 	/// Whether Snap On was asked for on a camera that cannot snap: the sprite draws unsnapped and is diagnosed.
 	public static bool SnapUnsupported(SpriteRendererData data, CameraData camera) =>
@@ -280,6 +296,19 @@ static class SpritePass
 			else
 				sSnapWarned.Remove(gameObject.Id);
 			item.lit = !data.unlit;
+			let shader = IncompatibleShader(data);
+			if (shader != null)
+			{
+				// Same geometry, sorting and alpha mode; plain error colour instead of the picture and lighting.
+				item.texture = Gfx.WhiteTexture;
+				item.color = ErrorColor;
+				item.sampler = uint32.MaxValue;
+				item.lit = false;
+				if (sShaderWarned.Add(gameObject.Id))
+					Log.Warning(scope $"Sprite '{gameObject.Name}' uses material '{data.material}' whose shader '{shader}' cannot draw sprites; drawing the error sprite.");
+			}
+			else
+				sShaderWarned.Remove(gameObject.Id);
 			item.normalMap = .() { idx = uint16.MaxValue };
 			item.normalStrength = 0;
 			item.frame = default;

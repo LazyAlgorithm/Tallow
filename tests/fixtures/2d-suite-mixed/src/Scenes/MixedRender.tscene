@@ -1,0 +1,114 @@
+scene "D12c mixed rendering"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+env ambientIntensity 0.6
+object 1 parent 0 active 1 name "PixelCamera"
+transform 0 0 -10 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field orthographic 1
+field nearClip 0.1
+field farClip 100
+field pixelPerfect 1
+field referenceWidth 320
+field referenceHeight 180
+field referencePixelsPerUnit 100
+object 2 parent 0 active 0 name "MeshCamera"
+transform -0.5 -0.25 -2 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field orthographic 0
+field fieldOfView 60
+field nearClip 0.1
+field farClip 100
+field renderMask 1
+object 3 parent 0 active 1 name "MixedActor"
+transform -0.5 -0.25 2 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/mixed.png"
+field sourceSize 100 50
+field pivot 0 0
+field pixelsPerUnit 100
+field textureFilter 1
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+field color 0.1 0.3 0.9 1
+field unlit 1
+field castShadows 0
+component Tallow.Rigidbody2D enabled 1
+field gravityScale 0
+field freezeRotation 1
+component Tallow.Collider2D enabled 1
+field halfExtents 0.5 0.25
+component Tallow.BoxCollider enabled 1
+field size 1 1 1
+component Tallow.Rigidbody enabled 1
+field mass 1
+field useGravity 0
+field linearDamping 0
+field freezeRotation 1
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.MixedRenderProbe"
+field fieldOverrides ""
+object 4 parent 0 active 1 name "Glass"
+transform 0.35 0 0.5 0 0 0 1 0.2 0.8 0.1
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+field color 0.9 0.8 0.1 0.5
+field unlit 1
+field castShadows 0
+object 5 parent 0 active 1 name "Wall"
+transform 0.55 -0.15 4 0 0 0 1 0.3 0.3 0.1
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+field color 0.6 0.1 0.6 1
+field unlit 1
+field castShadows 0
+object 6 parent 0 active 1 name "LayerWin"
+transform -1.2 0.65 3 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field sourceSize 30 20
+field color 0 0 1 1
+field sortingLayer 1
+object 7 parent 0 active 1 name "LayerLose"
+transform -1.2 0.65 1 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field sourceSize 30 20
+field color 1 0 0 1
+field sortingOrder 5
+object 8 parent 0 active 1 name "OrderWin"
+transform -0.6 0.65 3 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field sourceSize 30 20
+field color 0 1 0 1
+field sortingOrder 1
+object 9 parent 0 active 1 name "OrderLose"
+transform -0.6 0.65 1 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field sourceSize 30 20
+field color 1 0 0 1
+object 10 parent 0 active 1 name "DepthWin"
+transform 0.7 0.65 1 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field sourceSize 30 20
+field color 1 1 0 1
+object 11 parent 0 active 1 name "DepthLose"
+transform 0.7 0.65 3 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field sourceSize 30 20
+field color 1 0 0 1
+object 12 parent 0 active 1 name "IdLose"
+transform 1.2 0.65 2 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field sourceSize 30 20
+field color 1 0 0 1
+object 13 parent 0 active 1 name "IdWin"
+transform 1.2 0.65 2 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field sourceSize 30 20
+field color 0 1 1 1
+object 14 parent 0 active 1 name "ShaderError"
+transform 1.1 -0.55 2 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field sourceSize 30 20
+field color 0 1 0 1
+field material "Materials/mesh-shader.tmat"

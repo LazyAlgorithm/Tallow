@@ -1,0 +1,192 @@
+PASS both 320x180: exit 0, no error line
+PASS both 320x180: probe saw the authored pose unchanged and all four components
+PASS both 320x180: capture size (320, 180)
+PASS both 320: opaque mesh hides the same entity's farther sprite at (150,90) is cube (0, 78, 228)
+PASS both 320: sprite right of the cube at (170,90) is gray (201, 201, 207)
+PASS both 320: sprite top-right block at (200,70) is green (0, 213, 55)
+PASS both 320: sprite draws over a nearer transparent mesh at (190,90) is gray (200, 200, 206)
+PASS both 320: that transparent mesh over background at (195,57) is glass (191, 175, 0)
+PASS both 320: sprite in front of an opaque mesh at (205,105) is gray (201, 201, 207)
+PASS both 320: that opaque mesh beside the sprite at (220,105) is wall (182, 0, 182)
+PASS both 320: transparent mesh blends over the opaque mesh (209, 175, 130)
+PASS both 320: layer beats order and depth at (40,25) is blue (0, 0, 226)
+PASS both 320: order beats depth at (100,25) is green (0, 226, 0)
+PASS both 320: nearer depth beats the higher ID at (230,25) is yellow (224, 224, 0)
+PASS both 320: higher ID wins a full tie at (280,25) is cyan (0, 221, 221)
+PASS both 320: no losing (red) sprite pixel shows
+PASS both 320: incompatible shader draws the error sprite at (270,145) is magenta (226, 0, 226)
+PASS both 320: shader diagnostic logged exactly once 1
+PASS both 320: no snap diagnostic on a pixel-perfect camera
+PASS both 640x360: exit 0, no error line
+PASS both 640x360: probe saw the authored pose unchanged and all four components
+PASS both 640x360: capture size (640, 360)
+PASS both 640: opaque mesh hides the same entity's farther sprite at (150,90) is cube (0, 79, 228)
+PASS both 640: sprite right of the cube at (170,90) is gray (201, 201, 207)
+PASS both 640: sprite top-right block at (200,70) is green (0, 212, 55)
+PASS both 640: sprite draws over a nearer transparent mesh at (190,90) is gray (200, 200, 206)
+PASS both 640: that transparent mesh over background at (195,57) is glass (192, 175, 0)
+PASS both 640: sprite in front of an opaque mesh at (205,105) is gray (200, 200, 206)
+PASS both 640: that opaque mesh beside the sprite at (220,105) is wall (182, 0, 182)
+PASS both 640: transparent mesh blends over the opaque mesh (210, 176, 130)
+PASS both 640: layer beats order and depth at (40,25) is blue (0, 0, 225)
+PASS both 640: order beats depth at (100,25) is green (0, 226, 0)
+PASS both 640: nearer depth beats the higher ID at (230,25) is yellow (225, 225, 0)
+PASS both 640: higher ID wins a full tie at (280,25) is cyan (0, 221, 221)
+PASS both 640: no losing (red) sprite pixel shows
+PASS both 640: incompatible shader draws the error sprite at (270,145) is magenta (226, 0, 226)
+PASS both 640: shader diagnostic logged exactly once 1
+PASS both 640: no snap diagnostic on a pixel-perfect camera
+PASS both-again 640x360: exit 0, no error line
+PASS both-again 640x360: probe saw the authored pose unchanged and all four components
+PASS both-again 640x360: capture size (640, 360)
+PASS both 640: second run is pixel-identical
+PASS sprites-only 640x360: exit 0, no error line
+PASS sprites-only 640x360: probe saw the authored pose unchanged and all four components
+PASS sprites-only 640x360: capture size (640, 360)
+PASS sprites-only: whole sprite, no mesh occlusion at (150,90) is gray (201, 201, 208)
+PASS sprites-only: sprite left strip at (115,90) is red (228, 31, 0)
+PASS sprites-only: no transparent mesh at (195,57) is black (0, 0, 0)
+PASS sprites-only: no opaque mesh at (220,105) is black (0, 0, 0)
+PASS sprites-only: no mesh pixel anywhere
+PASS meshes-only-perspective 640x360: exit 0, no error line
+PASS meshes-only-perspective 640x360: probe saw the authored pose unchanged and all four components
+PASS meshes-only-perspective 640x360: capture size (640, 360)
+PASS perspective meshes-only: the actor cube is centred (0, 78, 228)
+PASS perspective meshes-only: no sprite pixel anywhere
+PASS perspective meshes-only: no sprite diagnostic (sprites are not gathered)
+PASS overlay 640x360: exit 0, no error line
+PASS overlay 640x360: probe saw the authored pose unchanged and all four components
+PASS overlay 640x360: capture size (640, 360)
+PASS overlay (depth cleared): sprite over the mesh view at (150,90) is gray (201, 201, 208)
+PASS overlay: sprite left strip at (115,90) is red (228, 31, 0)
+PASS overlay: the sprite covers the centred perspective cube (201, 201, 207)
+PASS overlay: the mesh view stays outside the sprites at screen (10,10) ((110, 155, 198), (110, 155, 198))
+PASS overlay: the mesh view stays outside the sprites at screen (320,300) ((123, 146, 168), (123, 146, 168))
+PASS overlay: the mesh view stays outside the sprites at screen (430,110) ((202, 200, 177), (202, 200, 177))
+PASS overlay: error sprite at (270,145) is magenta (226, 0, 226)
+PASS composite-keep-depth 640x360: exit 0, no error line
+PASS composite-keep-depth 640x360: probe saw the authored pose unchanged and all four components
+PASS composite-keep-depth 640x360: capture size (640, 360)
+PASS mesh camera + kept-depth sprite overlay matches the single both-mask camera 0 pixels
+PASS split-viewports 640x360: exit 0, no error line
+PASS split-viewports 640x360: probe saw the authored pose unchanged and all four components
+PASS split-viewports 640x360: capture size (640, 360)
+PASS split: no sprite in the mesh viewport
+PASS split: no mesh in the sprite viewport
+PASS split: mesh viewport shows the cube
+PASS split: sprite viewport shows the actor at 1x, centred (199, 199, 205)
+PASS sprite-disabled 640x360: exit 0, no error line
+PASS sprite-disabled 640x360: probe saw the authored pose unchanged and all four components
+PASS sprite-disabled 640x360: capture size (640, 360)
+PASS sprite disabled: the mesh stays at (150,90) is cube (0, 79, 228)
+PASS sprite disabled: no actor sprite at (170,90) is black (0, 0, 0)
+PASS mesh-disabled 640x360: exit 0, no error line
+PASS mesh-disabled 640x360: probe saw the authored pose unchanged and all four components
+PASS mesh-disabled 640x360: capture size (640, 360)
+PASS mesh disabled: the sprite stays, uncovered at (150,90) is gray (201, 201, 208)
+PASS mesh disabled: sprite left strip at (115,90) is red (228, 31, 0)
+PASS pixel 320x180: exit 0, no error line
+PASS pixel 320x180: probe saw the authored pose unchanged and all four components
+PASS pixel 320x180: capture size (320, 180)
+PASS pixel 320: the source has three colours and they stay distinct on screen {(230, 50, 40): (226, 31, 0), (180, 180, 190): (200, 200, 206), (40, 200, 70): (0, 212, 55)}
+PASS pixel 320 bottom-left pivot: covers exactly 100x50 at (110, 65) (110, 65, 210, 115)
+PASS pixel 320 bottom-left pivot: every pixel is its own texel (nearest) 0 wrong
+PASS flip-x 320x180: exit 0, no error line
+PASS flip-x 320x180: probe saw the authored pose unchanged and all four components
+PASS flip-x 320x180: capture size (320, 180)
+PASS pixel 320 flip X: covers exactly 100x50 at (110, 65) (110, 65, 210, 115)
+PASS pixel 320 flip X: every pixel is its own texel (nearest) 0 wrong
+PASS flip-y 320x180: exit 0, no error line
+PASS flip-y 320x180: probe saw the authored pose unchanged and all four components
+PASS flip-y 320x180: capture size (320, 180)
+PASS pixel 320 flip Y: covers exactly 100x50 at (110, 65) (110, 65, 210, 115)
+PASS pixel 320 flip Y: every pixel is its own texel (nearest) 0 wrong
+PASS pivot-centre 320x180: exit 0, no error line
+PASS pivot-centre 320x180: probe saw the authored pose unchanged and all four components
+PASS pivot-centre 320x180: capture size (320, 180)
+PASS pixel 320 centre pivot: covers exactly 100x50 at (60, 90) (60, 90, 160, 140)
+PASS pixel 320 centre pivot: every pixel is its own texel (nearest) 0 wrong
+PASS camera-subpixel 320x180: exit 0, no error line
+PASS camera-subpixel 320x180: probe saw the authored pose unchanged and all four components
+PASS camera-subpixel 320x180: capture size (320, 180)
+PASS pixel 320: a 0.4-texel camera pan draws the same picture
+PASS camera-pixel 320x180: exit 0, no error line
+PASS camera-pixel 320x180: probe saw the authored pose unchanged and all four components
+PASS camera-pixel 320x180: capture size (320, 180)
+PASS pixel 320 0.6-texel camera pan moves one whole texel: covers exactly 100x50 at (109, 65) (109, 65, 209, 115)
+PASS pixel 320 0.6-texel camera pan moves one whole texel: every pixel is its own texel (nearest) 0 wrong
+PASS actor-subpixel-snap 320x180: exit 0, no error line
+PASS actor-subpixel-snap 320x180: probe saw the authored pose unchanged and all four components
+PASS actor-subpixel-snap 320x180: capture size (320, 180)
+PASS pixel 320: a snapped 0.4-texel actor offset draws the same picture
+PASS actor-subpixel-off 320x180: exit 0, no error line
+PASS actor-subpixel-off 320x180: probe saw the authored pose unchanged and all four components
+PASS actor-subpixel-off 320x180: capture size (320, 180)
+PASS pixel 320: the same offset with Snap Off changes the picture (110, 65, 211, 115)
+PASS smooth 320x180: exit 0, no error line
+PASS smooth 320x180: probe saw the authored pose unchanged and all four components
+PASS smooth 320x180: capture size (320, 180)
+PASS pixel 320: default filtering at 1x is exact too
+PASS shared-source 320x180: exit 0, no error line
+PASS shared-source 320x180: probe saw the authored pose unchanged and all four components
+PASS shared-source 320x180: capture size (320, 180)
+PASS pixel 320: the mesh sharing the source is filtered smoothly 56 blended
+PASS pixel 320: the sprite sharing it stays nearest 0 blended
+PASS perspective-snap 320x180: exit 0, no error line
+PASS perspective-snap 320x180: probe saw the authored pose unchanged and all four components
+PASS perspective-snap 320x180: capture size (320, 180)
+PASS perspective 320: Snap On is diagnosed once 1
+PASS perspective 320: the sprite still draws
+PASS pixel 640x360: exit 0, no error line
+PASS pixel 640x360: probe saw the authored pose unchanged and all four components
+PASS pixel 640x360: capture size (640, 360)
+PASS pixel 640: the source has three colours and they stay distinct on screen {(230, 50, 40): (226, 31, 0), (180, 180, 190): (201, 201, 207), (40, 200, 70): (0, 212, 55)}
+PASS pixel 640 bottom-left pivot: covers exactly 200x100 at (220, 130) (220, 130, 420, 230)
+PASS pixel 640 bottom-left pivot: every pixel is its own texel (nearest) 0 wrong
+PASS flip-x 640x360: exit 0, no error line
+PASS flip-x 640x360: probe saw the authored pose unchanged and all four components
+PASS flip-x 640x360: capture size (640, 360)
+PASS pixel 640 flip X: covers exactly 200x100 at (220, 130) (220, 130, 420, 230)
+PASS pixel 640 flip X: every pixel is its own texel (nearest) 0 wrong
+PASS flip-y 640x360: exit 0, no error line
+PASS flip-y 640x360: probe saw the authored pose unchanged and all four components
+PASS flip-y 640x360: capture size (640, 360)
+PASS pixel 640 flip Y: covers exactly 200x100 at (220, 130) (220, 130, 420, 230)
+PASS pixel 640 flip Y: every pixel is its own texel (nearest) 0 wrong
+PASS pivot-centre 640x360: exit 0, no error line
+PASS pivot-centre 640x360: probe saw the authored pose unchanged and all four components
+PASS pivot-centre 640x360: capture size (640, 360)
+PASS pixel 640 centre pivot: covers exactly 200x100 at (120, 180) (120, 180, 320, 280)
+PASS pixel 640 centre pivot: every pixel is its own texel (nearest) 0 wrong
+PASS camera-subpixel 640x360: exit 0, no error line
+PASS camera-subpixel 640x360: probe saw the authored pose unchanged and all four components
+PASS camera-subpixel 640x360: capture size (640, 360)
+PASS pixel 640: a 0.4-texel camera pan draws the same picture
+PASS camera-pixel 640x360: exit 0, no error line
+PASS camera-pixel 640x360: probe saw the authored pose unchanged and all four components
+PASS camera-pixel 640x360: capture size (640, 360)
+PASS pixel 640 0.6-texel camera pan moves one whole texel: covers exactly 200x100 at (218, 130) (218, 130, 418, 230)
+PASS pixel 640 0.6-texel camera pan moves one whole texel: every pixel is its own texel (nearest) 0 wrong
+PASS actor-subpixel-snap 640x360: exit 0, no error line
+PASS actor-subpixel-snap 640x360: probe saw the authored pose unchanged and all four components
+PASS actor-subpixel-snap 640x360: capture size (640, 360)
+PASS pixel 640: a snapped 0.4-texel actor offset draws the same picture
+PASS actor-subpixel-off 640x360: exit 0, no error line
+PASS actor-subpixel-off 640x360: probe saw the authored pose unchanged and all four components
+PASS actor-subpixel-off 640x360: capture size (640, 360)
+PASS pixel 640: the same offset with Snap Off changes the picture (220, 130, 421, 230)
+PASS smooth 640x360: exit 0, no error line
+PASS smooth 640x360: probe saw the authored pose unchanged and all four components
+PASS smooth 640x360: capture size (640, 360)
+PASS pixel 640: default filtering blends texel edges, so Point is effective 714 blended
+PASS shared-source 640x360: exit 0, no error line
+PASS shared-source 640x360: probe saw the authored pose unchanged and all four components
+PASS shared-source 640x360: capture size (640, 360)
+PASS pixel 640: the mesh sharing the source is filtered smoothly 701 blended
+PASS pixel 640: the sprite sharing it stays nearest 0 blended
+PASS perspective-snap 640x360: exit 0, no error line
+PASS perspective-snap 640x360: probe saw the authored pose unchanged and all four components
+PASS perspective-snap 640x360: capture size (640, 360)
+PASS perspective 640: Snap On is diagnosed once 1
+PASS perspective 640: the sprite still draws
+D12c capture RESULT PASS checks=191 failed=[]

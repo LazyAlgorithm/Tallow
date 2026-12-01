@@ -198,6 +198,37 @@ static class SpriteRendererTest
 			"a different alpha mode starts a new batch");
 	}
 
+	/// D12c: a material with a custom (mesh) shader draws the error sprite; the standard shader and a missing
+	/// material do not. The geometry and sort order stay the sprite's own.
+	static void ShaderDiagnostic()
+	{
+		let scene = scope Scene();
+		let view = scope RenderView(10);
+		CameraData camera = .();
+		camera.view = Matrix4.LookAt(.(0, 0, -10), .Zero, .(0, 1, 0));
+		camera.projection = Matrix4.Ortho(-5, 5, -5, 5, 0.1f, 100, false);
+		let frustum = Frustum(camera.projection * camera.view, false);
+		let material = Material.Create("D12c/mesh-shader.tmat");
+		material.shader.Set("D12c/mesh.tshader");
+		let sprite = scene.CreateGameObject("shaded").AddComponent<SpriteRenderer>();
+		sprite.region = .(0, 0, 100, 50);
+		sprite.color = .(0, 1, 0, 0.5f);
+		sprite.unlit = false;
+		sprite.material = "D12c/mesh-shader.tmat";
+		let error = SpritePass.ErrorColor.ToABGR();
+		Check(SpritePass.IncompatibleShader(sprite.Data) != null, "a custom mesh shader is incompatible with sprites");
+		Check(SpritePass.Gather(scene, camera, frustum, view) && SpritePass.VertexCount == 6 &&
+			SpritePass.VertexColorAt(0) == error && !SpritePass.BatchLit(0),
+			"an incompatible shader draws the unlit error sprite on the sprite's own quad");
+		material.shader.Clear();
+		Check(SpritePass.IncompatibleShader(sprite.Data) == null &&
+			SpritePass.Gather(scene, camera, frustum, view) && SpritePass.VertexColorAt(0) != error && SpritePass.BatchLit(0),
+			"the standard shader draws the sprite again");
+		sprite.material = "D12c/no-such-material.tmat";
+		Check(SpritePass.IncompatibleShader(sprite.Data) == null, "a missing material is not a shader error");
+		Check(sprite.color == .(0, 1, 0, 0.5f), "the error sprite never changes the authored tint");
+	}
+
 	/// D4c: the camera render mask, pixel-perfect compatibility and sprite snapping. No graphics device: the CPU
 	/// side of each is checked; presentation is D4c2.
 	static void Cameras()
@@ -399,6 +430,8 @@ static class SpriteRendererTest
 		Console.WriteLine(scope $"D4c camera-render RESULT {(sFailed == camerasBefore ? "PASS" : "FAIL")}");
 		let compositionBefore = sFailed; Composition();
 		Console.WriteLine(scope $"D4c3 camera-composition RESULT {(sFailed == compositionBefore ? "PASS" : "FAIL")}");
+		let shaderBefore = sFailed; ShaderDiagnostic();
+		Console.WriteLine(scope $"D12c sprite-shader-diagnostic RESULT {(sFailed == shaderBefore ? "PASS" : "FAIL")}");
 		return sFailed + SpriteLightTest.Run();
 	}
 }

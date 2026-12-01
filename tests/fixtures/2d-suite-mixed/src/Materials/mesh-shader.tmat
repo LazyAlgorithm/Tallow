@@ -1,0 +1,4 @@
+material 1
+shader "Shaders/mesh-glow.tshader"
+color 1 1 1 1
+unlit 0
