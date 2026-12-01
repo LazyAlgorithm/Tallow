@@ -6,6 +6,10 @@ Build first, the Debug player included: the exporter reuses an existing one even
     ./build.sh --config Debug && BeefBuild -workspace=Player -config=Debug -platform=Linux64
 Both fixtures are copied to the output directory with sound volume 0. The editor's recent-projects entries for
 the copies are removed afterwards.
+
+Export block-compresses pictures by default, so a default export's pixels may differ from the source run's; the
+count is printed, and packed and loose must be identical. A third "exact" packed export of the mixed fixture, with
+`compression = 0` on every picture, must match the source capture.
 """
 import os, re, shutil, struct, subprocess, sys, zlib
 
@@ -15,6 +19,7 @@ TOOL = os.path.join(ROOT, 'Managed/Tallow.Build/bin/Debug/net11.0/Tallow.Build.d
 RECENT = os.path.expanduser('~/.local/share/Tallow/Editor/recent_projects.txt')
 EXPECTED_ERROR = '[error] Shared physics pose preparation failed (OwnerUnavailable).'
 UNSUPPORTED = '[warning] Networked 2D bodies are not supported'
+SHADER = "[warning] Sprite 'ShaderError' uses material"  # D12c's diagnostic
 
 # read_png is D12c's.
 _shared = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'render-check.py')).read()
@@ -27,7 +32,7 @@ SCENES = [
     ('mixed', 'MixedRuntime', 1500, [r'D12a runtime .*checks=170 failed=\[\] RESULT PASS',
                                      r'D12a isolation .*checks=168 failed=\[\] RESULT PASS'], [EXPECTED_ERROR]),
     ('mixed', 'MixedLifetime', 4000, [r'D12b lifetime RESULT PASS checks=267 failed=0'], [EXPECTED_ERROR]),
-    ('mixed', 'MixedRender', 120, [], []),
+    ('mixed', 'MixedRender', 120, [r'D12c render RESULT PASS'], [SHADER]),
     ('mixed', 'MixedContent', 450, [r'D12d puppet .* RESULT PASS', r'D12d world RESULT PASS checks=13',
                                     r'D12d ui RESULT PASS checks=5'], []),
     ('mixed', 'MixedNetwork', 400, [r'D12e network RESULT PASS session=True .*support=Unsupported'], [UNSUPPORTED]),
@@ -76,6 +81,20 @@ for key, (fixture, _) in FIXTURES.items():
                        '--csharp-runtime', 'jit', '--engine-root', ROOT] + extra, timeout=900)
         packs = os.path.exists(os.path.join(out, 'game.tpak'))
         check(f'{key} {mode} export', code == 0 and packs == (mode == 'packed'), f'exit={code} tpak={packs}')
+    if key == 'mixed':
+        exact = proj + '-exact'
+        shutil.copytree(proj, exact)
+        for folder, _, files in os.walk(os.path.join(exact, 'src')):
+            for name in files:
+                if name.lower().endswith(('.png', '.jpg', '.jpeg', '.tga', '.bmp')):
+                    settings = os.path.join(folder, name + '.import')
+                    text = open(settings).read() if os.path.exists(settings) else ''
+                    text, found = re.subn(r'(?m)^compression *=.*$', 'compression = 0', text)
+                    open(settings, 'w').write(text if found else text + 'compression = 0\n')
+        code, _ = run(os.path.join(OUT, f'export-{key}-exact.log'),
+                      ['dotnet', TOOL, 'export', exact, '--output', os.path.join(OUT, f'{key}-exact'), '--platform',
+                       'linux', '--config', 'Debug', '--csharp-runtime', 'jit', '--engine-root', ROOT], timeout=900)
+        check(f'{key} exact (uncompressed) export', code == 0, f'exit={code}')
     # The source run and the editor need the gameplay assembly in the project.
     subprocess.run(['dotnet', TOOL, '--project', proj, '--engine-root', ROOT], check=True, stdout=subprocess.DEVNULL)
 
@@ -88,7 +107,8 @@ try:
             raise SystemExit(f'missing scene {scene_path}')
         scripted = ['--input-script', os.path.join(proj, 'src/mixed-content.input')] if scene == 'MixedContent' else []
         results, images = {}, {}
-        for mode in ('source', 'editor', 'packed', 'loose'):
+        modes = ('source', 'editor', 'packed', 'loose') + (('exact',) if scene in CAPTURED else ())
+        for mode in modes:
             png = os.path.join(OUT, f'{scene}-{mode}.png')
             if mode == 'source':
                 cmd = [LAUNCHER, '--game', '--project', proj, '--engine-root', ROOT]
@@ -121,19 +141,27 @@ try:
                   problems)
             if os.path.exists(png):
                 images[mode] = read_png(png)
-        for mode in ('editor', 'packed', 'loose'):
-            differing = sorted(set(results['source']) ^ set(results[mode]))
-            check(f'{scene} {mode}: same result lines as the source run ({len(results["source"])})',
-                  results[mode] == results['source'], differing[:6])
+        for mode in modes[1:]:
+            # Editor Play runs more frames, so only its tick total at destruction may differ.
+            normal = (lambda lines: [re.sub(r'(lifecycle .* ticks=)\d+', r'\1N', l) for l in lines]) \
+                if mode == 'editor' else (lambda lines: lines)
+            expect, got = normal(results['source']), normal(results[mode])
+            check(f'{scene} {mode}: same result lines as the source run ({len(expect)})',
+                  got == expect, sorted(set(expect) ^ set(got))[:6])
         if scene in CAPTURED:
             check(f'{scene} editor: captured', 'editor' in images)
-            for mode in ('packed', 'loose'):
+            check(f'{scene} packed and loose captures identical',
+                  'packed' in images and images.get('packed') == images.get('loose'))
+            for mode in ('packed', 'loose', 'exact'):
                 a, b = images.get('source'), images.get(mode)
                 changed = None
                 if a and b and len(a) == len(b) and len(a[0]) == len(b[0]):
                     changed = sum(1 for p, q in zip(a, b) for c, d in zip(p, q)
                                   if max(abs(i - j) for i, j in zip(c, d)) > 2)
-                check(f'{scene} {mode}: capture matches the source run', changed is not None and changed == 0, changed)
+                if mode == 'exact':
+                    check(f'{scene} exact: capture matches the source run', changed == 0, changed)
+                else:
+                    print(f'    {scene} {mode} (compressed pictures): {changed} pixels differ from the source run')
 finally:
     if os.path.exists(RECENT):
         lines = open(RECENT).read().splitlines()

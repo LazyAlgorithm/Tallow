@@ -1,0 +1,179 @@
+== delivery-check.py
+PASS mixed packed export exit=0 tpak=True
+PASS mixed loose export exit=0 tpak=False
+PASS mixed exact (uncompressed) export exit=0
+PASS d1 packed export exit=0 tpak=True
+PASS d1 loose export exit=0 tpak=False
+    source: D12 mixed owner=Auto3D id=3 entity=438 y=3EF5C28C checks=15 failed=[] RESULT PASS
+PASS MixedAuto3D source: exit 0 and expected results exit=0
+PASS MixedAuto3D source: only the expected error and warning lines
+    editor: D12 mixed owner=Auto3D id=3 entity=438 y=3EF5C28C checks=15 failed=[] RESULT PASS
+PASS MixedAuto3D editor: exit 0 and expected results exit=0
+PASS MixedAuto3D editor: only the expected error and warning lines
+    packed: D12 mixed owner=Auto3D id=3 entity=438 y=3EF5C28C checks=15 failed=[] RESULT PASS
+PASS MixedAuto3D packed: exit 0 and expected results exit=0
+PASS MixedAuto3D packed: only the expected error and warning lines
+    loose: D12 mixed owner=Auto3D id=3 entity=438 y=3EF5C28C checks=15 failed=[] RESULT PASS
+PASS MixedAuto3D loose: exit 0 and expected results exit=0
+PASS MixedAuto3D loose: only the expected error and warning lines
+PASS MixedAuto3D editor: same result lines as the source run (5)
+PASS MixedAuto3D packed: same result lines as the source run (5)
+PASS MixedAuto3D loose: same result lines as the source run (5)
+    source: D12 mixed owner=Physics2D id=3 entity=438 y=C070008A checks=15 failed=[] RESULT PASS
+PASS MixedPlanarOwner source: exit 0 and expected results exit=0
+PASS MixedPlanarOwner source: only the expected error and warning lines
+    editor: D12 mixed owner=Physics2D id=3 entity=438 y=C070008A checks=15 failed=[] RESULT PASS
+PASS MixedPlanarOwner editor: exit 0 and expected results exit=0
+PASS MixedPlanarOwner editor: only the expected error and warning lines
+    packed: D12 mixed owner=Physics2D id=3 entity=438 y=C070008A checks=15 failed=[] RESULT PASS
+PASS MixedPlanarOwner packed: exit 0 and expected results exit=0
+PASS MixedPlanarOwner packed: only the expected error and warning lines
+    loose: D12 mixed owner=Physics2D id=3 entity=438 y=C070008A checks=15 failed=[] RESULT PASS
+PASS MixedPlanarOwner loose: exit 0 and expected results exit=0
+PASS MixedPlanarOwner loose: only the expected error and warning lines
+PASS MixedPlanarOwner editor: same result lines as the source run (5)
+PASS MixedPlanarOwner packed: same result lines as the source run (5)
+PASS MixedPlanarOwner loose: same result lines as the source run (5)
+    source: D12a runtime id=3 entity=438 pos=4.3500,1.0000,7.0000 checks=170 failed=[] RESULT PASS
+    source: D12a isolation gravityTicks=48 rest2d=-0.5000 checks=168 failed=[] RESULT PASS
+PASS MixedRuntime source: exit 0 and expected results exit=0
+PASS MixedRuntime source: only the expected error and warning lines ['[error] Shared physics pose preparation failed (OwnerUnavailable).']
+    editor: D12a runtime id=3 entity=438 pos=4.3500,1.0000,7.0000 checks=170 failed=[] RESULT PASS
+    editor: D12a isolation gravityTicks=48 rest2d=-0.5000 checks=168 failed=[] RESULT PASS
+PASS MixedRuntime editor: exit 0 and expected results exit=0
+PASS MixedRuntime editor: only the expected error and warning lines ['[error] Shared physics pose preparation failed (OwnerUnavailable).']
+    packed: D12a runtime id=3 entity=438 pos=4.3500,1.0000,7.0000 checks=170 failed=[] RESULT PASS
+    packed: D12a isolation gravityTicks=48 rest2d=-0.5000 checks=168 failed=[] RESULT PASS
+PASS MixedRuntime packed: exit 0 and expected results exit=0
+PASS MixedRuntime packed: only the expected error and warning lines ['[error] Shared physics pose preparation failed (OwnerUnavailable).']
+    loose: D12a runtime id=3 entity=438 pos=4.3500,1.0000,7.0000 checks=170 failed=[] RESULT PASS
+    loose: D12a isolation gravityTicks=48 rest2d=-0.5000 checks=168 failed=[] RESULT PASS
+PASS MixedRuntime loose: exit 0 and expected results exit=0
+PASS MixedRuntime loose: only the expected error and warning lines ['[error] Shared physics pose preparation failed (OwnerUnavailable).']
+PASS MixedRuntime editor: same result lines as the source run (2)
+PASS MixedRuntime packed: same result lines as the source run (2)
+PASS MixedRuntime loose: same result lines as the source run (2)
+    source: D12b lifetime RESULT PASS checks=267 failed=0
+PASS MixedLifetime source: exit 0 and expected results exit=0
+PASS MixedLifetime source: only the expected error and warning lines ['[error] Shared physics pose preparation failed (OwnerUnavailable).']
+    editor: D12b lifetime RESULT PASS checks=267 failed=0
+PASS MixedLifetime editor: exit 0 and expected results exit=0
+PASS MixedLifetime editor: only the expected error and warning lines ['[error] Shared physics pose preparation failed (OwnerUnavailable).']
+    packed: D12b lifetime RESULT PASS checks=267 failed=0
+PASS MixedLifetime packed: exit 0 and expected results exit=0
+PASS MixedLifetime packed: only the expected error and warning lines ['[error] Shared physics pose preparation failed (OwnerUnavailable).']
+    loose: D12b lifetime RESULT PASS checks=267 failed=0
+PASS MixedLifetime loose: exit 0 and expected results exit=0
+PASS MixedLifetime loose: only the expected error and warning lines ['[error] Shared physics pose preparation failed (OwnerUnavailable).']
+PASS MixedLifetime editor: same result lines as the source run (78)
+PASS MixedLifetime packed: same result lines as the source run (78)
+PASS MixedLifetime loose: same result lines as the source run (78)
+    source: D12c render RESULT PASS pose=True camera=True composed=True actor=(-0.5,-0.25,2) view=(0,0,-10)
+PASS MixedRender source: exit 0 and expected results exit=0
+PASS MixedRender source: only the expected error and warning lines ["[warning] Sprite 'ShaderError' uses material 'Materials/mesh-shader.tmat' whose shader 'Shaders/mesh-glow.tshader' cannot draw sprites; drawing the error sprite."]
+    editor: D12c render RESULT PASS pose=True camera=True composed=True actor=(-0.5,-0.25,2) view=(0,0,-10)
+PASS MixedRender editor: exit 0 and expected results exit=0
+PASS MixedRender editor: only the expected error and warning lines ["[warning] Sprite 'ShaderError' uses material 'Materials/mesh-shader.tmat' whose shader 'Shaders/mesh-glow.tshader' cannot draw sprites; drawing the error sprite."]
+    packed: D12c render RESULT PASS pose=True camera=True composed=True actor=(-0.5,-0.25,2) view=(0,0,-10)
+PASS MixedRender packed: exit 0 and expected results exit=0
+PASS MixedRender packed: only the expected error and warning lines ["[warning] Sprite 'ShaderError' uses material 'Materials/mesh-shader.tmat' whose shader 'Shaders/mesh-glow.tshader' cannot draw sprites; drawing the error sprite."]
+    loose: D12c render RESULT PASS pose=True camera=True composed=True actor=(-0.5,-0.25,2) view=(0,0,-10)
+PASS MixedRender loose: exit 0 and expected results exit=0
+PASS MixedRender loose: only the expected error and warning lines ["[warning] Sprite 'ShaderError' uses material 'Materials/mesh-shader.tmat' whose shader 'Shaders/mesh-glow.tshader' cannot draw sprites; drawing the error sprite."]
+    exact: D12c render RESULT PASS pose=True camera=True composed=True actor=(-0.5,-0.25,2) view=(0,0,-10)
+PASS MixedRender exact: exit 0 and expected results exit=0
+PASS MixedRender exact: only the expected error and warning lines ["[warning] Sprite 'ShaderError' uses material 'Materials/mesh-shader.tmat' whose shader 'Shaders/mesh-glow.tshader' cannot draw sprites; drawing the error sprite."]
+PASS MixedRender editor: same result lines as the source run (1)
+PASS MixedRender packed: same result lines as the source run (1)
+PASS MixedRender loose: same result lines as the source run (1)
+PASS MixedRender exact: same result lines as the source run (1)
+PASS MixedRender editor: captured
+PASS MixedRender packed and loose captures identical
+    MixedRender packed (compressed pictures): 427 pixels differ from the source run
+    MixedRender loose (compressed pictures): 427 pixels differ from the source run
+PASS MixedRender exact: capture matches the source run
+    source: D12d puppet rest=-1.2500 top=-0.9546 RESULT PASS checks=2 failed=[]
+    source: D12d world RESULT PASS checks=13 failed=[]
+    source: D12d ui RESULT PASS checks=5 failed=[]
+PASS MixedContent source: exit 0 and expected results exit=0
+PASS MixedContent source: only the expected error and warning lines
+    editor: D12d puppet rest=-1.2500 top=-0.9546 RESULT PASS checks=2 failed=[]
+    editor: D12d world RESULT PASS checks=13 failed=[]
+    editor: D12d ui RESULT PASS checks=5 failed=[]
+PASS MixedContent editor: exit 0 and expected results exit=0
+PASS MixedContent editor: only the expected error and warning lines
+    packed: D12d puppet rest=-1.2500 top=-0.9546 RESULT PASS checks=2 failed=[]
+    packed: D12d world RESULT PASS checks=13 failed=[]
+    packed: D12d ui RESULT PASS checks=5 failed=[]
+PASS MixedContent packed: exit 0 and expected results exit=0
+PASS MixedContent packed: only the expected error and warning lines
+    loose: D12d puppet rest=-1.2500 top=-0.9546 RESULT PASS checks=2 failed=[]
+    loose: D12d world RESULT PASS checks=13 failed=[]
+    loose: D12d ui RESULT PASS checks=5 failed=[]
+PASS MixedContent loose: exit 0 and expected results exit=0
+PASS MixedContent loose: only the expected error and warning lines
+    exact: D12d puppet rest=-1.2500 top=-0.9546 RESULT PASS checks=2 failed=[]
+    exact: D12d world RESULT PASS checks=13 failed=[]
+    exact: D12d ui RESULT PASS checks=5 failed=[]
+PASS MixedContent exact: exit 0 and expected results exit=0
+PASS MixedContent exact: only the expected error and warning lines
+PASS MixedContent editor: same result lines as the source run (4)
+PASS MixedContent packed: same result lines as the source run (4)
+PASS MixedContent loose: same result lines as the source run (4)
+PASS MixedContent exact: same result lines as the source run (4)
+PASS MixedContent editor: captured
+PASS MixedContent packed and loose captures identical
+    MixedContent packed (compressed pictures): 20877 pixels differ from the source run
+    MixedContent loose (compressed pictures): 20877 pixels differ from the source run
+PASS MixedContent exact: capture matches the source run
+    source: D12e network RESULT PASS session=True connected=True support=Unsupported missing=Missing shared=True actor=(0.00,0.48,2.00)
+PASS MixedNetwork source: exit 0 and expected results exit=0
+PASS MixedNetwork source: only the expected error and warning lines ['[warning] Networked 2D bodies are not supported: Rigidbody2D state is not replicated, predicted or run in lockstep, so each machine simulates its 2D bodies on its own.']
+    editor: D12e network RESULT PASS session=True connected=True support=Unsupported missing=Missing shared=True actor=(0.00,0.48,2.00)
+PASS MixedNetwork editor: exit 0 and expected results exit=0
+PASS MixedNetwork editor: only the expected error and warning lines ['[warning] Networked 2D bodies are not supported: Rigidbody2D state is not replicated, predicted or run in lockstep, so each machine simulates its 2D bodies on its own.']
+    packed: D12e network RESULT PASS session=True connected=True support=Unsupported missing=Missing shared=True actor=(0.00,0.48,2.00)
+PASS MixedNetwork packed: exit 0 and expected results exit=0
+PASS MixedNetwork packed: only the expected error and warning lines ['[warning] Networked 2D bodies are not supported: Rigidbody2D state is not replicated, predicted or run in lockstep, so each machine simulates its 2D bodies on its own.']
+    loose: D12e network RESULT PASS session=True connected=True support=Unsupported missing=Missing shared=True actor=(0.00,0.48,2.00)
+PASS MixedNetwork loose: exit 0 and expected results exit=0
+PASS MixedNetwork loose: only the expected error and warning lines ['[warning] Networked 2D bodies are not supported: Rigidbody2D state is not replicated, predicted or run in lockstep, so each machine simulates its 2D bodies on its own.']
+PASS MixedNetwork editor: same result lines as the source run (1)
+PASS MixedNetwork packed: same result lines as the source run (1)
+PASS MixedNetwork loose: same result lines as the source run (1)
+    source: D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS Baseline3D source: exit 0 and expected results exit=0
+PASS Baseline3D source: only the expected error and warning lines
+    editor: D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS Baseline3D editor: exit 0 and expected results exit=0
+PASS Baseline3D editor: only the expected error and warning lines
+    packed: D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS Baseline3D packed: exit 0 and expected results exit=0
+PASS Baseline3D packed: only the expected error and warning lines
+    loose: D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+PASS Baseline3D loose: exit 0 and expected results exit=0
+PASS Baseline3D loose: only the expected error and warning lines
+PASS Baseline3D editor: same result lines as the source run (6)
+PASS Baseline3D packed: same result lines as the source run (6)
+PASS Baseline3D loose: same result lines as the source run (6)
+D12e delivery RESULT PASS checks=105 failed=[]
+
+== network-check.py
+    D12e network RESULT PASS session=True connected=True support=Unsupported missing=Missing shared=True actor=(0.00,0.48,2.00)
+PASS client: exit 0 and probe pass in a session
+PASS client: support reported Unsupported
+PASS client: one unsupported warning 1
+PASS client: connected
+PASS client: predicts the 3D peer and not the mixed object [1, 1, 1, 1, 1]
+    D12e network RESULT PASS session=True connected=True support=Unsupported missing=Missing shared=True actor=(0.00,0.48,2.00)
+PASS server: exit 0 and probe pass in a session
+PASS server: support reported Unsupported
+PASS server: one unsupported warning 1
+    D12e network RESULT PASS session=True connected=True support=Unsupported missing=Missing shared=True actor=(0.00,0.48,2.00)
+PASS lockstep: exit 0 and probe pass in a session
+PASS lockstep: support reported Unsupported
+PASS lockstep: one unsupported warning 1
+PASS lockstep: refused with a reason 1
+    D12e network RESULT PASS session=False connected=False support=NoSession missing=Missing shared=False actor=(0.00,0.48,2.00)
+PASS offline: exit 0, NoSession, no network message
+D12e network RESULT PASS checks=13 failed=[]
