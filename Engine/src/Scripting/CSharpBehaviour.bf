@@ -285,8 +285,11 @@ class CSharpBehaviour : Component
 				scriptType.Set(registered);
 				this.[Friend]mProfileSlot = -1; // The Profiler names it by its new name.
 			}
+			let loaded = ApplyPendingSaved();
 			if (!CSharpRuntime.Dispatch(mInstance, .Awake))
 				ReleaseManaged();
+			else if (loaded)
+				OnLoaded();
 		}
 	}
 
@@ -445,6 +448,10 @@ class CSharpBehaviour : Component
 	// ---- [Saved] fields (SaveSystem) ----
 	/// Whether the running script has [Saved] fields: read once, as the class cannot change while it runs.
 	int8 mHasSaved = -1;
+	/// [Saved] values loaded before the script ran (a save applied while its scene starts): put back as it wakes.
+	SaveNode mPendingSaved ~ delete _;
+
+	public override bool AcceptsSavedFields => IsLoaded ? HasSavedFields : !scriptType.IsEmpty;
 
 	public override bool HasSavedFields
 	{
@@ -465,7 +472,14 @@ class CSharpBehaviour : Component
 	public override void SaveFields(SaveIO io)
 	{
 		if (!IsLoaded)
+		{
+			if (io.Reading)
+			{
+				delete mPendingSaved;
+				mPendingSaved = io.ReadingRoot.Clone();
+			}
 			return;
+		}
 		let current = scope String();
 		if (!CSharpRuntime.ReadSavedFields(mInstance, current))
 			return;
@@ -486,6 +500,16 @@ class CSharpBehaviour : Component
 		}
 		if (io.Reading && !loaded.IsEmpty)
 			CSharpRuntime.ApplyFields(mInstance, loaded);
+	}
+
+	/// True when values were waiting for this script and have been put back.
+	bool ApplyPendingSaved()
+	{
+		if (mPendingSaved == null)
+			return false;
+		SaveFields(scope SaveIO(mPendingSaved));
+		DeleteAndNullify!(mPendingSaved);
+		return true;
 	}
 
 	public override void OnSaving()

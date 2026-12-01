@@ -226,6 +226,8 @@ abstract class Component
 	public virtual void SaveFields(SaveIO io) { }
 	/// Whether the component has [Saved] fields: written by the compiler with SaveFields.
 	public virtual bool HasSavedFields => false;
+	/// Whether SaveSystem.Load hands this component its saved values: a C# script takes them before it runs, too.
+	public virtual bool AcceptsSavedFields => HasSavedFields;
 	/// SaveSystem.Save is about to read this component's [Saved] fields: bring them up to date here.
 	public virtual void OnSaving() { }
 	/// SaveSystem.Load has just put this component's [Saved] fields back: rebuild anything made from them here.

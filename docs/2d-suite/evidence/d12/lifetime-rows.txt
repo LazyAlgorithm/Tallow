@@ -1,0 +1,69 @@
+== headless lifetime probe (run 1; run 2 printed the same D12b lines)
+[error] Shared physics pose preparation failed (OwnerUnavailable).
+D12b contact Destroy3D actedAt=3 events=2D-enter:Victim-Destroy3D-2d-1,2D-enter:Victim-Destroy3D-2d1,3D-enter:Victim-Destroy3D-3d-1,3D-enter:Victim-Destroy3D-3d1
+D12b contact Destroy2D actedAt=1 events=2D-enter:Victim-Destroy2D-2d1
+D12b contact Disable3D actedAt=3 events=2D-enter:Victim-Disable3D-2d1,2D-enter:Victim-Disable3D-2d-1,3D-enter:Victim-Disable3D-3d-1
+D12b contact Disable2D actedAt=1 events=2D-enter:Victim-Disable2D-2d-1
+D12b contact RemoveBody3D actedAt=3 events=2D-enter:Victim-RemoveBody3D-2d-1,2D-enter:Victim-RemoveBody3D-2d1,3D-enter:Victim-RemoveBody3D-3d-1,3D-enter:Victim-RemoveBody3D-3d1,2D-stay:Victim-RemoveBody3D-2d-1,2D-stay:Victim-RemoveBody3D-2d1,3D-exit:Victim-RemoveBody3D-3d1,3D-exit:Victim-RemoveBody3D-3d-1,2D-stay:Victim-RemoveBody3D-2d-1,2D-stay:Victim-RemoveBody3D-2d1,2D-stay:Victim-RemoveBody3D-2d-1,2D-stay:Victim-RemoveBody3D-2d1,2D-stay:Victim-RemoveBody3D-2d-1,2D-stay:Victim-RemoveBody3D-2d1,2D-stay:Victim-RemoveBody3D-2d-1,2D-stay:Victim-RemoveBody3D-2d1,2D-stay:Victim-RemoveBody3D-2d-1,2D-stay:Victim-RemoveBody3D-2d1,2D-stay:Victim-RemoveBody3D-2d-1,2D-stay:Victim-RemoveBody3D-2d1,2D-stay:Victim-RemoveBody3D-2d-1,2D-stay:Victim-RemoveBody3D-2d1,2D-stay:Victim-RemoveBody3D-2d-1,2D-stay:Victim-RemoveBody3D-2d1
+D12b contact RemoveBody2D actedAt=1 events=2D-enter:Victim-RemoveBody2D-2d1,2D-enter:Victim-RemoveBody2D-2d-1,3D-enter:Victim-RemoveBody2D-3d-1,3D-enter:Victim-RemoveBody2D-3d1,3D-stay:Victim-RemoveBody2D-3d-1,3D-stay:Victim-RemoveBody2D-3d1,3D-stay:Victim-RemoveBody2D-3d-1,3D-stay:Victim-RemoveBody2D-3d1,3D-stay:Victim-RemoveBody2D-3d-1,3D-stay:Victim-RemoveBody2D-3d1,3D-stay:Victim-RemoveBody2D-3d-1,3D-stay:Victim-RemoveBody2D-3d1,3D-stay:Victim-RemoveBody2D-3d-1,3D-stay:Victim-RemoveBody2D-3d1,3D-stay:Victim-RemoveBody2D-3d-1,3D-stay:Victim-RemoveBody2D-3d1,3D-stay:Victim-RemoveBody2D-3d-1,3D-stay:Victim-RemoveBody2D-3d1,3D-stay:Victim-RemoveBody2D-3d-1,3D-stay:Victim-RemoveBody2D-3d1
+D12b lifetime RESULT PASS checks=267 failed=0 
+
+== editor check
+D12b editor play 1
+D12b life awake Removable
+D12b life awake MixedActor
+D12b life start Removable
+D12b life start MixedActor
+D12b editor counts playing play=1 3d=2 2d=3 owned2d=3 world2d=True
+D12b editor counts components-off play=1 3d=1 2d=2 owned2d=2 world2d=True
+D12b editor counts components-on play=1 3d=2 2d=3 owned2d=3 world2d=True
+D12b editor counts object-off play=1 3d=1 2d=2 owned2d=2 world2d=True
+D12b editor counts object-on play=1 3d=2 2d=3 owned2d=3 world2d=True
+D12b life destroy MixedActor
+D12b life destroy Removable
+D12b editor counts stopped play=1 3d=0 2d=0 owned2d=0 world2d=False
+D12b editor play 2
+D12b life awake Removable
+D12b life awake MixedActor
+D12b life start Removable
+D12b life start MixedActor
+D12b editor counts playing play=2 3d=2 2d=3 owned2d=3 world2d=True
+D12b editor counts components-off play=2 3d=1 2d=2 owned2d=2 world2d=True
+D12b editor counts components-on play=2 3d=2 2d=3 owned2d=3 world2d=True
+D12b editor counts object-off play=2 3d=1 2d=2 owned2d=2 world2d=True
+D12b editor counts object-on play=2 3d=2 2d=3 owned2d=3 world2d=True
+D12b life destroy MixedActor
+D12b life destroy Removable
+D12b editor counts stopped play=2 3d=0 2d=0 owned2d=0 world2d=False
+D12b editor RESULT PASS checks=58 failed=0
+
+== regressions
+D12a runtime id=3 entity=438 pos=4.3500,1.0000,7.0000 checks=170 failed=[] RESULT PASS
+D12a isolation gravityTicks=48 rest2d=-0.5000 checks=168 failed=[] RESULT PASS
+D12 mixed owner=Auto3D id=3 entity=438 y=3EF5C28C checks=15 failed=[] RESULT PASS
+D12 mixed owner=Physics2D id=3 entity=438 y=C070008A checks=15 failed=[] RESULT PASS
+D3b5 managed-authoring RESULT PASS
+D1 RESULT PASS y=0.4800 contact=True enter=True exit=True ray=True hierarchy=True starts=1
+D5g playable RESULT PASS enter=1 tick=56 other=Ground x=BF800000 y=C00CCE3E y~-2.2001
+D3b pose-coordinator planar RESULT PASS
+D3b pose-coordinator teleport RESULT PASS
+D3b pose-coordinator owner RESULT PASS
+D3b pose-coordinator persistence RESULT PASS
+D3b pose-coordinator follower contacts RESULT PASS
+D3b pose-coordinator planar follower contacts RESULT PASS
+D3b pose-coordinator action authority RESULT PASS
+D3b pose-coordinator follower joint RESULT PASS
+D3b pose-coordinator rapier3d RESULT PASS
+D3b pose-coordinator owner transition RESULT PASS
+D3b pose-coordinator follower listeners RESULT PASS
+D3b pose-coordinator RESULT PASS
+D3a RESULT PASS
+D9a tilemap 75 checks RESULT PASS
+
+== before the engine fixes (engine failures only, from an early probe run)
+D12b lifetime FAIL inplace-velocity stage=3 v=<0, 1>
+D12b lifetime FAIL inplace-twice-velocity stage=3 v=<0, 1>
+[error] System.ObjectDisposedException: The native scene GameObject is no longer alive. (in callback, SuiteBaseline3D.MixedLifetimeActor.Awake() at MixedLifetimeActor.cs:28)
+D12b lifetime FAIL from-away-velocity stage=5 v=<0, 0>
+D12b lifetime FAIL from-away-charge stage=5 charge=0
+D12b lifetime FAIL from-away-spawned-once stage=5 count=1 charges=0

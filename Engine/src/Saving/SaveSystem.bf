@@ -597,7 +597,7 @@ static class SaveSystem
 				continue;
 			for (let component in gameObject.Components)
 			{
-				if (!component.HasSavedFields)
+				if (!component.AcceptsSavedFields)
 					continue;
 				componentKey.Clear();
 				ComponentKey(component, componentKey);
@@ -636,8 +636,13 @@ static class SaveSystem
 		for (let item in removed.items)
 		{
 			let gameObject = scene.FindById((uint32)item.AsInteger);
-			if (gameObject != null)
+			if (gameObject == null)
+				continue;
+			// Loading at start, nothing has woken yet: gone now, so its components never run.
+			if (scene.IsPlaying)
 				scene.Destroy(gameObject);
+			else
+				scene.DestroyImmediate(gameObject);
 		}
 	}
 

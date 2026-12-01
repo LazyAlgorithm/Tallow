@@ -61,7 +61,7 @@ static class Physics2D
 	}
 
 	/// The live planar body bound to this object in the current run, or 0.
-	static uint32 BodyOf(GameObject obj)
+	public static uint32 BodyOf(GameObject obj)
 	{
 		if (obj == null || !obj.HasComponent<Rigidbody2D>() || obj.Scene.Physics2D == null) return 0;
 		let binding = obj.Scene.World.Get<PhysicsBodyBinding2D>(obj.Entity);

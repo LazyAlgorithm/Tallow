@@ -221,6 +221,8 @@ class EditorApp : Application
 			mShowInputActions = true;
 		if (HasArg("--build-window"))
 			ApplyBuildSwitches();
+		if (HasArg("--mixed-lifetime-check"))
+			mLifetimeStep = 0;
 		// For checks and screenshots: the Platforms window open.
 		if (HasArg("--platforms-window"))
 			OpenPlatformsWindow();
@@ -645,6 +647,7 @@ class EditorApp : Application
 		if (mPlay != .Playing)
 			mLockHeldOff = false;
 		Input.LockAllowed = mPlay == .Playing && mGameFocused && mLockMouse && !mLockHeldOff;
+		UpdateMixedLifetimeCheck();
 	}
 
 	/// Starts the Scene view near the game camera so a freshly opened scene shows its content.

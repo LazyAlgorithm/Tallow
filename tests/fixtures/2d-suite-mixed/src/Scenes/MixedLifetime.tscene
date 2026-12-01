@@ -1,0 +1,82 @@
+scene "D12b mixed actor, persistence and lifetime"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+env ambientIntensity 0.6
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -14 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field fieldOfView 60
+field nearClip 0.1
+field farClip 100
+field orthographic 0
+object 2 parent 0 active 1 name "Sun"
+transform 0 6 0 0.38268343 0 0 0.9238795 1 1 1
+component Tallow.Light enabled 1
+field type Directional
+field intensity 1.5
+object 3 parent 0 active 1 name "MixedActor"
+transform 0 3 2 0 0 0 1 1 1 1
+poseowner 2
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/mixed.png"
+field sourceSize 100 50
+field pivot 0 0
+field pixelsPerUnit 100
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+component Tallow.Rigidbody2D enabled 1
+field gravityScale 0
+field freezeRotation 1
+component Tallow.Collider2D enabled 1
+field halfExtents 0.5 0.25
+component Tallow.BoxCollider enabled 1
+field size 1 1 1
+component Tallow.Rigidbody enabled 1
+field useGravity 0
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.MixedLifetimeActor"
+field fieldOverrides ""
+field referenceNames "Anchor"
+field referenceTargets 1 4 -1
+component Tallow.SavedTransform enabled 1
+object 4 parent 3 active 1 name "Anchor"
+transform 0 2 0 0 0 0 1 1 1 1
+object 5 parent 0 active 1 name "Removable"
+transform 6 3 2 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/mixed.png"
+field sourceSize 100 50
+field pivot 0 0
+field pixelsPerUnit 100
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+component Tallow.Rigidbody2D enabled 1
+field gravityScale 0
+field freezeRotation 1
+component Tallow.Collider2D enabled 1
+field halfExtents 0.5 0.25
+component Tallow.BoxCollider enabled 1
+field size 1 1 1
+component Tallow.Rigidbody enabled 1
+field useGravity 0
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.MixedLifetimeActor"
+field fieldOverrides ""
+field referenceNames "Anchor"
+field referenceTargets 1 6 -1
+component Tallow.SavedTransform enabled 1
+object 6 parent 5 active 1 name "Anchor"
+transform 0 2 0 0 0 0 1 1 1 1
+object 7 parent 0 active 1 name "Lifetime"
+transform 0 -10 0 0 0 0 1 1 1 1
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.MixedLifetimeProbe"
+field fieldOverrides ""
+object 8 parent 0 active 1 name "Planar"
+transform -14 -3 0 0 0 0 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field gravityScale 0
+component Tallow.Collider2D enabled 1
+field halfExtents 0.5 0.25
+component Tallow.SavedTransform enabled 1

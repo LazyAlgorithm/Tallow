@@ -79,6 +79,9 @@ class SaveIO
 			delete mRoot;
 	}
 
+	/// Reading: the node being read, still the caller's (null while writing).
+	public SaveNode ReadingRoot => mReading ? mRoot : null;
+
 	/// Writing: hands the tree over to the caller.
 	public SaveNode TakeRoot()
 	{

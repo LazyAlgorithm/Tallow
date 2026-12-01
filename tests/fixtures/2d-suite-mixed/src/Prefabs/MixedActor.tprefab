@@ -1,0 +1,27 @@
+object 1 parent 0 active 1 name "PrefabActor"
+transform 0 0 0 0 0 0 1 1 1 1
+poseowner 2
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/mixed.png"
+field sourceSize 100 50
+field pivot 0 0
+field pixelsPerUnit 100
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+component Tallow.Rigidbody2D enabled 1
+field gravityScale 0
+field freezeRotation 1
+component Tallow.Collider2D enabled 1
+field halfExtents 0.5 0.25
+component Tallow.BoxCollider enabled 1
+field size 1 1 1
+component Tallow.Rigidbody enabled 1
+field useGravity 0
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.MixedLifetimeActor"
+field fieldOverrides ""
+field referenceNames "Anchor"
+field referenceTargets 1 2 -1
+component Tallow.SavedTransform enabled 1
+object 2 parent 1 active 1 name "Anchor"
+transform 0 2 0 0 0 0 1 1 1 1

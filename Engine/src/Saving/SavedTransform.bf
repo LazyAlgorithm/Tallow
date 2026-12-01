@@ -3,9 +3,9 @@ using System;
 namespace Tallow;
 
 /// Keeps this object's place in saves: its position (each axis can be left out), rotation and scale, relative to its
-/// parent, and with a Rigidbody or Character Controller on the object, how it is moving, so that something falling
-/// or rolling when the game was saved carries on when it is loaded. Leave out what never changes: each value left out
-/// is a little less to store.
+/// parent, and with a Rigidbody, Rigidbody2D or Character Controller on the object, how it is moving, so that
+/// something falling or rolling when the game was saved carries on when it is loaded. Leave out what never changes:
+/// each value left out is a little less to store.
 ///
 /// An object made while the game ran (from a prefab, or a registered network prefab) with this component on it is
 /// made again when a save is loaded, so dropped and placed things come back where they were.
@@ -79,6 +79,34 @@ struct SavedTransform : ComponentHandle<SavedTransformData>
 			io.Value(ref spin);
 			hasSpin = true;
 		}
+		// A planar body that drives itself keeps its own velocity (a follower's comes from whatever drives it).
+		var linear2D = Vector2.Zero;
+		var spin2D = 0.0f;
+		var write2D = false;
+		let scene = gameObject.Scene;
+		if (io.Writing)
+		{
+			let planar = Physics2D.BodyOf(gameObject);
+			if (planar != 0 && !scene.PoseCoordinator.IsPlanarFollower(gameObject) &&
+				gameObject.GetComponent<Rigidbody2D>().Data.bodyType == .Dynamic &&
+				scene.Physics2D.GetVelocity(planar, let moving))
+			{
+				linear2D = moving.linear;
+				spin2D = moving.angular;
+				write2D = true;
+			}
+		}
+		var hasLinear2D = false, hasSpin2D = false;
+		if (velocity && (io.Reading || write2D) && io.Key("velocity2d"))
+		{
+			io.Value(ref linear2D);
+			hasLinear2D = true;
+		}
+		if (angularVelocity && (io.Reading || write2D) && io.Key("spin2d"))
+		{
+			io.Value(ref spin2D);
+			hasSpin2D = true;
+		}
 		if (io.Writing)
 			return;
 
@@ -111,6 +139,14 @@ struct SavedTransform : ComponentHandle<SavedTransformData>
 			state.pendingVelocity = linear;
 			state.pendingSpin = spin;
 		}
+		if (hasLinear2D || hasSpin2D)
+		{
+			// Given on the next tick, once the planar body has been moved or made.
+			let state = ComponentState<SavedTransformState>.Make(gameObject.Scene.World, gameObject.Entity);
+			state.gameObject = gameObject;
+			state.pending2D = true;
+			state.pendingVelocity2D = .() { linear = linear2D, angular = spin2D };
+		}
 	}
 
 	/// What FixedUpdate did, for the ones with a velocity waiting (Tick.SavedTransforms, after Tick.FixedUpdate).
@@ -118,9 +154,23 @@ struct SavedTransform : ComponentHandle<SavedTransformData>
 	{
 		for (let (entity, state) in ComponentState<SavedTransformState>.In(scene.World, .. scope .()))
 		{
-			if (state.pending && state.gameObject != null && state.gameObject.ActiveInHierarchy)
+			if (state.gameObject == null || !state.gameObject.ActiveInHierarchy)
+				continue;
+			if (state.pending)
 				Tick(state);
+			if (state.pending2D)
+				Tick2D(state);
 		}
+	}
+
+	static void Tick2D(SavedTransformState waiting)
+	{
+		let gameObject = waiting.gameObject;
+		let body = Physics2D.BodyOf(gameObject);
+		if (body != 0)
+			gameObject.Scene.Physics2D.SetVelocity(body, waiting.pendingVelocity2D);
+		if (body != 0 || !gameObject.HasComponent<Rigidbody2D>())
+			waiting.pending2D = false;
 	}
 
 	static void Tick(SavedTransformState waiting)
@@ -163,9 +213,9 @@ struct SavedTransformData
 	public bool rotation = true;
 	/// Keeps its scale in a save.
 	public bool scale = false;
-	/// With a Rigidbody or Character Controller: its speed and direction.
+	/// With a Rigidbody, Rigidbody2D or Character Controller: its speed and direction.
 	public bool velocity = true;
-	/// With a Rigidbody: how fast it spins.
+	/// With a Rigidbody or Rigidbody2D: how fast it spins.
 	public bool angularVelocity = true;
 
 	public this() { }
@@ -178,4 +228,6 @@ class SavedTransformState
 	public bool pending;
 	public Vector3 pendingVelocity;
 	public Vector3 pendingSpin;
+	public bool pending2D;
+	public PhysicsVelocity2D pendingVelocity2D;
 }
