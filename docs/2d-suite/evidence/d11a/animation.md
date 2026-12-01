@@ -80,9 +80,9 @@ Script changes override the animation until reset; `ResetPose` keeps the animati
 
 Left for D11a:
 
-- No rig editor and no animation editor window: timeline, curve view, onion skin drawing, Scene-view bone picking and
-  gizmos. Motions are edited by script ([editor.md](editor.md)) or by hand. The 2D Animation editor's controller preview
-  plays a motion's states and events but shows no pose.
+- No rig or animation editor window: timeline, curve view, onion skin drawing, Scene-view bone picking and gizmos.
+  Rigs ([rig-editor.md](rig-editor.md)) and motions ([editor.md](editor.md)) are edited by script or by hand. The 2D
+  Animation editor's controller preview plays a motion's states and events but shows no pose.
 - CPU against GPU skinning is not evaluated, and nothing is measured. Skinning stays on the CPU, and poses are sampled
   and skinned again for every camera that gathers the object.
 - Deformation quality is not assessed (linear blend skinning narrows strongly bent joints).

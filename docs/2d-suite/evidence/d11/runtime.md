@@ -88,7 +88,8 @@ attachment is one draw; neighbours sharing a picture and settings share a batch.
 
 ## Limits
 
-- No rig or animation editor, Scene-view picking or bone gizmos (D11a). Keyframe motions and C# posing:
+- No rig or animation editor window, Scene-view picking or bone gizmos (D11a). Scripted rig authoring:
+  [d11a/rig-editor.md](../d11a/rig-editor.md). Keyframe motions and C# posing:
   [d11a/animation.md](../d11a/animation.md).
 - Unlit, straight alpha only: no 2D lights or normal maps.
 - Rig pictures are separate files; sprite sheet regions and atlases are not referenced.

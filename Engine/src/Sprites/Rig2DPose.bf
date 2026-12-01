@@ -253,6 +253,30 @@ class Rig2DPose
 		return true;
 	}
 
+	/// The bone whose segment is nearest a rig-space point within `radius` rig units, as last solved; -1 for none. A
+	/// later bone (a child) wins a tie.
+	public int32 NearestBone(Rig2D rig, Vector2 point, float radius)
+	{
+		int32 picked = -1;
+		float best = radius * radius;
+		for (int32 i < (int32)rig.bones.Count)
+		{
+			let from = Vector2(world[i].tx, world[i].ty);
+			let to = world[i].Point(.(rig.bones[i].length, 0));
+			let ax = to.x - from.x, ay = to.y - from.y;
+			let length = ax * ax + ay * ay;
+			let along = length > 0 ? Math.Clamp(((point.x - from.x) * ax + (point.y - from.y) * ay) / length, 0, 1) : 0;
+			let dx = point.x - from.x - ax * along, dy = point.y - from.y - ay * along;
+			let distance = dx * dx + dy * dy;
+			if (distance <= best)
+			{
+				best = distance;
+				picked = i;
+			}
+		}
+		return picked;
+	}
+
 	/// An attachment's vertices in rig space under this pose (linear blend skinning), in vertex order.
 	public void Skin(Rig2DAttachment attachment, List<Vector2> positions)
 	{

@@ -566,25 +566,7 @@ class Motion2DEditorSession
 	{
 		if (!Evaluate(Time, mScratch))
 			return -1;
-		int32 picked = -1;
-		float best = radius * radius;
-		for (int32 i < (int32)Rig.bones.Count)
-		{
-			let world = mScratch.world[i];
-			let from = Vector2(world.tx, world.ty);
-			let to = world.Point(.(Rig.bones[i].length, 0));
-			let ax = to.x - from.x, ay = to.y - from.y;
-			let length = ax * ax + ay * ay;
-			let along = length > 0 ? Math.Clamp(((point.x - from.x) * ax + (point.y - from.y) * ay) / length, 0, 1) : 0;
-			let dx = point.x - from.x - ax * along, dy = point.y - from.y - ay * along;
-			let distance = dx * dx + dy * dy;
-			if (distance <= best)
-			{
-				best = distance;
-				picked = i;
-			}
-		}
-		return picked;
+		return mScratch.NearestBone(Rig, point, radius);
 	}
 
 	bool Constraint(StringView name, bool ikOnly, String error)
