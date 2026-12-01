@@ -182,7 +182,8 @@ class TileImportReport
 class TileSet
 {
 	public const int32 FormatMajor = 1;
-	public const int32 FormatMinor = 0;
+	/// 1.1 adds auto-tiling terrains; a set without any is still written as 1.0.
+	public const int32 FormatMinor = 1;
 	public const int MaxTiles = 16384;
 	/// Live and retired records together.
 	public const int MaxRecords = 65536;
@@ -195,6 +196,8 @@ class TileSet
 	public List<Tile> tiles = new .() ~ DeleteContainerAndItems!(_);
 	/// In ID order.
 	public List<Tile> retired = new .() ~ DeleteContainerAndItems!(_);
+	/// Auto-tiling rules (D9b), in file order.
+	public List<TileTerrain> terrains = new .() ~ DeleteContainerAndItems!(_);
 
 	static Tile Search(List<Tile> list, uint32 id)
 	{
@@ -527,7 +530,8 @@ class TileSet
 
 	/// The sheets the live tiles use, loaded loose or packed; a sheet that cannot be read maps to null and adds a
 	/// message. The caller deletes the values.
-	void LoadSheets(StringView assetPath, Dictionary<StringView, SpriteSheet> sheets, List<String> order, List<String> outMessages)
+	void LoadSheets(StringView assetPath, Dictionary<StringView, SpriteSheet> sheets, List<String> order, List<String> outMessages,
+		delegate bool(StringView, String) pending = null)
 	{
 		for (let tile in tiles)
 		{
@@ -536,7 +540,9 @@ class TileSet
 			let error = scope String();
 			let path = SheetPath(assetPath, tile.sheet, .. scope .());
 			order.Add(tile.sheet);
-			if (sheet.Load(path, error))
+			let text = scope String();
+			let newer = pending != null && pending(tile.sheet, text);
+			if (newer ? sheet.Parse(text, error) : sheet.Load(path, error))
 				sheets[tile.sheet] = sheet;
 			else
 			{
@@ -567,11 +573,12 @@ class TileSet
 
 	/// Appends one line per problem that needs the author, for a tile set saved at `assetPath`: unreadable sheets, and
 	/// tiles whose region was renamed, redirected, removed, edited or left outside its picture. Changes nothing.
-	public void Diagnose(StringView assetPath, List<String> outMessages)
+	/// `pending` may supply the text of a sheet that is newer than its file.
+	public void Diagnose(StringView assetPath, List<String> outMessages, delegate bool(StringView, String) pending = null)
 	{
 		let sheets = scope Dictionary<StringView, SpriteSheet>();
 		defer { for (let entry in sheets) delete entry.value; }
-		LoadSheets(assetPath, sheets, scope .(), outMessages);
+		LoadSheets(assetPath, sheets, scope .(), outMessages, pending);
 		let resolution = scope SpriteResolution();
 		for (let tile in tiles)
 			if (let sheet = sheets[tile.sheet])
@@ -580,6 +587,10 @@ class TileSet
 				Check(tile, sheet, resolution, ?, message);
 				if (!message.IsEmpty) outMessages.Add(new String(message));
 			}
+		for (let terrain in terrains)
+			for (let rule in terrain.rules)
+				if (Live(rule.tile) == null)
+					outMessages.Add(new $"Terrain '{terrain.name}' mask {rule.mask}: tile {rule.tile} was removed; remap it or change the rule.");
 	}
 
 	static void Append(String outText, float value) => value.ToString(outText, "R", null);
@@ -614,7 +625,7 @@ class TileSet
 	/// Deterministic: the same tile set always gives the same bytes.
 	public void ToText(String outText)
 	{
-		outText.AppendF("ttileset {} {}\ncell ", FormatMajor, FormatMinor);
+		outText.AppendF("ttileset {} {}\ncell ", FormatMajor, terrains.IsEmpty ? 0 : FormatMinor);
 		Append(outText, cellSize.x);
 		outText.Append(' ');
 		Append(outText, cellSize.y);
@@ -632,6 +643,12 @@ class TileSet
 			TileText(outText, tile);
 			outText.AppendF(" redirect {}\n", tile.redirect);
 			ShapeText(outText, tile);
+		}
+		for (let terrain in terrains)
+		{
+			outText.AppendF("terrain \"{}\" {} {}\n", terrain.name, terrain.mode == .Blob ? "blob" : "edges", terrain.rules.Count);
+			for (let rule in terrain.rules)
+				outText.AppendF("rule {} {}\n", rule.mask, rule.tile);
 		}
 		outText.Append("end\n");
 	}
@@ -709,6 +726,11 @@ class TileSet
 		// The tile whose shape lines are being read, and how many are still due.
 		Tile open = null;
 		int due = 0, number = 0, header = 0;
+		// Likewise the terrain whose rule lines are being read; each tile belongs to one terrain.
+		TileTerrain terrain = null;
+		int rulesDue = 0;
+		int32 minor = 0;
+		let members = scope Dictionary<uint32, TileTerrain>();
 		bool ended = false;
 		for (let raw in text.Split('\n'))
 		{
@@ -719,9 +741,10 @@ class TileSet
 			bool ok = !ended;
 			if (header == 0)
 			{
-				let major = line.Int(), minor = line.Int();
+				let major = line.Int();
+				minor = line.Int();
 				if (key != "ttileset" || !line.Done) { error.Append("Not a tile set: the 'ttileset' header is missing."); return false; }
-				if (major != FormatMajor || minor != FormatMinor)
+				if (major != FormatMajor || minor < 0 || minor > FormatMinor)
 				{
 					error.AppendF("Tile set format {}.{} needs a newer engine; this one reads {}.{}.", major, minor, FormatMajor, FormatMinor);
 					return false;
@@ -751,7 +774,30 @@ class TileSet
 				if (ok && --due == 0)
 					ok = open.collision.Validate(scope .());
 			}
-			else if (key == "tile" || key == "retired")
+			else if (rulesDue > 0)
+			{
+				let mask = line.Int();
+				let id = line.UInt();
+				ok = key == "rule" && line.Done && mask >= 0 && mask <= 255 && TileNeighbors.Normalize(terrain.mode, (uint8)mask) == (uint8)mask &&
+					ids.Contains(id) && (terrain.rules.IsEmpty || terrain.rules.Back.mask < mask) &&
+					(!members.TryGetValue(id, let owner) || owner == terrain);
+				if (ok)
+				{
+					terrain.rules.Add(.((uint8)mask, id));
+					members[id] = terrain;
+					rulesDue--;
+				}
+			}
+			else if (key == "terrain" && minor >= 1)
+			{
+				let name = line.Quoted();
+				let mode = line.Word();
+				rulesDue = line.Int();
+				ok = line.Done && (mode == "edges" || mode == "blob") && rulesDue >= 0 && rulesDue <= 256 &&
+					AddTerrain(name, mode == "blob" ? .Blob : .Edges, scope .());
+				if (ok) terrain = terrains.Back;
+			}
+			else if ((key == "tile" || key == "retired") && terrain == null)
 			{
 				open = null;
 				if (tiles.Count + retired.Count < MaxRecords)
@@ -772,7 +818,7 @@ class TileSet
 				ok = false;
 			if (!ok) { error.AppendF("Tile set line {} is malformed.", number); return false; }
 		}
-		if (!ended) { error.Append("The tile set is incomplete."); return false; }
+		if (!ended || rulesDue > 0) { error.Append("The tile set is incomplete."); return false; }
 		for (let tile in retired)
 			if (tile.redirect != 0 && (tile.redirect == tile.id || !ids.Contains(tile.redirect)))
 			{
@@ -791,6 +837,7 @@ class TileSet
 		nextId = parsed.nextId;
 		Swap!(tiles, parsed.tiles);
 		Swap!(retired, parsed.retired);
+		Swap!(terrains, parsed.terrains);
 		return true;
 	}
 

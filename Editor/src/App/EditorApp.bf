@@ -284,6 +284,18 @@ class EditorApp : Application
 				SpriteSession.Select(id);
 			mSpriteViewAtlas = GetArg("--sprite-editor-view", option..Clear()) && option == "atlas";
 		}
+		// `--tilemap-editor <.ttilemap|.ttileset>`, with `--tilemap-editor-tileset <.ttileset>` and
+		// `--tilemap-editor-collision on`
+		if (AssetArg("--tilemap-editor", full..Clear()) && File.Exists(full))
+		{
+			if (full.EndsWith(".ttileset")) OpenTilemapTileSet(full);
+			else OpenTilemap(full);
+			mTilemapFocusAfter = 30;
+			if (AssetArg("--tilemap-editor-tileset", full..Clear()) && File.Exists(full))
+				OpenTilemapTileSet(full);
+			let option = scope String();
+			mTilemapShowCollision = GetArg("--tilemap-editor-collision", option) && option == "on";
+		}
 		if (AssetArg("--behavior", full..Clear()) && File.Exists(full))
 		{
 			OpenBehavior(full);

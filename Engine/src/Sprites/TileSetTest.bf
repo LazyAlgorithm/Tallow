@@ -194,7 +194,7 @@ static class TileSetTest
 			Refused(text, what);
 		}
 		Edited("ttileset 1 0", "ttileset 2 0", "future major");
-		Edited("ttileset 1 0", "ttileset 1 1", "future minor");
+		Edited("ttileset 1 0", "ttileset 1 2", "future minor");
 		Edited("ttileset 1 0", "tileset 1 0", "wrong header");
 		Edited("cell ", "cell -", "negative cell");
 		Edited("next 4", "next 3", "ID at or above next");

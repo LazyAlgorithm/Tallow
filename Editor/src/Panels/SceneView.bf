@@ -413,6 +413,20 @@ extension EditorApp
 				best = gameObject;
 			}
 		}
+		// A tilemap is picked on its filled cells; a sprite or collider on the same plane stays in front of it.
+		for (let tilemap in mScene.Components<Tilemap>(.. scope .()))
+		{
+			let gameObject = tilemap.GameObject;
+			if (!gameObject.ActiveInHierarchy || !gameObject.InActiveWorld || RenderView.EditorOnlyObjects.Contains(gameObject.Id) ||
+				(mSceneView.onlyObject != 0 && gameObject.Id != mSceneView.onlyObject) || !PickableInScene(gameObject))
+				continue;
+			let distance = TilemapPicking.Pick(gameObject, ray);
+			if (distance >= 0 && distance < bestDistance - 1.0e-4f)
+			{
+				bestDistance = distance;
+				best = gameObject;
+			}
+		}
 		for (let collider in mScene.Components<Collider2D>(.. scope .()))
 		{
 			let gameObject = collider.GameObject;

@@ -31,6 +31,7 @@ namespace Tallow;
 ///   --gpu-driven-min-triangles N                       the fewest triangles a mesh needs to be drawn that way (2000)
 ///   --cook-streaming <staging> [--cook-kinds <file>]  the export's cooking step: .tmips/.tvt beside pictures, .tclod/.tclodp
 ///   --sprite-script <file>                             runs Sprite Editor commands from a text file and exits
+///   --tilemap-script <file>                            runs Tilemap Editor commands on the project's assets and exits
 ///   --cook-sprite-atlases <staging>                    the export's atlas step: .tatlasc beside each .tatlas under
 ///                                                      <staging>/Assets, no window
 ///   --cook-skyboxes <staging> --cook-list <file>  the export's skybox step: <skybox>.sky16.ktx beside each listed skybox
@@ -420,6 +421,11 @@ class Application
 			return TileSetTest.Run();
 		if (HasArg("--tilemap-test"))
 			return TilemapTest.Run();
+		let tilemapScript = scope String();
+		if (GetArg("--tilemap-script", tilemapScript))
+			return TilemapEditorSession.RunScriptFile(tilemapScript);
+		if (HasArg("--tilemap-editor-test"))
+			return TilemapEditorTest.Run();
 		if (HasArg("--image2d-test"))
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);

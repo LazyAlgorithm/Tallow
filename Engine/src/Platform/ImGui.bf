@@ -674,6 +674,14 @@ static class ImGui
 		ImDrawList_AddImage(igGetWindowDrawList(), texture, min, max, uv0, uv1, 0xffffffff);
 	}
 
+	/// Paints part of a bgfx texture tinted by a colour.
+	public static void DrawImage(uint16 textureIndex, Vec2 min, Vec2 max, Vec2 uv0, Vec2 uv1, Color tint)
+	{
+		TextureRef texture = default;
+		texture.texId = (uint64)textureIndex + 1;
+		ImDrawList_AddImage(igGetWindowDrawList(), texture, min, max, uv0, uv1, tint.ToABGR());
+	}
+
 	/// Shows a picture the graphics card drew (a render target, or a copy of one), the right way up: OpenGL keeps
 	/// those bottom row first. uv0 to uv1 picks part of it, counted from its top left.
 	public static void Picture(uint16 textureIndex, Vec2 size, Vec2 uv0 = .(0, 0), Vec2 uv1 = .(1, 1))

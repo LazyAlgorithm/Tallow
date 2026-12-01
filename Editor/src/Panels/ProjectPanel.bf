@@ -577,6 +577,8 @@ extension EditorApp
 		.(".timage", .(0.36f, 0.62f, 0.78f, 1), "IMAGE"),
 		.(".tsprites", .(0.82f, 0.55f, 0.28f, 1), "SPRITES"),
 		.(".tatlas", .(0.70f, 0.44f, 0.24f, 1), "ATLAS"),
+		.(".ttileset", .(0.52f, 0.60f, 0.26f, 1), "TILES"),
+		.(".ttilemap", .(0.30f, 0.56f, 0.34f, 1), "TILEMAP"),
 		.(".tsequence", .(0.80f, 0.36f, 0.30f, 1), "SEQUENCE"),
 		.(".tmat", .(0.62f, 0.36f, 0.66f, 1), "MATERIAL"),
 		.(".tdata", .(0.20f, 0.60f, 0.52f, 1), "DATA"),
@@ -872,6 +874,10 @@ extension EditorApp
 			OpenSpriteSheet(entry.path);
 		else if (entry.name.EndsWith(".tatlas"))
 			OpenSpriteAtlas(entry.path);
+		else if (entry.name.EndsWith(".ttilemap"))
+			OpenTilemap(entry.path);
+		else if (entry.name.EndsWith(".ttileset"))
+			OpenTilemapTileSet(entry.path);
 		else if (entry.name.EndsWith(".tsequence"))
 			OpenSequence(entry.path);
 		else if (entry.name.EndsWith(".tmat"))
@@ -1334,6 +1340,25 @@ extension EditorApp
 			}
 			else
 				Log.Info("Select an object with a Mesh Renderer, then drop the image to use it as its texture.");
+			return;
+		}
+		if (HasExtension(relative, ".ttilemap"))
+		{
+			let made = MakeTilemapObject(relative);
+			// A map stands on the 2D plane, on a whole cell under the pointer.
+			if (useViewportPoint)
+			{
+				let ray = mSceneCamera.ViewportPointToRay(u, v);
+				let tilemap = made.GetComponent<Tilemap>();
+				let t = Math.Abs(ray.direction.z) > 1.0e-6f ? -ray.origin.z / ray.direction.z : -1;
+				if (t > 0 && tilemap)
+				{
+					let point = ray.GetPoint(t);
+					let size = tilemap.Instance.grid.cellSize;
+					made.Transform.Position = .((float)Math.Floor(point.x / size.x) * size.x, (float)Math.Floor(point.y / size.y) * size.y, 0);
+				}
+			}
+			MarkDirty();
 			return;
 		}
 		GameObject gameObject = null;

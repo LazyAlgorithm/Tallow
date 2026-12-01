@@ -19,6 +19,25 @@ class TileGridLayer
 	/// Occupied chunks only, by `TileGrid.ChunkKey`.
 	public Dictionary<int64, TileGridChunk> chunks = new .() ~ DeleteDictionaryAndValues!(_);
 
+	/// The inclusive box around the occupied cells; false when there are none.
+	public bool Bounds(out int32 minX, out int32 minY, out int32 maxX, out int32 maxY)
+	{
+		minX = minY = int32.MaxValue;
+		maxX = maxY = int32.MinValue;
+		for (let (key, chunk) in chunks)
+		{
+			TileGrid.ChunkCoord(key, let chunkX, let chunkY);
+			for (int32 i < (int32)TileGrid.ChunkArea)
+			{
+				if (chunk.cells[i] == 0) continue;
+				let x = chunkX * TileGrid.ChunkSize + (i & TileGrid.ChunkMask), y = chunkY * TileGrid.ChunkSize + (i >> TileGrid.ChunkShift);
+				minX = Math.Min(minX, x); minY = Math.Min(minY, y);
+				maxX = Math.Max(maxX, x); maxY = Math.Max(maxY, y);
+			}
+		}
+		return minX <= maxX;
+	}
+
 	public uint16 Get(int32 x, int32 y)
 	{
 		if (!chunks.TryGetValue(TileGrid.ChunkKey(x >> TileGrid.ChunkShift, y >> TileGrid.ChunkShift), let chunk))
@@ -85,6 +104,18 @@ class TileGrid
 		return layer;
 	}
 
+	/// Deletes a layer and its cells.
+	public bool RemoveLayer(int index)
+	{
+		if (index < 0 || index >= layers.Count)
+			return false;
+		for (let chunk in layers[index].chunks.Values)
+			mCells -= chunk.used;
+		delete layers[index];
+		layers.RemoveAt(index);
+		return true;
+	}
+
 	/// The palette reference of a tile, added if new. 0 when the reference is not valid or the palette is full.
 	public uint16 Ref(StringView set, uint32 id, StringView name)
 	{
@@ -137,6 +168,52 @@ class TileGrid
 			}
 		}
 		return true;
+	}
+
+	/// Cells per palette reference, over all layers; `counts` holds one more than the palette.
+	public void CountRefs(Span<int> counts)
+	{
+		for (let layer in layers)
+			for (let chunk in layer.chunks.Values)
+				for (let reference in chunk.cells)
+					if (reference != 0)
+						counts[reference]++;
+	}
+
+	/// Drops palette entries no cell uses and merges entries naming the same tile, keeping their order and renumbering
+	/// the cells. True when the palette changed.
+	public bool Compact()
+	{
+		let counts = scope int[palette.Count + 1];
+		CountRefs(counts);
+		let renumber = scope uint16[palette.Count + 1];
+		let kept = scope List<TileGridTile>();
+		for (int i < palette.Count)
+		{
+			let entry = palette[i];
+			if (counts[i + 1] != 0)
+			{
+				for (int k < kept.Count)
+					if (kept[k].id == entry.id && kept[k].set == entry.set)
+						renumber[i + 1] = (uint16)(k + 1);
+				if (renumber[i + 1] == 0)
+				{
+					kept.Add(entry);
+					renumber[i + 1] = (uint16)kept.Count;
+					continue;
+				}
+			}
+			delete entry;
+		}
+		let changed = kept.Count != palette.Count;
+		palette.Clear();
+		palette.AddRange(kept);
+		if (changed)
+			for (let layer in layers)
+				for (let chunk in layer.chunks.Values)
+					for (var reference in ref chunk.cells)
+						reference = renumber[reference];
+		return changed;
 	}
 
 	static void Append(String outText, float value) => value.ToString(outText, "R", null);

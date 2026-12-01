@@ -331,6 +331,8 @@ extension EditorApp
 		let sprite = selected.GetComponent<SpriteRenderer>();
 		if (sprite)
 			framed.EncapsulateBounds(sprite.WorldBounds);
+		if (selected.HasComponent<Tilemap>())
+			framed.EncapsulateBounds(TilemapPicking.WorldBounds(selected));
 		// A 2D body frames its whole generated composite; a lone collider frames itself.
 		let planar = selected.GetComponent<Collider2D>();
 		if (selected.HasComponent<Rigidbody2D>())

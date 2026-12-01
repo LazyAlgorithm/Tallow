@@ -78,6 +78,59 @@ struct Tilemap : ComponentHandle<TilemapData>
 	}
 }
 
+/// D9b: picking and framing tilemaps in the editor's Scene view.
+static class TilemapPicking
+{
+	/// Distance along a ray to a cell that a visible layer fills, on the object's local XY plane; -1 on a miss.
+	public static float Pick(GameObject gameObject, Ray ray)
+	{
+		if (gameObject == null || gameObject.IsDestroyed)
+			return -1;
+		let tilemap = Tallow.GameObject.ComponentOn<Tilemap>(gameObject);
+		if (!tilemap)
+			return -1;
+		let grid = tilemap.Instance.grid;
+		let toLocal = gameObject.Transform.WorldToLocal;
+		let localOrigin = toLocal.TransformPoint(ray.origin);
+		let localEnd = toLocal.TransformPoint(ray.origin + ray.direction);
+		let localRay = Ray(localOrigin, (localEnd - localOrigin).Normalized);
+		if (Math.Abs(localRay.direction.z) < 1.0e-9f)
+			return -1;
+		let t = -localRay.origin.z / localRay.direction.z;
+		if (t < 0)
+			return -1;
+		let point = localRay.GetPoint(t);
+		let column = Math.Floor(point.x / grid.cellSize.x), row = Math.Floor(point.y / grid.cellSize.y);
+		if (!(Math.Abs(column) <= TileGrid.MaxCoordinate && Math.Abs(row) <= TileGrid.MaxCoordinate))
+			return -1;
+		for (int layer < grid.layers.Count)
+			if (grid.layers[layer].visible && grid.Get(layer, (int32)column, (int32)row) != 0)
+				return (gameObject.Transform.LocalToWorld.TransformPoint(point) - ray.origin).Length;
+		return -1;
+	}
+
+	/// The world box round the cells of every layer; empty without cells. Tiles drawn larger than their cell may reach
+	/// outside it.
+	public static Bounds WorldBounds(GameObject gameObject)
+	{
+		var bounds = Bounds.Empty;
+		if (gameObject == null || gameObject.IsDestroyed)
+			return bounds;
+		let tilemap = Tallow.GameObject.ComponentOn<Tilemap>(gameObject);
+		if (!tilemap)
+			return bounds;
+		let grid = tilemap.Instance.grid;
+		let size = grid.cellSize;
+		let m = gameObject.Transform.LocalToWorld;
+		for (let layer in grid.layers)
+			if (layer.Bounds(let x0, let y0, let x1, let y1))
+				for (int corner < 4)
+					bounds.Encapsulate(m.TransformPoint(Vector3(((corner & 1) != 0 ? x1 + 1 : x0) * size.x,
+						((corner & 2) != 0 ? y1 + 1 : y0) * size.y, 0)));
+		return bounds;
+	}
+}
+
 /// Consecutive pieces of a chunk drawn from one picture.
 struct TilemapRun
 {
