@@ -66,6 +66,70 @@ class Motion2DLayers
 		for (int i < other.Count)
 			Add(other[i].reference, other[i].mode, other[i].time, other[i].weight);
 	}
+
+	/// The weighted mix of these motions over a freshly reset pose; `layerPose` is scratch.
+	void Mix(Rig2D rig, Rig2DPose into, Rig2DPose layerPose)
+	{
+		float total = 0;
+		for (int i < Count)
+		{
+			let layer = this[i];
+			let motion = Animation2DClip.Get(layer.reference)?.motion;
+			if (motion == null || !(layer.weight > 0))
+				continue;
+			let time = motion.SampleTime(layer.mode, layer.time);
+			let first = total == 0;
+			total += layer.weight;
+			if (first)
+			{
+				motion.ApplyPose(rig, into, time);
+				continue;
+			}
+			layerPose.Reset(rig);
+			motion.ApplyPose(rig, layerPose, time);
+			into.Blend(layerPose, layer.weight / total);
+		}
+	}
+
+	/// Mixes `current`, during a fade with the share `1 - fade` of `previous`, over a freshly reset pose. Bone locals,
+	/// IK targets and constraint weights only: draw order follows `Leading` and the constraints are not solved.
+	/// `fadePose` and `layerPose` are scratch.
+	public static void Blend(Rig2D rig, Motion2DLayers current, Motion2DLayers previous, float fade, Rig2DPose into,
+		Rig2DPose fadePose, Rig2DPose layerPose)
+	{
+		if (previous.Count > 0)
+		{
+			previous.Mix(rig, into, layerPose);
+			fadePose.Reset(rig);
+			current.Mix(rig, fadePose, layerPose);
+			into.Blend(fadePose, fade);
+		}
+		else
+			current.Mix(rig, into, layerPose);
+	}
+
+	/// The motion that decides attachments and draw order, which cannot be mixed: the heaviest of the playing ones, or
+	/// of the fading ones until a fade is half done.
+	public static Motion2D Leading(Motion2DLayers current, Motion2DLayers previous, float fade, out float time)
+	{
+		time = 0;
+		let layers = previous.Count > 0 && fade < 0.5f ? previous : current;
+		Motion2D leading = null;
+		float most = 0;
+		for (int i < layers.Count)
+		{
+			let layer = layers[i];
+			if (!(layer.weight > most))
+				continue;
+			let motion = Animation2DClip.Get(layer.reference)?.motion;
+			if (motion == null)
+				continue;
+			leading = motion;
+			most = layer.weight;
+			time = motion.SampleTime(layer.mode, layer.time);
+		}
+		return leading;
+	}
 }
 
 /// D11: draws a 2D skeletal rig in the object's XY plane (rig units / the rig's pixels per unit = metres), unlit, and
@@ -180,53 +244,6 @@ class Skeleton2DState
 
 	public void ClearAnimation() => SetAnimation(null);
 
-	/// The weighted mix of some motions over a freshly reset pose.
-	void Mix(Rig2D rig, Motion2DLayers layers, Rig2DPose into)
-	{
-		float total = 0;
-		for (int i < layers.Count)
-		{
-			let layer = layers[i];
-			let motion = Animation2DClip.Get(layer.reference)?.motion;
-			if (motion == null || !(layer.weight > 0))
-				continue;
-			let time = motion.SampleTime(layer.mode, layer.time);
-			let first = total == 0;
-			total += layer.weight;
-			if (first)
-			{
-				motion.ApplyPose(rig, into, time);
-				continue;
-			}
-			mLayerPose.Reset(rig);
-			motion.ApplyPose(rig, mLayerPose, time);
-			into.Blend(mLayerPose, layer.weight / total);
-		}
-	}
-
-	/// The motion that decides attachments and draw order, which cannot be mixed: the heaviest of the playing ones, or
-	/// of the fading ones until a fade is half done.
-	Motion2D Leading(out float time)
-	{
-		time = 0;
-		let layers = mPrevious.Count > 0 && mFade < 0.5f ? mPrevious : mCurrent;
-		Motion2D leading = null;
-		float most = 0;
-		for (int i < layers.Count)
-		{
-			let layer = layers[i];
-			if (!(layer.weight > most))
-				continue;
-			let motion = Animation2DClip.Get(layer.reference)?.motion;
-			if (motion == null)
-				continue;
-			leading = motion;
-			most = layer.weight;
-			time = motion.SampleTime(layer.mode, layer.time);
-		}
-		return leading;
-	}
-
 	/// Resolves the pose from the setup pose, the animation, the changes made (which override it) and the constraints.
 	/// Null (the pose is stale) without a rig.
 	public Rig2D Evaluate()
@@ -238,15 +255,7 @@ class Skeleton2DState
 		if (!skin.IsEmpty && rig.FindSkin(skin) == null)
 			SpriteAssets.Warn(scope $"{mGameObject.Name}: {Settings.rig.View} has no skin '{skin}'; the default skin is shown.");
 		mPose.Reset(rig);
-		if (mPrevious.Count > 0)
-		{
-			Mix(rig, mPrevious, mPose);
-			mFadePose.Reset(rig);
-			Mix(rig, mCurrent, mFadePose);
-			mPose.Blend(mFadePose, mFade);
-		}
-		else
-			Mix(rig, mCurrent, mPose);
+		Motion2DLayers.Blend(rig, mCurrent, mPrevious, mFade, mPose, mFadePose, mLayerPose);
 		for (let (name, change) in mBones)
 		{
 			let bone = rig.FindBone(name);
@@ -278,7 +287,7 @@ class Skeleton2DState
 			if (constraint >= 0)
 				mPose.weights[constraint] = weight;
 		}
-		if (let motion = Leading(let time))
+		if (let motion = Motion2DLayers.Leading(mCurrent, mPrevious, mFade, let time))
 			motion.ApplyOrder(rig, mPose, time);
 		for (let move in mMoves)
 		{
@@ -296,7 +305,7 @@ class Skeleton2DState
 	{
 		let data = rig.slots[slot];
 		StringView name = data.attachment;
-		if (let motion = Leading(let time))
+		if (let motion = Motion2DLayers.Leading(mCurrent, mPrevious, mFade, let time))
 		{
 			if (motion.AttachmentAt(data.name, time, let keyed))
 				name = keyed;

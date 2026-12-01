@@ -1,7 +1,7 @@
 # D11a (part 3): headless 2D rig authoring
 
-The editing model behind 2D rig authoring, driven by scripts and checked headless. There is **no editor window yet**.
-The `.trig2d` format is described in [../d11/runtime.md](../d11/runtime.md).
+The editing model behind 2D rig authoring, driven by scripts and checked headless. The editor window over it is
+described in [window.md](window.md). The `.trig2d` format is described in [../d11/runtime.md](../d11/runtime.md).
 
 - `Engine/src/Sprites/Rig2DDocument.bf`: `Rig2DDocument`, a `.trig2d` as editable records.
 - `Engine/src/Sprites/Rig2DEditor.bf`: `Rig2DEditorSession`, one rig, its commands and undo.
@@ -111,8 +111,8 @@ save
 - No polygon triangulation, outline tracing or weight brushes; triangles are added one by one or come from a grid.
 - Vertices are not retargeted when a picture changes. Meshes cannot be turned back into regions except by undo.
 
-Left for D11a, split in the plan: the editor window over this session and the motion editor session, and CPU against
-GPU skinning measurements, deformation quality and a rendered capture of an animated skeleton.
+Left for D11a, split in the plan: CPU against GPU skinning measurements, deformation quality and a rendered capture of
+an animated skeleton.
 
 ## Verification (2026-11-30, Linux x64 Debug, JIT)
 

@@ -577,6 +577,8 @@ extension EditorApp
 		.(".timage", .(0.36f, 0.62f, 0.78f, 1), "IMAGE"),
 		.(".tsprites", .(0.82f, 0.55f, 0.28f, 1), "SPRITES"),
 		.(".tanim2d", .(0.86f, 0.45f, 0.55f, 1), "ANIM 2D"),
+		.(".trig2d", .(0.76f, 0.40f, 0.66f, 1), "RIG 2D"),
+		.(".tmotion2d", .(0.84f, 0.42f, 0.44f, 1), "MOTION 2D"),
 		.(".tatlas", .(0.70f, 0.44f, 0.24f, 1), "ATLAS"),
 		.(".ttileset", .(0.52f, 0.60f, 0.26f, 1), "TILES"),
 		.(".ttilemap", .(0.30f, 0.56f, 0.34f, 1), "TILEMAP"),
@@ -749,6 +751,10 @@ extension EditorApp
 			BeginNewItem(8, "NewClip");
 		if (ImGui.MenuItem("2D Animation Clip"))
 			BeginNewItem(22, "NewClip2D");
+		if (ImGui.MenuItem("2D Rig"))
+			BeginNewItem(23, "NewRig2D");
+		if (ImGui.MenuItem("2D Motion (skeletal)"))
+			BeginNewItem(24, "NewMotion2D");
 		if (ImGui.MenuItem("Avatar Mask"))
 			BeginNewItem(19, "NewMask");
 		if (ImGui.MenuItem("Material"))
@@ -877,6 +883,10 @@ extension EditorApp
 			OpenSpriteSheet(entry.path);
 		else if (entry.name.EndsWith(".tanim2d"))
 			OpenAnimation2DClip(entry.path);
+		else if (entry.name.EndsWith(".trig2d"))
+			OpenSkeleton2DRig(entry.path);
+		else if (entry.name.EndsWith(".tmotion2d"))
+			OpenSkeleton2DMotion(entry.path);
 		else if (entry.name.EndsWith(".tatlas"))
 			OpenSpriteAtlas(entry.path);
 		else if (entry.name.EndsWith(".ttilemap"))
@@ -914,7 +924,7 @@ extension EditorApp
 		}
 		if (ImGui.BeginPopupModal("Create Asset", null, ImGui.WindowFlags.AlwaysAutoResize))
 		{
-			ImGui.Text(mNewItemKind == 0 ? "Folder name" : (mNewItemKind == 1 ? "Script / ECS component type name" : (mNewItemKind == 3 ? "Graph name (becomes the component's class name)" : (mNewItemKind == 6 ? "Behavior tree name" : (mNewItemKind == 7 ? "Animator controller name" : (mNewItemKind == 8 ? "Animation clip name" : (mNewItemKind == 22 ? "2D animation clip name" : (mNewItemKind == 9 ? "Material name" : (mNewItemKind == 10 ? "Shader name" : (mNewItemKind == 11 ? "Compute shader name" : (mNewItemKind == 12 ? "Shader graph name" : (mNewItemKind == 16 ? "Shader subgraph name" : (mNewItemKind == 14 ? "Dialogue name" : (mNewItemKind == 15 ? "Sequence name" : "Scene name"))))))))))))));
+			ImGui.Text(mNewItemKind == 0 ? "Folder name" : (mNewItemKind == 1 ? "Script / ECS component type name" : (mNewItemKind == 3 ? "Graph name (becomes the component's class name)" : (mNewItemKind == 6 ? "Behavior tree name" : (mNewItemKind == 7 ? "Animator controller name" : (mNewItemKind == 8 ? "Animation clip name" : (mNewItemKind == 22 ? "2D animation clip name" : (mNewItemKind == 23 ? "2D rig name" : (mNewItemKind == 24 ? "2D motion name" : (mNewItemKind == 9 ? "Material name" : (mNewItemKind == 10 ? "Shader name" : (mNewItemKind == 11 ? "Compute shader name" : (mNewItemKind == 12 ? "Shader graph name" : (mNewItemKind == 16 ? "Shader subgraph name" : (mNewItemKind == 14 ? "Dialogue name" : (mNewItemKind == 15 ? "Sequence name" : "Scene name"))))))))))))))));
 			ImGui.SetNextItemWidth(300);
 			let enter = ImGui.InputText("##newname", mNewItemName, ImGui.InputFlags.EnterReturnsTrue);
 			if (mNewItemKind == 1)
@@ -1158,6 +1168,10 @@ extension EditorApp
 			CreateImageAsset(scope $"{mBrowsePath}/{mNewItemName}.timage");
 		case 22:
 			NewAnimation2DClip(scope $"{mBrowsePath}/{mNewItemName}.tanim2d");
+		case 23:
+			NewSkeleton2DRig(scope $"{mBrowsePath}/{mNewItemName}.trig2d");
+		case 24:
+			NewSkeleton2DMotion(scope $"{mBrowsePath}/{mNewItemName}.tmotion2d", 1, (int32)Animation2DLoop.Loop);
 		default:
 		}
 		RefreshAssetList();

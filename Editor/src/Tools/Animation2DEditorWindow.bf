@@ -57,6 +57,9 @@ extension EditorApp
 	String mAnim2DController = new .() ~ delete _;
 	String mAnim2DClips = new .() ~ delete _;
 	String mAnim2DDefaultClip = new .() ~ delete _;
+	/// The skeleton that shows `.tmotion2d` clips: a 2D rig and its skin.
+	String mAnim2DRig = new .() ~ delete _;
+	String mAnim2DRigSkin = new .() ~ delete _;
 	bool mAnim2DPreviewPlaying = true;
 	float mAnim2DPreviewSpeed = 1, mAnim2DFade = 0.15f;
 	Animation2DBounds mAnim2DPreviewBounds;
@@ -759,7 +762,10 @@ extension EditorApp
 		if (ImGui.IsItemHovered() && Input.MouseWheel != 0)
 			mAnim2DZoom = Math.Clamp(mAnim2DZoom * (Input.MouseWheel > 0 ? 1.25f : 0.8f), 0.1f, 16);
 		ImGui.PushClipRect(origin, .(origin.x + size.x, origin.y + size.y));
-		DrawAnimation2DPicture(preview.Frame, mAnim2DPreviewBounds, origin, size, ?, ?);
+		if (preview.IsSkeletal)
+			DrawSkeleton2DPreview(preview, origin, size, mAnim2DZoom);
+		else
+			DrawAnimation2DPicture(preview.Frame, mAnim2DPreviewBounds, origin, size, ?, ?);
 		ImGui.PopClipRect();
 		ImGui.BeginDisabled(!preview.IsRunning);
 		if (ImGui.Button(mAnim2DPreviewPlaying ? "Pause" : "Play", .(60, 0))) mAnim2DPreviewPlaying = !mAnim2DPreviewPlaying;
@@ -791,16 +797,30 @@ extension EditorApp
 		ImGui.TextDisabled("Clips, separated by ';'");
 		ImGui.SetNextItemWidth(-1);
 		ImGui.InputText("##clips", mAnim2DClips, 0, "a.tanim2d;hero.tsprites#run");
-		if (Animation2DDrop(dropped) && dropped.EndsWith(".tanim2d")) AddAnimation2DPreviewClip(dropped);
+		if (Animation2DDrop(dropped) && (dropped.EndsWith(".tanim2d") || dropped.EndsWith(".tmotion2d")))
+			AddAnimation2DPreviewClip(dropped);
 		ImGui.TextDisabled("Default clip (without a controller)");
 		ImGui.SetNextItemWidth(-1);
 		ImGui.InputText("##default", mAnim2DDefaultClip);
+		ImGui.TextDisabled("Rig and skin (for .tmotion2d clips)");
+		ImGui.SetNextItemWidth(-1);
+		ImGui.InputText("##rig", mAnim2DRig, 0, "hero.trig2d");
+		if (Animation2DDrop(dropped) && dropped.EndsWith(".trig2d")) mAnim2DRig.Set(dropped);
+		ImGui.SetNextItemWidth(-1);
+		ImGui.InputText("##rigskin", mAnim2DRigSkin, 0, "default skin");
 		let s = Animation2DSession;
 		ImGui.BeginDisabled(!s.IsOpen);
 		if (ImGui.SmallButton("Add open clip")) AddAnimation2DPreviewClip(s.path);
 		ImGui.EndDisabled();
 		if (ImGui.SmallButton("From selected object"))
 		{
+			let skeleton = Selected != null ? Selected.GetComponent<Skeleton2D>() : default(Skeleton2D);
+			if (skeleton.IsValid)
+			{
+				let data = Selected.GetComponent<Skeleton2D>();
+				mAnim2DRig.Set(data.rig.View);
+				mAnim2DRigSkin.Set(data.skin.View);
+			}
 			let animator = Selected != null ? Selected.GetComponent<Animator2D>() : default(Animator2D);
 			if (animator.IsValid)
 			{
@@ -829,7 +849,10 @@ extension EditorApp
 		ImGui.SeparatorText("Now");
 		if (controller != null)
 			ImGui.TextWrapped(scope $"State: {preview.CurrentState}{(preview.IsInTransition ? " (in transition)" : "")}");
-		ImGui.TextWrapped(scope $"Clip: {preview.CurrentClip}  frame {preview.CurrentFrame}{(preview.IsFinished ? " (finished)" : "")}");
+		// A skeletal motion has no frames.
+		let frame = scope String();
+		if (!preview.IsSkeletal) frame.AppendF($"  frame {preview.CurrentFrame}");
+		ImGui.TextWrapped(scope $"Clip: {preview.CurrentClip}{frame}{(preview.IsFinished ? " (finished)" : "")}");
 		ImGui.TextDisabled(scope $"{preview.StateTime:0.000}s  normalized {preview.NormalizedTime:0.000}");
 		var time = preview.NormalizedTime - Math.Floor(preview.NormalizedTime);
 		ImGui.SetNextItemWidth(-60);

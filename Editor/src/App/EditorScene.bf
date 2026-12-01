@@ -196,6 +196,8 @@ extension EditorApp
 			return;
 		// A successful Play transition must never retain a stale compile notice.
 		mStatus.Clear();
+		// A pose the 2D Rigging tab is showing is not part of the game.
+		ClearSkeleton2DScenePose();
 		// Side files (sculpted terrain) must be on disk, because stopping reloads the scene.
 		for (let component in mScene.Components)
 			component.OnBeforeSave();

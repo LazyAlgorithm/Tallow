@@ -670,6 +670,20 @@ static class Rig2DEditorTest
 		Check(!s.SetBoneRotation("none", 1, error) && s.UndoCount == 1 && s.status == error, "a failure keeps history and reports");
 		Check(!s.Open(RigFile, error), "unsaved changes guard open");
 		s.Undo();
+		// A drag is one step, each command starting again from where the drag did.
+		let rotation = Bone(s, "torso").setup.rotation;
+		let steps = s.UndoCount;
+		s.BeginGesture();
+		s.SetBoneRotation("torso", 30, error);
+		s.SetBoneRotation("torso", 45, error);
+		s.EndGesture();
+		Check(s.UndoCount == steps + 1 && Bone(s, "torso").setup.rotation == 45, "a gesture is one step");
+		Check(s.Undo() && Bone(s, "torso").setup.rotation == rotation && s.UndoCount == steps, "undone whole");
+		s.BeginGesture();
+		s.SetBoneRotation("torso", 30, error);
+		s.SetBoneRotation("torso", rotation, error);
+		s.EndGesture();
+		Check(s.UndoCount == steps && Bone(s, "torso").setup.rotation == rotation, "a gesture back to its start leaves no step");
 		s.Close();
 		Succeeds(s.Open(RigFile, error), error, "reopen");
 	}

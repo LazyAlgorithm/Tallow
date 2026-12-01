@@ -61,6 +61,7 @@ extension EditorApp
 		DrawSpriteEditor();
 		DrawTilemapEditor();
 		DrawAnimation2DEditor();
+		DrawSkeleton2DEditor();
 		DrawSequencer();
 		DrawAnimator();
 		DrawAnimation();
@@ -369,6 +370,8 @@ extension EditorApp
 				ShowTilemapEditor();
 			if (ImGui.MenuItem("2D Animation"))
 				ShowAnimation2DEditor();
+			if (ImGui.MenuItem("2D Rig & Animation"))
+				ShowSkeleton2DEditor();
 			if (ImGui.MenuItem("Sequencer"))
 			{
 				mShowSequencer = true;

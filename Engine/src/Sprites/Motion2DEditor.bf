@@ -276,6 +276,17 @@ class Motion2DEditorSession
 		}
 	}
 
+	bool mGesture, mGestureStep;
+
+	/// D11a4: every change until EndGesture is one undo step (a viewport drag). Undo, redo and file commands end it.
+	public void BeginGesture()
+	{
+		mGesture = true;
+		mGestureStep = false;
+	}
+
+	public void EndGesture() => mGesture = mGestureStep = false;
+
 	/// Runs a motion command as one undo step. A command that changed nothing leaves no step; one whose result is not a
 	/// valid motion is undone and fails.
 	bool Edit(String error, delegate bool() command)
@@ -297,7 +308,11 @@ class Motion2DEditorSession
 			return Report(false, error);
 		}
 		if (after == before) return true;
-		mUndo.Add(new String(before));
+		if (!mGestureStep)
+		{
+			mUndo.Add(new String(before));
+			mGestureStep = mGesture;
+		}
 		ClearAndDeleteItems!(mRedo);
 		Trim(mUndo);
 		Touch();
@@ -306,6 +321,7 @@ class Motion2DEditorSession
 
 	bool Step(List<String> from, List<String> to, StringView what)
 	{
+		EndGesture();
 		if (from.IsEmpty) { status.Set(scope $"Nothing to {what}."); return false; }
 		let now = motion.ToText(.. new .());
 		let target = from.Back;
@@ -361,6 +377,7 @@ class Motion2DEditorSession
 
 	void Reset(StringView file)
 	{
+		EndGesture();
 		ClearAndDeleteItems!(mUndo);
 		ClearAndDeleteItems!(mRedo);
 		ClearAndDeleteItems!(selection);

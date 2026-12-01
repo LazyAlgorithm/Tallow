@@ -1,7 +1,7 @@
 # D11a (part 2): the headless 2D motion editor
 
-The editing model behind the 2D skeletal animation editor, driven by scripts and checked headless. There is **no
-editor window yet** (see Limits). The motion format and playback are described in [animation.md](animation.md), and rig
+The editing model behind the 2D skeletal animation editor, driven by scripts and checked headless. The editor window
+over it is described in [window.md](window.md), the motion format and playback in [animation.md](animation.md), and rig
 authoring in [rig-editor.md](rig-editor.md).
 
 - `Engine/src/Sprites/Motion2DEditor.bf`: `Motion2DEditorSession`, one rig and one `.tmotion2d`.
@@ -69,11 +69,8 @@ show    list    events    pose [<time>]                           with a time: t
 
 ## Limits
 
-Left for D11a, split in the plan:
-
-- The editor window: timeline, curve view, onion skin drawing, Scene-view picking and gizmos over these primitives,
-  Project panel entries, the skeletal pose in the controller preview, and captures.
-- CPU against GPU skinning measurements, deformation quality and a rendered capture of an animated skeleton.
+Left for D11a, split in the plan: CPU against GPU skinning measurements, deformation quality and a rendered capture of
+an animated skeleton.
 
 ## Verification (2026-11-30, Linux x64 Debug, JIT)
 

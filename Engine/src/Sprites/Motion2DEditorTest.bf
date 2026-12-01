@@ -410,6 +410,22 @@ static class Motion2DEditorTest
 			s.SetLength(3 + (i % 2), error);
 		Check(s.UndoCount == Motion2DEditorSession.MaxUndo, "undo is bounded");
 		s.SetLength(3, error);
+		// A drag is one step, however many commands it makes.
+		s.Undo();
+		var length = s.motion.length;
+		var steps = s.UndoCount;
+		s.BeginGesture();
+		s.SetLength(5, error);
+		s.SetLength(6, error);
+		s.SetLength(7, error);
+		s.EndGesture();
+		Check(s.UndoCount == Math.Min(steps + 1, Motion2DEditorSession.MaxUndo) && s.motion.length == 7, "a gesture is one step");
+		Check(s.Undo() && s.motion.length == length, "undone whole");
+		steps = s.UndoCount;
+		s.BeginGesture();
+		s.EndGesture();
+		Check(s.UndoCount == steps, "an empty gesture leaves no step");
+		s.SetLength(3, error);
 		Succeeds(s.Save(error), error, "save settings");
 	}
 

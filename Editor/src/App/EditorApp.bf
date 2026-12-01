@@ -314,8 +314,11 @@ class EditorApp : Application
 			mAnim2DView = 1;
 			mAnim2DClips.Set(previewClips);
 			GetArg("--animation2d-controller", mAnim2DController..Clear());
+			// The rig that shows `.tmotion2d` clips.
+			GetArg("--animation2d-rig", mAnim2DRig..Clear());
 			StartAnimation2DPreview();
 		}
+		ApplySkeleton2DSwitches();
 		if (AssetArg("--behavior", full..Clear()) && File.Exists(full))
 		{
 			OpenBehavior(full);

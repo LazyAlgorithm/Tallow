@@ -672,19 +672,26 @@ class Animator2DState
 			return;
 		}
 		CurrentLayers(mLayers);
-		let fading = IsInTransition && mOutgoing.Count > 0;
-		if (fading)
-		{
-			for (int i < mOutgoing.Count)
-			{
-				let layer = mOutgoing[i];
-				if (let clip = Animation2DClip.Get(layer.reference))
-					layer.time = mOutPasses * clip.Length(layer.mode);
-			}
-		}
-		mGameObject.GetComponent<Skeleton2D>().Runtime.SetAnimation(mLayers, fading ? mOutgoing : null,
-			fading ? (float)(mFade / mFadeDuration) : 1);
+		let outgoing = OutgoingLayers(let fade);
+		mGameObject.GetComponent<Skeleton2D>().Runtime.SetAnimation(mLayers, outgoing, fade);
 		mDrivesSkeleton = true;
+	}
+
+	/// The skeletal motions a running fade leaves, brought up to where they are now, and how far the fade is. Null
+	/// (and 1) without such a fade.
+	Motion2DLayers OutgoingLayers(out float fade)
+	{
+		fade = 1;
+		if (!IsInTransition || mOutgoing.Count == 0)
+			return null;
+		for (int i < mOutgoing.Count)
+		{
+			let layer = mOutgoing[i];
+			if (let clip = Animation2DClip.Get(layer.reference))
+				layer.time = mOutPasses * clip.Length(layer.mode);
+		}
+		fade = (float)(mFade / mFadeDuration);
+		return mOutgoing;
 	}
 
 	/// Gives a skeleton this animator was animating its unanimated pose back.

@@ -464,6 +464,8 @@ static class ImGui
 	[CLink] static extern void igPopStyleVar(int32 count);
 	[CLink] static extern void igPopFont();
 	[CLink] static extern void igSetNextItemWidth(float width);
+	[CLink] static extern void igPushItemWidth(float itemWidth);
+	[CLink] static extern void igPopItemWidth();
 	[CLink] static extern void igSetNextWindowPos(Vec2 pos, int32 cond, Vec2 pivot);
 	[CLink] static extern void igSetNextWindowSize(Vec2 size, int32 cond);
 	[CLink] static extern void igSetNextWindowFocus();
@@ -711,6 +713,14 @@ static class ImGui
 		to.y = 1 - to.y;
 	}
 
+	/// A tinted textured triangle, texture coordinates as stored (a quad whose last two corners meet).
+	public static void DrawImageTriangle(uint16 textureIndex, Vec2 a, Vec2 b, Vec2 c, Vec2 uvA, Vec2 uvB, Vec2 uvC, Color tint)
+	{
+		TextureRef texture = default;
+		texture.texId = (uint64)textureIndex + 1;
+		ImDrawList_AddImageQuad(igGetWindowDrawList(), texture, a, b, c, c, uvA, uvB, uvC, uvC, tint.ToABGR());
+	}
+
 	/// Rotated textured quad, with angle in radians about its centre.
 	public static void DrawImageRotated(uint16 textureIndex, Vec2 center, Vec2 size, float angle)
 	{
@@ -788,6 +798,8 @@ static class ImGui
 	public static void PushFontSize(float size) => igPushFont(null, size);
 	public static void PopFont() => igPopFont();
 	public static void SetNextItemWidth(float width) => igSetNextItemWidth(width);
+	public static void PushItemWidth(float width) => igPushItemWidth(width);
+	public static void PopItemWidth() => igPopItemWidth();
 	public static void SetNextWindowPos(Vec2 pos, int32 cond = 0, Vec2 pivot = .(0, 0)) => igSetNextWindowPos(pos, cond, pivot);
 	public static void SetNextWindowSize(Vec2 size, int32 cond = 0) => igSetNextWindowSize(size, cond);
 	public static void SetNextWindowFocus() => igSetNextWindowFocus();

@@ -130,9 +130,49 @@ class Animator2DPreview
 		}
 	}
 
+	/// Whether the clip playing now is a skeletal motion.
+	public bool IsSkeletal => mState != null && mState.[Friend]Clip != null && mState.[Friend]Clip.motion != null;
+
+	Motion2DLayers mCurrent = new .() ~ delete _;
+	Motion2DLayers mPrevious = new .() ~ delete _;
+	Rig2DPose mFadePose = new .() ~ delete _;
+	Rig2DPose mLayerPose = new .() ~ delete _;
+	float mPoseFade = 1;
+
+	/// D11a4: the pose a Skeleton2D of `rig` shows for the motions playing now, mixed and solved as the runtime does
+	/// without any script change. False for a frame clip.
+	public bool SkeletalPose(Rig2D rig, Rig2DPose into)
+	{
+		if (rig == null || !IsSkeletal)
+			return false;
+		mState.[Friend]CurrentLayers(mCurrent);
+		mPrevious.Set(mState.[Friend]OutgoingLayers(out mPoseFade));
+		into.Reset(rig);
+		Motion2DLayers.Blend(rig, mCurrent, mPrevious, mPoseFade, into, mFadePose, mLayerPose);
+		if (let motion = Motion2DLayers.Leading(mCurrent, mPrevious, mPoseFade, let time))
+			motion.ApplyOrder(rig, into, time);
+		into.Solve(rig);
+		return true;
+	}
+
+	/// The attachment a slot shows in the pose the last SkeletalPose resolved, in `skin` ("" the default), or null.
+	public Rig2DAttachment SkeletalAttachment(Rig2D rig, StringView skin, int32 slot)
+	{
+		let data = rig.slots[slot];
+		StringView name = data.attachment;
+		if (let motion = Motion2DLayers.Leading(mCurrent, mPrevious, mPoseFade, let time))
+		{
+			if (motion.AttachmentAt(data.name, time, let keyed))
+				name = keyed;
+		}
+		return rig.FindAttachment(rig.FindSkin(skin), slot, name);
+	}
+
 	public void Stop()
 	{
 		DeleteAndNullify!(mState);
+		mCurrent.Clear();
+		mPrevious.Clear();
 		mData = .();
 		ClearAndDeleteItems!(events);
 		EventCount = 0;

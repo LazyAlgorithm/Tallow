@@ -165,13 +165,32 @@ class Rig2DEditorSession
 		}
 	}
 
+	bool mGesture, mGestureStep;
+
+	/// D11a4: every change until EndGesture is one undo step (a viewport drag). Each is applied to the rig as it was
+	/// when the gesture began, so a drag ends exactly as one command to its last value would, and meshes carried with
+	/// bones gather no rounding. Commands in a gesture must therefore give whole values, not increments. Undo, redo
+	/// and file commands end it.
+	public void BeginGesture()
+	{
+		mGesture = true;
+		mGestureStep = false;
+	}
+
+	public void EndGesture() => mGesture = mGestureStep = false;
+
 	/// Runs a rig command as one undo step. A command that changed nothing leaves no step; one that fails, or whose
 	/// result the runtime would refuse, changes nothing.
 	bool Edit(String error, delegate bool() command)
 	{
 		error.Clear();
 		if (!RequireOpen(error)) return false;
-		let before = doc.ToText(.. scope .());
+		let current = doc.ToText(.. scope .());
+		// Later in a gesture the command starts again from where the gesture did.
+		let again = mGestureStep && !mUndo.IsEmpty;
+		let before = scope String(again ? StringView(mUndo.Back) : StringView(current));
+		if (again)
+			doc.Read(before);
 		let after = scope String();
 		let compiled = new Rig2D();
 		bool ok = command();
@@ -180,10 +199,10 @@ class Rig2DEditorSession
 			doc.ToText(after);
 			ok = compiled.Compile(after, error);
 		}
-		if (!ok || after == before)
+		if (!ok || (after == before && !again))
 		{
 			delete compiled;
-			doc.Read(before);
+			doc.Read(current);
 			if (!ok) return Report(false, error);
 			status.Clear();
 			return true;
@@ -191,7 +210,17 @@ class Rig2DEditorSession
 		Take(compiled);
 		// Reading back keeps the document exactly what the text says.
 		doc.Read(after);
-		mUndo.Add(new String(before));
+		if (!again)
+		{
+			mUndo.Add(new String(before));
+			mGestureStep = mGesture;
+		}
+		else if (after == before)
+		{
+			// The gesture came back to where it began: no step.
+			delete mUndo.PopBack();
+			mGestureStep = false;
+		}
 		ClearAndDeleteItems!(mRedo);
 		Trim(mUndo);
 		status.Clear();
@@ -262,6 +291,7 @@ class Rig2DEditorSession
 
 	bool Step(List<String> from, List<String> to, StringView what)
 	{
+		EndGesture();
 		if (from.IsEmpty) { status.Set(scope $"Nothing to {what}."); return false; }
 		let target = from.Back;
 		let compiled = new Rig2D();
@@ -301,6 +331,7 @@ class Rig2DEditorSession
 	/// Closes the rig, dropping unsaved changes.
 	public void Close()
 	{
+		EndGesture();
 		doc.Clear();
 		DeleteAndNullify!(mRig);
 		path.Clear();
