@@ -23,6 +23,31 @@ public readonly partial record struct Animator
     public string Controller { get => Fields.GetString("controller"); set => Fields.Set("controller", value); }
 }
 
+// Fields of Tallow.Animator2D its hand-written handle does not cover.
+public readonly partial record struct Animator2D
+{
+    private NativeComponent Fields => new(GameObject, "Tallow.Animator2D");
+    /// <summary>
+    /// Clips separated by semicolons, relative to the project: `Clips/walk.tanim2d` (called "walk") or a sheet's
+    /// animation `Art/hero.tsprites#run` (called "run").
+    /// </summary>
+    public string Clips { get => Fields.GetString("clips"); set => Fields.Set("clips", value); }
+    /// <summary>
+    /// The clip played at the start; empty plays the first of Clips. Not used with a Controller.
+    /// </summary>
+    public string DefaultClip { get => Fields.GetString("defaultClip"); set => Fields.Set("defaultClip", value); }
+    /// <summary>
+    /// Playback speed; 0 pauses. Negative speeds play as 0.
+    /// </summary>
+    public float Speed { get => Fields.GetFloat("speed"); set => Fields.Set("speed", value); }
+    /// <summary>
+    /// An Animator Controller (.tcontroller) whose Base Layer picks the clip. State and blend motion clips are the
+    /// names above, or clip paths.
+    /// </summary>
+    public string Controller { get => Fields.GetString("controller"); set => Fields.Set("controller", value); }
+    public Animator2DUpdate Update { get => Fields.GetEnum<Animator2DUpdate>("update"); set => Fields.Set("update", value); }
+}
+
 /// <summary>
 /// The ears. Put one on the camera, or on the player's head; positioned sounds are heard from here, facing the way
 /// the object faces. With none in the scene the first Camera is used, so a simple game needs nothing.
@@ -3293,6 +3318,16 @@ public readonly partial record struct WorldText(GameObject GameObject) : ICompon
 }
 
 /// <summary>
+/// When an Animator2D's clock moves: each frame by the frame's time, or each fixed tick (before physics) by the fixed
+/// step, so frames and events line up with the simulation whatever the frame rate.
+/// </summary>
+public enum Animator2DUpdate
+{
+    Frame = 0,
+    Fixed = 1,
+}
+
+/// <summary>
 /// How a positioned sound gets quieter with distance, between its Min Distance and Max Distance.
 /// </summary>
 public enum AudioRolloff
@@ -3883,6 +3918,7 @@ internal static partial class NativeComponentTypes
     internal static readonly System.Collections.Generic.Dictionary<System.Type, string[]> GeneratedFields = new()
     {
         [typeof(Animator)] = ["Clips", "DefaultClip", "Controller"],
+        [typeof(Animator2D)] = ["Clips", "DefaultClip", "Speed", "Controller", "Update"],
         [typeof(AudioSource)] = ["AudioClip", "Group", "LocalOnly", "Volume", "Pitch", "Loop", "PlayOnStart", "Stream", "Spatial", "MinDistance", "MaxDistance", "Rolloff", "Doppler", "Occlusion", "AirAbsorption", "ReverbSend", "ConeAngle", "ConeOuterVolume", "Subtitles", "Lowpass", "OtherWorldVolume", "OtherWorldLowpass"],
         [typeof(CharacterController)] = ["Shape", "BoxSize", "Center", "StepHeight", "MaxSlope", "Mass", "GravityScale", "TurnShapeWithObject", "JumpGrace", "SoftCharacterContact", "SeparationSpeed", "CanSwim", "SwimDepth", "SwimSpeed"],
         [typeof(CharacterMotor)] = ["MoveSpeed", "SprintSpeed", "JumpSpeed", "Acceleration", "AirControl", "MouseSensitivity", "FaceLookDirection"],

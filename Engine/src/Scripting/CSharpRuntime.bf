@@ -98,6 +98,24 @@ static class CSharpRuntime
 	public static int32 InvokeUI(int32 instance, StringView method, StringView elementId) =>
 		tn_csharp_ui_invoke(instance, scope String(method).CStr(), scope String(elementId).CStr());
 
+	/// OnAnimationEvent on a running script (ComponentEvent kind 7; the text is the frame, clip and event name,
+	/// separated by 0x1F).
+	public static bool SpriteAnimationEvent(int32 instance, AnimationEvent info)
+	{
+		if (!Ready || instance <= 0)
+			return false;
+		let text = scope String();
+		info.frame.ToString(text);
+		text.Append((char8)0x1F);
+		text.Append(info.clip);
+		text.Append((char8)0x1F);
+		text.Append(info.name);
+		if (tn_csharp_component_event(instance, 7, text.CStr(), info.value) > 0)
+			return true;
+		ReportFailure(scope $"OnAnimationEvent {info.name}");
+		return false;
+	}
+
 	public static bool NetworkEvent(int32 instance, StringView name, float value)
 	{
 		if (!Ready || instance <= 0)

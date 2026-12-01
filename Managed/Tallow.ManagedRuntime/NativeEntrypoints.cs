@@ -270,7 +270,7 @@ public static unsafe class NativeEntrypoints
     }
 
     /// <summary>A component's named event on a script of the same object: kind 0 OnSequenceEvent, 1 OnDialogueEvent,
-    /// 2 OnTreeEvent.</summary>
+    /// 2 OnTreeEvent, 7 OnAnimationEvent (name: frame, clip and event name separated by U+001F).</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     public static int ComponentEvent(int instance, int kind, byte* name, float value)
     {
@@ -288,6 +288,11 @@ public static unsafe class NativeEntrypoints
                 case 4: script.OnClientLeft((int)value); break;
                 case 5: script.OnDialogueEnded(); break;
                 case 6: script.OnSequenceFinished(); break;
+                case 7:
+                    string[] parts = text.Split('\u001F', 3);
+                    script.OnAnimationEvent(new AnimationEvent(parts[2], value, parts[1],
+                        int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture)));
+                    break;
                 default: throw new ArgumentOutOfRangeException(nameof(kind));
             }
             return 1;

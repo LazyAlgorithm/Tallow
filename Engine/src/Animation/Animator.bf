@@ -751,21 +751,8 @@ class AnimatorState
 		PosedChanged();
 	}
 
-	bool Holds(AnimatorController.Condition condition)
-	{
-		if (condition.parameter < 0 || condition.parameter >= mParameters.Count)
-			return false;
-		let value = mParameters[condition.parameter];
-		switch (condition.mode)
-		{
-		case .If: return value != 0;
-		case .IfNot: return value == 0;
-		case .Greater: return value > condition.threshold;
-		case .Less: return value < condition.threshold;
-		case .Equals: return Math.Abs(value - condition.threshold) < 0.0001f;
-		case .NotEqual: return Math.Abs(value - condition.threshold) >= 0.0001f;
-		}
-	}
+	bool Holds(AnimatorController.Condition condition) =>
+		condition.parameter >= 0 && condition.parameter < mParameters.Count && condition.Holds(mParameters[condition.parameter]);
 
 	void EnterState(int32 index, float fade)
 	{

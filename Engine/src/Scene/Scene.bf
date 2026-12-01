@@ -1714,6 +1714,7 @@ class Scene
 		// Built-in components' bodies leave the physics world as the class components' did in OnDisable.
 		Rigidbody.SyncAll(this);
 		Animator.StopAll(this);
+		Animator2D.StopAll(this);
 		BehaviorTreeRunner.StopAll(this);
 		DialogueRunner.StopAll(this);
 		SequencePlayer.StopAll(this);
@@ -1915,6 +1916,8 @@ class Scene
 			}
 			);
 		World.AddStep(mTickPipeline, "Tick.FixedUpdate", .OnUpdate, new => RunFixedUpdates);
+		// Fixed-update sprite animators move after the scripts' FixedUpdate and before physics.
+		World.AddStep(mTickPipeline, "Tick.Animators2D", .OnUpdate, new () => Animator2D.UpdateAll(this, .Fixed, Time.FixedDeltaTime));
 		// Agents walking through a controller or body steer them after the scripts' FixedUpdate, before physics.
 		World.AddStep(mTickPipeline, "Tick.Navigation", .OnUpdate, new () =>
 			{
@@ -2117,6 +2120,7 @@ class Scene
 			{
 				using (sAnimatorMarker.Sample())
 					Animator.FrameAll(this);
+				Animator2D.UpdateAll(this, .Frame, Time.DeltaTime);
 			});
 		// Paths the agents asked for in Update, found together on the job threads.
 		World.AddStep(mFramePipeline, "Frame.Paths", .OnValidate, new () =>

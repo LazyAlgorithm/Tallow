@@ -225,6 +225,7 @@ internal static partial class NativeComponentTypes
         [typeof(CharacterController)] = ("Tallow.CharacterController", o => new CharacterController(o)),
         [typeof(UIDocument)] = ("Tallow.UIDocument", o => new UIDocument(o)),
         [typeof(Animator)] = ("Tallow.Animator", o => new Animator(o)),
+        [typeof(Animator2D)] = ("Tallow.Animator2D", o => new Animator2D(o)),
         [typeof(VoxelObject)] = ("Tallow.VoxelObject", o => new VoxelObject(o)),
         [typeof(VoxelTerrain)] = ("Tallow.VoxelTerrain", o => new VoxelTerrain(o)),
         [typeof(CharacterMotor)] = ("Tallow.CharacterMotor", o => new CharacterMotor(o)),

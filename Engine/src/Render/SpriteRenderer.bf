@@ -101,6 +101,9 @@ struct SpriteRendererData
 	public SharedString atlas = default;
 	/// Simple stretches the region; Sliced keeps the region's nine-slice border at its natural size.
 	public SpriteDrawMode drawMode = .Simple;
+	/// Run-time only (Animator2D's per-frame pivots): Pivot replaces a sheet region's own pivot.
+	[NonSerialized]
+	public bool overridePivot = false;
 
 	public this() { }
 }

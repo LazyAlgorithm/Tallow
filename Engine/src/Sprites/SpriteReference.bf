@@ -87,6 +87,7 @@ static class SpriteAssets
 		sAtlases.Clear();
 		ClearAndDeleteItems!(sWarned);
 		TileAssets.Invalidate();
+		Animation2DClip.Invalidate();
 		for (let name in pages)
 			Assets.RemoveTexture(name);
 	}
@@ -126,7 +127,10 @@ static class SpriteAssets
 		message?.Clear();
 		if (data.sheet.IsEmpty)
 			return .Ok;
-		return ResolveRegion(data.sheet, data.regionId > 0 ? (uint32)data.regionId : 0, data.regionName, out source, message);
+		let status = ResolveRegion(data.sheet, data.regionId > 0 ? (uint32)data.regionId : 0, data.regionName, out source, message);
+		if (data.overridePivot && source.valid)
+			source.pivot = data.pivot;
+		return status;
 	}
 
 	/// The same resolution for any saved region reference: the sheet (relative to the project), the region ID (0: look

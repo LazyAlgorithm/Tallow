@@ -178,6 +178,20 @@ class AnimatorController
 		public int32 parameter;
 		public AnimatorConditionMode mode;
 		public float threshold;
+
+		/// Whether a parameter with this value passes the condition.
+		public bool Holds(float value)
+		{
+			switch (mode)
+			{
+			case .If: return value != 0;
+			case .IfNot: return value == 0;
+			case .Greater: return value > threshold;
+			case .Less: return value < threshold;
+			case .Equals: return Math.Abs(value - threshold) < 0.0001f;
+			case .NotEqual: return Math.Abs(value - threshold) >= 0.0001f;
+			}
+		}
 	}
 
 	public class Transition

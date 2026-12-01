@@ -826,7 +826,7 @@ int32_t tn_csharp_component_event(int32_t script_instance, int32_t kind, const c
         return 0;
     const int32_t result = component_event(script_instance, kind, name, value);
     if (result < 0)
-        managed_error("Running a C# sequence, dialogue or tree event");
+        managed_error("Running a C# sequence, dialogue, tree or animation event");
     return result > 0;
 }
 

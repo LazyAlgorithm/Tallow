@@ -430,6 +430,12 @@ class CSharpBehaviour : Component
 			CSharpRuntime.Dispatch(mInstance, .DrawGizmos, selected ? 1 : 0);
 	}
 
+	public override void OnAnimationEvent(AnimationEvent info)
+	{
+		if (IsLoaded)
+			CSharpRuntime.SpriteAnimationEvent(mInstance, info);
+	}
+
 	public override void OnNetworkEvent(StringView name, float value)
 	{
 		if (IsLoaded)

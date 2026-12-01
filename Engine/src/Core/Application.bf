@@ -421,6 +421,8 @@ class Application
 			return TileSetTest.Run();
 		if (HasArg("--tilemap-test"))
 			return TilemapTest.Run();
+		if (HasArg("--animator2d-test"))
+			return Animator2DTest.Run();
 		let tilemapScript = scope String();
 		if (GetArg("--tilemap-script", tilemapScript))
 			return TilemapEditorSession.RunScriptFile(tilemapScript);
