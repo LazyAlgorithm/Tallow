@@ -42,6 +42,27 @@ bottom: start, end of the scripted run, lamp moved left, normal map removed.
 | mixed physics | Hero (both bodies, Physics2D owns the pose), Crate | 2D reports Ground, 3D reports the Crate, neither sees the other's contact |
 | shared audio, UI, input | Hero and HUD `AudioSource`, one input script | D walks the hero; Space hops the hero and the 3D puppet and plays a sound; controller presses click the HUD button, which plays a sound and updates its text |
 
+## Regression run
+
+Rerun on a6fe1ff1, Linux x64 Debug, after `build_rapier2d.py`, `build.sh` and a
+Release player build:
+
+| Run | Result |
+|---|---|
+| `content-check.py` | PASS 42; lines identical to `content-results.txt` |
+| `render-check.py` (D12c) | PASS 191 |
+| `MixedAuto3D`, `MixedPlanarOwner` | PASS 15 each; pose hashes equal [part 1](mixed-actor.txt) |
+| `MixedRuntime`, `MixedLifetime` | PASS 170 and 168; PASS 267 |
+| editor `--mixed-lifetime-check` on a fixture copy | PASS 58 |
+| D1 3D, D3c, D5g, D10 and D11a baseline scenes | PASS |
+| `test_physics2d_surface.py --sanitize` (includes follower contacts) | exit 0 |
+| `--render2d-test`, `--tilemap-test`, `--skeleton2d-test`, `--motion2d-test`, `--animator2d-test`, `--skin2d-test`, `--image2d-test` | PASS |
+| `--motion2d-editor-test`, `--animation2d-editor-test`, `--rig2d-editor-test` | PASS |
+| `--physics2d-test` | no FAIL line, last result `D3a RESULT PASS`, then the known Debug teardown trap (exit 133) |
+
+`MixedRuntime` and `MixedLifetime` print `Shared physics pose preparation failed
+(OwnerUnavailable)` once, as in their recorded D12a and D12b lines.
+
 ## Engine changes
 
 - **2D jump panic (fixed).** A dynamic 2D body jumping off its support stopped
