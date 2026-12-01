@@ -27,9 +27,51 @@ struct Skeleton2DData
 	public this() { }
 }
 
+/// D11a: the skeletal motions a skeleton shows together, each with its seconds into playback and its weight.
+class Motion2DLayers
+{
+	public class Layer
+	{
+		/// A .tmotion2d relative to the project.
+		public String reference = new .() ~ delete _;
+		public Animation2DLoop mode;
+		public double time;
+		public float weight;
+	}
+
+	/// Kept and reused beyond Count.
+	List<Layer> mLayers = new .() ~ DeleteContainerAndItems!(_);
+	public int Count { get; private set; }
+
+	public Layer this[int index] => mLayers[index];
+
+	public void Clear() => Count = 0;
+
+	public void Add(StringView reference, Animation2DLoop mode, double time, float weight)
+	{
+		if (Count == mLayers.Count)
+			mLayers.Add(new .());
+		let layer = mLayers[Count++];
+		layer.reference.Set(reference);
+		layer.mode = mode;
+		layer.time = time;
+		layer.weight = weight;
+	}
+
+	public void Set(Motion2DLayers other)
+	{
+		Clear();
+		if (other == null)
+			return;
+		for (int i < other.Count)
+			Add(other[i].reference, other[i].mode, other[i].time, other[i].weight);
+	}
+}
+
 /// D11: draws a 2D skeletal rig in the object's XY plane (rig units / the rig's pixels per unit = metres), unlit, and
-/// lets scripts pose it, steer its IK, swap skins and attachments and reorder its slots. See
-/// docs/2d-suite/evidence/d11/runtime.md.
+/// lets scripts pose it, steer its IK, swap skins and attachments and reorder its slots. An Animator2D playing
+/// `.tmotion2d` clips animates it, and a script's changes override the animation. See
+/// docs/2d-suite/evidence/d11/runtime.md and d11a/animation.md.
 [Component, HandleFields]
 struct Skeleton2D : ComponentHandle<Skeleton2DData>
 {
@@ -76,8 +118,9 @@ struct Skeleton2D : ComponentHandle<Skeleton2DData>
 	static void OnRemove(void* world, uint64 entity) => ComponentState<Skeleton2DState>.Release(world, entity);
 }
 
-/// What a Skeleton2D keeps between calls: the changes scripts made to the pose. They are kept by name, so they hold
-/// across a skin change or a reload of the rig; a name the rig no longer has does nothing.
+/// What a Skeleton2D keeps between calls: the motions an animator plays and the changes scripts made to the pose. The
+/// changes are kept by name, so they hold across a skin change or a reload of the rig; a name the rig no longer has
+/// does nothing.
 class Skeleton2DState
 {
 	struct BoneChange
@@ -101,6 +144,12 @@ class Skeleton2DState
 	/// Applied in order.
 	List<SlotMove> mMoves = new .() ~ DeleteContainerAndItems!(_);
 	Rig2DPose mPose = new .() ~ delete _;
+	Motion2DLayers mCurrent = new .() ~ delete _;
+	/// The motions fading out, and how far the fade to the current ones is.
+	Motion2DLayers mPrevious = new .() ~ delete _;
+	float mFade = 1;
+	Rig2DPose mFadePose = new .() ~ delete _;
+	Rig2DPose mLayerPose = new .() ~ delete _;
 
 	ref Skeleton2DData Settings
 	{
@@ -114,8 +163,72 @@ class Skeleton2DState
 	/// The pose the last Evaluate resolved.
 	public Rig2DPose Pose => mPose;
 
-	/// Resolves the pose from the setup pose, the changes made and the constraints. Null (the pose is stale) without a
-	/// rig.
+	/// The motions playing, and those fading out.
+	public Motion2DLayers Animation => mCurrent;
+	public Motion2DLayers FadingAnimation => mPrevious;
+	/// 0 to 1 from the fading motions to the playing ones; 1 without a fade.
+	public float AnimationFade => mPrevious.Count > 0 ? mFade : 1;
+
+	/// Sets what Evaluate shows (Animator2D does this each update): `current` blended by weight, and during a fade the
+	/// share `1 - fade` of `previous`.
+	public void SetAnimation(Motion2DLayers current, Motion2DLayers previous = null, float fade = 1)
+	{
+		mCurrent.Set(current);
+		mPrevious.Set(fade < 1 ? previous : null);
+		mFade = Math.Clamp(fade, 0, 1);
+	}
+
+	public void ClearAnimation() => SetAnimation(null);
+
+	/// The weighted mix of some motions over a freshly reset pose.
+	void Mix(Rig2D rig, Motion2DLayers layers, Rig2DPose into)
+	{
+		float total = 0;
+		for (int i < layers.Count)
+		{
+			let layer = layers[i];
+			let motion = Animation2DClip.Get(layer.reference)?.motion;
+			if (motion == null || !(layer.weight > 0))
+				continue;
+			let time = motion.SampleTime(layer.mode, layer.time);
+			let first = total == 0;
+			total += layer.weight;
+			if (first)
+			{
+				motion.ApplyPose(rig, into, time);
+				continue;
+			}
+			mLayerPose.Reset(rig);
+			motion.ApplyPose(rig, mLayerPose, time);
+			into.Blend(mLayerPose, layer.weight / total);
+		}
+	}
+
+	/// The motion that decides attachments and draw order, which cannot be mixed: the heaviest of the playing ones, or
+	/// of the fading ones until a fade is half done.
+	Motion2D Leading(out float time)
+	{
+		time = 0;
+		let layers = mPrevious.Count > 0 && mFade < 0.5f ? mPrevious : mCurrent;
+		Motion2D leading = null;
+		float most = 0;
+		for (int i < layers.Count)
+		{
+			let layer = layers[i];
+			if (!(layer.weight > most))
+				continue;
+			let motion = Animation2DClip.Get(layer.reference)?.motion;
+			if (motion == null)
+				continue;
+			leading = motion;
+			most = layer.weight;
+			time = motion.SampleTime(layer.mode, layer.time);
+		}
+		return leading;
+	}
+
+	/// Resolves the pose from the setup pose, the animation, the changes made (which override it) and the constraints.
+	/// Null (the pose is stale) without a rig.
 	public Rig2D Evaluate()
 	{
 		let rig = Rig;
@@ -125,6 +238,15 @@ class Skeleton2DState
 		if (!skin.IsEmpty && rig.FindSkin(skin) == null)
 			SpriteAssets.Warn(scope $"{mGameObject.Name}: {Settings.rig.View} has no skin '{skin}'; the default skin is shown.");
 		mPose.Reset(rig);
+		if (mPrevious.Count > 0)
+		{
+			Mix(rig, mPrevious, mPose);
+			mFadePose.Reset(rig);
+			Mix(rig, mCurrent, mFadePose);
+			mPose.Blend(mFadePose, mFade);
+		}
+		else
+			Mix(rig, mCurrent, mPose);
 		for (let (name, change) in mBones)
 		{
 			let bone = rig.FindBone(name);
@@ -156,6 +278,8 @@ class Skeleton2DState
 			if (constraint >= 0)
 				mPose.weights[constraint] = weight;
 		}
+		if (let motion = Leading(let time))
+			motion.ApplyOrder(rig, mPose, time);
 		for (let move in mMoves)
 		{
 			let slot = rig.FindSlot(move.slot);
@@ -166,11 +290,17 @@ class Skeleton2DState
 		return rig;
 	}
 
-	/// The attachment a slot of this rig shows now (the skin's, else the default skin's), or null.
+	/// The attachment a slot of this rig shows now (the skin's, else the default skin's), or null. A script's choice
+	/// overrides the animation's.
 	public Rig2DAttachment Attachment(Rig2D rig, int32 slot)
 	{
 		let data = rig.slots[slot];
 		StringView name = data.attachment;
+		if (let motion = Leading(let time))
+		{
+			if (motion.AttachmentAt(data.name, time, let keyed))
+				name = keyed;
+		}
 		if (mAttachments.TryGetValueAlt(StringView(data.name), let chosen))
 			name = chosen;
 		return rig.FindAttachment(rig.FindSkin(Settings.skin.View), slot, name);
@@ -362,6 +492,7 @@ class Skeleton2DState
 		}
 		mAttachments.Clear();
 		ResetDrawOrder();
+		ClearAnimation();
 	}
 
 	/// A bone's posed origin (its pivot) in rig units.

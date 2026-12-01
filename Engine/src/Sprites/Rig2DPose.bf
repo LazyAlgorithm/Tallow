@@ -40,6 +40,33 @@ class Rig2DPose
 		}
 	}
 
+	/// Moves local transforms and constraint weights the share `t` of the way to another pose of the same rig, turning
+	/// the short way round. An IK point both have is moved too; otherwise the pose with the larger share decides.
+	public void Blend(Rig2DPose other, float t)
+	{
+		for (int i < local.Count)
+		{
+			var mine = ref local[i];
+			let to = other.local[i];
+			mine.x += (to.x - mine.x) * t;
+			mine.y += (to.y - mine.y) * t;
+			mine.rotation = LerpAngle(mine.rotation, to.rotation, t);
+			mine.scaleX += (to.scaleX - mine.scaleX) * t;
+			mine.scaleY += (to.scaleY - mine.scaleY) * t;
+		}
+		for (int i < weights.Count)
+		{
+			weights[i] += (other.weights[i] - weights[i]) * t;
+			if (targets[i] != null && other.targets[i] != null)
+			{
+				let a = targets[i].Value, b = other.targets[i].Value;
+				targets[i] = Vector2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+			}
+			else if (t >= 0.5f)
+				targets[i] = other.targets[i];
+		}
+	}
+
 	/// Takes a slot out of the draw order and puts it back at `index` (0 draws first; clamped).
 	public void MoveSlot(int32 slot, int32 index)
 	{

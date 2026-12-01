@@ -2283,8 +2283,9 @@ public readonly partial record struct SequencePlayer(GameObject GameObject) : IC
 
 /// <summary>
 /// D11: draws a 2D skeletal rig in the object's XY plane (rig units / the rig's pixels per unit = metres), unlit, and
-/// lets scripts pose it, steer its IK, swap skins and attachments and reorder its slots. See
-/// docs/2d-suite/evidence/d11/runtime.md.
+/// lets scripts pose it, steer its IK, swap skins and attachments and reorder its slots. An Animator2D playing
+/// `.tmotion2d` clips animates it, and a script's changes override the animation. See
+/// docs/2d-suite/evidence/d11/runtime.md and d11a/animation.md.
 /// </summary>
 [NativeComponent("Tallow.Skeleton2D")]
 public readonly partial record struct Skeleton2D(GameObject GameObject) : IComponent

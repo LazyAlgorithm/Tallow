@@ -1737,8 +1737,8 @@ public abstract class Script : IComponent
     public virtual void OnTriggerStay2D(GameObject other) { }
     /// <summary>It left the planar trigger. <paramref name="other"/> is not valid when it was destroyed.</summary>
     public virtual void OnTriggerExit2D(GameObject other) { }
-    /// <summary>The <see cref="Animator2D"/> on this object entered a frame that carries an event. Events arrive in
-    /// order, after the frame's picture is on the SpriteRenderer.</summary>
+    /// <summary>The <see cref="Animator2D"/> on this object entered a frame that carries an event, or reached a
+    /// skeletal clip's event. Events arrive in order, after the picture or pose is applied.</summary>
     public virtual void OnAnimationEvent(AnimationEvent animationEvent) { }
     /// <summary>A field was changed in the Inspector during Play (or by the scene loader).</summary>
     public virtual void OnValidate() { }

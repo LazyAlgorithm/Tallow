@@ -29,6 +29,8 @@ static class GameMain
 				return SpriteAtlasPacker.CookFolder(args[i + 1]);
 			if (args[i] == "--cook-rigs2d")
 				return Rig2D.CookFolder(args[i + 1]);
+			if (args[i] == "--cook-motions2d")
+				return Motion2D.CookFolder(args[i + 1]);
 			if (args[i] == "--cook-skyboxes")
 			{
 				let list = scope String();

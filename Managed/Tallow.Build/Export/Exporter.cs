@@ -488,6 +488,7 @@ internal static class Exporter
             CookBeside(engine, staging, options.Config, "*.tatlas", "cook-sprite-atlases", "sprite atlases");
             // 2D skeletal rigs compiled from their staged sources; a rig that does not compile stops the export.
             CookBeside(engine, staging, options.Config, "*.trig2d", "cook-rigs2d", "2D rigs");
+            CookBeside(engine, staging, options.Config, "*.tmotion2d", "cook-motions2d", "2D motions");
             // Pictures compressed for the graphics card (tallowengine.com/docs/textures): a .ktx beside each. Not for
             // the web, whose browsers do not all read the same compressed formats.
             // Nor for Android, whose graphics chips do not read the desktop's BC formats.

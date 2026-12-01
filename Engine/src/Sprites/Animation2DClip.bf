@@ -34,8 +34,9 @@ class Animation2DFrame
 	public List<Animation2DEvent> events = new .() ~ DeleteContainerAndItems!(_);
 }
 
-/// D10: a frame animation (`.tanim2d`), or one read from a sprite sheet's animation (`Art/hero.tsprites#walk`).
-/// See docs/2d-suite/evidence/d10/runtime.md.
+/// D10: a clip an Animator2D plays: a frame animation (`.tanim2d`), one read from a sprite sheet's animation
+/// (`Art/hero.tsprites#walk`), or, without frames, a skeletal motion (`.tmotion2d`, D11a). See
+/// docs/2d-suite/evidence/d10/runtime.md and d11a/animation.md.
 class Animation2DClip
 {
 	public const int32 FormatMajor = 1, FormatMinor = 0;
@@ -47,6 +48,8 @@ class Animation2DClip
 	public String name = new .() ~ delete _;
 	public Animation2DLoop loop = .Loop;
 	public List<Animation2DFrame> frames = new .() ~ DeleteContainerAndItems!(_);
+	/// A skeletal clip's keyframes; null for a frame clip.
+	public Motion2D motion ~ delete _;
 
 	/// How many frames one pass shows under a loop mode.
 	public int32 Steps(Animation2DLoop mode)
@@ -61,6 +64,8 @@ class Animation2DClip
 	/// Seconds one pass takes under a loop mode.
 	public double Length(Animation2DLoop mode)
 	{
+		if (motion != null)
+			return motion.Cycle(mode);
 		double total = 0;
 		for (int32 step < Steps(mode))
 			total += frames[FrameAt(step)].duration;
@@ -288,10 +293,10 @@ class Animation2DClip
 	}
 
 	/// True for text that names a clip asset itself, rather than a clip's name.
-	public static bool IsReference(StringView text) => text.EndsWith(".tanim2d") || text.Contains(".tsprites#");
+	public static bool IsReference(StringView text) => text.EndsWith(".tanim2d") || text.EndsWith(".tmotion2d") || text.Contains(".tsprites#");
 
-	/// Loads (and caches) `Clips/walk.tanim2d` or `Art/hero.tsprites#walk`, relative to the project. Null, with one
-	/// warning, when it cannot be read. The clip is only valid until the cache is next dropped.
+	/// Loads (and caches) `Clips/walk.tanim2d`, `Motions/run.tmotion2d` or `Art/hero.tsprites#walk`, relative to the
+	/// project. Null, with one warning, when it cannot be read. The clip is only valid until the cache is next dropped.
 	public static Animation2DClip Get(StringView reference)
 	{
 		if (!IsReference(reference))
@@ -312,6 +317,22 @@ class Animation2DClip
 					error.Append("The sheet has no animation of that name with frames.");
 			}
 		}
+		else if (reference.EndsWith(".tmotion2d"))
+		{
+			let motion = new Motion2D();
+			if (motion.Load(Assets.ResolvePath(reference, .. scope .()), error))
+			{
+				// A cooked file that had to be passed over still leaves the source to play.
+				if (!error.IsEmpty)
+					SpriteAssets.Warn(scope $"{reference}: {error}");
+				clip = new Animation2DClip();
+				NameOf(reference, clip.name);
+				clip.loop = motion.loop;
+				clip.motion = motion;
+			}
+			else
+				delete motion;
+		}
 		else
 		{
 			clip = new Animation2DClip();
@@ -325,7 +346,8 @@ class Animation2DClip
 	}
 }
 
-/// A frame event playback passed: which frame of the clip, and which of its events.
+/// An event playback passed: which frame of the clip and which of its events, or frame -1 and which of a skeletal
+/// motion's events.
 struct Animation2DFired
 {
 	public int32 frame;
@@ -333,8 +355,8 @@ struct Animation2DFired
 	public this(int32 frame, int32 event) { this.frame = frame; this.event = event; }
 }
 
-/// Where playback of one clip is. The same total time gives the same frame and events however it is divided into
-/// updates.
+/// Where playback of one clip is. The same total time gives the same frame (or motion time) and events however it is
+/// divided into updates. A skeletal motion uses `elapsed` and `finished` only.
 struct Animation2DCursor
 {
 	/// Seconds by which a boundary may be missed to rounding and still count as reached.
@@ -348,12 +370,17 @@ struct Animation2DCursor
 	/// Seconds since the clip started; a Once clip stops counting at its length.
 	public double elapsed;
 	public bool finished;
+	/// A skeletal motion's last advance stopped short of the next pass's events.
+	bool mHeld;
 
 	/// Enters the first frame.
 	public void Start(Animation2DClip clip, List<Animation2DFired> fired) mut
 	{
 		this = default;
-		Enter(clip, 0, fired);
+		if (clip.motion != null)
+			clip.motion.CollectStart(fired);
+		else
+			Enter(clip, 0, fired);
 	}
 
 	/// Moves to a time without firing anything.
@@ -364,6 +391,13 @@ struct Animation2DCursor
 		finished = mode == .Once && elapsed >= length - Epsilon;
 		if (finished)
 			elapsed = length;
+		mHeld = false;
+		if (clip.motion != null)
+		{
+			step = 0;
+			into = 0;
+			return;
+		}
 		step = clip.StepAt(elapsed, mode, out into);
 		if (finished)
 			into = clip.frames[clip.FrameAt(step)].duration;
@@ -381,6 +415,11 @@ struct Animation2DCursor
 	/// at the end is not crossed (a transition takes over there).
 	public void Advance(Animation2DClip clip, Animation2DLoop mode, double seconds, List<Animation2DFired> fired, bool hold = false) mut
 	{
+		if (clip.motion != null)
+		{
+			AdvanceMotion(clip.motion, mode, seconds, fired, hold);
+			return;
+		}
 		let steps = clip.Steps(mode);
 		if (steps == 0 || !(seconds > 0))
 			return;
@@ -424,5 +463,33 @@ struct Animation2DCursor
 			Enter(clip, clip.FrameAt(step), fired);
 		}
 		into = 0;
+	}
+
+	void AdvanceMotion(Motion2D motion, Animation2DLoop mode, double seconds, List<Animation2DFired> fired, bool hold) mut
+	{
+		if (!(seconds > 0))
+			return;
+		let length = motion.Cycle(mode);
+		if (finished)
+		{
+			if (mode == .Once)
+			{
+				elapsed = length;
+				return;
+			}
+			finished = false;
+		}
+		var from = elapsed;
+		var to = from + seconds;
+		if (mode == .Once && to >= length - Epsilon)
+		{
+			to = length;
+			finished = true;
+		}
+		else if (mode != .Once && seconds > length * Motion2D.MaxPassesPerAdvance)
+			from += (Math.Floor(seconds / length) - Motion2D.MaxPassesPerAdvance) * length;
+		motion.Collect(mode, from, to, hold, mHeld, fired);
+		mHeld = hold;
+		elapsed = to;
 	}
 }

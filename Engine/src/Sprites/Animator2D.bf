@@ -12,7 +12,7 @@ struct AnimationEvent
 {
 	public StringView name;
 	public float value;
-	/// The clip and the frame (from 0) that carries the event.
+	/// The clip and the frame (from 0) that carries the event; the frame is -1 for a skeletal clip.
 	public StringView clip;
 	public int32 frame;
 }
@@ -38,9 +38,9 @@ struct Animator2DData
 	public this() { }
 }
 
-/// D10: plays frame clips on this object's SpriteRenderer, directly (Play) or by an Animator Controller's states,
-/// parameters and transitions, and calls OnAnimationEvent on the object's components. See
-/// docs/2d-suite/evidence/d10/runtime.md.
+/// D10: plays frame clips on this object's SpriteRenderer and skeletal clips (D11a) on its Skeleton2D, directly (Play)
+/// or by an Animator Controller's states, parameters and transitions, and calls OnAnimationEvent on the object's
+/// components. See docs/2d-suite/evidence/d10/runtime.md and d11a/animation.md.
 [Component, HandleFields]
 struct Animator2D : ComponentHandle<Animator2DData>
 {
@@ -136,8 +136,14 @@ class Animator2DState
 	Animation2DCursor mCursor;
 	List<Animation2DFired> mFired = new .() ~ delete _;
 	List<Pending> mPending = new .() ~ DeleteContainerAndItems!(_);
-	bool mHasBase, mWarnedRenderer;
+	bool mHasBase, mWarnedRenderer, mWarnedSkeleton;
 	SpriteRendererData mBase;
+	/// What Apply hands a Skeleton2D, and the skeletal motions a fade leaves (their times follow mOutPasses).
+	Motion2DLayers mLayers = new .() ~ delete _;
+	Motion2DLayers mOutgoing = new .() ~ delete _;
+	/// Passes the fading motions have run, and how many they run per second at speed 1.
+	double mOutPasses, mOutRate;
+	bool mDrivesSkeleton;
 
 	ref Animator2DData Settings
 	{
@@ -178,9 +184,10 @@ class Animator2DState
 			return (float)(mCursor.elapsed / (clip != null ? clip.Length(Mode(clip)) : 1.0));
 		}
 	}
-	/// True for a transition's duration after entering its state. The sprite changes at once (frames are not blended);
-	/// further transitions wait until it ends.
-	public bool IsInTransition => mController != null && mFade < mFadeDuration - Animation2DCursor.Epsilon;
+	/// True for a transition's duration after entering its state, or a direct CrossFade between skeletal clips. Between
+	/// skeletal clips the pose blends; a sprite changes at once (frames are not blended). A controller's further
+	/// transitions wait until it ends.
+	public bool IsInTransition => mFade < mFadeDuration - Animation2DCursor.Epsilon;
 	/// True once a clip that does not repeat has shown its last frame for its whole duration.
 	public bool IsFinished => mCursor.finished;
 
@@ -253,11 +260,20 @@ class Animator2DState
 	{
 		for (let fired in mFired)
 		{
-			let source = clip.frames[fired.frame].events[fired.event];
 			let pending = new Pending();
-			pending.name.Set(source.name);
+			if (clip.motion != null)
+			{
+				let source = clip.motion.events[fired.event];
+				pending.name.Set(source.name);
+				pending.value = source.value;
+			}
+			else
+			{
+				let source = clip.frames[fired.frame].events[fired.event];
+				pending.name.Set(source.name);
+				pending.value = source.value;
+			}
 			pending.clip.Set(clip.name);
-			pending.value = source.value;
 			pending.frame = fired.frame;
 			mPending.Add(pending);
 		}
@@ -266,36 +282,29 @@ class Animator2DState
 
 	/// Plays a clip by name from its start; the clip already playing carries on unless it has finished. With a
 	/// controller, enters the state of that name at once. The first frame's events arrive at the next update.
-	public void Play(StringView name)
-	{
-		if (!EnsureStarted())
-			return;
-		if (mController != null)
-		{
-			CrossFade(name, 0);
-			return;
-		}
-		let reference = scope String();
-		if (!FindReference(name, reference) || Animation2DClip.Get(reference) == null)
-		{
-			SpriteAssets.Warn(scope $"Animator2D on '{ObjectName}' has no clip '{name}'.");
-			return;
-		}
-		if (reference == mClip && !mCursor.finished)
-			return;
-		Begin(name);
-		Apply();
-	}
+	public void Play(StringView name) => CrossFade(name, 0);
 
-	/// With a controller: enters a Base Layer state by name, holding off other transitions for `seconds`. Without
-	/// one: Play.
+	/// With a controller: enters a Base Layer state by name, holding off other transitions for `seconds`, during which
+	/// skeletal motions blend. Without one: Play, blending over `seconds` when both clips are skeletal.
 	public void CrossFade(StringView stateName, float seconds = 0.15f)
 	{
 		if (!EnsureStarted())
 			return;
 		if (mController == null)
 		{
-			Play(stateName);
+			let reference = scope String();
+			if (!FindReference(stateName, reference) || Animation2DClip.Get(reference) == null)
+			{
+				SpriteAssets.Warn(scope $"Animator2D on '{ObjectName}' has no clip '{stateName}'.");
+				return;
+			}
+			if (reference == mClip && !mCursor.finished)
+				return;
+			let fade = Math.Max(seconds, 0);
+			LeaveForFade(fade);
+			Begin(stateName);
+			StartFade(fade);
+			Apply();
 			return;
 		}
 		SyncController();
@@ -401,6 +410,7 @@ class Animator2DState
 		mParameters.Clear();
 		mState = -1;
 		mStateTime = mFade = mFadeDuration = 0;
+		mOutgoing.Clear();
 		SyncController();
 	}
 
@@ -424,6 +434,7 @@ class Animator2DState
 			mFired.Clear();
 			mCursor.Advance(clip, clip.loop, time * Math.Max(Settings.speed, 0), mFired);
 			Collect(clip);
+			FadeOn(time);
 		}
 		Apply();
 		Dispatch();
@@ -487,7 +498,7 @@ class Animator2DState
 			else
 				mCursor.elapsed += step * rate;
 			mStateTime += step * rate;
-			mFade += step;
+			FadeOn(step);
 			if (!reaches)
 				return;
 			remaining = Math.Max(remaining - step, 0);
@@ -533,14 +544,20 @@ class Animator2DState
 		return false;
 	}
 
+	/// Fills mWeights with a blend tree's weights at the parameters' values.
+	void Weigh(AnimatorController.BlendTree blend)
+	{
+		float Value(int32 index) => index >= 0 && index < mParameters.Count ? mParameters[index] : 0;
+		blend.Weights(Value(blend.parameterX), Value(blend.parameterY), mWeights);
+	}
+
 	/// The clip a state plays now: its own, or the blend tree's motion with the most weight (the first on a tie).
 	StringView MotionOf(AnimatorController.State state)
 	{
 		let blend = state.blend;
 		if (blend == null || blend.motions.IsEmpty)
 			return state.clip;
-		float Value(int32 index) => index >= 0 && index < mParameters.Count ? mParameters[index] : 0;
-		blend.Weights(Value(blend.parameterX), Value(blend.parameterY), mWeights);
+		Weigh(blend);
 		int best = 0;
 		for (int i = 1; i < mWeights.Count; i++)
 		{
@@ -550,13 +567,78 @@ class Animator2DState
 		return blend.motions[best].clip;
 	}
 
+	/// The skeletal motions playing now: the clip, or every skeletal motion of the state's blend tree with weight, each
+	/// at the same point of its pass. None for a frame clip.
+	void CurrentLayers(Motion2DLayers into)
+	{
+		into.Clear();
+		let clip = Clip;
+		if (clip == null || clip.motion == null)
+			return;
+		let mode = Mode(clip);
+		let blend = mController != null && mState >= 0 && mState < mController.states.Count ? mController.states[mState].blend : null;
+		if (blend != null)
+		{
+			let passes = mCursor.elapsed / clip.Length(mode);
+			Weigh(blend);
+			let reference = scope String();
+			for (int i < Math.Min(mWeights.Count, blend.motions.Count))
+			{
+				if (!(mWeights[i] > 0) || !FindReference(blend.motions[i].clip, reference))
+					continue;
+				let other = Animation2DClip.Get(reference);
+				if (other == null || other.motion == null)
+					continue;
+				let otherMode = Mode(other);
+				into.Add(reference, otherMode, reference == mClip ? mCursor.elapsed : passes * other.Length(otherMode), mWeights[i]);
+			}
+			if (into.Count > 0)
+				return;
+		}
+		into.Add(mClip, mode, mCursor.elapsed, 1);
+	}
+
+	/// Before the clip changes: remembers the skeletal motions a fade of `seconds` leaves. A fade interrupted by
+	/// another leaves the motions it was going to; its older pose is dropped.
+	void LeaveForFade(double seconds)
+	{
+		mOutgoing.Clear();
+		mOutPasses = mOutRate = 0;
+		let clip = Clip;
+		if (!(seconds > 0) || clip == null || clip.motion == null)
+			return;
+		CurrentLayers(mOutgoing);
+		let length = clip.Length(Mode(clip));
+		mOutPasses = mCursor.elapsed / length;
+		let stateSpeed = mController != null && mState >= 0 && mState < mController.states.Count ? Math.Max(mController.states[mState].speed, 0) : 1;
+		mOutRate = stateSpeed / length;
+	}
+
+	/// After the clip changed. Without a controller only a fade between skeletal motions lasts.
+	void StartFade(double seconds)
+	{
+		let clip = Clip;
+		if (clip == null || clip.motion == null)
+			mOutgoing.Clear();
+		mFade = 0;
+		mFadeDuration = mController != null || mOutgoing.Count > 0 ? seconds : 0;
+	}
+
+	/// Moves a fade on; the motions fading out keep playing while it lasts.
+	void FadeOn(double seconds)
+	{
+		if (mFade < mFadeDuration)
+			mOutPasses += Math.Min(seconds, mFadeDuration - mFade) * mOutRate * Math.Max(Settings.speed, 0);
+		mFade += seconds;
+	}
+
 	void EnterState(int32 index, double fade)
 	{
+		LeaveForFade(fade);
 		mState = index;
 		mStateTime = 0;
-		mFade = 0;
-		mFadeDuration = fade;
 		Begin(MotionOf(mController.states[index]));
+		StartFade(fade);
 	}
 
 	/// Follows a blend tree to another motion at the same point of its pass, without firing events.
@@ -579,11 +661,53 @@ class Animator2DState
 		mCursor.Seek(clip, mode, passes * clip.Length(mode));
 	}
 
-	/// Writes the frame showing onto the object's SpriteRenderer.
+	/// Hands the motions playing to the object's Skeleton2D.
+	void ApplyMotion()
+	{
+		if (!mGameObject.HasComponent<Skeleton2D>())
+		{
+			if (!mWarnedSkeleton)
+				Log.Warning(scope $"Animator2D on '{ObjectName}' needs a Skeleton2D to show its skeletal clips.");
+			mWarnedSkeleton = true;
+			return;
+		}
+		CurrentLayers(mLayers);
+		let fading = IsInTransition && mOutgoing.Count > 0;
+		if (fading)
+		{
+			for (int i < mOutgoing.Count)
+			{
+				let layer = mOutgoing[i];
+				if (let clip = Animation2DClip.Get(layer.reference))
+					layer.time = mOutPasses * clip.Length(layer.mode);
+			}
+		}
+		mGameObject.GetComponent<Skeleton2D>().Runtime.SetAnimation(mLayers, fading ? mOutgoing : null,
+			fading ? (float)(mFade / mFadeDuration) : 1);
+		mDrivesSkeleton = true;
+	}
+
+	/// Gives a skeleton this animator was animating its unanimated pose back.
+	void LeaveSkeleton()
+	{
+		if (mDrivesSkeleton && !mGameObject.IsDestroyed && mGameObject.HasComponent<Skeleton2D>())
+			mGameObject.GetComponent<Skeleton2D>().Runtime.ClearAnimation();
+		mDrivesSkeleton = false;
+	}
+
+	/// Writes the frame showing onto the object's SpriteRenderer, or the motions playing onto its Skeleton2D.
 	void Apply()
 	{
 		let clip = Clip;
-		if (mDetached != null || clip == null || mCursor.step >= clip.Steps(Mode(clip)))
+		if (mDetached != null || clip == null)
+			return;
+		if (clip.motion != null)
+		{
+			ApplyMotion();
+			return;
+		}
+		LeaveSkeleton();
+		if (mCursor.step >= clip.Steps(Mode(clip)))
 			return;
 		if (!mGameObject.HasComponent<SpriteRenderer>())
 		{
@@ -641,7 +765,11 @@ class Animator2DState
 			data.regionName = mBase.regionName;
 			data.overridePivot = mBase.overridePivot;
 		}
-		mHasBase = mWarnedRenderer = mStarted = mTicked = false;
+		if (mDetached == null)
+			LeaveSkeleton();
+		mOutgoing.Clear();
+		mOutPasses = mOutRate = 0;
+		mHasBase = mWarnedRenderer = mWarnedSkeleton = mStarted = mTicked = false;
 		mController = null;
 		mControllerPath.Clear();
 		mParameters.Clear();

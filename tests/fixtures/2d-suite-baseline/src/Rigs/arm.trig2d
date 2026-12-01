@@ -1,0 +1,10 @@
+trig2d 1 0
+ppu 100
+bone "root" "" 0 0 0 1 1 0
+bone "upper" "root" 0 0 0 1 1 50
+bone "lower" "upper" 50 0 0 1 1 50
+bone "reach" "root" 50 50 0 1 1 0
+slot "arm" "lower" "plate" color 1 1 1 1
+skin "default"
+region "arm" "plate" "" uv 0 0 1 1 at 25 0 0 size 50 10 pivot 0.5 0.5
+ik "arm" target "reach" mix 1 bend 1 bones "upper" "lower"

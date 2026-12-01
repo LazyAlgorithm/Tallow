@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 
 namespace Tallow;
@@ -88,16 +89,17 @@ public readonly partial record struct Animator(GameObject GameObject) : ICompone
     }
 }
 
-/// <summary>An event of a frame clip, as <see cref="Script.OnAnimationEvent"/> is told it.</summary>
+/// <summary>An event of a 2D clip, as <see cref="Script.OnAnimationEvent"/> is told it.</summary>
 /// <param name="Name">The event's name.</param>
 /// <param name="Value">The event's number.</param>
 /// <param name="Clip">The clip that carries it.</param>
-/// <param name="Frame">The clip's frame (from 0) that carries it.</param>
+/// <param name="Frame">The clip's frame (from 0) that carries it; -1 for a skeletal clip.</param>
 public readonly record struct AnimationEvent(string Name, float Value, string Clip, int Frame);
 
 /// <summary>
-/// An object's Animator2D: plays frame clips on its SpriteRenderer, directly (<see cref="Play"/>) or by an Animator
-/// Controller's states, parameters and transitions, and calls <see cref="Script.OnAnimationEvent"/>. A value handle
+/// An object's Animator2D: plays frame clips on its SpriteRenderer and skeletal clips (.tmotion2d) on its
+/// <see cref="Skeleton2D"/>, directly (<see cref="Play"/>) or by an Animator Controller's states, parameters and
+/// transitions, and calls <see cref="Script.OnAnimationEvent"/>. A value handle
 /// like <see cref="Animator"/>; on an object without an Animator2D it does nothing and reads zero.
 /// </summary>
 [NativeComponent("Tallow.Animator2D")]
@@ -110,8 +112,8 @@ public readonly partial record struct Animator2D(GameObject GameObject) : ICompo
     /// a controller: enters the state of that name at once.</summary>
     public void Play(string clip) => CSharpAnimation2D.Play(GameObject.SceneId, GameObject.Id, clip);
 
-    /// <summary>With a controller: enters a state, holding off other transitions for a time (frames are not
-    /// blended).</summary>
+    /// <summary>With a controller: enters a state, holding off other transitions for a time, during which skeletal
+    /// clips blend (frames do not). Without one: <see cref="Play"/>, blending when both clips are skeletal.</summary>
     public void CrossFade(string state, float seconds = 0.15f) =>
         CSharpAnimation2D.CrossFade(GameObject.SceneId, GameObject.Id, state, seconds);
 
@@ -125,7 +127,7 @@ public readonly partial record struct Animator2D(GameObject GameObject) : ICompo
     public string CurrentClip => Read(static (scene, id, buffer) => CSharpAnimation2D.CopyCurrentClip(scene, id, buffer));
     /// <summary>The controller state playing ("" without one).</summary>
     public string CurrentState => Read(static (scene, id, buffer) => CSharpAnimation2D.CopyCurrentState(scene, id, buffer));
-    /// <summary>The frame showing, from 0; -1 without a clip.</summary>
+    /// <summary>The frame showing, from 0; -1 without a clip and for a skeletal clip.</summary>
     public int CurrentFrame => CSharpAnimation2D.GetCurrentFrame(GameObject.SceneId, GameObject.Id);
     /// <summary>Whether a clip that does not repeat has reached its end.</summary>
     public bool IsFinished => CSharpAnimation2D.IsFinished(GameObject.SceneId, GameObject.Id);
@@ -168,4 +170,72 @@ public readonly partial record struct Animator2D(GameObject GameObject) : ICompo
         }
         return Encoding.UTF8.GetString(buffer[..length]);
     }
+}
+
+public readonly partial record struct Skeleton2D
+{
+    /// <summary>Replaces a bone's local position (rig units from its parent), over any animation. False for an unknown
+    /// bone.</summary>
+    public bool SetBonePosition(string bone, Vector2 position) =>
+        CSharpSkeleton2D.SetBonePosition(GameObject.SceneId, GameObject.Id, bone, position);
+
+    /// <summary>Replaces a bone's local rotation (degrees counterclockwise), over any animation. Constraints still
+    /// apply.</summary>
+    public bool SetBoneRotation(string bone, float degrees) =>
+        CSharpSkeleton2D.SetBoneRotation(GameObject.SceneId, GameObject.Id, bone, degrees);
+
+    /// <summary>Replaces a bone's local scale, over any animation.</summary>
+    public bool SetBoneScale(string bone, Vector2 scale) =>
+        CSharpSkeleton2D.SetBoneScale(GameObject.SceneId, GameObject.Id, bone, scale);
+
+    /// <summary>Gives a bone back to the animation and setup pose. False when it had not been changed.</summary>
+    public bool ResetBone(string bone) => CSharpSkeleton2D.ResetBone(GameObject.SceneId, GameObject.Id, bone);
+
+    /// <summary>Makes an IK constraint reach for a point in rig units (see <see cref="WorldToRig"/>).</summary>
+    public bool SetIKTarget(string constraint, Vector2 point) =>
+        CSharpSkeleton2D.SetIKTarget(GameObject.SceneId, GameObject.Id, constraint, point);
+
+    /// <summary>Drops a point set by <see cref="SetIKTarget"/>.</summary>
+    public bool ClearIKTarget(string constraint) =>
+        CSharpSkeleton2D.ClearIKTarget(GameObject.SceneId, GameObject.Id, constraint);
+
+    /// <summary>Scales a constraint's effect, 0 (off) to 1 (as authored).</summary>
+    public bool SetConstraintWeight(string constraint, float weight) =>
+        CSharpSkeleton2D.SetConstraintWeight(GameObject.SceneId, GameObject.Id, constraint, weight);
+
+    /// <summary>Drops every bone change, IK point and constraint weight a script made.</summary>
+    public void ResetPose() => CSharpSkeleton2D.ResetPose(GameObject.SceneId, GameObject.Id);
+
+    /// <summary>Shows an attachment in a slot, or nothing for "", over any animation.</summary>
+    public bool SetAttachment(string slot, string attachment) =>
+        CSharpSkeleton2D.SetAttachment(GameObject.SceneId, GameObject.Id, slot, attachment);
+
+    /// <summary>Gives a slot back to the animation and setup attachment.</summary>
+    public bool ResetAttachment(string slot) =>
+        CSharpSkeleton2D.ResetAttachment(GameObject.SceneId, GameObject.Id, slot);
+
+    /// <summary>Moves a slot to a place in the draw order (0 draws first).</summary>
+    public bool MoveSlot(string slot, int index) => CSharpSkeleton2D.MoveSlot(GameObject.SceneId, GameObject.Id, slot, index);
+
+    /// <summary>Drops the moves made by <see cref="MoveSlot"/>.</summary>
+    public void ResetDrawOrder() => CSharpSkeleton2D.ResetDrawOrder(GameObject.SceneId, GameObject.Id);
+
+    /// <summary>A bone's posed origin in rig units.</summary>
+    public bool TryGetBonePosition(string bone, out Vector2 position)
+    {
+        Vector3 result = CSharpSkeleton2D.GetBonePosition(GameObject.SceneId, GameObject.Id, bone);
+        position = new Vector2(result.X, result.Y);
+        return result.Z != 0;
+    }
+
+    /// <summary>A bone's posed origin in the scene.</summary>
+    public bool TryGetBoneWorldPosition(string bone, out Vector3 position)
+    {
+        Vector4 result = CSharpSkeleton2D.GetBoneWorldPosition(GameObject.SceneId, GameObject.Id, bone);
+        position = new Vector3(result.X, result.Y, result.Z);
+        return result.W != 0;
+    }
+
+    /// <summary>A scene point as rig units on the skeleton's plane. Zero without a rig.</summary>
+    public Vector2 WorldToRig(Vector3 world) => CSharpSkeleton2D.WorldToRig(GameObject.SceneId, GameObject.Id, world);
 }

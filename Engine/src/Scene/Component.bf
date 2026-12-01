@@ -211,7 +211,8 @@ abstract class Component
 	public virtual void OnTriggerStay2D(GameObject other) { }
 	/// It left the planar trigger (other is null when it was destroyed).
 	public virtual void OnTriggerExit2D(GameObject other) { }
-	/// An Animator2D on this object entered a frame that carries an event (info's texts are only valid in the call).
+	/// An Animator2D on this object entered a frame that carries an event, or reached a skeletal clip's event (info's
+	/// texts are only valid in the call).
 	public virtual void OnAnimationEvent(AnimationEvent info) { }
 	/// Called on every machine when SendNetworkEvent is used on this component (and at once, with no session).
 	public virtual void OnNetworkEvent(StringView name, float value) { }

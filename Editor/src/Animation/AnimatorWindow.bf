@@ -108,14 +108,14 @@ extension EditorApp
 
 	List<String> mAnimClip2DChoices = new .() ~ DeleteContainerAndItems!(_);
 
-	/// Every .tanim and .tanim2d file in the project, for the clip picker. Refreshed now and then rather than every frame.
+	/// Every .tanim, .tanim2d and .tmotion2d file in the project, for the clip picker. Refreshed now and then rather than every frame.
 	void RefreshClipChoices()
 	{
 		if (Time.FrameCount - mAnimClipChoicesFrame < 240)
 			return;
 		mAnimClipChoicesFrame = Time.FrameCount;
 		ScanAssetChoices(".tanim", mAnimClipChoices);
-		ScanAssetChoices(".tanim2d", mAnimClip2DChoices);
+		ScanAssetChoices(".tanim2d", mAnimClip2DChoices, ".tmotion2d");
 	}
 
 	/// Every .tmask file, for a layer's Avatar Mask picker.
@@ -127,7 +127,7 @@ extension EditorApp
 		ScanAssetChoices(".tmask", mAnimMaskChoices);
 	}
 
-	void ScanAssetChoices(StringView suffix, List<String> choices)
+	void ScanAssetChoices(StringView suffix, List<String> choices, StringView other = default)
 	{
 		ClearAndDeleteItems!(choices);
 		void Scan(StringView folder, int depth)
@@ -138,7 +138,7 @@ extension EditorApp
 			{
 				let name = scope String();
 				entry.GetFileName(name);
-				if (!name.EndsWith(suffix, .Ordinal))
+				if (!name.EndsWith(suffix, .Ordinal) && (other.IsEmpty || !name.EndsWith(other, .Ordinal)))
 					continue;
 				let relative = new String();
 				Assets.MakeRelative(scope $"{folder}/{name}" , relative);

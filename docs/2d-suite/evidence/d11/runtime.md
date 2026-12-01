@@ -88,7 +88,8 @@ attachment is one draw; neighbours sharing a picture and settings share a batch.
 
 ## Limits
 
-- No keyframe animation, rig editor, Scene-view picking or bone gizmos, and no C# posing API (D11a).
+- No rig or animation editor, Scene-view picking or bone gizmos (D11a). Keyframe motions and C# posing:
+  [d11a/animation.md](../d11a/animation.md).
 - Unlit, straight alpha only: no 2D lights or normal maps.
 - Rig pictures are separate files; sprite sheet regions and atlases are not referenced.
 - Constraints solve once, in order; one is not re-solved when a later one moves its bones.

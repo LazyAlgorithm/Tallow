@@ -18,7 +18,7 @@ static class Animator2DTest
 	}
 
 	[Component]
-	class Recorder : Component
+	public class Recorder : Component
 	{
 		/// "clip:frame:name" per event, in order.
 		public List<String> events = new .() ~ DeleteContainerAndItems!(_);
