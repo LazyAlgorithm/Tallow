@@ -2282,6 +2282,47 @@ public readonly partial record struct SequencePlayer(GameObject GameObject) : IC
 }
 
 /// <summary>
+/// D11: draws a 2D skeletal rig in the object's XY plane (rig units / the rig's pixels per unit = metres), unlit, and
+/// lets scripts pose it, steer its IK, swap skins and attachments and reorder its slots. See
+/// docs/2d-suite/evidence/d11/runtime.md.
+/// </summary>
+[NativeComponent("Tallow.Skeleton2D")]
+public readonly partial record struct Skeleton2D(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.Skeleton2D");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    /// <summary>
+    /// A 2D rig (.trig2d), relative to the project.
+    /// </summary>
+    public string Rig { get => Data.GetString("rig"); set => Data.Set("rig", value); }
+    /// <summary>
+    /// The skin shown; empty shows the rig's default skin. An attachment the skin lacks comes from the default skin.
+    /// </summary>
+    public string Skin { get => Data.GetString("skin"); set => Data.Set("skin", value); }
+    /// <summary>
+    /// Multiplies every slot's colour. An alpha below 1 makes it see-through.
+    /// </summary>
+    public Color Color { get => Data.GetColor("color"); set => Data.Set("color", value); }
+    /// <summary>
+    /// The sorting layer's rank (0 is the default layer, lower draws first).
+    /// </summary>
+    public int SortingLayer { get => Data.GetInt("sortingLayer"); set => Data.Set("sortingLayer", value); }
+    /// <summary>
+    /// Draw order within the sorting layer, then by camera depth. Signed. The rig's slots keep their own order.
+    /// </summary>
+    public int SortingOrder { get => Data.GetInt("sortingOrder"); set => Data.Set("sortingOrder", value); }
+    /// <summary>
+    /// When the object's position is quantized to the camera's pixel grid.
+    /// </summary>
+    public SpriteSnapMode PixelSnapping { get => Data.GetEnum<SpriteSnapMode>("pixelSnapping"); set => Data.Set("pixelSnapping", value); }
+    /// <summary>
+    /// The pictures' sampling, or the .import options' own.
+    /// </summary>
+    public SpriteFilter TextureFilter { get => Data.GetEnum<SpriteFilter>("textureFilter"); set => Data.Set("textureFilter", value); }
+}
+
+/// <summary>
 /// The built-in SkinnedMeshRenderer component.
 /// </summary>
 [NativeComponent("Tallow.SkinnedMeshRenderer")]
@@ -3974,6 +4015,7 @@ internal static partial class NativeComponentTypes
         Known[typeof(SavedTransform)] = ("Tallow.SavedTransform", o => new SavedTransform(o));
         Known[typeof(SceneLoader)] = ("Tallow.SceneLoader", o => new SceneLoader(o));
         Known[typeof(SequencePlayer)] = ("Tallow.SequencePlayer", o => new SequencePlayer(o));
+        Known[typeof(Skeleton2D)] = ("Tallow.Skeleton2D", o => new Skeleton2D(o));
         Known[typeof(SkinnedMeshRenderer)] = ("Tallow.SkinnedMeshRenderer", o => new SkinnedMeshRenderer(o));
         Known[typeof(SpawnPoint)] = ("Tallow.SpawnPoint", o => new SpawnPoint(o));
         Known[typeof(SpriteRenderer)] = ("Tallow.SpriteRenderer", o => new SpriteRenderer(o));

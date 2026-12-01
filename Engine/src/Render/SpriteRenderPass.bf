@@ -47,6 +47,16 @@ struct SpriteDraw
 	/// A sheet sprite's rectangles in this gather (they replace size, pivot and uv); count 0: the one quad.
 	public int32 pieceStart;
 	public int32 pieceCount;
+	/// A skinned attachment's triangle vertices in this gather (they replace the quad); count 0: not a mesh.
+	public int32 meshStart;
+	public int32 meshCount;
+}
+
+/// One corner of a skinned attachment's triangle, in its object's space.
+struct SpriteMeshVertex
+{
+	public Vector2 position;
+	public Vector2 uv;
 }
 
 /// The sprite pass (D4b): every SpriteRenderer in a camera's view, sorted by layer, order, depth and ID, batched by
@@ -80,6 +90,7 @@ static class SpritePass
 	static List<SpriteBatch> sBatches = new .() ~ delete _;
 	static List<SpriteVertex> sVertices = new .() ~ delete _;
 	static List<SpritePiece> sPieces = new .() ~ delete _;
+	static List<SpriteMeshVertex> sMesh = new .() ~ delete _;
 	// Objects already warned that Snap On needs a pixel-perfect camera (one warning each, not one a frame).
 	static HashSet<uint32> sSnapWarned = new .() ~ delete _;
 	// Sprites of a whole view in one buffer: each batch is a range of it.
@@ -109,6 +120,8 @@ static class SpritePass
 	public static int32 TileChunksInView { get; private set; }
 	/// One gathered sprite's sort key, in draw order.
 	public static SpriteSortKey SortKeyAt(int32 index) => sItems[index].key;
+	/// One gathered vertex's packed colour.
+	public static uint32 VertexColorAt(int32 index) => sVertices[index].color;
 	/// One gathered vertex's render position, in the order they were built (tests check snapping here).
 	public static Vector3 VertexPositionAt(int32 index) => sVertices[index].position;
 
@@ -179,6 +192,7 @@ static class SpritePass
 		sBatches.Clear();
 		sVertices.Clear();
 		sPieces.Clear();
+		sMesh.Clear();
 		sLights = default;
 		TileChunkCount = 0;
 		TileChunksInView = 0;
@@ -290,6 +304,7 @@ static class SpritePass
 			sItems.Add(item);
 		}
 		GatherTilemaps(scene, camera, frustum, view);
+		GatherSkeletons(scene, camera, frustum, view);
 		if (sItems.Count == 0)
 			return false;
 		// Ascending layer and order, far to near, then the stable ID tie-break.
@@ -397,6 +412,70 @@ static class SpritePass
 		}
 	}
 
+	/// A skeleton's draws start here in the sort key's slot, after any sprite or tile chunks on the same object.
+	const int32 SkeletonSlot = 1 << 20;
+
+	/// D11: each posed skeleton in view, one unlit draw per slot with an attachment. The slots keep the pose's draw
+	/// order; the whole skeleton sorts at its object's depth.
+	static void GatherSkeletons(Scene scene, CameraData camera, Frustum frustum, RenderView view)
+	{
+		let positions = scope List<Vector2>();
+		let draws = scope List<SpriteDraw>();
+		for (let skeleton in scene.Components<Skeleton2D>(.. scope .()))
+		{
+			let gameObject = skeleton.GameObject;
+			if (!Shown(gameObject, view) || skeleton.schemaVersion != 1 || skeleton.rig.IsEmpty)
+				continue;
+			let state = skeleton.Runtime;
+			let rig = state.Evaluate();
+			if (rig == null)
+				continue;
+			let data = skeleton.Data;
+			let world = gameObject.Transform.LocalToWorld;
+			let origin = world.TransformPoint(.Zero);
+			let metres = 1.0f / rig.pixelsPerUnit;
+			SpriteDraw item = default;
+			item.world = world;
+			item.alphaMode = .Straight;
+			item.sampler = data.textureFilter == .Point ? (uint32)Gfx.SamplerPointClamp : uint32.MaxValue;
+			item.snap = data.pixelSnapping != .Off ? PixelSnapOffset(camera, origin) : .Zero;
+			item.normalMap = .() { idx = uint16.MaxValue };
+			item.key = .() { layer = data.sortingLayer, order = data.sortingOrder, depth = camera.view.TransformPoint(origin).z, id = gameObject.Id };
+			// Skinned before culling: a posed skeleton can reach far from its object.
+			draws.Clear();
+			let first = (int32)sMesh.Count;
+			var bounds = Bounds.Empty;
+			for (int32 index < (int32)state.Pose.order.Count)
+			{
+				let slot = state.Pose.order[index];
+				let attachment = state.Attachment(rig, slot);
+				if (attachment == null)
+					continue;
+				let tint = rig.slots[slot].color;
+				item.color = .(data.color.r * tint.r, data.color.g * tint.g, data.color.b * tint.b, data.color.a * tint.a);
+				if (!(item.color.a > 0))
+					continue;
+				positions.Clear();
+				state.Pose.Skin(attachment, positions);
+				item.meshStart = (int32)sMesh.Count;
+				item.meshCount = (int32)attachment.triangles.Count;
+				for (let vertex in attachment.triangles)
+				{
+					let p = positions[vertex] * metres;
+					bounds.Encapsulate(world.TransformPoint(.(p.x, p.y, 0)));
+					sMesh.Add(.() { position = p, uv = attachment.vertices[vertex].uv });
+				}
+				item.texture = attachment.picture.IsEmpty ? Gfx.WhiteTexture : Assets.GetTexture(attachment.picture);
+				item.key.slot = SkeletonSlot + index;
+				draws.Add(item);
+			}
+			if (!draws.IsEmpty && frustum.Intersects(bounds))
+				sItems.AddRange(draws);
+			else
+				sMesh.Count = first;
+		}
+	}
+
 	/// One rectangle's two triangles; corners run bottom-left, bottom-right, top-right, top-left.
 	static void AddRect(SpriteDraw item, uint32 color, SpritePiece piece)
 	{
@@ -412,7 +491,15 @@ static class SpritePass
 	{
 		uint32 color = item.color.ToABGR();
 		let start = (int32)sVertices.Count;
-		if (item.pieceCount > 0)
+		if (item.meshCount > 0)
+		{
+			for (int32 i < item.meshCount)
+			{
+				let vertex = sMesh[item.meshStart + i];
+				sVertices.Add(.(item.world.TransformPoint(Vector3(vertex.position.x, vertex.position.y, 0)) + item.snap, color, vertex.uv));
+			}
+		}
+		else if (item.pieceCount > 0)
 		{
 			for (int32 i < item.pieceCount)
 				AddRect(item, color, sPieces[item.pieceStart + i]);

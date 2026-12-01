@@ -285,13 +285,13 @@ class SpriteAtlas
 		return index < 0 ? null : Find(index, id);
 	}
 
-	static void Put8(List<uint8> data, uint8 v) => data.Add(v);
-	static void Put16(List<uint8> data, uint16 v) { data.Add((uint8)v); data.Add((uint8)(v >> 8)); }
-	static void Put32(List<uint8> data, uint32 v) { for (int i < 4) data.Add((uint8)(v >> (i * 8))); }
-	static void PutI(List<uint8> data, int32 v) => Put32(data, (uint32)v);
-	static void Put64(List<uint8> data, uint64 v) { for (int i < 8) data.Add((uint8)(v >> (i * 8))); }
-	static void PutF(List<uint8> data, float v) { var v; Put32(data, *(uint32*)&v); }
-	static void PutStr(List<uint8> data, StringView s) { Put32(data, (uint32)s.Length); data.AddRange(Span<uint8>((uint8*)s.Ptr, s.Length)); }
+	public static void Put8(List<uint8> data, uint8 v) => data.Add(v);
+	public static void Put16(List<uint8> data, uint16 v) { data.Add((uint8)v); data.Add((uint8)(v >> 8)); }
+	public static void Put32(List<uint8> data, uint32 v) { for (int i < 4) data.Add((uint8)(v >> (i * 8))); }
+	public static void PutI(List<uint8> data, int32 v) => Put32(data, (uint32)v);
+	public static void Put64(List<uint8> data, uint64 v) { for (int i < 8) data.Add((uint8)(v >> (i * 8))); }
+	public static void PutF(List<uint8> data, float v) { var v; Put32(data, *(uint32*)&v); }
+	public static void PutStr(List<uint8> data, StringView s) { Put32(data, (uint32)s.Length); data.AddRange(Span<uint8>((uint8*)s.Ptr, s.Length)); }
 	static void PutRect(List<uint8> data, SpriteRect r) { PutI(data, r.x); PutI(data, r.y); PutI(data, r.width); PutI(data, r.height); }
 
 	/// Appends the cooked bytes. Deterministic: the same atlas always gives the same bytes.
@@ -341,7 +341,7 @@ class SpriteAtlas
 		Put32(data, PackFile.Crc32(.(data.Ptr + start, data.Count - start)));
 	}
 
-	struct Reader
+	public struct Reader
 	{
 		public Span<uint8> data;
 		public int at;

@@ -88,6 +88,7 @@ static class SpriteAssets
 		ClearAndDeleteItems!(sWarned);
 		TileAssets.Invalidate();
 		Animation2DClip.Invalidate();
+		Rig2D.Invalidate();
 		for (let name in pages)
 			Assets.RemoveTexture(name);
 	}

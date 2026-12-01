@@ -36,6 +36,9 @@ namespace Tallow;
 ///                                                      (with --game); --animation2d-editor-test checks the editor
 ///   --cook-sprite-atlases <staging>                    the export's atlas step: .tatlasc beside each .tatlas under
 ///                                                      <staging>/Assets, no window
+///   --cook-rigs2d <staging>                            the export's 2D rig step: .trig2dc beside each .trig2d under
+///                                                      <staging>/Assets, no window
+///   --skeleton2d-test                                  check 2D skeletal rigs, posing and drawing with no window
 ///   --cook-skyboxes <staging> --cook-list <file>  the export's skybox step: <skybox>.sky16.ktx beside each listed skybox
 ///                                                      under <staging>/.cache/clod, no window (Streaming/StreamingCook.bf)
 ///   --streaming-test                                   check the streaming core (page files, pools, IO threads, the
@@ -404,6 +407,11 @@ class Application
 		let atlasStaging = scope String();
 		if (GetArg("--cook-sprite-atlases", atlasStaging))
 			return SpriteAtlasPacker.CookFolder(atlasStaging);
+		let rigStaging = scope String();
+		if (GetArg("--cook-rigs2d", rigStaging))
+			return Rig2D.CookFolder(rigStaging);
+		if (HasArg("--skeleton2d-test"))
+			return Skeleton2DTest.Run();
 		if (HasArg("--physics2d-test"))
 			return Physics2DTest.Run();
 		if (HasArg("--render2d-test"))

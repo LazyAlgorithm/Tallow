@@ -1715,6 +1715,7 @@ class Scene
 		Rigidbody.SyncAll(this);
 		Animator.StopAll(this);
 		Animator2D.StopAll(this);
+		Skeleton2D.StopAll(this);
 		BehaviorTreeRunner.StopAll(this);
 		DialogueRunner.StopAll(this);
 		SequencePlayer.StopAll(this);

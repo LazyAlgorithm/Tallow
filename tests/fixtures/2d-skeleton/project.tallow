@@ -1,0 +1,5 @@
+name = Skeleton2D
+startScene = Scenes/Skeleton.tscene
+windowWidth = 960
+windowHeight = 540
+csharpRuntime = jit

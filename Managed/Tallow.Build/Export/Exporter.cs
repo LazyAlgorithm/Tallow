@@ -145,23 +145,24 @@ internal static class Exporter
         return executable;
     }
 
-    /// <summary>Cooks a .tatlasc beside every .tatlas in the staging folder (an unchanged one is left as linked).</summary>
-    static void CookSpriteAtlases(string engine, string staging, string config)
+    /// <summary>Has the player cook one kind of asset in the staging folder: a cooked file ("c" added to the name)
+    /// beside every source matching the pattern. An unchanged one is left as linked.</summary>
+    static void CookBeside(string engine, string staging, string config, string pattern, string flag, string what)
     {
         string assets = Path.Combine(staging, "Assets");
         if (!Directory.Exists(assets))
             return;
-        string[] definitions = Directory.EnumerateFiles(assets, "*.tatlas", SearchOption.AllDirectories).ToArray();
-        if (definitions.Length == 0)
+        string[] sources = Directory.EnumerateFiles(assets, pattern, SearchOption.AllDirectories).ToArray();
+        if (sources.Length == 0)
             return;
-        string[] added = definitions.Select(path => path + "c").Where(path => !File.Exists(path)).ToArray();
+        string[] added = sources.Select(path => path + "c").Where(path => !File.Exists(path)).ToArray();
         Target host = ExportUtil.HostWindows ? Target.Windows : ExportUtil.HostMac ? Target.MacOS : Target.Linux;
-        var run = ExportUtil.TryRun(Player(engine, config, host), new[] { "--cook-sprite-atlases", staging });
+        var run = ExportUtil.TryRun(Player(engine, config, host), new[] { "--" + flag, staging });
         foreach (string line in run.Output.Split('\n'))
-            if (line.StartsWith("cook-sprite-atlases:", StringComparison.Ordinal))
+            if (line.StartsWith(flag + ":", StringComparison.Ordinal))
                 Console.WriteLine(line.TrimEnd('\r'));
         if (run.ExitCode != 0)
-            throw new ExportException("Some sprite atlases could not be cooked:\n  " + (run.Error.Length > 0 ? run.Error : run.Output).Trim());
+            throw new ExportException($"Some {what} could not be cooked:\n  " + (run.Error.Length > 0 ? run.Error : run.Output).Trim());
         // New documents are written private; a shipped file is for every user.
         if (!OperatingSystem.IsWindows())
             foreach (string cooked in added)
@@ -484,7 +485,9 @@ internal static class Exporter
             }
             // Sprite atlases cooked from the staged sheets and pictures, so the game never ships a missing or stale
             // page. The host's player cooks; a failure stops the export.
-            CookSpriteAtlases(engine, staging, options.Config);
+            CookBeside(engine, staging, options.Config, "*.tatlas", "cook-sprite-atlases", "sprite atlases");
+            // 2D skeletal rigs compiled from their staged sources; a rig that does not compile stops the export.
+            CookBeside(engine, staging, options.Config, "*.trig2d", "cook-rigs2d", "2D rigs");
             // Pictures compressed for the graphics card (tallowengine.com/docs/textures): a .ktx beside each. Not for
             // the web, whose browsers do not all read the same compressed formats.
             // Nor for Android, whose graphics chips do not read the desktop's BC formats.

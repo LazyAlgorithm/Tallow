@@ -1207,7 +1207,7 @@ extension EditorApp
 	static StringView ComponentCategory(StringView fullName, StringView name)
 	{
 		if (!fullName.StartsWith("Tallow.")) return "Scripts";
-		if (name == "Camera" || name == "Light" || name == "MeshRenderer" || name == "WorldText" || name == "Decal" || name == "LODGroup" || name == "ReflectionProbe" || name == "LightProbeVolume" || name == "FogVolume" || name == "SpriteRenderer" || name == "Light2D") return "Rendering";
+		if (name == "Camera" || name == "Light" || name == "MeshRenderer" || name == "WorldText" || name == "Decal" || name == "LODGroup" || name == "ReflectionProbe" || name == "LightProbeVolume" || name == "FogVolume" || name == "SpriteRenderer" || name == "Skeleton2D" || name == "Light2D") return "Rendering";
 		if (name == "Rigidbody" || name == "Rigidbody2D" || name == "SoftBody" || name == "Rope" || name.EndsWith("Collider") || name == "Collider2D" || name == "Joint2D" || name == "CharacterController" || name == "Ragdoll" || name == "Vehicle" || name == "Water" || name == "Floater") return "Physics";
 		if (name == "SkinnedMeshRenderer" || name == "Animator" || name == "SequencePlayer") return "Animation";
 		if (name == "UIDocument") return "UI";

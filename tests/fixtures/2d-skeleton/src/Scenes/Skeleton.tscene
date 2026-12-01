@@ -1,0 +1,20 @@
+scene "D11 skeleton"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -10 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field orthographic 1
+field orthographicSize 3
+field nearClip 0.1
+field farClip 100
+object 2 parent 0 active 1 name "Hero"
+transform -3 -1.2 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/hero.trig2d"
+object 3 parent 0 active 1 name "Wide"
+transform 1 -1.2 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/hero.trig2d"
+field skin "wide"
