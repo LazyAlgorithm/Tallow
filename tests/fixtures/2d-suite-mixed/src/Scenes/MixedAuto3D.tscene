@@ -1,0 +1,90 @@
+scene "D12 mixed actor, Auto (3D) owner"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+env ambientIntensity 0.6
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -14 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field fieldOfView 60
+field nearClip 0.1
+field farClip 100
+field orthographic 0
+object 2 parent 0 active 1 name "Sun"
+transform 0 6 0 0.38268343 0 0 0.9238795 1 1 1
+component Tallow.Light enabled 1
+field type Directional
+field intensity 1.5
+object 3 parent 0 active 1 name "MixedActor"
+transform 0 3 2 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field texture "Textures/mixed.png"
+field sourceSize 100 50
+field pivot 0 0
+field pixelsPerUnit 100
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+field color 0.9 0.35 0.1 1
+component Tallow.Rigidbody2D enabled 1
+field freezeRotation 1
+component Tallow.Collider2D enabled 1
+field halfExtents 0.5 0.25
+component Tallow.BoxCollider enabled 1
+field size 1 1 1
+component Tallow.Rigidbody enabled 1
+field mass 1
+field freezeRotation 1
+field bounciness 0
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.MixedProbe"
+field fieldOverrides ""
+object 4 parent 0 active 1 name "Floor3D"
+transform 0 -0.1 2 0 0 0 1 10 0.2 4
+component Tallow.MeshRenderer enabled 1
+field mesh "builtin:cube"
+field color 0.25 0.45 0.25 1
+component Tallow.BoxCollider enabled 1
+field size 1 1 1
+object 5 parent 0 active 1 name "Trigger3D"
+transform 0 1.8 2 0 0 0 1 1 1 1
+component Tallow.BoxCollider enabled 1
+field size 3 0.2 3
+field isTrigger 1
+object 6 parent 0 active 1 name "Floor2D"
+transform 0 -4.25 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 10 0.5
+field color 0.3 0.3 0.35 1
+component Tallow.Rigidbody2D enabled 1
+field bodyType Static
+component Tallow.Collider2D enabled 1
+field halfExtents 5 0.25
+object 7 parent 0 active 1 name "Trigger2D"
+transform 0 1.8 0 0 0 0 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field bodyType Static
+component Tallow.Collider2D enabled 1
+field halfExtents 1.5 0.1
+field isTrigger 1
+object 8 parent 0 active 1 name "Ghost2D"
+transform 8 3 0 0 0 0 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+component Tallow.Collider2D enabled 1
+field halfExtents 0.5 0.5
+object 9 parent 0 active 1 name "Wall3D"
+transform 8 1 0 0 0 0 1 1 1 1
+component Tallow.BoxCollider enabled 1
+field size 2 0.4 2
+object 10 parent 0 active 1 name "Ghost3D"
+transform -8 3 0 0 0 0 1 1 1 1
+component Tallow.BoxCollider enabled 1
+field size 1 1 1
+component Tallow.Rigidbody enabled 1
+field mass 1
+field freezeRotation 1
+object 11 parent 0 active 1 name "Wall2D"
+transform -8 1 0 0 0 0 1 1 1 1
+component Tallow.Rigidbody2D enabled 1
+field bodyType Static
+component Tallow.Collider2D enabled 1
+field halfExtents 1 0.2

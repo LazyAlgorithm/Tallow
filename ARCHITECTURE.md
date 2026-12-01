@@ -127,6 +127,17 @@
 - Coordinate system is left-handed with +X right, +Y up, +Z forward and clockwise mesh fronts. Native `Matrix4` is column-major with column vectors (`Projection * View * Model * v`). Managed gameplay uses `System.Numerics` and Tallow's math extensions (`Engine/src/Math/Matrix4.bf`, `Engine/src/Render/Mesh.bf`, `Managed/Tallow.API/MathExtensions.cs`).
 - GPU-driven drawing requires Vulkan or Metal, compute and indirect draw support, and loaded backend shaders. Retain ordinary rendering for pending clusters, unsupported materials, moving vertices, viewmodels, capture/planar views, and unsupported devices (`Engine/src/Render/GpuDriven.bf`, `Engine/src/Render/RenderViewGpu.bf`).
 
+## C# 2D body, query and pose surface (D12)
+
+`CSharpPhysics2DApi.bf` plus `Managed/Tallow.API/Physics2DComponents.cs` give
+scripts `Rigidbody2D.AddForce/AddImpulse/SetVelocity` (typed
+`PhysicsActionError2D`, `NotAuthoritative` on a pose follower),
+`LinearVelocity`, `AngularVelocity` (degrees/s), `Scene.RaycastHit2D` (closest
+solid planar collider only) and `Transform.PhysicsPoseOwner` /
+`ResolvedPhysicsPoseOwner`. The same-entity mixed sample is
+`tests/fixtures/2d-suite-mixed` (`Scenes/Mixed*.tscene`, `MixedProbe.cs`); see
+[D12 evidence](docs/2d-suite/evidence/d12/mixed-actor.md).
+
 ## Planar collider preparation
 
 `Engine/src/Physics/PhysicsAuthoring2D.bf` adds configuration-only
@@ -136,8 +147,8 @@ scene/prefab serialization and ObjectRef remapping apply. Pure validation retain
 invalid fields for repair and rejects unsupported component revisions. Valid
 body/collider handles report `Synchronized` while the scene holds an owned runtime
 body for that entity and `SynchronizationPending` otherwise; invalid settings keep
-their validation error. They still never write Transform or offer pose/force
-actions. The managed API and transactional revision activation remain pending.
+their validation error. Managed body actions are listed under the D12 C# surface
+below; transactional revision activation remains pending.
 See [authored data](docs/2d-suite/evidence/d3b/authored-data.md).
 
 `PhysicsDebug2D.bf` draws the live planar provider's debug lines (colliders,

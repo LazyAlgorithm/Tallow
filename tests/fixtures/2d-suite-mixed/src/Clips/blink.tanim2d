@@ -1,0 +1,8 @@
+tanim2d 1 0
+loop once
+frame image "Art/blink_open.png" 0.05
+event "open" 1
+frame image "Art/blink_shut.png" 0.05
+event "shut" 2.5
+frame image "Art/blink_open.png" 0.05
+event "open again" 3

@@ -1,0 +1,5 @@
+name = SuiteMixed2D3D
+startScene = Scenes/MixedAuto3D.tscene
+windowWidth = 960
+windowHeight = 540
+csharpRuntime = jit

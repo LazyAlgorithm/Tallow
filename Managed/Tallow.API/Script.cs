@@ -1203,7 +1203,7 @@ public enum TransformChannel
 /// The same world/local position, rotation, scale and directional properties as
 /// Beef's Transform. All hierarchy math is performed by the native engine.
 /// </summary>
-public sealed class Transform(GameObject gameObject) : IComponent
+public sealed partial class Transform(GameObject gameObject) : IComponent
 {
     /// <summary>The object this transform belongs to.</summary>
     public GameObject GameObject => gameObject;

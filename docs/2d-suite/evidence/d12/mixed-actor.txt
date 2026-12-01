@@ -1,0 +1,10 @@
+D12 mixed settled owner=Physics3D x=0.00000 y=0.48000 z=2.00000
+D12 mixed follower side=2.500000 below=0.750000
+D12 mixed contacts 2d=[Peer2D] 3d=[Floor3D] trigger2d=[Trigger2D] trigger3d=[Trigger3D] peerY=0.97949 ghosts=-144.59,-132.21
+D12 mixed owner=Auto3D id=3 entity=438 y=3EF5C28C checks=15 failed=[] RESULT PASS
+D12 mixed lifecycle awake=1 start=1 destroy=1 ticks=590
+D12 mixed settled owner=Physics2D x=0.00000 y=-3.75003 z=2.00000
+D12 mixed follower side=2.500000 below=0.500000
+D12 mixed contacts 2d=[Floor2D] 3d=[Peer3D] trigger2d=[Trigger2D] trigger3d=[Trigger3D] peerY=-2.75593 ghosts=-144.59,-132.21
+D12 mixed owner=Physics2D id=3 entity=438 y=C070008A checks=15 failed=[] RESULT PASS
+D12 mixed lifecycle awake=1 start=1 destroy=1 ticks=605

@@ -1,0 +1,11 @@
+scene "D10 animator2d"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+object 1 parent 0 active 1 name "Blink"
+transform 0 0 0 0 0 0 1 1 1 1
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.Animator2DProbe"
+field fieldOverrides ""
+layer 0 "Default"
+physics3d "Jolt"

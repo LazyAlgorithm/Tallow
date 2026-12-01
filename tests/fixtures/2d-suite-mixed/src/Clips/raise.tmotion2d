@@ -1,0 +1,10 @@
+tmotion2d 1 0
+loop once
+length 0.1
+bone "upper" rotation
+key 0 0
+key 0.1 90
+weight "arm"
+key 0 0
+event 0.05 "half" 1
+event 0.1 "up" 2

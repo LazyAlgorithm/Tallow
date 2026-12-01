@@ -1,0 +1,30 @@
+scene "D5g playable 2D"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -10 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field orthographic 1
+field orthographicSize 4
+field nearClip 0.1
+field farClip 100
+object 2 parent 0 active 1 name "Ground"
+transform 0 -3 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 8 0.6
+field color 0.3 0.3 0.35 1
+component Tallow.Rigidbody2D enabled 1
+field bodyType Static
+component Tallow.Collider2D enabled 1
+field halfExtents 4 0.3
+object 3 parent 0 active 1 name "Falling Sprite"
+transform -1 2 0 0 0 0 1 1 1 1
+component Tallow.SpriteRenderer enabled 1
+field size 1 1
+field color 0.35 0.63 0.9 1
+component Tallow.Rigidbody2D enabled 1
+component Tallow.Collider2D enabled 1
+component Tallow.CSharpBehaviour enabled 1
+field scriptType "SuiteBaseline3D.Playable2DProbe"
+field fieldOverrides ""
