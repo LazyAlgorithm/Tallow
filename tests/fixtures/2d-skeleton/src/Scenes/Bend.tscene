@@ -1,0 +1,35 @@
+scene "D11a deformation"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -10 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field orthographic 1
+field orthographicSize 2.4
+field nearClip 0.1
+field farClip 100
+object 2 parent 0 active 1 name "hard"
+transform -3.2 0.35 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/bend-hard.trig2d"
+component Tallow.Animator2D enabled 1
+field clips "Motions/bend.tmotion2d"
+object 3 parent 0 active 1 name "ring"
+transform 0.9 0.35 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/bend-ring.trig2d"
+component Tallow.Animator2D enabled 1
+field clips "Motions/bend.tmotion2d"
+object 4 parent 0 active 1 name "smooth"
+transform -3.2 -1.85 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/bend-smooth.trig2d"
+component Tallow.Animator2D enabled 1
+field clips "Motions/bend.tmotion2d"
+object 5 parent 0 active 1 name "helper"
+transform 0.9 -1.85 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/bend-helper.trig2d"
+component Tallow.Animator2D enabled 1
+field clips "Motions/bend.tmotion2d"

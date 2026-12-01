@@ -93,9 +93,15 @@ static class SpritePass
 	static List<SpriteMeshVertex> sMesh = new .() ~ delete _;
 	// Objects already warned that Snap On needs a pixel-perfect camera (one warning each, not one a frame).
 	static HashSet<uint32> sSnapWarned = new .() ~ delete _;
-	// Sprites of a whole view in one buffer: each batch is a range of it.
-	static bgfx.DynamicVertexBufferHandle sBuffer = .() { idx = uint16.MaxValue };
-	static int32 sBufferCount;
+	struct ViewBuffer
+	{
+		public bgfx.DynamicVertexBufferHandle handle;
+		public int32 count;
+	}
+
+	// Sprites of a whole view in one buffer: each batch is a range of it. One per view id: bgfx applies a frame's
+	// buffer updates before all of its draws, so views sharing a buffer would all draw the last view's vertices.
+	static Dictionary<uint16, ViewBuffer> sBuffers = new .() ~ delete _;
 
 	// The last Gather's 2D lights; empty when it gathered no lit sprite.
 	static SpriteLightSet sLights;
@@ -541,19 +547,22 @@ static class SpritePass
 		if (!Gfx.Initialized || sBatches.Count == 0)
 			return;
 		let count = (int32)sVertices.Count;
-		if (!sBuffer.Valid || sBufferCount < count)
+		ViewBuffer buffer;
+		if (!sBuffers.TryGetValue(view, out buffer))
+			buffer = .() { handle = .() { idx = uint16.MaxValue } };
+		if (!buffer.handle.Valid || buffer.count < count)
 		{
-			if (sBuffer.Valid)
-				bgfx.destroy_dynamic_vertex_buffer(sBuffer);
-			sBuffer = bgfx.create_dynamic_vertex_buffer((uint32)count, &Gfx.SpriteLayout, 0);
-			if (!sBuffer.Valid)
+			if (buffer.handle.Valid)
+				bgfx.destroy_dynamic_vertex_buffer(buffer.handle);
+			buffer = .() { handle = bgfx.create_dynamic_vertex_buffer((uint32)count, &Gfx.SpriteLayout, 0), count = count };
+			sBuffers[view] = buffer;
+			if (!buffer.handle.Valid)
 				return;
-			sBufferCount = count;
 		}
-		bgfx.update_dynamic_vertex_buffer(sBuffer, 0, bgfx.copy(sVertices.Ptr, (uint32)(count * sizeof(SpriteVertex))));
+		bgfx.update_dynamic_vertex_buffer(buffer.handle, 0, bgfx.copy(sVertices.Ptr, (uint32)(count * sizeof(SpriteVertex))));
 		for (let batch in sBatches)
 		{
-			bgfx.set_dynamic_vertex_buffer(0, sBuffer, (uint32)batch.start, (uint32)batch.count);
+			bgfx.set_dynamic_vertex_buffer(0, buffer.handle, (uint32)batch.start, (uint32)batch.count);
 			bgfx.set_texture(0, RenderResources.sAlbedo, batch.texture, batch.sampler);
 			Vector4 surface = .(batch.cutoff, 0, 0, 0);
 			bgfx.set_uniform(RenderResources.uSurface, &surface, 1);
@@ -591,12 +600,12 @@ static class SpritePass
 		bgfx.set_uniform(RenderResources.uLight2dColor, &colors, SpriteLighting.MaxLights);
 	}
 
-	/// Releases the pass's vertex buffer (the device is going away).
+	/// Releases the pass's vertex buffers (the device is going away).
 	public static void Release()
 	{
-		if (sBuffer.Valid)
-			bgfx.destroy_dynamic_vertex_buffer(sBuffer);
-		sBuffer = .() { idx = uint16.MaxValue };
-		sBufferCount = 0;
+		for (let buffer in sBuffers.Values)
+			if (buffer.handle.Valid)
+				bgfx.destroy_dynamic_vertex_buffer(buffer.handle);
+		sBuffers.Clear();
 	}
 }

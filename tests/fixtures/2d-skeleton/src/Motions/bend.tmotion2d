@@ -1,0 +1,5 @@
+tmotion2d 1 0
+loop loop
+length 1
+bone "lower" rotation
+key 0 110

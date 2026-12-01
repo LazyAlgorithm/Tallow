@@ -46,6 +46,10 @@ namespace Tallow;
 ///   --cook-motions2d <staging>                         the export's 2D motion step: .tmotion2dc beside each .tmotion2d
 ///                                                      under <staging>/Assets, no window
 ///   --motion2d-test                                    check skeletal motions, their playback and animators, no window
+///   --skin2d-test                                      check 2D skinning deformation, deterministic playback and
+///                                                      events with no window
+///   --skin2d-bench [gpu --skin2d-shader <folder>]      measure CPU 2D skinning by stage (no window), or with gpu
+///                                                      compare it with a vertex shader prototype (tools/skin2d_bench.py)
 ///   --cook-skyboxes <staging> --cook-list <file>  the export's skybox step: <skybox>.sky16.ktx beside each listed skybox
 ///                                                      under <staging>/.cache/clod, no window (Streaming/StreamingCook.bf)
 ///   --streaming-test                                   check the streaming core (page files, pools, IO threads, the
@@ -424,6 +428,8 @@ class Application
 			return Motion2D.CookFolder(motionStaging);
 		if (HasArg("--motion2d-test"))
 			return Motion2DTest.Run();
+		if (HasArg("--skin2d-test"))
+			return Skin2DTest.Run();
 		if (HasArg("--physics2d-test"))
 			return Physics2DTest.Run();
 		if (HasArg("--render2d-test"))
@@ -499,6 +505,18 @@ class Application
 			return SpriteLightSample.Write(spriteSample);
 		// The vector cost measurements (D7d): the CPU part needs no window, `gpu` draws the exported textures in one.
 		let vectorBench = scope String();
+		if (HasArg("--skin2d-bench"))
+		{
+			let mode = scope String();
+			if (!GetArg("--skin2d-bench", mode) || mode != "gpu")
+				return Skin2DBench.Run();
+			if (!(this is Skin2DDrawBenchApp))
+			{
+				let bench = scope Skin2DDrawBenchApp();
+				let code = bench.Run(args);
+				return code != 0 ? code : bench.Result;
+			}
+		}
 		if (HasArg("--image2d-vector-bench"))
 		{
 			if (!GetArg("--image2d-vector-bench", vectorBench) || vectorBench != "gpu")

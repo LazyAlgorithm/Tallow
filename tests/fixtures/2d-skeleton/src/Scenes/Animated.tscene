@@ -1,0 +1,39 @@
+scene "D11a animated skeleton"
+env dayNight 0
+env bloom 0
+env fogDensity 0
+object 1 parent 0 active 1 name "Camera"
+transform 0 0 -10 0 0 0 1 1 1 1
+component Tallow.Camera enabled 1
+field orthographic 1
+field orthographicSize 3.4
+field nearClip 0.1
+field farClip 100
+object 2 parent 0 active 1 name "Speed 0"
+transform -5.2 -1.6 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/hero.trig2d"
+component Tallow.Animator2D enabled 1
+field clips "Motions/wave.tmotion2d"
+field speed 0
+object 3 parent 0 active 1 name "Speed 0.25"
+transform -2.35 -1.6 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/hero.trig2d"
+component Tallow.Animator2D enabled 1
+field clips "Motions/wave.tmotion2d"
+field speed 0.25
+object 4 parent 0 active 1 name "Speed 0.5"
+transform 0.5 -1.6 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/hero.trig2d"
+component Tallow.Animator2D enabled 1
+field clips "Motions/wave.tmotion2d"
+field speed 0.5
+object 5 parent 0 active 1 name "Speed 0.75"
+transform 3.35 -1.6 0 0 0 0 1 1 1 1
+component Tallow.Skeleton2D enabled 1
+field rig "Rigs/hero.trig2d"
+component Tallow.Animator2D enabled 1
+field clips "Motions/wave.tmotion2d"
+field speed 0.75
