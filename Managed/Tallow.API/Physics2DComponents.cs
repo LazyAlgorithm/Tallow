@@ -100,6 +100,10 @@ public sealed partial class Transform
 
 public readonly partial record struct Scene
 {
+    /// <summary>Sets this running scene's 2D gravity (m/s²); 3D gravity (<see cref="PhysicsSettings"/>) is
+    /// separate. False without a live 2D world or for a nonfinite value.</summary>
+    public bool SetGravity2D(Vector2 gravity) => Physics2D.SetGravity(SessionId, gravity);
+
     /// <summary>The closest solid 2D collider along a ray in world XY, or null. 3D colliders are never hit.
     /// <paramref name="layerMask"/> selects collider membership bits.</summary>
     public PhysicsHit2D? RaycastHit2D(Vector2 origin, Vector2 direction, float maxDistance, uint layerMask = uint.MaxValue)
@@ -131,7 +135,8 @@ public readonly partial record struct Rigidbody2D
     /// <summary>Why the authored settings are invalid; <see cref="PhysicsAuthoringError2D.None"/> when they are valid.</summary>
     public PhysicsAuthoringError2D ValidationError =>
         (PhysicsAuthoringError2D)Physics2D.RigidbodyValidationError(GameObject.SceneId, GameObject.Id);
-    /// <summary>Whether the scene holds a live provider body for these settings.</summary>
+    /// <summary>Whether the scene holds a live provider body for these settings, or why it cannot (for example
+    /// UnsupportedFrame for a tilted or sheared object, InvalidParent under a singular one).</summary>
     public PhysicsAuthoringError2D SimulationStatus =>
         (PhysicsAuthoringError2D)Physics2D.RigidbodySimulationStatus(GameObject.SceneId, GameObject.Id);
 }

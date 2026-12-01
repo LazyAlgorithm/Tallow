@@ -81,6 +81,9 @@ static class FieldNumbers
 		{
 			if (uint64.Parse(text) case .Ok(let value))
 				WriteUnsigned(field, value);
+			// C# exposes a 32-bit mask as int, so all bits arrive as -1.
+			else if (field.type.Size == 4 && int64.Parse(text) case .Ok(let bits) && bits >= int32.MinValue && bits < 0)
+				WriteUnsigned(field, (uint32)(int32)bits);
 		}
 	}
 

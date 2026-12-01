@@ -1049,8 +1049,15 @@ class PhysicsWorld
 	/// still moved through `SetStepFollowerPose`.
 	void SetStepFollower(uint32 bodyId, bool follower)
 	{
-		if (mByBody.TryGetValue(bodyId, let entry))
-			entry.stepFollower = follower;
+		if (!mByBody.TryGetValue(bodyId, let entry))
+			return;
+		// An authored kinematic body can enter the role still carrying a move's velocity.
+		if (follower && !entry.stepFollower && mBackend != null)
+		{
+			mBackend.SetLinearVelocity(bodyId, .Zero);
+			mBackend.SetAngularVelocity(bodyId, .Zero);
+		}
+		entry.stepFollower = follower;
 	}
 
 	/// Whether the shared pose coordinator currently drives this body as a
@@ -1318,7 +1325,9 @@ class PhysicsWorld
 				continue;
 			var position = entry.transform.Position;
 			var rotation = entry.transform.Rotation;
-			if (entry.kinematic)
+			// A coordinator follower is placed, not moved: MoveKinematic's velocity would outlive the edit and
+			// carry the body away once the shared pose stops changing.
+			if (entry.kinematic && !entry.stepFollower)
 				mBackend.MoveKinematic(entry.bodyId, position, rotation, deltaTime);
 			else
 			{

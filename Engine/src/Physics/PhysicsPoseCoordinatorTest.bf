@@ -115,6 +115,8 @@ static class PhysicsPoseCoordinatorTest
 		Check(Near(obj.Transform.Position, .(15,4,7)) &&
 			Near(scene.Physics.GetState(body3).position, .(15,4,7)),
 			"one teleport moves the shared pose in both worlds");
+		for (int i < 5) scene.FixedUpdate();
+		Check(Near(scene.Physics.GetState(body3).position, .(15,4,7)), "a teleported 3D follower keeps no velocity");
 		let parent = scene.CreateGameObject("shared parent");
 		parent.Transform.Position = .(5,1,0);
 		obj.Transform.SetParent(parent.Transform, true);
@@ -127,6 +129,21 @@ static class PhysicsPoseCoordinatorTest
 		Check(Near(obj.Transform.Position, .(17,1,7)) && Near(obj.Transform.LocalPosition, .(10,3,7)) &&
 			scene.Physics2D.GetPose(body2, out parentPose) && Near(parentPose.position.x, 17),
 			"moving parent reaches the planar owner without double-applying its delta");
+		let planarBody = obj.GetComponent<Rigidbody2D>();
+		let planarShape = obj.GetComponent<Collider2D>();
+		parent.Transform.Rotation = Quaternion.Euler(20,0,0);
+		scene.FixedUpdate();
+		Check(planarBody.SimulationStatus == .UnsupportedFrame && planarShape.SimulationStatus == .UnsupportedFrame,
+			"a tilted parent is diagnosed on the planar handles");
+		parent.Transform.Rotation = .Identity;
+		parent.Transform.LocalScale = .(0,1,1);
+		scene.FixedUpdate();
+		Check(planarBody.SimulationStatus == .InvalidParent && planarShape.SimulationStatus == .InvalidParent,
+			"a singular parent is diagnosed on the planar handles");
+		parent.Transform.LocalScale = .(1,1,1);
+		scene.FixedUpdate();
+		Check(planarBody.SimulationStatus == .Synchronized && planarShape.SimulationStatus == .Synchronized,
+			"a valid parent recovers the planar body");
 		Console.WriteLine(sFailed == before ? "D3b pose-coordinator teleport RESULT PASS" : "D3b pose-coordinator teleport RESULT FAIL");
 	}
 
@@ -645,6 +662,37 @@ static class PhysicsPoseCoordinatorTest
 		Console.WriteLine(sFailed == before ? "D3b pose-coordinator follower listeners RESULT PASS" : "D3b pose-coordinator follower listeners RESULT FAIL");
 	}
 
+	// D12a: both renderers and both bodies sit on the actor's one entity, and a query requiring all four
+	// finds only it, not objects that carry some of them.
+	static void FourComponentQuery()
+	{
+		let before = sFailed;
+		let scene = scope Scene();
+		let obj = MixedActor(scene, .Zero, .Auto);
+		obj.AddComponent<SpriteRenderer>();
+		obj.AddComponent<MeshRenderer>();
+		let partial = MixedActor(scene, .(5,0,0), .Auto);
+		partial.AddComponent<SpriteRenderer>();
+		let flat = scene.CreateGameObject("planar only");
+		flat.AddComponent<SpriteRenderer>(); flat.AddComponent<Rigidbody2D>();
+		let solid = scene.CreateGameObject("spatial only");
+		solid.AddComponent<MeshRenderer>(); solid.AddComponent<Rigidbody>();
+		int32[4] types = .(ComponentId<SpriteRendererData>.Index, ComponentId<MeshRendererData>.Index,
+			ComponentId<Rigidbody2DData>.Index, ComponentId<RigidbodyData>.Index);
+		Flecs.TermAccess[4] access = .(.Filter, .Filter, .Filter, .Filter);
+		let query = scope IndexQuery(scene.World, types, access);
+		int count = 0;
+		bool actor = true;
+		for (var chunk in query)
+			for (let entity in chunk.Entities)
+			{
+				count++;
+				actor &= entity.id == obj.Entity.id;
+			}
+		Check(count == 1 && actor, "a query for both renderers and both bodies yields the actor's one entity");
+		Console.WriteLine(sFailed == before ? "D12a pose-coordinator four-component query RESULT PASS" : "D12a pose-coordinator four-component query RESULT FAIL");
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
@@ -659,6 +707,7 @@ static class PhysicsPoseCoordinatorTest
 		RapierMixedOwners();
 		OwnerTransitionAndProviderFailure();
 		FollowerListeners();
+		FourComponentQuery();
 		Console.WriteLine(sFailed == 0 ? "D3b pose-coordinator RESULT PASS" : scope $"D3b pose-coordinator RESULT FAIL ({sFailed})");
 		return sFailed;
 	}

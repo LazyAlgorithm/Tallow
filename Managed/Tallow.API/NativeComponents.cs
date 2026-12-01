@@ -100,7 +100,9 @@ public readonly record struct NativeComponent(GameObject GameObject, string Type
     {
         Span<byte> buffer = stackalloc byte[256];
         ReadOnlySpan<byte> text = FieldUtf8(field, ref buffer);
-        return int.TryParse(NextToken(ref text), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
+        // An unsigned 32-bit mask with its top bit set reads as the same bits in an int.
+        return long.TryParse(NextToken(ref text), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) &&
+            v >= int.MinValue && v <= uint.MaxValue ? unchecked((int)v) : 0;
     }
     /// <summary>Reads a tick-box field.</summary>
     public bool GetBool(string field)

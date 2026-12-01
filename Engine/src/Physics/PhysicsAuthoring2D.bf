@@ -270,9 +270,24 @@ static class PhysicsAuthoring2D
 		let scene = gameObject.Scene;
 		if (scene == null || scene.World.IsDeferred) return .SynchronizationPending;
 		let entity = gameObject.Entity;
-		if (!scene.World.IsAlive(entity) || !scene.World.Has<PhysicsOwnedBody2D>(entity))
-			return .SynchronizationPending;
+		if (!scene.World.IsAlive(entity)) return .SynchronizationPending;
+		if (!scene.World.Has<PhysicsOwnedBody2D>(entity)) return Unowned(gameObject);
 		return .Synchronized;
+	}
+
+	/// Why an authored body has no provider body: the frame or compound error that makes automatic creation skip
+	/// it (a tilted or sheared object, a singular parent), else SynchronizationPending.
+	static PhysicsAuthoringError2D Unowned(GameObject bodyObject)
+	{
+		let body = bodyObject.GetComponent<Rigidbody2D>();
+		let collider = bodyObject.GetComponent<Collider2D>();
+		if (!body || !collider) return .SynchronizationPending;
+		PhysicsPreparedBody2D prepared = default;
+		let error = PhysicsBodyPreparation2D.Prepare(bodyObject.Transform, body.Data, collider.Data, out prepared);
+		if (error != .None) return error;
+		let colliders = scope List<PhysicsPreparedCollider2D>();
+		let compound = PhysicsBodyPreparation2D.Gather(bodyObject, prepared, colliders);
+		return compound != .None ? compound : .SynchronizationPending;
 	}
 
 	/// The object providing a collider's body: itself or the nearest ancestor with a
@@ -323,8 +338,8 @@ static class PhysicsAuthoring2D
 		let body = BodyOf(gameObject);
 		if (body == null) return .SynchronizationPending;
 		let entity = body.Entity;
-		if (!scene.World.IsAlive(entity) || !scene.World.Has<PhysicsOwnedBody2D>(entity))
-			return .SynchronizationPending;
+		if (!scene.World.IsAlive(entity)) return .SynchronizationPending;
+		if (!scene.World.Has<PhysicsOwnedBody2D>(entity)) return Unowned(body);
 		return scene.OwnedBodies2D.Includes(entity, gameObject.Entity) ? .Synchronized : .SynchronizationPending;
 	}
 

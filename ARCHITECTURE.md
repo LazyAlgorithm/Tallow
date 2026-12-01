@@ -135,8 +135,11 @@ scripts `Rigidbody2D.AddForce/AddImpulse/SetVelocity` (typed
 `LinearVelocity`, `AngularVelocity` (degrees/s), `Scene.RaycastHit2D` (closest
 solid planar collider only) and `Transform.PhysicsPoseOwner` /
 `ResolvedPhysicsPoseOwner`. The same-entity mixed sample is
-`tests/fixtures/2d-suite-mixed` (`Scenes/Mixed*.tscene`, `MixedProbe.cs`); see
-[D12 evidence](docs/2d-suite/evidence/d12/mixed-actor.md).
+`tests/fixtures/2d-suite-mixed` (`Scenes/Mixed*.tscene`, `Mixed*Probe.cs`,
+`WorldIsolationProbe.cs`); see
+[D12 evidence](docs/2d-suite/evidence/d12/mixed-actor.md) and the
+[runtime rows](docs/2d-suite/evidence/d12/runtime-rows.md). Coordinator pose
+followers are placed without velocity.
 
 ## Planar collider preparation
 
@@ -146,8 +149,8 @@ handles on the GameObject's existing entity. Shared reflection, enabled queries,
 scene/prefab serialization and ObjectRef remapping apply. Pure validation retains
 invalid fields for repair and rejects unsupported component revisions. Valid
 body/collider handles report `Synchronized` while the scene holds an owned runtime
-body for that entity and `SynchronizationPending` otherwise; invalid settings keep
-their validation error. Managed body actions are listed under the D12 C# surface
+body for that entity; otherwise the frame or compound error that blocks creation,
+else `SynchronizationPending`. Invalid settings keep their validation error. Managed body actions are listed under the D12 C# surface
 below; transactional revision activation remains pending.
 See [authored data](docs/2d-suite/evidence/d3b/authored-data.md).
 

@@ -140,6 +140,16 @@ static class Physics2D
 		return output;
 	}
 
+	/// Sets the running scene's planar gravity (m/s^2); the 3D world's is untouched.
+	/// False without a live planar world or for a nonfinite value.
+	[CSharpExpose]
+	public static bool SetGravity(uint64 session, Vector2 gravity)
+	{
+		let scene = CSharpRuntime.PhysicsScene(session);
+		if (scene == null || scene.Physics2D == null || !Finite(gravity)) return false;
+		return scene.Physics2D.SetGravity(gravity);
+	}
+
 	/// The saved shared pose policy (PhysicsPosePolicy), or -1 for a dead object.
 	[CSharpExpose]
 	public static int32 PoseOwner(uint64 session, uint64 entity)
