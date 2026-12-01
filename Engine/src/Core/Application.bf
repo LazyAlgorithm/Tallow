@@ -34,6 +34,8 @@ namespace Tallow;
 ///   --tilemap-script <file>                            runs Tilemap Editor commands on the project's assets and exits (with --game)
 ///   --animation2d-script <file>                        runs 2D Animation editor commands on the project's assets and exits
 ///                                                      (with --game); --animation2d-editor-test checks the editor
+///   --motion2d-script <file>                           runs 2D motion editor commands on the project's assets and exits
+///                                                      (with --game); --motion2d-editor-test checks the editor
 ///   --cook-sprite-atlases <staging>                    the export's atlas step: .tatlasc beside each .tatlas under
 ///                                                      <staging>/Assets, no window
 ///   --cook-rigs2d <staging>                            the export's 2D rig step: .trig2dc beside each .trig2d under
@@ -451,6 +453,11 @@ class Application
 			return Animation2DScript.RunFile(animation2dScript);
 		if (HasArg("--animation2d-editor-test"))
 			return Animation2DEditorTest.Run();
+		let motion2dScript = scope String();
+		if (GetArg("--motion2d-script", motion2dScript))
+			return Motion2DScript.RunFile(motion2dScript);
+		if (HasArg("--motion2d-editor-test"))
+			return Motion2DEditorTest.Run();
 		if (HasArg("--image2d-test"))
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);
