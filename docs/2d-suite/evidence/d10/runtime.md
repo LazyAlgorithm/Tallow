@@ -3,7 +3,7 @@
 Sources: `Engine/src/Sprites/Animation2DClip.bf`, `Animator2D.bf`, gate `Animator2DTest.bf`; C# surface
 `Engine/src/Scripting/CSharpAnimation2DApi.bf` and `Managed/Tallow.API/Animation.cs`.
 
-This is the runtime part of D10. Editor clip authoring, preview, scrubbing and state/blend preview are not written yet.
+This is the runtime part of D10. Clip authoring, preview, scrubbing and state/blend preview are in [editor.md](editor.md).
 
 ## Clips
 
@@ -76,6 +76,6 @@ when play stops. It runs only in play mode.
 All launcher runs use `--game --project <repo>/tests/fixtures/2d-suite-baseline`; the `engine =` line the launcher adds
 to its `project.tallow` was reverted.
 
-Not covered here: packed or exported playback of a `.tanim2d` file, AOT scripts, Windows, windowed rendering of an
+Packed and exported playback is covered in [editor.md](editor.md). Not covered here: AOT scripts, Windows, windowed rendering of an
 animated sprite, and a 3D `Animator` test (the only 3D change moves condition evaluation into
 `AnimatorController.Condition.Holds`, and there is no headless 3D animator gate).

@@ -32,6 +32,8 @@ namespace Tallow;
 ///   --cook-streaming <staging> [--cook-kinds <file>]  the export's cooking step: .tmips/.tvt beside pictures, .tclod/.tclodp
 ///   --sprite-script <file>                             runs Sprite Editor commands from a text file and exits
 ///   --tilemap-script <file>                            runs Tilemap Editor commands on the project's assets and exits (with --game)
+///   --animation2d-script <file>                        runs 2D Animation editor commands on the project's assets and exits
+///                                                      (with --game); --animation2d-editor-test checks the editor
 ///   --cook-sprite-atlases <staging>                    the export's atlas step: .tatlasc beside each .tatlas under
 ///                                                      <staging>/Assets, no window
 ///   --cook-skyboxes <staging> --cook-list <file>  the export's skybox step: <skybox>.sky16.ktx beside each listed skybox
@@ -428,6 +430,11 @@ class Application
 			return TilemapEditorSession.RunScriptFile(tilemapScript);
 		if (HasArg("--tilemap-editor-test"))
 			return TilemapEditorTest.Run();
+		let animation2dScript = scope String();
+		if (GetArg("--animation2d-script", animation2dScript))
+			return Animation2DScript.RunFile(animation2dScript);
+		if (HasArg("--animation2d-editor-test"))
+			return Animation2DEditorTest.Run();
 		if (HasArg("--image2d-test"))
 		{
 			GetArg("--image2d-sample", ImageEditorTest.SamplePath);

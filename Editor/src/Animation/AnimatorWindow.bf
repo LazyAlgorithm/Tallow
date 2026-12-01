@@ -106,13 +106,16 @@ extension EditorApp
 	List<String> mAnimMaskChoices = new .() ~ DeleteContainerAndItems!(_);
 	int mAnimMaskChoicesFrame = -1000;
 
-	/// Every .tanim file in the project, for the clip picker. Refreshed now and then rather than every frame.
+	List<String> mAnimClip2DChoices = new .() ~ DeleteContainerAndItems!(_);
+
+	/// Every .tanim and .tanim2d file in the project, for the clip picker. Refreshed now and then rather than every frame.
 	void RefreshClipChoices()
 	{
 		if (Time.FrameCount - mAnimClipChoicesFrame < 240)
 			return;
 		mAnimClipChoicesFrame = Time.FrameCount;
 		ScanAssetChoices(".tanim", mAnimClipChoices);
+		ScanAssetChoices(".tanim2d", mAnimClip2DChoices);
 	}
 
 	/// Every .tmask file, for a layer's Avatar Mask picker.
@@ -689,6 +692,40 @@ extension EditorApp
 				{
 					clip.Set(choice);
 					changed = true;
+				}
+			}
+			// 2D sprite clips, for a controller driving an Animator2D.
+			for (let choice in mAnimClip2DChoices)
+			{
+				if (ImGui.Selectable(choice.CStr(), choice == clip))
+				{
+					clip.Set(choice);
+					changed = true;
+				}
+			}
+			// The names in the selected object's Animator2D clip list ("walk", or "run" for hero.tsprites#run).
+			var object = Selected;
+			while (object != null && !object.GetComponent<Animator2D>().IsValid)
+				object = object.Transform.Parent?.GameObject;
+			if (object != null)
+			{
+				let animator = object.GetComponent<Animator2D>();
+				for (var entry in animator.clips.View.Split(';'))
+				{
+					entry.Trim();
+					if (entry.IsEmpty)
+						continue;
+					let called = scope String();
+					let hash = entry.IndexOf('#');
+					if (hash >= 0)
+						called.Append(entry.Substring(hash + 1));
+					else
+						Animation2DClip.NameOf(entry, called);
+					if (ImGui.Selectable(scope $"{called}  (2D)", called == clip))
+					{
+						clip.Set(called);
+						changed = true;
+					}
 				}
 			}
 			// Clips inside the selected object's skinned model are named, not files.

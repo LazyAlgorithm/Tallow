@@ -118,6 +118,8 @@ class Animator2DState
 	const int MaxTransitionsPerUpdate = 16;
 
 	GameObject mGameObject;
+	/// Settings used instead of an object's (Animator2DPreview): no renderer is changed and no component called.
+	Animator2DData* mDetached;
 	bool mStarted, mTicked;
 	AnimatorController mController;
 	String mControllerPath = new .() ~ delete _;
@@ -140,8 +142,15 @@ class Animator2DState
 	ref Animator2DData Settings
 	{
 		[Inline]
-		get => ref *mGameObject.GetComponent<Animator2DData>();
+		get
+		{
+			if (mDetached != null)
+				return ref *mDetached;
+			return ref *mGameObject.GetComponent<Animator2DData>();
+		}
 	}
+
+	StringView ObjectName => mDetached != null ? "preview" : (StringView)mGameObject.Name;
 
 	public AnimatorController Controller { get { EnsureStarted(); return mController; } }
 	/// The controller state playing, or "" without a controller.
@@ -229,7 +238,7 @@ class Animator2DState
 		if (clip == null)
 		{
 			if (!name.IsEmpty)
-				SpriteAssets.Warn(scope $"Animator2D on '{mGameObject.Name}' has no clip '{name}'.");
+				SpriteAssets.Warn(scope $"Animator2D on '{ObjectName}' has no clip '{name}'.");
 			return false;
 		}
 		mClip.Set(reference);
@@ -269,7 +278,7 @@ class Animator2DState
 		let reference = scope String();
 		if (!FindReference(name, reference) || Animation2DClip.Get(reference) == null)
 		{
-			SpriteAssets.Warn(scope $"Animator2D on '{mGameObject.Name}' has no clip '{name}'.");
+			SpriteAssets.Warn(scope $"Animator2D on '{ObjectName}' has no clip '{name}'.");
 			return;
 		}
 		if (reference == mClip && !mCursor.finished)
@@ -293,7 +302,7 @@ class Animator2DState
 		let index = mController.FindState(stateName);
 		if (index < 0 || mController.states[index].layer != 0)
 		{
-			SpriteAssets.Warn(scope $"Animator2D on '{mGameObject.Name}' has no state '{stateName}'.");
+			SpriteAssets.Warn(scope $"Animator2D on '{ObjectName}' has no state '{stateName}'.");
 			return;
 		}
 		EnterState(index, Math.Max(seconds, 0));
@@ -355,7 +364,7 @@ class Animator2DState
 	{
 		if (mStarted)
 			return true;
-		if (!mGameObject.Scene.IsPlaying)
+		if (mDetached == null && !mGameObject.Scene.IsPlaying)
 			return false;
 		mStarted = true;
 		LoadController();
@@ -574,12 +583,12 @@ class Animator2DState
 	void Apply()
 	{
 		let clip = Clip;
-		if (clip == null || mCursor.step >= clip.Steps(Mode(clip)))
+		if (mDetached != null || clip == null || mCursor.step >= clip.Steps(Mode(clip)))
 			return;
 		if (!mGameObject.HasComponent<SpriteRenderer>())
 		{
 			if (!mWarnedRenderer)
-				Log.Warning(scope $"Animator2D on '{mGameObject.Name}' needs a SpriteRenderer to show its frames.");
+				Log.Warning(scope $"Animator2D on '{ObjectName}' needs a SpriteRenderer to show its frames.");
 			mWarnedRenderer = true;
 			return;
 		}
@@ -644,11 +653,20 @@ class Animator2DState
 		ClearAndDeleteItems!(mPending);
 	}
 
+	/// A preview's events since the last call, each "clip:frame:name value", appended in playback order.
+	void TakeEvents(List<String> output)
+	{
+		for (let pending in mPending)
+			output.Add(new $"{pending.clip}:{pending.frame}:{pending.name} {pending.value}");
+		ClearAndDeleteItems!(mPending);
+	}
+
 	/// Calls OnAnimationEvent for the events passed, in order. A callback may play something else, or remove this
 	/// component, so nothing of this state is touched once the calls begin.
 	void Dispatch()
 	{
-		if (mPending.IsEmpty)
+		// A preview keeps them for TakeEvents.
+		if (mPending.IsEmpty || mDetached != null)
 			return;
 		let events = scope List<Pending>();
 		defer { ClearAndDeleteItems!(events); }

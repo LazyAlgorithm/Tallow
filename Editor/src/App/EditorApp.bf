@@ -296,6 +296,26 @@ class EditorApp : Application
 			let option = scope String();
 			mTilemapShowCollision = GetArg("--tilemap-editor-collision", option) && option == "on";
 		}
+		// `--animation2d-editor <.tanim2d>`, with `--animation2d-editor-select <frame>`; or the controller preview with
+		// `--animation2d-preview <clips>` and `--animation2d-controller <.tcontroller>`
+		if (AssetArg("--animation2d-editor", full..Clear()) && File.Exists(full))
+		{
+			OpenAnimation2DClip(full);
+			mAnim2DFocusAfter = 30;
+			let option = scope String();
+			if (GetArg("--animation2d-editor-select", option) && int32.Parse(option) case .Ok(let frame))
+				Animation2DSession.Select(frame);
+		}
+		let previewClips = scope String();
+		if (GetArg("--animation2d-preview", previewClips))
+		{
+			ShowAnimation2DEditor();
+			mAnim2DFocusAfter = 30;
+			mAnim2DView = 1;
+			mAnim2DClips.Set(previewClips);
+			GetArg("--animation2d-controller", mAnim2DController..Clear());
+			StartAnimation2DPreview();
+		}
 		if (AssetArg("--behavior", full..Clear()) && File.Exists(full))
 		{
 			OpenBehavior(full);

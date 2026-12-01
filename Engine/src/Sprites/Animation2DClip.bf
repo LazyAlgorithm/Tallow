@@ -131,7 +131,7 @@ class Animation2DClip
 		}
 	}
 
-	bool ParseInto(StringView text, String error)
+	bool ParseInto(StringView text, String error, bool allowEmpty)
 	{
 		let line = scope SpriteSheet.Line();
 		int number = 0, header = 0;
@@ -205,15 +205,16 @@ class Animation2DClip
 				ok = false;
 			if (!ok) { error.AppendF("Animation clip line {} is malformed.", number); return false; }
 		}
-		if (header < 2 || frames.IsEmpty) { error.Append("The animation clip is incomplete: it needs a loop mode and a frame."); return false; }
+		if (header < 2 || (frames.IsEmpty && !allowEmpty)) { error.Append("The animation clip is incomplete: it needs a loop mode and a frame."); return false; }
 		return true;
 	}
 
-	/// Replaces this clip's loop mode and frames with the parsed text; on failure nothing changes.
-	public bool Parse(StringView text, String error)
+	/// Replaces this clip's loop mode and frames with the parsed text; on failure nothing changes. Only the editor's
+	/// undo steps may be without frames (`allowEmpty`).
+	public bool Parse(StringView text, String error, bool allowEmpty = false)
 	{
 		let parsed = scope Animation2DClip();
-		if (!parsed.ParseInto(text, error)) return false;
+		if (!parsed.ParseInto(text, error, allowEmpty)) return false;
 		loop = parsed.loop;
 		Swap!(frames, parsed.frames);
 		return true;
