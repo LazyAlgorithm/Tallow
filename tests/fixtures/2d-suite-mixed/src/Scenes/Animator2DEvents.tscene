@@ -7,5 +7,3 @@ transform 0 0 0 0 0 0 1 1 1 1
 component Tallow.CSharpBehaviour enabled 1
 field scriptType "SuiteBaseline3D.Animator2DProbe"
 field fieldOverrides ""
-layer 0 "Default"
-physics3d "Jolt"

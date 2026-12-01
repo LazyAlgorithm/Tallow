@@ -93,7 +93,7 @@
 - 2D frame animation (D10 runtime) — `Engine/src/Sprites/Animation2DClip.bf` (`.tanim2d` model and strict format, sheet animations as clips, partition-independent playback cursor) and `Animator2D.bf` (`Animator2D` component: direct clips or the 3D `.tcontroller` Base Layer, events through `Component.OnAnimationEvent`, `Frame` or `Fixed` updates); C# surface `Engine/src/Scripting/CSharpAnimation2DApi.bf` and `Managed/Tallow.API/Animation.cs`; headless gate `Animator2DTest.bf` (`--animator2d-test`), managed check `Scenes/Animator2DEvents.tscene` in the baseline fixture. [Contract and limits](docs/2d-suite/evidence/d10/runtime.md).
 - 2D Animation editor (D10) — `Engine/src/Sprites/Animation2DEditor.bf` (`Animation2DEditorSession`: clip authoring, pivots, events, undo, preview and scrub), `Animator2DPreview.bf` (the runtime state machine without a scene object: states, blend weights, transitions, events), `Animation2DEditorScript.bf` (`--animation2d-script`), window `Editor/src/Tools/Animation2DEditorWindow.bf`. Headless gate `Animation2DEditorTest.bf` (`--animation2d-editor-test`). [Use, commands and limits](docs/2d-suite/evidence/d10/editor.md).
 - 2D skeletal animation (D11 runtime) — `Engine/src/Sprites/Rig2D.bf` (`.trig2d` rig and strict format: bones, slots, skins, weighted meshes, constraints; cooked `.trig2dc`, pack-aware cached loading, `--cook-rigs2d` export step), `Rig2DPose.bf` (hierarchy, IK/transform/limit constraints in file order, draw order, CPU linear blend skinning) and `Skeleton2D.bf` (`Skeleton2D` component: skin swaps and by-name runtime pose, attachment and draw order changes); drawn unlit by `SpriteRenderPass.GatherSkeletons`. Headless gate `--skeleton2d-test`; fixture `tests/fixtures/2d-skeleton`; details `docs/2d-suite/evidence/d11/runtime.md`.
-- 2D skeletal motions (D11a part 1) — `Engine/src/Sprites/Motion2D.bf` (`.tmotion2d` keyframes, curves and events; cooked `.tmotion2dc`, `--cook-motions2d` export step), played by `Animator2D` as clips with pose fades and blend trees into `Skeleton2D`; C# posing in `Engine/src/Scripting/CSharpSkeleton2DApi.bf`. Headless gate `Motion2DTest.bf` (`--motion2d-test`), managed check `Scenes/Skeleton2DPosing.tscene` in the baseline fixture. No rig/animation editor window yet. [Contract and limits](docs/2d-suite/evidence/d11a/animation.md).
+- 2D skeletal motions (D11a part 1) — `Engine/src/Sprites/Motion2D.bf` (`.tmotion2d` keyframes, curves and events; cooked `.tmotion2dc`, `--cook-motions2d` export step), played by `Animator2D` as clips with pose fades and blend trees into `Skeleton2D`; C# posing in `Engine/src/Scripting/CSharpSkeleton2DApi.bf`. Headless gate `Motion2DTest.bf` (`--motion2d-test`), managed check `Scenes/Skeleton2DPosing.tscene` in the baseline fixture. The authoring window is D11a part 4, below. [Contract and limits](docs/2d-suite/evidence/d11a/animation.md).
 - 2D motion editor (D11a part 2, headless) — `Engine/src/Sprites/Motion2DEditor.bf` (`Motion2DEditorSession`: pose/animation modes, keys, curves, copy/paste, onion skin times, loop preview, bone pick/aim/drag), `Motion2DEditorScript.bf` (`--motion2d-script`), gate `--motion2d-editor-test`. [Commands and limits](docs/2d-suite/evidence/d11a/editor.md).
 - 2D rig authoring (D11a part 3, headless) — `Engine/src/Sprites/Rig2DDocument.bf` (editable `.trig2d` records), `Rig2DEditor.bf` (`Rig2DEditorSession`: bones, slots, skins, regions, weighted meshes, constraints, undo, validated by `Rig2D.Compile`), `Rig2DEditorScript.bf` (`--rig2d-script`), gate `--rig2d-editor-test`. [Commands and limits](docs/2d-suite/evidence/d11a/rig-editor.md).
 - 2D rig and animation window (D11a part 4) — `Editor/src/Tools/Skeleton2DEditorWindow.bf` (tab, stage, controller-preview pose), `Skeleton2DRigPanels.bf`, `Skeleton2DTimeline.bf` and `Skeleton2DSceneTools.bf` (Scene-view bones drawn with ImGui over the picture, since sprites render after gizmo lines; runtime-only posing) over the two sessions above. [Behaviour, switches and limits](docs/2d-suite/evidence/d11a/window.md).
@@ -157,6 +157,23 @@ predicted. With `--play`, the editor counts `--input-script` frames from Play.
 [Delivery evidence](docs/2d-suite/evidence/d12/delivery.md) covers editor Play
 and packed and loose exports; export reuses an existing `Player/build`, so
 rebuild the player after engine changes.
+
+## 2D suite verification and release surface (D13)
+
+User documentation, the support matrix and every known limit:
+[2D guide](docs/2d-suite/guide.md). `docs/2d-suite/evidence/d13/verify.py`
+runs the Linux gates, scenes, resave, export and mixed-dimension checks;
+`profile.py` measures the stress scenes
+([results and gaps](docs/2d-suite/evidence/d13/verification.md)).
+
+Profiler markers `Physics2D.Step`, `Animators2D` and `Sprites.Gather` and
+counters `2D Bodies`, `Sprites`, `Sprite Batches` and `Sprite Vertices` are in
+`Engine/src/Core/ProfilerModules.bf`. Without a 2D provider (anything but Linux
+x86_64) `Scene` warns once per Play and skips 2D ownership sync and joint
+creation. `PhysicsRigidContacts.Publish` dispatches 3D contact events by body
+pair, so job-thread arrival order does not reach scripts. After changing the C#
+engine API, refresh `Managed/Tallow.BindingGen/csharp-api-manifest.tsv` and the
+generated component handles; `verify.py` compares them with the build.
 
 ## Planar collider preparation
 

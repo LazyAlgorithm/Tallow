@@ -390,7 +390,16 @@ static class MeshSimplifier
 		public static bool operator ==(Key a, Key b) => a.mesh == b.mesh && a.share == b.share;
 	}
 
-	static Dictionary<Key, Mesh> sCache = new .() ~ DeleteDictionaryAndValues!(_);
+	static Dictionary<Key, Mesh> sCache = new .();
+
+	/// Meshes that outlive this cache (tools and tests, which never clear Assets) still call Forget as the program
+	/// exits, so the cache is taken away before its copies are deleted.
+	static ~this()
+	{
+		let cache = sCache;
+		sCache = null;
+		DeleteDictionaryAndValues!(cache);
+	}
 
 	/// A simplified copy of a mesh keeping about a share of its triangles, made once and kept.
 	public static Mesh Simplified(Mesh mesh, float share)
@@ -410,6 +419,8 @@ static class MeshSimplifier
 	/// Forgets simplified meshes of a mesh (it changed, or is going).
 	public static void Forget(Mesh mesh)
 	{
+		if (sCache == null)
+			return;
 		List<Key> gone = scope .();
 		for (let pair in sCache)
 		{

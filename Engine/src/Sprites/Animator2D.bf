@@ -79,11 +79,14 @@ struct Animator2D : ComponentHandle<Animator2DData>
 	public void CrossFade(StringView stateName, float seconds = 0.15f) => Runtime.CrossFade(stateName, seconds);
 	public void Seek(float normalizedTime) => Runtime.Seek(normalizedTime);
 
+	static ProfilerMarker sUpdateMarker = .("Animators2D", .Animation);
+
 	/// Starts animators that have not started and moves those with this update mode `seconds` on.
 	public static void UpdateAll(Scene scene, Animator2DUpdate mode, float seconds)
 	{
 		if (!scene.IsPlaying)
 			return;
+		using (sUpdateMarker.Sample())
 		for (let animator in scene.Components<Animator2D>(.. scope .()))
 		{
 			// An earlier animator's event can remove or destroy a later one.

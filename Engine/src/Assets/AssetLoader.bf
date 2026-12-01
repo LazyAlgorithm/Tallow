@@ -336,6 +336,13 @@ static class AssetLoader
 		}
 	}
 
+	/// Programs that never call Application.Shutdown (tools, tests) stop the loading threads on the way out, before
+	/// the queue and monitor they wait on are deleted.
+	static ~this()
+	{
+		Shutdown();
+	}
+
 	/// Stops the loading threads (the application calls it when it closes).
 	public static void Shutdown()
 	{

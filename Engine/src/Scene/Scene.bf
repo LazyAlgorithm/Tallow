@@ -1661,6 +1661,8 @@ class Scene
 			Physics = new PhysicsWorld(selectedPhysics);
 		}
 		Physics2D = PhysicsBackends.CreateWorld2D();
+		if (Physics2D == null)
+			WarnMissingPhysics2D();
 		mPlaying = true;
 		Active = this;
 		Time.Restart();
@@ -1679,6 +1681,17 @@ class Scene
 		for (int i = 0; i < mComponents.Count; i++)
 			WakeComponent(mComponents[i]);
 		EndCallbackBatch();
+	}
+
+	/// Says once per Play that authored 2D physics will not run here (no 2D provider in this build; Rapier2D is
+	/// linked on Linux x86_64 only).
+	void WarnMissingPhysics2D()
+	{
+		let bodies = Components<Rigidbody2D>(.. scope .());
+		let colliders = Components<Collider2D>(.. scope .());
+		let joints = Components<Joint2D>(.. scope .());
+		if (bodies.Count + colliders.Count + joints.Count > 0)
+			Log.Warning("No 2D physics provider in this build (Rapier2D is Linux x86_64 only): 2D bodies, colliders, joints and tilemap collision will not simulate.");
 	}
 
 	/// Leaves play mode: every component gets OnDisable and OnDestroy, and the physics world is put away.
@@ -1774,6 +1787,7 @@ class Scene
 	static ProfilerMarker sPreTickMarker = .("Network Pre-Tick", .Networking);
 	static ProfilerMarker sPostTickMarker = .("Network Post-Tick", .Networking);
 	static ProfilerMarker sPhysicsMarker = .("Physics.Step", .Physics);
+	static ProfilerMarker sPhysics2DMarker = .("Physics2D.Step", .Physics);
 	static ProfilerMarker sFrameComponentsMarker = .("OnFrame (every component)", .Scripts);
 	static ProfilerMarker sEarlyMarker = .("EarlyUpdate and LocalEarlyUpdate (every component)", .Scripts);
 	static ProfilerMarker sUpdateMarker = .("Update and LocalUpdate (every component)", .Scripts);
@@ -1790,6 +1804,12 @@ class Scene
 	static ProfilerMarker sNavigationTickMarker = .("Navigation.Tick", .AI);
 	static ProfilerMarker sSkinMarker = .("Skinning", .Animation);
 	static ProfilerMarker sDestroyMarker = .("Destroy", .Scripts);
+
+	bool StepPhysics2D(float seconds)
+	{
+		using (sPhysics2DMarker.Sample())
+			return Physics2D.Step(seconds);
+	}
 
 	/// Calls one component method, timed under its type's marker when the Profiler times components. Not on an
 	/// object destroyed earlier in the frame: it reads as gone at once, so its scripts get no more updates (their
@@ -1937,11 +1957,13 @@ class Scene
 					Water.Simulate(this, Time.FixedDeltaTime);
 					let jointOwnershipError = OwnedJoints2D.Sweep();
 					if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); world step withheld, ownership retained for retry.");
-					let ownershipError = jointOwnershipError == .None ? OwnedBodies2D.Synchronize() : PhysicsBodyOwnershipError2D.None;
+					// Without a 2D provider there is nothing to own (StartPlay has said so); 3D carries on.
+					let ownershipError = jointOwnershipError == .None && Physics2D != null ?
+						OwnedBodies2D.Synchronize() : PhysicsBodyOwnershipError2D.None;
 					if (ownershipError != .None) Log.Error(scope $"2D physics body synchronization/teardown failed ({ownershipError}); world step withheld, ownership retained for retry.");
 					// Joints resolve after endpoint bodies so a body replaced in this pass is
 					// consumed by a fresh joint in the same pass.
-					let jointCreationError = jointOwnershipError == .None && ownershipError == .None ?
+					let jointCreationError = jointOwnershipError == .None && ownershipError == .None && Physics2D != null ?
 						OwnedJoints2D.CreateMissing() : PhysicsJointOwnershipError2D.None;
 					if (jointCreationError != .None) Log.Error(scope $"2D physics joint creation failed ({jointCreationError}); world step withheld, retried from current authoring.");
 					let planarReady = Physics2D != null && ownershipError == .None && jointOwnershipError == .None && jointCreationError == .None;
@@ -1961,7 +1983,7 @@ class Scene
 						Physics.Step(Time.FixedDeltaTime);
 						if (planarReady)
 						{
-							if (!Physics2D.Step(Time.FixedDeltaTime))
+							if (!StepPhysics2D(Time.FixedDeltaTime))
 								Log.Error("2D physics fixed step failed.");
 							else if (!Contacts2D.Capture(Physics2D))
 								Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
@@ -1978,7 +2000,7 @@ class Scene
 						bool stepped2D = false;
 						if (planarReady)
 						{
-							stepped2D = Physics2D.Step(Time.FixedDeltaTime);
+							stepped2D = StepPhysics2D(Time.FixedDeltaTime);
 							if (!stepped2D) Log.Error("2D physics fixed step failed.");
 						}
 						if (solved3D || stepped2D)

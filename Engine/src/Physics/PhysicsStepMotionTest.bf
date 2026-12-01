@@ -60,7 +60,7 @@ static class PhysicsStepMotionTest
 			let entry = world.[Friend]mByBody[id];
 			Check(entry.dynamic == (motion == .Dynamic) && entry.kinematic == (motion == .Kinematic),"facade flags follow effective type");
 			let code = world.[Friend]mBackend.GetObjectCode(id);
-			Check(PhysicsLayerTable.Layer(code) == index+1 && world.IsDebris(id) == (index == 2) &&
+			Check((int)PhysicsLayerTable.Layer(code) == index+1 && world.IsDebris(id) == (index == 2) &&
 				PhysicsLayerTable.MotionClass(code) == (motion == .Static ? PhysicsLayerTable.StaticClass :
 				index == 2 ? PhysicsLayerTable.DebrisClass : PhysicsLayerTable.MovingClass),"layer and debris policy survive facade changes");
 			if (motion == .Dynamic)

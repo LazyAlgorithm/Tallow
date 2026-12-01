@@ -82,6 +82,11 @@ static class ProfilerModules
 	// Physics.
 	static ProfilerCounter sBodies = .("Bodies", .Physics);
 	static ProfilerCounter sJoints = .("Joints", .Physics);
+	static ProfilerCounter sBodies2D = .("2D Bodies", .Physics);
+	// 2D sprites, as the last camera view drawn gathered them.
+	static ProfilerCounter sSprites = .("Sprites", .Rendering);
+	static ProfilerCounter sSpriteBatches = .("Sprite Batches", .Rendering);
+	static ProfilerCounter sSpriteVertices = .("Sprite Vertices", .Rendering);
 	// Animation.
 	static ProfilerCounter sAnimators = .("Animators", .Animation);
 	static ProfilerCounter sSkinned = .("Skinned Mesh Renderers", .Animation);
@@ -216,6 +221,9 @@ static class ProfilerModules
 			sVtUploadsNs = nowNs;
 		}
 
+		sSprites.Set(SpritePass.GatheredCount);
+		sSpriteBatches.Set(SpritePass.BatchCount);
+		sSpriteVertices.Set(SpritePass.VertexCount);
 		sProcess.Set(ProcessMemory());
 		sEngineTextures.Set(Textures.Bytes);
 		sTextureCount.Set(Assets.TextureCount);
@@ -243,6 +251,8 @@ static class ProfilerModules
 			sBodies.Set(scene.Physics.BodyCount);
 			sJoints.Set(scene.Physics.JointCount);
 		}
+		if (scene.Bodies2D != null)
+			sBodies2D.Set(scene.Bodies2D.Count);
 		if (let network = scene.Network)
 		{
 			sSent.Set(network.BytesSentPerSecond);

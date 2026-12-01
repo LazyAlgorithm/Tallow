@@ -526,7 +526,7 @@ class ImageDocument
 			Put32(data, (uint32)layer.pixels.Count); Put32(data, (uint32)((uint64)layer.pixels.Count >> 32));
 			data.AddRange(layer.pixels);
 		}
-		Put32(data, (uint32)(1 + unknownChunks.Count));
+		Put32(data, (uint32)(unknownChunks.Count + 1));
 		let settings = exportSettings.ToText(.. scope .());
 		data.Add((.)'E'); data.Add((.)'X'); data.Add((.)'P'); data.Add((.)'T');
 		Put32(data, (uint32)settings.Length); data.AddRange(Span<uint8>((uint8*)settings.Ptr, settings.Length));
@@ -573,7 +573,7 @@ class ImageDocument
 		{
 			let count = U32();
 			if (count > 1 << 20 || !Has(count)) { ok = false; return; }
-			outText.Append(StringView((char8*)data.Ptr + at, count)); at += count;
+			outText.Append(StringView((char8*)data.Ptr + at, (int)count)); at += (int)count;
 		}
 	}
 
@@ -655,8 +655,8 @@ class ImageDocument
 				reader.at += 4;
 				let count = reader.U32();
 				if (!reader.Has(count)) break;
-				let bytes = Span<uint8>(reader.data.Ptr + reader.at, count);
-				reader.at += count;
+				let bytes = Span<uint8>(reader.data.Ptr + reader.at, (int)count);
+				reader.at += (int)count;
 				if (tag[0] == 'E' && tag[1] == 'X' && tag[2] == 'P' && tag[3] == 'T')
 				{
 					if (sawSettings || !newSettings.Parse(StringView((char8*)bytes.Ptr, bytes.Length), error)) { reader.ok = false; break; }

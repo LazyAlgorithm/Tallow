@@ -423,7 +423,7 @@ class SpriteAtlas
 			sheet.path.Set(r.Str(1024));
 			sheet.pixelsPerUnit = r.F();
 			if (r.bad || !SpriteSheet.IsValidSource(sheet.path) || sheet.pixelsPerUnit <= 0 ||
-				(i > 0 && StringView.Compare(sheets[i - 1].path, sheet.path) >= 0))
+				(i > 0 && StringView.Compare(sheets[(int)i - 1].path, sheet.path) >= 0))
 				return Damaged();
 		}
 
@@ -485,7 +485,7 @@ class SpriteAtlas
 				return Damaged();
 			if (i > 0)
 			{
-				let before = entries[i - 1];
+				let before = entries[(int)i - 1];
 				if (before.sheet > e.sheet || (before.sheet == e.sheet && before.id >= e.id)) return Damaged();
 			}
 		}

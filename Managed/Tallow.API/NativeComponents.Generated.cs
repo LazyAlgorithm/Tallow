@@ -2144,9 +2144,9 @@ public readonly partial record struct Rope(GameObject GameObject) : IComponent
 
 /// <summary>
 /// Keeps this object's place in saves: its position (each axis can be left out), rotation and scale, relative to its
-/// parent, and with a Rigidbody or Character Controller on the object, how it is moving, so that something falling
-/// or rolling when the game was saved carries on when it is loaded. Leave out what never changes: each value left out
-/// is a little less to store.
+/// parent, and with a Rigidbody, Rigidbody2D or Character Controller on the object, how it is moving, so that
+/// something falling or rolling when the game was saved carries on when it is loaded. Leave out what never changes:
+/// each value left out is a little less to store.
 ///
 /// An object made while the game ran (from a prefab, or a registered network prefab) with this component on it is
 /// made again when a save is loaded, so dropped and placed things come back where they were.
@@ -2178,11 +2178,11 @@ public readonly partial record struct SavedTransform(GameObject GameObject) : IC
     /// </summary>
     public bool Scale { get => Data.GetBool("scale"); set => Data.Set("scale", value); }
     /// <summary>
-    /// With a Rigidbody or Character Controller: its speed and direction.
+    /// With a Rigidbody, Rigidbody2D or Character Controller: its speed and direction.
     /// </summary>
     public bool Velocity { get => Data.GetBool("velocity"); set => Data.Set("velocity", value); }
     /// <summary>
-    /// With a Rigidbody: how fast it spins.
+    /// With a Rigidbody or Rigidbody2D: how fast it spins.
     /// </summary>
     public bool AngularVelocity { get => Data.GetBool("angularVelocity"); set => Data.Set("angularVelocity", value); }
 }

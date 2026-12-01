@@ -148,8 +148,20 @@ class PhysicsRigidContacts
 			if (endpoints.ContainsKey(key)) persistent.Add(key);
 		}
 		mRecords.Clear();
-		for (let event in events)
+		// The provider appends events from its solve jobs, so which pair comes first varies between runs. Dispatch by
+		// body pair; one pair's starts and stops (solid or trigger) stay in the order they happened.
+		let order = scope List<int>(events.Length);
+		for (int i < events.Length) order.Add(i);
+		order.Sort(scope (i,j) =>
 		{
+			let x = Pair(events[i]), y = Pair(events[j]);
+			if (x.a != y.a) return (x.a < y.a) ? -1 : 1;
+			if (x.b != y.b) return (x.b < y.b) ? -1 : 1;
+			return i <=> j;
+		});
+		for (let index in order)
+		{
+			let event = events[index];
 			let key = Pair(event);
 			if (persistent.Contains(key)) continue;
 			if (event.started != 0)

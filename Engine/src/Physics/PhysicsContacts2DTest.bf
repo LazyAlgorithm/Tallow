@@ -215,7 +215,7 @@ static class PhysicsContacts2DTest
 		state.[Friend]Publish(.(many.Ptr,many.Count),.());
 		Check(state.PairCount == 128 && state.TransitionCount == 128, "unbounded pair collection");
 		for (int i < 128)
-			Check(Transition(world,state,i).contact.bodyA == i+1, "deterministic fallback pair ordering");
+			Check(Transition(world,state,i).contact.bodyA == (uint32)(i+1), "deterministic fallback pair ordering");
 		state.Clear();
 		Check(state.Tick == 0 && world.Count<PhysicsContactPair2D>() == 0 && world.Count<PhysicsContactTransition2D>() == 0,
 			"Clear releases all transient entities");

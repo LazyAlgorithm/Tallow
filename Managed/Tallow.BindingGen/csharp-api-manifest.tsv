@@ -34,6 +34,19 @@ method	Tallow.CSharpAnimation	SetInteger	void	session:ulong	entity:ulong	name:st
 method	Tallow.CSharpAnimation	SetLayerWeight	void	session:ulong	entity:ulong	layer:int	weight:float
 method	Tallow.CSharpAnimation	SetSpeed	void	session:ulong	entity:ulong	speed:float
 method	Tallow.CSharpAnimation	SetTrigger	void	session:ulong	entity:ulong	name:string
+method	Tallow.CSharpAnimation2D	CopyCurrentClip	int	session:ulong	entity:ulong	buffer:System.Span<byte>
+method	Tallow.CSharpAnimation2D	CopyCurrentState	int	session:ulong	entity:ulong	buffer:System.Span<byte>
+method	Tallow.CSharpAnimation2D	CrossFade	void	session:ulong	entity:ulong	state:string	seconds:float
+method	Tallow.CSharpAnimation2D	GetCurrentFrame	int	session:ulong	entity:ulong
+method	Tallow.CSharpAnimation2D	GetFloat	float	session:ulong	entity:ulong	name:string
+method	Tallow.CSharpAnimation2D	GetNormalizedTime	float	session:ulong	entity:ulong
+method	Tallow.CSharpAnimation2D	GetStateTime	float	session:ulong	entity:ulong
+method	Tallow.CSharpAnimation2D	HasClip	bool	session:ulong	entity:ulong	clip:string
+method	Tallow.CSharpAnimation2D	IsFinished	bool	session:ulong	entity:ulong
+method	Tallow.CSharpAnimation2D	IsInTransition	bool	session:ulong	entity:ulong
+method	Tallow.CSharpAnimation2D	Play	void	session:ulong	entity:ulong	clip:string
+method	Tallow.CSharpAnimation2D	Seek	void	session:ulong	entity:ulong	normalizedTime:float
+method	Tallow.CSharpAnimation2D	SetFloat	void	session:ulong	entity:ulong	name:string	value:float
 method	Tallow.CSharpAntiCheat	AimStat	int	session:ulong	clientId:int	which:int
 method	Tallow.CSharpAntiCheat	Ban	void	key:string
 method	Tallow.CSharpAntiCheat	BansFromText	void	text:string
@@ -451,7 +464,9 @@ method	Tallow.CSharpSceneObjects	ActiveHierarchyState	int	session:ulong	entity:u
 method	Tallow.CSharpSceneObjects	ActiveSelfState	int	session:ulong	entity:ulong
 method	Tallow.CSharpSceneObjects	AddTag	bool	session:ulong	entity:ulong	tag:string
 method	Tallow.CSharpSceneObjects	CopyName	int	session:ulong	entity:ulong	buffer:System.Span<byte>
+method	Tallow.CSharpSceneObjects	FindAllWithComponent	int	session:ulong	typeName:string	ids:System.Span<ulong>
 method	Tallow.CSharpSceneObjects	FindAllWithTag	int	session:ulong	tag:string	ids:System.Span<ulong>
+method	Tallow.CSharpSceneObjects	FindWithComponent	ulong	session:ulong	typeName:string
 method	Tallow.CSharpSceneObjects	FindWithTag	ulong	session:ulong	tag:string
 method	Tallow.CSharpSceneObjects	GetChild	ulong	session:ulong	entity:ulong	index:int
 method	Tallow.CSharpSceneObjects	GetChildCount	int	session:ulong	entity:ulong
@@ -483,6 +498,21 @@ method	Tallow.CSharpScenes	Start	int	session:ulong	path:string	additive:bool	env
 method	Tallow.CSharpScenes	State	int	id:int	values:System.Span<float>
 method	Tallow.CSharpSettings	Load	int	slot:string	buffer:System.Span<byte>
 method	Tallow.CSharpSettings	Save	bool	slot:string	text:string
+method	Tallow.CSharpSkeleton2D	ClearIKTarget	bool	session:ulong	entity:ulong	constraint:string
+method	Tallow.CSharpSkeleton2D	GetBonePosition	System.Numerics.Vector3	session:ulong	entity:ulong	bone:string
+method	Tallow.CSharpSkeleton2D	GetBoneWorldPosition	System.Numerics.Vector4	session:ulong	entity:ulong	bone:string
+method	Tallow.CSharpSkeleton2D	MoveSlot	bool	session:ulong	entity:ulong	slot:string	index:int
+method	Tallow.CSharpSkeleton2D	ResetAttachment	bool	session:ulong	entity:ulong	slot:string
+method	Tallow.CSharpSkeleton2D	ResetBone	bool	session:ulong	entity:ulong	bone:string
+method	Tallow.CSharpSkeleton2D	ResetDrawOrder	void	session:ulong	entity:ulong
+method	Tallow.CSharpSkeleton2D	ResetPose	void	session:ulong	entity:ulong
+method	Tallow.CSharpSkeleton2D	SetAttachment	bool	session:ulong	entity:ulong	slot:string	attachment:string
+method	Tallow.CSharpSkeleton2D	SetBonePosition	bool	session:ulong	entity:ulong	bone:string	position:System.Numerics.Vector2
+method	Tallow.CSharpSkeleton2D	SetBoneRotation	bool	session:ulong	entity:ulong	bone:string	degrees:float
+method	Tallow.CSharpSkeleton2D	SetBoneScale	bool	session:ulong	entity:ulong	bone:string	scale:System.Numerics.Vector2
+method	Tallow.CSharpSkeleton2D	SetConstraintWeight	bool	session:ulong	entity:ulong	constraint:string	weight:float
+method	Tallow.CSharpSkeleton2D	SetIKTarget	bool	session:ulong	entity:ulong	constraint:string	point:System.Numerics.Vector2
+method	Tallow.CSharpSkeleton2D	WorldToRig	System.Numerics.Vector2	session:ulong	entity:ulong	world:System.Numerics.Vector3
 method	Tallow.CSharpSpawning	CopyLayerName	int	layer:int	buffer:System.Span<byte>
 method	Tallow.CSharpSpawning	CopyWorldStateName	int	state:int	buffer:System.Span<byte>
 method	Tallow.CSharpSpawning	Count	int	session:ulong	team:int
@@ -580,6 +610,12 @@ method	Tallow.CSharpWorld	NetworkTick	long	session:ulong
 method	Tallow.CSharpWorld	TerrainChunkCount	int	session:ulong	entity:ulong
 method	Tallow.CSharpWorld	TerrainPendingChunks	int	session:ulong	entity:ulong
 method	Tallow.CSharpWorld	UnloadAdditive	bool	session:ulong	group:ulong
+method	Tallow.CSharpWorld	VoxelOriginalVolume	float	session:ulong	entity:ulong
+method	Tallow.CSharpWorld	VoxelRaycast	float	session:ulong	entity:ulong	origin:System.Numerics.Vector3	direction:System.Numerics.Vector3	maxDistance:float	point:System.Span<float>
+method	Tallow.CSharpWorld	VoxelRemainingFraction	float	session:ulong	entity:ulong
+method	Tallow.CSharpWorld	VoxelRemainingVolume	float	session:ulong	entity:ulong
+method	Tallow.CSharpWorld	VoxelRemovedFraction	float	session:ulong	entity:ulong
+method	Tallow.CSharpWorld	VoxelVolume	float	session:ulong	entity:ulong
 method	Tallow.Cursor	IsLocked	bool
 method	Tallow.Cursor	SetLocked	void	locked:bool
 method	Tallow.Ecs	BeginDataIteration	int	session:ulong	schemaIds:System.Span<ulong>	with:System.Span<ulong>	without:System.Span<ulong>	flags:int
@@ -715,6 +751,21 @@ method	Tallow.Physics	SphereCastDetails	Tallow.PhysicsQueryHit	session:ulong	ori
 method	Tallow.Physics	SphereCastIgnoring	Tallow.PhysicsQueryHit	session:ulong	origin:System.Numerics.Vector3	radius:float	direction:System.Numerics.Vector3	maxDistance:float	layerMask:uint	ignoreBody:uint
 method	Tallow.Physics	Supports	bool	session:ulong	features:ulong
 method	Tallow.Physics	TeleportCharacter	bool	session:ulong	entity:ulong	position:System.Numerics.Vector3	velocity:System.Numerics.Vector3
+method	Tallow.Physics2D	AngularVelocity	float	session:ulong	entity:ulong
+method	Tallow.Physics2D	BodyAction	int	session:ulong	entity:ulong	operation:int	value:System.Numerics.Vector2	angular:float
+method	Tallow.Physics2D	ColliderSimulationStatus	int	session:ulong	entity:ulong
+method	Tallow.Physics2D	ColliderValidationError	int	session:ulong	entity:ulong
+method	Tallow.Physics2D	JointSimulationStatus	int	session:ulong	entity:ulong
+method	Tallow.Physics2D	JointValidationError	int	session:ulong	entity:ulong
+method	Tallow.Physics2D	LinearVelocity	System.Numerics.Vector2	session:ulong	entity:ulong
+method	Tallow.Physics2D	PoseOwner	int	session:ulong	entity:ulong
+method	Tallow.Physics2D	RaycastDetails	Tallow.PhysicsQueryHit	session:ulong	origin:System.Numerics.Vector2	direction:System.Numerics.Vector2	maxDistance:float	layerMask:uint
+method	Tallow.Physics2D	ResolvedPoseOwner	int	session:ulong	entity:ulong
+method	Tallow.Physics2D	RigidbodyNetworkSupport	int	session:ulong	entity:ulong
+method	Tallow.Physics2D	RigidbodySimulationStatus	int	session:ulong	entity:ulong
+method	Tallow.Physics2D	RigidbodyValidationError	int	session:ulong	entity:ulong
+method	Tallow.Physics2D	SetGravity	bool	session:ulong	gravity:System.Numerics.Vector2
+method	Tallow.Physics2D	SetPoseOwner	bool	session:ulong	entity:ulong	policy:int
 method	Tallow.PhysicsSnapshots	Capture	int	session:ulong
 method	Tallow.PhysicsSnapshots	Exists	bool	session:ulong	handle:int
 method	Tallow.PhysicsSnapshots	Free	void	session:ulong	handle:int

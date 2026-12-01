@@ -71,12 +71,17 @@ static class PhysicsRigidContactsTest
 		for (int i = 160; i > 0; i--) many.Add(Endpoint((uint32)i,1000));
 		state.[Friend]Publish(1,.(many.Ptr,many.Count),.());
 		Check(state.RecordCount == 160 && state.PairCount == 160,"unbounded endpoint set");
-		for (int i < 160) Check(state.RecordAt(i).contact.bodyA == i+1,"sorted fallback Enter order");
+		for (int i < 160) Check(state.RecordAt(i).contact.bodyA == (uint32)(i+1),"sorted fallback Enter order");
 		state.[Friend]Publish(2,.(),.());
-		for (int i < 160) Check(state.RecordAt(i).contact.bodyA == i+1 && state.RecordAt(i).contact.kind == 1,"sorted fallback Exit order");
+		for (int i < 160) Check(state.RecordAt(i).contact.bodyA == (uint32)(i+1) && state.RecordAt(i).contact.kind == 1,"sorted fallback Exit order");
 		Check(state.Capture(2) == .InvalidTick && state.Capture(0) == .InvalidTick &&
 			state.Capture(3) == .ReadFailed && state.Tick == 2 && state.RecordCount == 160,"failed captures preserve tick and publication");
 		state.Clear(); Check(state.Tick == 0 && state.PairCount == 0 && state.RecordCount == 0,"Clear drops history");
+		PhysicsRigidPairEvent[4] jobs = .(Event(7,9,true),Event(4,9,true,1),Event(7,9,false),Event(4,9,false,1));
+		state.[Friend]Publish(1,.(),jobs);
+		Kinds(state,"0101","two transient pairs");
+		for (int i < state.RecordCount)
+			Check(state.RecordAt(i).contact.bodyA == (i < 2 ? 4 : 7),"pairs dispatch in body order, whichever job reported first");
 	}
 
 	static PhysicsWorldSettings Settings(bool legacy) => .() { bodyCapacity = 64, bodyPairCapacity = 256,

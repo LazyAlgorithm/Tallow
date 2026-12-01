@@ -34,7 +34,6 @@ public enum PhysicsAuthoringError2D
     Synchronized,
 }
 
-/// <summary>A 2D body's authored settings and their validation/synchronization state.</summary>
 /// <summary>Why a planar body action was or was not applied.</summary>
 public enum PhysicsActionError2D
 {
@@ -129,6 +128,7 @@ public readonly partial record struct Scene
     }
 }
 
+/// <summary>A 2D body's authored settings and their validation/synchronization state.</summary>
 public readonly partial record struct Rigidbody2D
 {
     /// <summary>Linear velocity in m/s; zero without a live body.</summary>

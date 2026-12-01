@@ -206,10 +206,14 @@ static class SpritePass
 		return Gfx.StateWriteRGB | Gfx.StateDepthLess | Gfx.StateMsaa | StateBlendSprite;
 	}
 
+	static ProfilerMarker sGatherMarker = .("Sprites.Gather", .Rendering);
+
 	/// Gathers the scene's sprites in view, sorts them and builds their vertices and batches. False when there are none.
 	/// view is the RenderView being drawn (its hidden objects and editor filters apply).
 	public static bool Gather(Scene scene, CameraData camera, Frustum frustum, RenderView view)
 	{
+		let sample = sGatherMarker.Sample();
+		defer sample.Dispose();
 		sItems.Clear();
 		sBatches.Clear();
 		sVertices.Clear();
