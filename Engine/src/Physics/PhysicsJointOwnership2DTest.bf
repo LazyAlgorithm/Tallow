@@ -27,12 +27,12 @@ static class PhysicsJointOwnership2DTest
 		return reference;
 	}
 
-	class FaultWorld : Rapier2DPhysicsWorld
+	class FaultWorld : PhysicsFaultWorld2D
 	{
 		public bool refuseDestroy, refuseConfigure, refuseStatus, failAfterConfigure, refuseCreate;
 		public int steps, destroys, configurations;
 		public uint32 configuredJoint;
-		public this() : base(null,Rapier2DNative.tn_physics2d_new()) { }
+		public this(PhysicsWorld2D world) : base(world) { }
 		public override bool DestroyJoint(uint32 joint) { destroys++; return !refuseDestroy && base.DestroyJoint(joint); }
 		public override uint32 CreateJoint(uint32 a, uint32 b, PhysicsJointKind2D kind, Vector2 anchorA,
 			Vector2 anchorB, float length, float stiffness, float damping, bool collide) =>
@@ -150,8 +150,8 @@ static class PhysicsJointOwnership2DTest
 	{
 		let scene = scope Scene(); let a = Actor(scene), b = Actor(scene);
 		let joint = a.AddComponent<Joint2D>(); joint.kind = .Hinge; joint.ConnectedTo = b.GetComponent<Rigidbody2D>();
-		scene.StartPlay(); delete scene.Physics2D;
-		let world = new FaultWorld(); scene.[Friend]Physics2D = world;
+		scene.StartPlay();
+		let world = new FaultWorld(scene.Physics2D); scene.[Friend]Physics2D = world;
 		let ra = Body(scene,a); Body(scene,b);
 		let owner = scene.OwnedJoints2D; PhysicsJointReference2D reference = default;
 		Check(owner.Create(a,out reference) == .None,"fault world setup"); let first = reference;
@@ -210,8 +210,8 @@ static class PhysicsJointOwnership2DTest
 		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
 		// A coexisting 3D body must not take planar authority in these gates.
 		a.Transform.physicsPoseOwner = .Physics2D;
-		scene.StartPlay(); spatial.EnsureBody(); delete scene.Physics2D;
-		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
+		scene.StartPlay(); spatial.EnsureBody();
+		let world = new FaultWorld(scene.Physics2D); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
 		let ra = Body(scene,a), rb = Body(scene,b);
 		let owner = scene.OwnedJoints2D;
 		let version = a.Transform.Version;
@@ -280,8 +280,8 @@ static class PhysicsJointOwnership2DTest
 		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
 		// A coexisting 3D body must not take planar authority in these gates.
 		a.Transform.physicsPoseOwner = .Physics2D;
-		scene.StartPlay(); spatial.EnsureBody(); delete scene.Physics2D;
-		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
+		scene.StartPlay(); spatial.EnsureBody();
+		let world = new FaultWorld(scene.Physics2D); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
 		let ra = Body(scene,a), rb = Body(scene,b); let owner = scene.OwnedJoints2D;
 		for (int kind < 5) for (int edit < 5)
 		{
@@ -373,8 +373,8 @@ static class PhysicsJointOwnership2DTest
 		let spatial = a.AddComponent<Rigidbody>(); spatial.useGravity = false; a.AddComponent<BoxCollider>();
 		// A coexisting 3D body must not take planar authority in these gates.
 		a.Transform.physicsPoseOwner = .Physics2D;
-		scene.StartPlay(); spatial.EnsureBody(); delete scene.Physics2D;
-		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
+		scene.StartPlay(); spatial.EnsureBody();
+		let world = new FaultWorld(scene.Physics2D); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
 		let ra = Body(scene,a), rb = Body(scene,b); let owner = scene.OwnedJoints2D;
 		Check(world.SetMotion(rb.body,.Static),"live controls static endpoint");
 		let versionA = a.Transform.Version, versionB = b.Transform.Version;
@@ -586,8 +586,8 @@ static class PhysicsJointOwnership2DTest
 		faultActor.AddComponent<Collider2D>();
 		let faultJoint = faultActor.AddComponent<Joint2D>(); faultJoint.kind = .Rope; faultJoint.distance = 2;
 		faultJoint.ConnectedTo = faultAnchor.GetComponent<Rigidbody2D>();
-		faulty.StartPlay(); delete faulty.Physics2D;
-		let faultWorld = new FaultWorld(); faulty.[Friend]Physics2D = faultWorld;
+		faulty.StartPlay();
+		let faultWorld = new FaultWorld(faulty.Physics2D); faulty.[Friend]Physics2D = faultWorld;
 		faultWorld.refuseCreate = true;
 		let faultTicks = faulty.Contacts2D.Tick;
 		faulty.FixedUpdate();

@@ -49,6 +49,7 @@ extension EditorApp
 		bool changed = false;
 		changed |= DrawPhysicsBackendCombo("3D Physics", .Three);
 		changed |= DrawPhysicsBackendCombo("2D Physics", .Two);
+		changed |= DrawPhysics2DThreading();
 		if (changed)
 			SaveProjectConfig();
 
@@ -74,6 +75,38 @@ extension EditorApp
 		}
 		else
 			ImGui.TextColored(EditorTheme.Warning, "No 3D physics backend is available in this build.");
+	}
+
+	/// Stampede2D only; Rapier2D steps on one thread. Returns true when the choice changed.
+	bool DrawPhysics2DThreading()
+	{
+		if (PhysicsBackends.Selected2D?.Id != "Stampede2D")
+			return false;
+		var threads = ProjectConfig.Physics2DThreads;
+		bool enabled = threads != 0;
+		bool changed = false;
+		if (ImGui.Checkbox("2D Physics Threading", ref enabled))
+		{
+			ProjectConfig.SetPhysics2DThreads(enabled ? 4 : 0);
+			threads = ProjectConfig.Physics2DThreads;
+			changed = true;
+		}
+		if (ImGui.IsItemHovered())
+			ImGui.SetTooltip("Faster with many hundreds of awake bodies, slower with few. Results are the same.");
+		if (enabled)
+		{
+			ImGui.AlignTextToFramePadding();
+			ImGui.Text("2D Physics Threads");
+			ImGui.SameLine(180);
+			ImGui.SetNextItemWidth(-1);
+			if (ImGui.DragInt("##physics2dthreads", ref threads, 0.1f, 2, ProjectConfig.MaxPhysics2DThreads))
+			{
+				ProjectConfig.SetPhysics2DThreads(threads);
+				changed = true;
+			}
+			ImGui.TextDisabled("Capped by this machine's job threads. 4 to 8 measured best.");
+		}
+		return changed;
 	}
 
 	/// One project-wide backend list. Returns true when the choice changed.
@@ -128,6 +161,8 @@ extension EditorApp
 						ProjectConfig.SetPhysics2DBackend(backend.Id);
 					changed = true;
 				}
+				if (dimension == .Two && ImGui.IsItemHovered())
+					ImGui.SetTooltip(scope $"{backend.LibraryVersion} · Integration {backend.IntegrationVersion}".CStr());
 			}
 			ImGui.EndCombo();
 		}

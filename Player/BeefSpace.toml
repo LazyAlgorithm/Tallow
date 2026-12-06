@@ -1,5 +1,5 @@
 FileVersion = 1
-Projects = {TallowPlayer = {Path = "."}, Tallow = {Path = "../Engine"}}
+Projects = {TallowPlayer = {Path = "."}, Tallow = {Path = "../Engine"}, Stampede2D = {Path = "../third_party/Stampede2D"}}
 
 [Workspace]
 StartupProject = "TallowPlayer"

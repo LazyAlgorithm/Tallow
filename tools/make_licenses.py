@@ -22,6 +22,7 @@ libraries = [
     ('SDL 3', 'Windows, input and gamepads', tp / 'SDL/LICENSE.txt'),
     ('Jolt Physics', 'Physics', jolt_license),
     ('Rapier3D / Rapier2D', 'Physics (optional prebuilt C bindings)', tp / 'rapier/LICENSE'),
+    ('Stampede2D', '2D physics', tp / 'Stampede2D/LICENSE'),
     ('Flecs', 'Entity component system', tp / 'flecs/LICENSE'),
     ('Recast Navigation', 'Polygon navigation baking and Detour path queries', tp / 'recastnavigation/License.txt'),
     ('meshoptimizer', 'Cluster LOD (meshoptimizer and its clusterlod example)', tp / 'bgfx.cmake/bgfx/3rdparty/meshoptimizer/LICENSE.md'),

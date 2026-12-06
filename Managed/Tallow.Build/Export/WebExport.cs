@@ -199,7 +199,8 @@ internal static class WebExport
         ExportUtil.CopyTree(Path.Combine(engine, "Player", "src"), source);
         string Q(string text) => "\"" + text.Replace('\\', '/') + "\"";
         File.WriteAllText(Path.Combine(work, "BeefSpace.toml"), "FileVersion = 1\nProjects = {TallowPlayer = {Path = \".\"}, Tallow = {Path = " +
-            Q(Path.Combine(engine, "Engine")) + "}}\n[Workspace]\nStartupProject = \"TallowPlayer\"\n" +
+            Q(Path.Combine(engine, "Engine")) + "}, Stampede2D = {Path = " +
+            Q(Path.Combine(engine, "third_party", "Stampede2D")) + "}}\n[Workspace]\nStartupProject = \"TallowPlayer\"\n" +
             $"[Configs.{config}.wasm32]\nToolset = \"GNU\"\n" + (config == "Release" ? "EmitDebugInfo = \"No\"\n" : ""));
         File.WriteAllText(Path.Combine(work, "BeefProj.toml"), "FileVersion = 1\nDependencies = {corlib = \"*\", Tallow = \"*\"}\n[Project]\nName = \"TallowPlayer\"\n" +
             "TargetType = \"BeefApplication_StaticLib\"\nStartupObject = \"Tallow.Player.Program\"\n");

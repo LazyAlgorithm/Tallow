@@ -32,6 +32,8 @@ static class ProjectConfig
 	/// available provider for 2D).
 	static String sPhysics3DBackend = new .("Jolt") ~ delete _;
 	static String sPhysics2DBackend = new .() ~ delete _;
+	static int32 sPhysics2DThreads;
+	public const int32 MaxPhysics2DThreads = 16;
 
 	/// Goes up whenever anything here changes, for code that caches what it read.
 	public static int32 Version { get; private set; }
@@ -64,6 +66,7 @@ static class ProjectConfig
 		sSeparateWorldStates = false;
 		sPhysics3DBackend.Set("Jolt");
 		sPhysics2DBackend.Clear();
+		sPhysics2DThreads = 0;
 		Version++;
 	}
 
@@ -111,6 +114,18 @@ static class ProjectConfig
 		if (sPhysics2DBackend == id)
 			return;
 		sPhysics2DBackend.Set(id);
+		Version++;
+	}
+
+	/// Threads a Stampede2D world may use, the stepping one included. 0 (the default) steps on one thread.
+	public static int32 Physics2DThreads => sPhysics2DThreads;
+
+	public static void SetPhysics2DThreads(int32 threads)
+	{
+		int32 next = threads < 2 ? 0 : Math.Min(threads, MaxPhysics2DThreads);
+		if (sPhysics2DThreads == next)
+			return;
+		sPhysics2DThreads = next;
 		Version++;
 	}
 
@@ -327,6 +342,8 @@ static class ProjectConfig
 					sPhysics3DBackend.Set("Jolt");
 			case "physics2d":
 				sPhysics2DBackend.Set(tokens[1]);
+			case "physics2dthreads":
+				SetPhysics2DThreads(SceneSerializer.ParseInt(tokens[1]));
 			case "worldstate":
 				if (firstState)
 				{
@@ -359,6 +376,8 @@ static class ProjectConfig
 			text.AppendF("physics3d {}\n", SceneSerializer.Quote(sPhysics3DBackend, .. scope .()));
 		if (!sPhysics2DBackend.IsEmpty)
 			text.AppendF("physics2d {}\n", SceneSerializer.Quote(sPhysics2DBackend, .. scope .()));
+		if (sPhysics2DThreads != 0)
+			text.AppendF("physics2dthreads {}\n", sPhysics2DThreads);
 		for (int32 i < MaxLayers)
 		{
 			if (!sLayerNames[i].IsEmpty)

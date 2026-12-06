@@ -535,6 +535,7 @@ static class PhysicsBackends
 		Register(new JoltPhysicsBackend());
 		if (Rapier2DNative.tn_physics2d_available() == 1)
 			Register(new Rapier2DPhysicsBackend());
+		Register(new Stampede2DPhysicsBackend());
 		// The Rapier provider is listed only when this build linked the pinned archive and its ABI matches; a build
 		// without the archive keeps the stub (tn_rapier_available returns 0) and leaves it out.
 		if (Rapier.tn_rapier_available() == 1)

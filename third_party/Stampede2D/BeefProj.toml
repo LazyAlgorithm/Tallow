@@ -1,0 +1,6 @@
+FileVersion = 1
+
+[Project]
+Name = "Stampede2D"
+TargetType = "BeefLib"
+StartupObject = "Stampede2D.Program"

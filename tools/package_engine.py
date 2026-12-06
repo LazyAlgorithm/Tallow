@@ -125,6 +125,8 @@ def main():
         ignore = shutil.ignore_patterns('build', '__pycache__', '*.pyc', 'recovery', '.reload', 'imgui.ini')
         for name in ('Engine', 'Editor', 'Launcher', 'Player'):
             shutil.copytree(root / name, stage / name, ignore=ignore)
+        # The engine's one source dependency; BeefSpace.toml names it by this relative path.
+        shutil.copytree(root / 'third_party/Stampede2D', stage / 'third_party/Stampede2D')
         # The Windows player too, when it was built (tools/windows/setup.sh, then this script with --platform windows
         # or Tallow.Build export --platform windows): then the package makes Windows C# games without Wine or Beef.
         windows_player = root / 'Player' / 'build' / 'Release_Win64' / 'TallowPlayer' / 'TallowPlayer.exe'

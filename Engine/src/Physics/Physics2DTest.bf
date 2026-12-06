@@ -890,23 +890,32 @@ static class Physics2DTest
 		Console.WriteLine("D3b swept pair-event ABI checks executed.");
 	}
 
-	public static int Run()
+	public static int RunJointContract(PhysicsBackend2D provider)
+	{
+		let before = sFailed;
+		JointControls(provider);
+		SliderAxes(provider);
+		FixedFrames(provider);
+		return sFailed - before;
+	}
+
+	public static int Run(PhysicsBackend2D provider)
 	{
 		sFailed = 0;
 		ProjectConfig.EnsureLoaded();
 		let saved = scope String(); ProjectConfig.Write(saved);
 		defer { ProjectConfig.Parse(saved); PhysicsBackends.Override2D(""); }
 		PhysicsBackends.Override2D("");
-		let provider = PhysicsBackends.Find("Rapier2D", .Two);
-		if (provider == null) { Console.WriteLine("FAIL: Rapier2D is not linked on this target"); return 1; }
+		Console.WriteLine(scope $"D3a provider {provider.Id}");
+		ProjectConfig.SetPhysics2DBackend(provider.Id);
 		Check(EngineDataVersionTest.Run() == 0, "D3b minimum-engine metadata gate");
 		Check(ProjectMetadataTest.Run() == 0, "D3b transactional project metadata");
 		Check(SceneMigrationsTest.Run() == 0, "D3b ordered document migrations");
 		Check(SceneFormatTest.Run() == 0, "D3b shared scene/prefab format gate");
 		Check(WorldSavePreflightTest.Run() == 0, "D3b streamed world save preflight");
-		Check(PhysicsPoseTest.Run((PhysicsBackend2D)provider) == 0, "D3b shared pose mathematics");
+		Check(PhysicsPoseTest.Run(provider) == 0, "D3b shared pose mathematics");
 		Check(PhysicsPoseCoordinatorTest.Run() == 0, "D3b shared pose coordinator");
-		Check(PhysicsColliderTransform2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b planar collider Transform preparation");
+		Check(PhysicsColliderTransform2DTest.Run(provider) == 0, "D3b planar collider Transform preparation");
 		Check(PhysicsMotionTest.Run() == 0, "D3b effective 3D body motion");
 		Check(PhysicsStepTest.Run() == 0, "D3b split 3D fixed-step facade");
 		Check(PhysicsStepMotionTest.Run() == 0, "D3b effective motion facade and pose acknowledgement");
@@ -914,27 +923,24 @@ static class Physics2DTest
 		Check(PhysicsContactProbeTest.Run() == 0, "D3b Jolt endpoint contact probe");
 		Check(PhysicsContactStreamTest.Run() == 0, "D3b Jolt ordered rigid pair stream");
 		Check(PhysicsRigidContactsTest.Run() == 0, "D3b geometric rigid contact reconciliation");
-		Check(PhysicsPointForce2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b world-space point actions");
-		Check(PhysicsRayAll2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b all-hit planar rays");
-		JointControls((PhysicsBackend2D)provider);
-		SliderAxes((PhysicsBackend2D)provider);
-		FixedFrames((PhysicsBackend2D)provider);
-		LiveSensor((PhysicsBackend2D)provider);
-		CombineRules((PhysicsBackend2D)provider);
-		LiveMaterials((PhysicsBackend2D)provider);
-		LiveContinuous((PhysicsBackend2D)provider);
-		LiveSleepPolicy((PhysicsBackend2D)provider);
-		LiveMass((PhysicsBackend2D)provider);
-		LiveRotationLock((PhysicsBackend2D)provider);
-		LiveDamping((PhysicsBackend2D)provider);
-		LiveGravityScale((PhysicsBackend2D)provider);
-		LiveFilters((PhysicsBackend2D)provider);
-		ProviderSurface((PhysicsBackend2D)provider);
-		CompoundColliders((PhysicsBackend2D)provider);
-		MotionTransitions((PhysicsBackend2D)provider);
-		ProviderEvents((PhysicsBackend2D)provider);
-		Check(PhysicsBackends.Find("Rapier2D", .Three) == null, "provider is planar only");
-		ProjectConfig.SetPhysics2DBackend("Rapier2D");
+		Check(PhysicsPointForce2DTest.Run(provider) == 0, "D3b world-space point actions");
+		Check(PhysicsRayAll2DTest.Run(provider) == 0, "D3b all-hit planar rays");
+		RunJointContract(provider);
+		LiveSensor(provider);
+		CombineRules(provider);
+		LiveMaterials(provider);
+		LiveContinuous(provider);
+		LiveSleepPolicy(provider);
+		LiveMass(provider);
+		LiveRotationLock(provider);
+		LiveDamping(provider);
+		LiveGravityScale(provider);
+		LiveFilters(provider);
+		ProviderSurface(provider);
+		CompoundColliders(provider);
+		MotionTransitions(provider);
+		ProviderEvents(provider);
+		Check(PhysicsBackends.Find(provider.Id, .Three) == null, "provider is planar only");
 		Check(PhysicsAuthoring2DTest.Run() == 0, "D3b authored planar ECS configuration");
 		Check(PhysicsAuthoringGizmos2DTest.Run() == 0, "D5 planar authoring gizmos");
 		Check(Scene2DAuthoringTest.Run() == 0, "D5b 2D template, picking and framing");
@@ -943,15 +949,15 @@ static class Physics2DTest
 		Check(PhysicsComposite2DTest.Run() == 0, "D5e 2D composite collider generation");
 		Check(PhysicsDebug2DTest.Run() == 0, "D5f 2D physics debug visualization");
 		Check(PlayableFixture2DTest.Run() == 0, "D5g playable 2D fixture and mixed prefab");
-		Check(PhysicsBodyPreparation2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b authored body provider preparation");
+		Check(PhysicsBodyPreparation2DTest.Run(provider) == 0, "D3b authored body provider preparation");
 		Check(PhysicsBodyCreation2DTest.Run() == 0, "D3b transactional planar body creation and assignment");
 		Check(PhysicsBodyOwnership2DTest.Run() == 0, "D3b scene-owned planar body lifetime and recovery");
-		Check(PhysicsJointPreparation2DTest.Run((PhysicsBackend2D)provider) == 0, "D3b authored joint provider preparation");
+		Check(PhysicsJointPreparation2DTest.Run(provider) == 0, "D3b authored joint provider preparation");
 		Check(PhysicsJointCreation2DTest.Run() == 0, "D3b transactional scoped joint creation");
 		Check(PhysicsJointOwnership2DTest.Run() == 0, "D3b owned planar joint lifetime and recovery");
 		Check(PhysicsJointResolution2DTest.Run() == 0, "D3b authored joint endpoint resolution");
 		Check(PhysicsBodies2DTest.Run() == 0, "D3b ECS planar body identity");
-		Check(PhysicsContacts2DTest.Run() == 0, "D3b ECS contact-state conformance");
+		Check(PhysicsContacts2DTest.Run(provider) == 0, "D3b ECS contact-state conformance");
 		Check(PhysicsCallbacks2DTest.Run() == 0, "D3c planar gameplay callbacks");
 		let path = scope String(); path.AppendF("{}tallow-d3a-project.tconfig", Path.GetTempPath(.. scope .()));
 		Check(ProjectConfig.Save(path), "save project provider to disk");
@@ -959,20 +965,21 @@ static class Physics2DTest
 		let text = scope String();
 		Check(File.ReadAllText(path, text) case .Ok, "read project config from disk");
 		ProjectConfig.Parse(""); ProjectConfig.Parse(text);
-		Check(ProjectConfig.Physics2DBackendId == "Rapier2D" && PhysicsBackends.Selected2D == provider,
+		Check(ProjectConfig.Physics2DBackendId == provider.Id && PhysicsBackends.Selected2D == provider,
 			"provider setting round-trip selects same provider");
 		Check(ProjectConfig.Physics3DBackendId == "Jolt", "2D config leaves 3D selection alone");
 		ProjectConfig.SetPhysics2DBackend("Missing2D");
 		Check(PhysicsBackends.Selected2D == null && ProjectConfig.Physics2DBackendId == "Missing2D", "missing provider retained, no fallback");
-		PhysicsBackends.Override2D("Rapier2D");
+		PhysicsBackends.Override2D(provider.Id);
 		Check(PhysicsBackends.Selected2D == provider && ProjectConfig.Physics2DBackendId == "Missing2D", "CLI override does not rewrite project");
 		PhysicsBackends.Override2D("");
 		let unavailable = scope Scene(); unavailable.StartPlay();
 		Check(unavailable.Physics2D == null && unavailable.Physics != null, "missing planar provider leaves 3D operational");
 		unavailable.StopPlay();
 		ProjectConfig.SetPhysics2DBackend("");
-		Check(PhysicsBackends.Selected2D == provider, "legacy empty provider uses planar default");
-		ProjectConfig.SetPhysics2DBackend("Rapier2D");
+		Check(PhysicsBackends.Selected2D != null && PhysicsBackends.Selected2D.Id == "Rapier2D",
+			"legacy empty provider uses Rapier2D as the planar default");
+		ProjectConfig.SetPhysics2DBackend(provider.Id);
 
 		let a = scope Scene(); let b = scope Scene();
 		Check(a.Physics2D == null && b.Physics2D == null, "edit scenes have no planar worlds");
@@ -1040,6 +1047,21 @@ static class Physics2DTest
 			Check(Ball(reload.Physics2D,3) != 0, "scene reload body"); reload.FixedUpdate();
 		}
 		a.StopPlay(); b.StopPlay();
+		// A project setting change takes effect on the same scene's next Play.
+		StringView nextId = provider.Id == "Rapier2D" ? "Stampede2D" : "Rapier2D";
+		let nextProvider = PhysicsBackends.Find(nextId, .Two);
+		let restarted = scope Scene();
+		restarted.StartPlay();
+		let original3D = restarted.Physics.BackendProvider;
+		ProjectConfig.SetPhysics2DBackend(nextId);
+		Check(nextProvider != null && restarted.Physics2D?.BackendProvider == provider,
+			"changing project provider leaves the current play session on its original provider");
+		restarted.StopPlay();
+		restarted.StartPlay();
+		Check(nextProvider != null && restarted.Physics2D?.BackendProvider == nextProvider &&
+			restarted.Physics.BackendProvider == original3D, "restarting play uses the new 2D provider and the same 3D provider");
+		restarted.StopPlay();
+		ProjectConfig.SetPhysics2DBackend(provider.Id);
 		Console.WriteLine(sFailed == 0 ? "D3a RESULT PASS" : scope $"D3a RESULT FAIL ({sFailed})");
 		return sFailed == 0 ? 0 : 1;
 	}

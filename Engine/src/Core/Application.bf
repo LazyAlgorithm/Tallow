@@ -467,8 +467,44 @@ class Application
 			return Motion2DTest.Run();
 		if (HasArg("--skin2d-test"))
 			return Skin2DTest.Run();
-		if (HasArg("--physics2d-test"))
-			return Physics2DTest.Run();
+		if (HasArg("--stampede2d-adapter-test"))
+			return Stampede2DPhysicsWorld.AdapterTest.Run();
+		let physics2DThreads = scope String();
+		if (GetArg("--physics2d-threads", physics2DThreads) && int32.Parse(physics2DThreads) case .Ok(let threadCount))
+			Stampede2DPhysicsWorld.ThreadsOverride = threadCount;
+		if (HasArg("--stampede2d-jobs-test"))
+			return Stampede2DPhysicsWorld.JobsTest.Run();
+#if BF_PLATFORM_LINUX
+		if (HasArg("--physics2d-release-bench"))
+			return Physics2DReleaseBench.Run(PhysicsBackends.Selected2D, HasArg("--physics2d-benchmark-match-budget"));
+#endif
+		let physicsTest = HasArg("--physics2d-test");
+		let physicsTestScene = HasArg("--physics2d-test-scene");
+		if (physicsTest || physicsTestScene)
+		{
+			let id = scope String("Rapier2D");
+			if (HasArg("--physics2d-test-provider") &&
+				(!GetArg("--physics2d-test-provider", id) || (id != "Rapier2D" && id != "Stampede2D")))
+			{
+				Console.WriteLine("FAIL: --physics2d-test-provider expects Rapier2D or Stampede2D");
+				return 1;
+			}
+			let provider = PhysicsBackends.Find(id, .Two) as PhysicsBackend2D;
+			if (provider == null)
+			{
+				Console.WriteLine(scope $"FAIL: {id} is not linked on this target");
+				return 1;
+			}
+			if (physicsTest)
+				return Physics2DTest.Run(provider);
+			if (!Headless || !GetArg("--scene", scope String()))
+			{
+				Console.WriteLine("FAIL: --physics2d-test-scene expects --headless and --scene");
+				return 1;
+			}
+			PhysicsBackends.Override2D(provider.Id);
+			Console.WriteLine(scope $"D3a test scene provider {provider.Id}");
+		}
 		if (HasArg("--render2d-test"))
 			return SpriteRendererTest.Run();
 		if (HasArg("--sprite-asset-test"))

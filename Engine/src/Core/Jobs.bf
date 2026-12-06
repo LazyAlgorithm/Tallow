@@ -165,7 +165,8 @@ public static class Jobs
 	/// Runs body(i) for every i in 0 ..< count, spread over the workers, and returns when every one has run. Items
 	/// are handed out `chunk` at a time (more for cheap items, so threads take turns less often). Fewer than
 	/// `minimum` items run on the calling thread alone: below that, waking the workers costs more than it saves.
-	public static void For(int count, delegate void(int) body, int chunk = 1, int minimum = 2)
+	/// `maxThreads` caps the threads sharing this batch, the calling one included.
+	public static void For(int count, delegate void(int) body, int chunk = 1, int minimum = 2, int maxThreads = int.MaxValue)
 	{
 		if (count <= 0)
 			return;
@@ -189,7 +190,7 @@ public static class Jobs
 		sFinished = 0;
 		// Only as many workers as there are chunks for, beside this thread.
 		let chunks = (count + sChunk - 1) / sChunk;
-		let helpers = (int32)Math.Min(sThreads.Count, chunks - 1);
+		let helpers = (int32)Math.Max(Math.Min(Math.Min(sThreads.Count, chunks - 1), maxThreads - 1), 0);
 		for (int i < helpers)
 			sWake[i].Set();
 		RunChunks();

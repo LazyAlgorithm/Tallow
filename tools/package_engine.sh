@@ -106,6 +106,9 @@ launcher="$root/build/Debug_Linux64/TallowLauncher/TallowLauncher"
 for item in Engine Editor Launcher Samples Tests tools docs website native README.md THIRD_PARTY_LICENSES.txt BeefSpace.toml tallow build.sh icon.png icon.svg; do
 	[ -e "$root/$item" ] && cp -a "$root/$item" "$dest/"
 done
+# The engine's one source dependency; BeefSpace.toml names it by this relative path.
+mkdir -p "$dest/third_party"
+cp -a "$root/third_party/Stampede2D" "$dest/third_party/"
 # No build output, caches or local state.
 find "$dest" \( -name build -o -name recovery -o -name __pycache__ -o -name '.reload' -o -name 'imgui.ini' \) -prune -exec rm -rf {} +
 

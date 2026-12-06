@@ -1,5 +1,5 @@
 FileVersion = 1
-Dependencies = {corlib = "*"}
+Dependencies = {corlib = "*", Stampede2D = "*"}
 
 [Project]
 Name = "Tallow"

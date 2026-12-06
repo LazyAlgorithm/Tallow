@@ -19,13 +19,13 @@ static class PhysicsBodyOwnership2DTest
 	}
 
 	// Real native world, deterministic failures only at the lifetime boundary.
-	class FaultWorld : Rapier2DPhysicsWorld
+	class FaultWorld : PhysicsFaultWorld2D
 	{
 		public bool refuseDestroy, refuseCombine, refuseJointDestroy;
 		public int destroyCalls, stepCalls, settingsCalls;
 		public int failSetting = -1;
 		public bool failAfterSetting;
-		public this() : base(null,Rapier2DNative.tn_physics2d_new()) { }
+		public this(PhysicsWorld2D world) : base(world) { }
 		public override bool DestroyBody(uint32 body)
 		{
 			destroyCalls++;
@@ -242,8 +242,7 @@ static class PhysicsBodyOwnership2DTest
 	static void Recovery()
 	{
 		let scene = scope Scene(); let obj = Actor(scene); let p = Prepare(obj); scene.StartPlay();
-		delete scene.Physics2D;
-		let world = new FaultWorld(); scene.[Friend]Physics2D = world;
+		let world = new FaultWorld(scene.Physics2D); scene.[Friend]Physics2D = world;
 		let owner = scene.OwnedBodies2D;
 		PhysicsBodyReference2D reference = default;
 		Check(owner.Create(obj,p,.Dynamic,out reference) == .None,"fault world creation");
@@ -334,8 +333,8 @@ static class PhysicsBodyOwnership2DTest
 	static void Geometry()
 	{
 		let before = sFailed;
-		let scene = scope Scene(); scene.StartPlay(); delete scene.Physics2D;
-		let world = new FaultWorld(); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
+		let scene = scope Scene(); scene.StartPlay();
+		let world = new FaultWorld(scene.Physics2D); scene.[Friend]Physics2D = world; world.SetGravity(.Zero);
 		let owner = scene.OwnedBodies2D;
 		// Every primitive must retire stale dimensions, offsets and invalid frames.
 		for (int shape < 3) for (int edit < 10)
@@ -722,7 +721,7 @@ static class PhysicsBodyOwnership2DTest
 		{
 			let scene = scope Scene(); let obj = Actor(scene); scene.StartPlay();
 			obj.GetComponent<Rigidbody>().EnsureBody();
-			delete scene.Physics2D; let world = new FaultWorld(); scene.[Friend]Physics2D = world;
+			let world = new FaultWorld(scene.Physics2D); scene.[Friend]Physics2D = world;
 			let owner = scene.OwnedBodies2D; PhysicsBodyReference2D reference = default;
 			let originalBody = obj.GetComponent<Rigidbody2D>().Data, originalCollider = obj.GetComponent<Collider2D>().Data;
 			Check(owner.Create(obj,Prepare(obj),.Dynamic,out reference) == .None,"live settings setup");

@@ -222,6 +222,15 @@ extern "C" int32_t tn_physics2d_gravity(void* ptr, float x, float y) {
     auto w = static_cast<World*>(ptr);
     return w && finite(x,y) && r2SetGravity(w->raw, {x,y}) == R2_OK;
 }
+extern "C" int32_t tn_physics2d_benchmark_budget(void* ptr, uint32_t velocity, uint32_t stabilization) {
+    auto w = static_cast<World*>(ptr);
+    if (!w || !velocity) return 0;
+    auto params = r2IntegrationParameters(w->raw);
+    params.numSolverIterations = 1;
+    params.numInternalPgsIterations = velocity;
+    params.numInternalStabilizationIterations = stabilization;
+    return r2SetIntegrationParameters(w->raw, &params) == R2_OK;
+}
 extern "C" int32_t tn_physics2d_step(void* ptr, float dt) {
     auto w = static_cast<World*>(ptr);
     if (!w || !std::isfinite(dt) || dt <= 0 || r2SetTimeStep(w->raw, dt) != R2_OK) return 0;
@@ -1018,6 +1027,7 @@ extern "C" int32_t tn_physics2d_pose(void*,uint32_t,TnPose2D* p) { if (p) *p = {
 extern "C" int32_t tn_physics2d_set_pose(void*,uint32_t,const TnPose2D*) { return 0; }
 extern "C" int32_t tn_physics2d_gravity(void*,float,float) { return 0; }
 extern "C" int32_t tn_physics2d_step(void*,float) { return 0; }
+extern "C" int32_t tn_physics2d_benchmark_budget(void*,uint32_t,uint32_t) { return 0; }
 extern "C" int32_t tn_physics2d_refresh(void*,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_pair(void*,uint32_t,uint32_t,int32_t) { return 0; }
 extern "C" uint32_t tn_physics2d_ray(void*,float,float,float,float,float,float* d) { if (d) *d = 0; return 0; }

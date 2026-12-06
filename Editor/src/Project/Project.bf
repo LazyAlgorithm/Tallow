@@ -320,7 +320,7 @@ class Project
 		void Add(StringView folder)
 		{
 			let name = new String();
-			if (!ReadLibraryName(folder, name) || name == "Tallow" || name == "TallowEditor" || name == Name)
+			if (!ReadLibraryName(folder, name) || name == "Tallow" || name == "TallowEditor" || name == "Stampede2D" || name == Name)
 			{
 				delete name;
 				return;
@@ -365,7 +365,7 @@ class Project
 		CollectLibraries(libraries);
 
 		let space = scope String();
-		space.AppendF("FileVersion = 1\nProjects = {{{0} = {{Path = \".\"}}, Tallow = {{Path = \"{1}/Engine\"}}, TallowEditor = {{Path = \"{1}/Editor\"}}", Name, EngineRoot);
+		space.AppendF("FileVersion = 1\nProjects = {{{0} = {{Path = \".\"}}, Tallow = {{Path = \"{1}/Engine\"}}, TallowEditor = {{Path = \"{1}/Editor\"}}, Stampede2D = {{Path = \"{1}/third_party/Stampede2D\"}}", Name, EngineRoot);
 		for (let library in libraries)
 			space.AppendF(", {} = {{Path = \"{}\"}}", library.name, library.path);
 		space.AppendF("}}\n\n[Workspace]\nStartupProject = \"{}\"\n", Name);

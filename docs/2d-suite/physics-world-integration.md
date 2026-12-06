@@ -156,3 +156,102 @@ is not an allocation-free managed NonAlloc API. One collider per body remains
 the provider limitation. See [coverage and remaining work](evidence/d3b/ray-all.md).
 Managed Physics2D queries, authored colliders, persistence and ownership remain
 unfinished.
+
+## Real provider conformance on Linux x64
+
+`--physics2d-test` runs the original engine suite. It defaults to Rapier2D.
+The test selector supplies the provider explicitly. The suite also checks the
+legacy Rapier2D default.
+
+For normal play, choose Rapier2D or Stampede2D under File > Project Settings >
+2D Physics. The choice is saved as `physics2d` in `src/ProjectConfig.tconfig`
+and applies the next time Play starts. An empty setting selects the first
+available planar provider (Rapier2D on Linux x64). An explicit unavailable
+provider leaves the scene without a 2D world and is retained in the file.
+`--physics2d Stampede2D` or `--physics2d Rapier2D` overrides selection in the
+editor and game for the current process. The independent 3D setting uses
+`physics3d` or `--physics3d`.
+
+From the Tallow root with the native dependencies already built:
+
+```sh
+export PATH="$HOME/.dotnet:$PATH" TALLOW_ROOT="$PWD"
+BeefBuild -workspace="$PWD" -config=Debug -platform=Linux64 -clean -verbosity=minimal
+dotnet build Managed/Tallow.Build/Tallow.Build.csproj --no-restore --verbosity quiet
+launcher="$PWD/build/Debug_Linux64/TallowLauncher/TallowLauncher"
+work=$(mktemp -d)
+for provider in Rapier2D Stampede2D; do
+  cp -a tests/fixtures/2d-suite-baseline "$work/baseline-$provider"
+  "$launcher" --game --project "$work/baseline-$provider" --headless \
+    --physics2d-test --physics2d-test-provider "$provider" || exit 1
+done
+```
+
+Run the original C# JIT scenes with the same provider selector. The launcher
+prints the selected provider, and the probes report their result in the log.
+
+```sh
+for provider in Rapier2D Stampede2D; do
+  project="$work/mixed-$provider"
+  cp -a tests/fixtures/2d-suite-mixed "$project"
+  dotnet Managed/Tallow.Build/bin/Debug/net11.0/Tallow.Build.dll \
+    --project "$project" --engine-root "$PWD" || exit 1
+  for scene in MixedAuto3D MixedPlanarOwner MixedRuntime MixedLifetime; do
+    "$launcher" --game --project "$project" --scene "Scenes/$scene.tscene" \
+      --headless --fixed-step --frames 9000 --physics2d-test-scene \
+      --physics2d-test-provider "$provider" || exit 1
+  done
+done
+```
+
+The two actor scenes each report 15 checks. MixedRuntime reports 170 actor
+checks and 168 world-isolation checks. MixedLifetime reports 267 checks.
+Each probe must report `RESULT PASS` and zero failures.
+
+## Local release gate on Linux x64
+
+Build the Linux native archive with `cmake --build build/native --target tallow_native`,
+then repeat the clean Beef workspace build above for Debug and Release. Build
+the desktop player with
+`BeefBuild -workspace="$PWD/Player" -config=Release -platform=Linux64 -clean -verbosity=minimal`.
+Use `--stampede2d-adapter-test` for the registered Stampede adapter and
+`--tilemap-test --physics2d <provider>` for each provider's tilemap suite.
+Run the authored scenes listed above and Playable2D, Callbacks2D and
+Baseline3D for both providers. Inspect each probe's reported result.
+
+From the Stampede2D root, run
+`BeefBuild -workspace="$PWD" -config=Release -platform=Linux64 -clean -verbosity=minimal`,
+then run `build/Release_Linux64/Example/Example` with `--test-all`,
+`--test-tallow-contract`, `--test-mt-parity`, `--test-rollback`,
+`--test-snapshot-fuzz` and `--golden-hash --check` as separate checks.
+Verify the generated distribution with `python3 tools/amalgamate.py --check`.
+The pinned vendor source and license must match the originals listed in
+`third_party/Stampede2D/PROVENANCE.md`.
+
+For the Release benchmark, choose a local copy of a project fixture and run
+each provider on the same host and CPU. The benchmark uses 60 Hz simulation,
+metres, kilograms and identical scene geometry. It records warmed tick
+latency and glibc allocation calls, then samples process RSS and thread count
+after repeated scene Play/Stop. The allocation sample counts calls and the
+playback sample covers the engine lifecycle without a graphics device.
+
+```sh
+cc -std=c11 -O2 -fPIC -shared tools/physics2d_release_alloc.c -o "$work/alloc.so"
+for provider in Rapier2D Stampede2D; do
+  LD_PRELOAD="$work/alloc.so" build/Release_Linux64/TallowLauncher/TallowLauncher \
+    --game --project "$work/baseline-$provider" --headless --physics2d "$provider" \
+    --physics2d-release-bench --physics2d-benchmark-match-budget || exit 1
+done
+```
+
+With the match flag, Rapier uses one substep with eight PGS and three
+stabilization iterations, matching Stampede's configured iteration counts.
+The solvers use different algorithms, so the counts are a nominal budget.
+Omit the match flag to measure the settings used in normal play.
+The Stampede result includes lookup cost for 50,000 bodies.
+
+The local gate covers Linux x64. The platform matrix has its own release
+gate. Tallow exposes Stampede's rigid planar world and keeps its state in
+memory for the current Play session. Upstream determinism and snapshot
+tests cover the Stampede library. Tallow does not expose Stampede
+snapshots, rollback, replication, soft bodies, cloth, fluids or fracture.

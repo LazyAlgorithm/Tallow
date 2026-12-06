@@ -21,10 +21,10 @@ static class PhysicsContacts2DTest
 
 	// Fault injection uses the real adapter's lifetime, overriding only buffer
 	// reads. No malformed data is passed to the native solver.
-	class FaultWorld : Rapier2DPhysicsWorld
+	class FaultWorld : PhysicsFaultWorld2D
 	{
 		public int mode;
-		public this() : base(null, null) { }
+		public this(PhysicsWorld2D world) : base(world) { }
 		public override int32 Contacts(Span<PhysicsContact2D> contacts)
 		{
 			if (mode == 0) return -1;
@@ -45,7 +45,7 @@ static class PhysicsContacts2DTest
 		}
 	}
 
-	static void InvalidBuffers()
+	static void InvalidBuffers(PhysicsBackend2D provider)
 	{
 		let world = scope World();
 		let state = scope PhysicsContacts2D(world);
@@ -115,7 +115,7 @@ static class PhysicsContacts2DTest
 			"finite manifold impulses cannot overflow published sum");
 		Check(!state.Capture(null) && state.LastError == .ProviderUnavailable && state.Tick == 1,
 			"missing provider has typed diagnostic");
-		let fault = scope FaultWorld();
+		let fault = scope FaultWorld(provider.CreateWorld2D());
 		for (int i < 6)
 		{
 			fault.mode = i;
@@ -312,9 +312,9 @@ static class PhysicsContacts2DTest
 		}
 	}
 
-	public static int Run()
+	public static int Run(PhysicsBackend2D provider)
 	{
-		sFailed = 0; Snapshots(); InvalidBuffers(); FollowerRefresh(); SceneIntegration();
+		sFailed = 0; Snapshots(); InvalidBuffers(provider); FollowerRefresh(); SceneIntegration();
 		Console.WriteLine(sFailed == 0 ? "D3b contact-state RESULT PASS" : scope $"D3b contact-state RESULT FAIL ({sFailed})");
 		return sFailed;
 	}
