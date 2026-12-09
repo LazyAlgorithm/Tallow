@@ -50,6 +50,7 @@ extension PhysicsWorld
 				if (effector.type == .Radial && effector.falloff != .Constant && !(effector.distance > 0.0f))
 					return CheckShapeSetting(false, shapeId);
 			}
+			shapes.effectorCount += (effector.type != .None ? 1 : 0) - (meta.effector.type != .None ? 1 : 0);
 			meta.effector = effector;
 			WakeAround(meta.bodyIndex);
 			return true;
@@ -100,6 +101,8 @@ extension PhysicsWorld
 	{
 		effectorShapes.Clear();
 		effectorDeltas.Clear();
+		if (shapes.effectorCount == 0)
+			return;
 		for (int i = 0; i < shapes.metas.Count; i++)
 		{
 			var meta = ref shapes.metas[i];

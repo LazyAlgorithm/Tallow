@@ -38,6 +38,11 @@ public struct SolverSettings
 	// Four substeps at the default iteration counts for tighter stacks and joints.
 	public static SolverSettings HighQuality => .() { subSteps = 4 };
 
+	// Two substeps of two velocity and two position passes. tools/solver_sweep.py (2026-12-09): about 8% faster
+	// on pyramid-1000, circles-5000 and tiles-100k, 4% slower on ragdolls-128; passes every solver fixture, with
+	// higher piles, less column sag and a stiffer chain than the defaults. Opt-in; the defaults stay 8 + 3.
+	public static SolverSettings Balanced => .() { subSteps = 2, velocityIterations = 2, positionIterations = 2 };
+
 	// Three substeps of one velocity pass plus one relaxation pass with soft contacts:
 	// about 11% faster on dense circle piles, with pile heights and ragdoll joint gaps
 	// no worse than the defaults in the benchmark scenes. Opt-in; the defaults stay 8 + 3.

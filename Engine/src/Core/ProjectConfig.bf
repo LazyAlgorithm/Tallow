@@ -16,6 +16,19 @@ namespace Tallow;
 ///   worldstate "Material"
 ///   worldstate "Echo"
 ///   separateworldstates 1     (each object in its own states: see SeparateWorldStates)
+/// Stampede2D solver profiles: substeps x (velocity + position) iterations.
+enum Physics2DSolver
+{
+	/// 1 x (8 + 3), the library default.
+	Standard,
+	/// 2 x (2 + 2): about 8% faster on large piles, higher piles and stiffer joints.
+	Balanced,
+	/// 2 x (2 + 1): about 17% faster on large piles; joint motors can overshoot their limits slightly.
+	Fast,
+	/// 4 x (8 + 3): tightest stacks and joints, about three times the solver cost.
+	HighQuality
+}
+
 static class ProjectConfig
 {
 	public const String FileName = "ProjectConfig.tconfig";
@@ -33,6 +46,7 @@ static class ProjectConfig
 	static String sPhysics3DBackend = new .("Jolt") ~ delete _;
 	static String sPhysics2DBackend = new .() ~ delete _;
 	static int32 sPhysics2DThreads;
+	static Physics2DSolver sPhysics2DSolver;
 	public const int32 MaxPhysics2DThreads = 16;
 
 	/// Goes up whenever anything here changes, for code that caches what it read.
@@ -67,6 +81,7 @@ static class ProjectConfig
 		sPhysics3DBackend.Set("Jolt");
 		sPhysics2DBackend.Clear();
 		sPhysics2DThreads = 0;
+		sPhysics2DSolver = .Standard;
 		Version++;
 	}
 
@@ -126,6 +141,17 @@ static class ProjectConfig
 		if (sPhysics2DThreads == next)
 			return;
 		sPhysics2DThreads = next;
+		Version++;
+	}
+
+	/// The Stampede2D solver profile. Standard is the library default; tools/solver_sweep.py in Stampede2D measured the others.
+	public static Physics2DSolver Physics2DSolver => sPhysics2DSolver;
+
+	public static void SetPhysics2DSolver(Physics2DSolver solver)
+	{
+		if (sPhysics2DSolver == solver || (uint)solver > (uint)Tallow.Physics2DSolver.HighQuality)
+			return;
+		sPhysics2DSolver = solver;
 		Version++;
 	}
 
@@ -344,6 +370,9 @@ static class ProjectConfig
 				sPhysics2DBackend.Set(tokens[1]);
 			case "physics2dthreads":
 				SetPhysics2DThreads(SceneSerializer.ParseInt(tokens[1]));
+			case "physics2dsolver":
+				if (Enum.Parse<Tallow.Physics2DSolver>(tokens[1], true) case .Ok(let solver))
+					SetPhysics2DSolver(solver);
 			case "worldstate":
 				if (firstState)
 				{
@@ -378,6 +407,8 @@ static class ProjectConfig
 			text.AppendF("physics2d {}\n", SceneSerializer.Quote(sPhysics2DBackend, .. scope .()));
 		if (sPhysics2DThreads != 0)
 			text.AppendF("physics2dthreads {}\n", sPhysics2DThreads);
+		if (sPhysics2DSolver != .Standard)
+			text.AppendF("physics2dsolver {}\n", sPhysics2DSolver);
 		for (int32 i < MaxLayers)
 		{
 			if (!sLayerNames[i].IsEmpty)

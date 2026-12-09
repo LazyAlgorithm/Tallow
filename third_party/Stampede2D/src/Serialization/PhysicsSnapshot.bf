@@ -1021,6 +1021,7 @@ public static class PhysicsSnapshot
 			meta.active = active;
 			meta.isSensor = isSensor;
 		}
+		shapes.RecountEffectors();
 
 		if (!ReadI32List(ref reader, shapes.firstShapeIndices))
 			return false;

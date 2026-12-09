@@ -61,6 +61,16 @@ public class ShapeStorage
 	public List<SegmentShape> segments = new .() ~ delete _;
 	public List<ChainShape> chains = new .() ~ delete _;
 	public List<ShapeMeta> metas = new .() ~ delete _;
+	// Metas whose effector type is not None, so the step skips its effector scan when zero.
+	public int effectorCount;
+
+	public void RecountEffectors()
+	{
+		effectorCount = 0;
+		for (let meta in metas)
+			if (meta.effector.type != .None)
+				effectorCount++;
+	}
 
 	// Set whenever a shape is added or removed; the query tree clears it on sync.
 	public bool geometryChanged = true;
@@ -781,6 +791,8 @@ public class ShapeStorage
 		meta.oneWayDirection = .Zero;
 		meta.oneWayCos = 0.0f;
 		meta.surfaceSpeed = 0.0f;
+		if (meta.effector.type != .None)
+			effectorCount--;
 		meta.effector = .();
 		meta.frictionCombine = .Average;
 		meta.restitutionCombine = .Average;
@@ -868,6 +880,8 @@ public class ShapeStorage
 		meta.oneWayDirection = .Zero;
 		meta.oneWayCos = 0.0f;
 		meta.surfaceSpeed = 0.0f;
+		if (meta.effector.type != .None)
+			effectorCount--;
 		meta.effector = .();
 		meta.density = 1.0f;
 		meta.bodyIndex = -1;

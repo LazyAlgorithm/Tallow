@@ -59,7 +59,9 @@ class Stampede2DPhysicsWorld : PhysicsWorld2D
 		// Prescribed targets keep their poses, and swept sensors only report transitions.
 		mWorld.fixedOnlyAutomaticCcd = true;
 		mWorld.gravity = .(0, -9.81f);
-		var settings = mWorld.solverSettings;
+		var settings = Solver(ProjectConfig.Physics2DSolver);
+		settings.internalEdgeRemoval = mWorld.solverSettings.internalEdgeRemoval;
+		settings.speculativeDistance = mWorld.solverSettings.speculativeDistance;
 		// At the default 0.25 a resting body with restitution >= 0.5 never sleeps.
 		settings.restitutionThreshold = 1;
 		let threads = ThreadsOverride >= 0 ? ThreadsOverride : ProjectConfig.Physics2DThreads;
@@ -69,6 +71,18 @@ class Stampede2DPhysicsWorld : PhysicsWorld2D
 			mWorld.SetJobExecutor(mExecutor);
 		}
 		return mWorld.SetSolverSettings(settings);
+	}
+
+	/// The solver settings of a project profile; see Physics2DSolver.
+	public static SolverSettings Solver(Physics2DSolver profile)
+	{
+		switch (profile)
+		{
+		case .Standard: return .();
+		case .Balanced: return SolverSettings.Balanced;
+		case .Fast: var fast = SolverSettings.Balanced; fast.positionIterations = 1; return fast;
+		case .HighQuality: return SolverSettings.HighQuality;
+		}
 	}
 
 	static bool Finite(float v) => Math.Abs(v) <= float.MaxValue;

@@ -59,10 +59,19 @@ extension Stampede2DPhysicsWorld
 			ProjectConfig.SetPhysics2DThreads(99);
 			ok &= ProjectConfig.Physics2DThreads == ProjectConfig.MaxPhysics2DThreads;
 			ProjectConfig.SetPhysics2DThreads(6);
+			ok &= ProjectConfig.Physics2DSolver == .Standard && !ProjectConfig.Write(.. scope .()).Contains("physics2dsolver");
+			ProjectConfig.SetPhysics2DSolver(.Balanced);
 			let text = ProjectConfig.Write(.. scope .());
 			ProjectConfig.Reset();
 			ProjectConfig.Parse(text);
-			return ok && ProjectConfig.Physics2DThreads == 6;
+			ok &= ProjectConfig.Physics2DSolver == .Balanced;
+			ok &= ProjectConfig.Physics2DThreads == 6;
+			ProjectConfig.Parse("physics2dsolver nonsense\n");
+			ok &= ProjectConfig.Physics2DSolver == .Standard;
+			for (let profile in Enum.GetValues<Physics2DSolver>())
+				ok &= Stampede2DPhysicsWorld.Solver(profile).IsValid;
+			ok &= Stampede2DPhysicsWorld.Solver(.Fast).subSteps == 2 && Stampede2DPhysicsWorld.Solver(.Fast).positionIterations == 1;
+			return ok;
 		}
 
 		static bool RunsOnce()

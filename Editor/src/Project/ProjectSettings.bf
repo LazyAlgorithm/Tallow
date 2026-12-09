@@ -50,6 +50,7 @@ extension EditorApp
 		changed |= DrawPhysicsBackendCombo("3D Physics", .Three);
 		changed |= DrawPhysicsBackendCombo("2D Physics", .Two);
 		changed |= DrawPhysics2DThreading();
+		changed |= DrawPhysics2DSolver();
 		if (changed)
 			SaveProjectConfig();
 
@@ -106,6 +107,42 @@ extension EditorApp
 			}
 			ImGui.TextDisabled("Capped by this machine's job threads. 4 to 8 measured best.");
 		}
+		return changed;
+	}
+
+	/// Stampede2D only. Returns true when the choice changed.
+	bool DrawPhysics2DSolver()
+	{
+		if (PhysicsBackends.Selected2D?.Id != "Stampede2D")
+			return false;
+		StringView[4] names = .("Standard", "Balanced", "Fast", "High Quality");
+		StringView[4] tips = .(
+			"1 substep, 8 + 3 iterations. The library default.",
+			"2 substeps, 2 + 2 iterations. About 8% faster on large piles, with higher piles and stiffer joints. Passes every solver check.",
+			"2 substeps, 2 + 1 iterations. About 17% faster on large piles. Joint motors can overshoot their limits slightly.",
+			"4 substeps, 8 + 3 iterations. Tightest stacks and joints, about three times the solver cost.");
+		let current = (int)ProjectConfig.Physics2DSolver;
+		bool changed = false;
+		ImGui.AlignTextToFramePadding();
+		ImGui.Text("2D Solver");
+		ImGui.SameLine(180);
+		ImGui.SetNextItemWidth(-1);
+		if (ImGui.BeginCombo("##physics2dsolver", scope String(names[current]).CStr()))
+		{
+			for (int i < names.Count)
+			{
+				if (ImGui.Selectable(scope String(names[i]).CStr(), i == current))
+				{
+					ProjectConfig.SetPhysics2DSolver((Physics2DSolver)i);
+					changed = i != current;
+				}
+				if (ImGui.IsItemHovered())
+					ImGui.SetTooltip(scope String(tips[i]).CStr());
+			}
+			ImGui.EndCombo();
+		}
+		if (ImGui.IsItemHovered())
+			ImGui.SetTooltip(scope String(tips[current]).CStr());
 		return changed;
 	}
 

@@ -8,7 +8,7 @@ class Stampede2DPhysicsBackend : PhysicsBackend2D
 	public override StringView Id => "Stampede2D";
 	public override StringView DisplayName => "Stampede2D";
 	public override int32 IntegrationVersion => 1;
-	public override StringView LibraryVersion => "Stampede2D 0.10.0 (f1756aa+src.9573a125341c, serial)";
+	public override StringView LibraryVersion => "Stampede2D 0.10.0 (82fb021+src.41e738a63f38, serial)";
 	public override bool Available => true;
 
 	public override PhysicsWorld2D CreateWorld2D() => NewWorld(this);
