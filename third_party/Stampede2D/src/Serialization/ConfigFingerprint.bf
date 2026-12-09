@@ -13,7 +13,7 @@ namespace Stampede2D;
 extension PhysicsWorld
 {
 	// Bump when the fields below, their order or their encoding change.
-	public const uint32 ConfigFingerprintVersion = 5;
+	public const uint32 ConfigFingerprintVersion = 6;
 
 	// Caller-chosen stable id for host-owned behaviour that changes the simulation
 	// (character controller tuning, scripted calls, a build id). Never derive it
@@ -94,6 +94,7 @@ extension PhysicsWorld
 		hash = PhysicsMath.Fnv1aHash(hash, s.internalEdgeRemoval ? (uint8)1 : (uint8)0);
 
 		hash = PhysicsMath.Fnv1aHash(hash, config.fixedOnlyCcd ? (uint8)1 : (uint8)0);
+		hash = PhysicsMath.Fnv1aHash(hash, ccdSkipSettledMovers ? (uint8)1 : (uint8)0);
 		hash = PhysicsMath.Fnv1aHash(hash, reportFixedPairs ? (uint8)1 : (uint8)0);
 
 		// The id counts only while a filter is installed.

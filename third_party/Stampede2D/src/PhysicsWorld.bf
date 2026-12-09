@@ -2367,6 +2367,18 @@ public class PhysicsWorld
 		}
 	}
 
+	// Reference full rebuild of the broadphase pairs, for tests that compare it
+	// against the persistent list ComputeBroadphasePairs returns.
+	public int ComputeBroadphasePairsFull(List<uint64> destination)
+	{
+		using (syncMonitor.Enter())
+		{
+			storage.UpdateAABBs();
+			treeBroadphase.BuildPairsFull(storage, joints, destination);
+			return destination.Count;
+		}
+	}
+
 	public bool TryGetRenderTransform(BodyId id, float alpha, out Vector2D outPos, out float outRotation)
 	{
 		using (syncMonitor.Enter())

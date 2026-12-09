@@ -34,6 +34,7 @@ extension PhysicsWorld
 		public bool pendingStop;
 		public bool redirected;
 		public bool jointed;
+		public bool settled;
 		public int stamp;
 	}
 
@@ -76,6 +77,12 @@ extension PhysicsWorld
 	// Rapier-style (Tallow) CCD rules, see the top of this file. Off by default.
 	// Saved by SaveState.
 	public bool fixedOnlyAutomaticCcd;
+
+	// Behaviour change, on by default (hashed in the config fingerprint). Residual passes after an impact skip free movers whose first
+	// pass found no hit and no swept sensor, and that no impact has redirected since: their path is
+	// only a sub-segment of one already cleared against every target. Not saved; set it identically
+	// on both sides of a rollback.
+	public bool ccdSkipSettledMovers = true;
 
 	public bool SetContinuous(BodyId id, bool continuous)
 	{
@@ -319,6 +326,8 @@ extension PhysicsWorld
 				continue;
 
 			var body = ref ccdBodies[i];
+			if (residual && body.settled && !body.redirected && !body.frozen)
+				continue;
 			float travel = body.motion.move.Length + body.angularTravel;
 			if (!body.unbounded && travel + reach <= (residual ? 0.0f : PhysicsSettings.LinearSlop * 0.5f))
 				continue;
@@ -330,7 +339,10 @@ extension PhysicsWorld
 				for (int shape = shapes.GetFirstShapeIndex(i); shape >= 0; shape = shapes.GetNextShapeIndex(shape))
 					halfWidth = Math.Min(halfWidth, HalfWidth(shape, ref proxy));
 				if (!body.unbounded && travel + reach <= halfWidth * 0.5f)
+				{
+					body.settled = ccdSkipSettledMovers;
 					continue;
+				}
 			}
 
 			if (!treeSynced)
@@ -341,9 +353,12 @@ extension PhysicsWorld
 
 			AABB swept = body.unbounded ? .(.(float.MinValue, float.MinValue), .(float.MaxValue, float.MaxValue))
 				: body.swept.Expanded(reach + TouchTolerance);
+			int sensorMark = sweptSensors.Count;
 			treeBroadphase.QueryAABB(swept, ccdCandidates);
 			for (int other in ccdCandidates)
 				SweepBodyPair(i, other, freeMover, sensorsOnly);
+			if (!residual && freeMover && ccdSkipSettledMovers)
+				body.settled = !body.pendingStop && !body.unbounded && sweptSensors.Count == sensorMark;
 		}
 	}
 

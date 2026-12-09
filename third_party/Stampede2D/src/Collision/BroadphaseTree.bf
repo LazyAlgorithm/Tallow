@@ -50,6 +50,15 @@ public class BroadphaseTree
 	private List<int> candidates = new .() ~ delete _;
 	private List<int> bulkLeaves = new .() ~ delete _;
 	private List<uint64> sortScratch = new .() ~ delete _;
+	private List<uint64> mergeScratch = new .() ~ delete _;
+	// Sorted (dynamic, any) pairs whose fat proxies overlap; Update filters it per step.
+	private List<uint64> candidatePairs = new .() ~ delete _;
+	private List<uint64> freshPairs = new .() ~ delete _;
+	// Proxies created, moved, retyped or removed since the last Update.
+	private List<bool> dirty = new .() ~ delete _;
+	private List<int> dirtySlots = new .() ~ delete _;
+	private bool candidatesValid;
+	private bool fullRebuildNeeded;
 
 	public void Update(BodyStorage storage)
 	{
@@ -59,11 +68,46 @@ public class BroadphaseTree
 	public void Update(BodyStorage storage, JointStorage joints)
 	{
 		Sync(storage);
+		RefreshCandidatePairs(storage);
+
+		// Candidates are sorted fat-proxy overlaps; the exact test and the filters run
+		// every step, so the output set matches a full rebuild and stays ascending.
+		float margin = PhysicsSettings.BroadphaseMargin;
+		pairs.Clear();
+		for (uint64 key in candidatePairs)
+		{
+			int low = PairLowIndex(key);
+			int high = PairHighIndex(key);
+			if (!Exact(storage, low, margin).Overlaps(Exact(storage, high, margin)))
+				continue;
+
+			// Sleeping bodies only pair with an awake non-static partner.
+			bool restLow = kinds[low] == 1 || storage.flags[low].HasFlag(.IsSleeping);
+			bool restHigh = kinds[high] == 1 || storage.flags[high].HasFlag(.IsSleeping);
+			if (restLow && restHigh)
+				continue;
+
+			// The dynamic body (or lower slot of a dynamic pair) comes first.
+			int slot = kinds[low] == 1 ? high : low;
+			int other = kinds[low] == 1 ? low : high;
+			if (!storage.MayCollide(slot, other))
+				continue;
+
+			if (joints != null && joints.SuppressesContact(slot, other))
+				continue;
+
+			pairs.Add(key);
+		}
+	}
+
+	// Reference implementation: queries the trees for every non-static body and
+	// sorts. Update() must produce exactly this set; tests compare the two.
+	public void BuildPairsFull(BodyStorage storage, JointStorage joints, List<uint64> output)
+	{
+		Sync(storage);
 		float margin = PhysicsSettings.BroadphaseMargin;
 
-		// 2. Every non-static body asks both trees; slot order x sorted output
-		// keeps the result independent of tree shape.
-		pairs.Clear();
+		output.Clear();
 		for (int slot in storage.MovingSlots)
 		{
 			if (kinds[slot] != 2)
@@ -79,11 +123,9 @@ public class BroadphaseTree
 			for (int other in candidates)
 			{
 				bool otherStatic = kinds[other] == 1;
-				// Each dynamic pair is found from both sides; keep the lower slot.
 				if (other == slot || (!otherStatic && other < slot) || !exactA.Overlaps(Exact(storage, other, margin)))
 					continue;
 
-				// Sleeping bodies only pair with an awake non-static partner.
 				if (sleepingA && (otherStatic || storage.flags[other].HasFlag(.IsSleeping)))
 					continue;
 
@@ -93,14 +135,117 @@ public class BroadphaseTree
 				if (joints != null && joints.SuppressesContact(slot, other))
 					continue;
 
-				pairs.Add(MakePairKey(slot, other));
+				output.Add(MakePairKey(slot, other));
 			}
 		}
 
-		// Sized from the body count up front, so contacts building up don't grow it.
-		if (sortScratch.Capacity < storage.MovingSlots.Count * 8)
-			sortScratch.Reserve(storage.MovingSlots.Count * 8);
-		RadixSort(pairs, sortScratch);
+		List<uint64> scratch = scope .();
+		RadixSort(output, scratch);
+	}
+
+	// Keeps candidatePairs equal to every (dynamic, any) pair of proxies whose fat
+	// bounds overlap, ascending. Only slots whose proxy changed since the last call
+	// are re-queried; a restructure (static change, many moved proxies) rebuilds.
+	private void RefreshCandidatePairs(BodyStorage storage)
+	{
+		int movingCount = storage.MovingSlots.Count;
+		if (!candidatesValid || fullRebuildNeeded || dirtySlots.Count * 4 > movingCount)
+		{
+			candidatePairs.Clear();
+			for (int slot in storage.MovingSlots)
+			{
+				if (kinds[slot] == 2)
+					QueryProxyPairs(slot, false, candidatePairs);
+			}
+			SortKeys(candidatePairs);
+			candidatesValid = true;
+		}
+		else if (dirtySlots.Count > 0)
+		{
+			// Drop every pair that touches a changed proxy, then merge in the fresh ones.
+			int write = 0;
+			for (int read = 0; read < candidatePairs.Count; read++)
+			{
+				uint64 key = candidatePairs[read];
+				if (!dirty[PairLowIndex(key)] && !dirty[PairHighIndex(key)])
+					candidatePairs[write++] = key;
+			}
+			candidatePairs.Resize(write);
+
+			freshPairs.Clear();
+			for (int slot in dirtySlots)
+			{
+				if (kinds[slot] == 2)
+					QueryProxyPairs(slot, true, freshPairs);
+			}
+			SortKeys(freshPairs);
+			MergeKeys(candidatePairs, freshPairs);
+		}
+
+		for (int slot in dirtySlots)
+			dirty[slot] = false;
+		dirtySlots.Clear();
+		fullRebuildNeeded = false;
+	}
+
+	// Appends the pair of slot with every proxy its fat bounds overlap. With
+	// skipDirtyLower, a dynamic partner that is also dirty and lower emits it instead.
+	private void QueryProxyPairs(int slot, bool skipDirtyLower, List<uint64> output)
+	{
+		AABB fat = dynamicTree.GetBounds(proxies[slot]);
+		candidates.Clear();
+		dynamicTree.QueryAABB(fat, candidates);
+		staticTree.QueryAABB(fat, candidates);
+		for (int other in candidates)
+		{
+			if (other == slot)
+				continue;
+
+			if (kinds[other] == 2)
+			{
+				if (other < slot && (!skipDirtyLower || dirty[other]))
+					continue;
+			}
+			output.Add(MakePairKey(slot, other));
+		}
+	}
+
+	private void MarkDirty(int slot, bool isStatic)
+	{
+		// A static proxy changing can add or remove pairs for bodies that never moved.
+		if (isStatic)
+			fullRebuildNeeded = true;
+		if (!dirty[slot])
+		{
+			dirty[slot] = true;
+			dirtySlots.Add(slot);
+		}
+	}
+
+	private void SortKeys(List<uint64> keys)
+	{
+		if (sortScratch.Capacity < keys.Count)
+			sortScratch.Reserve(keys.Count * 2);
+		RadixSort(keys, sortScratch);
+	}
+
+	// Merges two ascending lists into target (ascending, no duplicates by construction).
+	private void MergeKeys(List<uint64> target, List<uint64> extra)
+	{
+		int total = target.Count + extra.Count;
+		if (mergeScratch.Capacity < total)
+			mergeScratch.Reserve(total * 2);
+		mergeScratch.Resize(total);
+		uint64* output = mergeScratch.Ptr;
+		int a = 0, b = 0, n = 0;
+		while (a < target.Count && b < extra.Count)
+			output[n++] = target[a] < extra[b] ? target[a++] : extra[b++];
+		while (a < target.Count)
+			output[n++] = target[a++];
+		while (b < extra.Count)
+			output[n++] = extra[b++];
+		target.Resize(total);
+		Internal.MemCpy(target.Ptr, output, total * sizeof(uint64));
 	}
 
 	// Brings every proxy in line with its body (storage.bodyAABBs must be current)
@@ -116,6 +261,7 @@ public class BroadphaseTree
 		{
 			proxies.Add(-1);
 			kinds.Add(0);
+			dirty.Add(false);
 		}
 
 		float margin = PhysicsSettings.BroadphaseMargin;
@@ -129,6 +275,7 @@ public class BroadphaseTree
 		bulkLeaves.Clear();
 		if (full)
 		{
+			fullRebuildNeeded = true;
 			for (int slot = 0; slot < slotCount; slot++)
 				SyncSlot(storage, slot, margin);
 		}
@@ -155,11 +302,15 @@ public class BroadphaseTree
 		if (kinds[slot] == want)
 		{
 			if (!tree.GetBounds(proxies[slot]).Contains(exact))
+			{
 				tree.MoveProxy(proxies[slot], exact.Expanded(FatSlack));
+				MarkDirty(slot, want == 1);
+			}
 			return;
 		}
 
 		Remove(slot);
+		MarkDirty(slot, want == 1);
 		kinds[slot] = want;
 		if (want == 1)
 		{
@@ -201,7 +352,8 @@ public class BroadphaseTree
 	public int GetBufferCapacity()
 	{
 		return pairs.Capacity + proxies.Capacity + kinds.Capacity + candidates.Capacity
-			+ bulkLeaves.Capacity + sortScratch.Capacity + staticTree.GetBufferCapacity() + dynamicTree.GetBufferCapacity();
+			+ bulkLeaves.Capacity + sortScratch.Capacity + mergeScratch.Capacity + candidatePairs.Capacity
+			+ freshPairs.Capacity + dirty.Capacity + dirtySlots.Capacity + staticTree.GetBufferCapacity() + dynamicTree.GetBufferCapacity();
 	}
 
 	[Inline]
@@ -216,6 +368,7 @@ public class BroadphaseTree
 		if (kinds[slot] == 0)
 			return;
 
+		MarkDirty(slot, kinds[slot] == 1);
 		(kinds[slot] == 1 ? staticTree : dynamicTree).DestroyProxy(proxies[slot]);
 		kinds[slot] = 0;
 		proxies[slot] = -1;
