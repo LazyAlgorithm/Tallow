@@ -25,7 +25,7 @@ extension EditorApp
 			ImGui.SameLine();
 			ImGui.TextDisabled(scope String()..AppendF("{} unique messages", Log.Entries.Count).CStr());
 			ImGui.Separator();
-			ImGui.BeginChild("log");
+			ImGui.BeginChild("log", .(0, 0), 0, ImGui.WindowFlags.HorizontalScrollbar);
 			ImGui.PushMonoFont();
 			for (int i < Log.Entries.Count)
 			{
