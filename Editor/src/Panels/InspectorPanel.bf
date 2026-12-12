@@ -801,7 +801,11 @@ extension EditorApp
 		var request = ComponentRequest.None;
 		if (ImGui.MenuItem("Reset"))
 		{
-			ResetComponent(component);
+			if (let script = component as CSharpBehaviour)
+				script.ClearInspectorOverrides(mPlay == .Edit);
+			else
+				ResetComponent(component);
+
 			MarkDirty();
 		}
 		if (ImGui.MenuItem("Copy Component"))
