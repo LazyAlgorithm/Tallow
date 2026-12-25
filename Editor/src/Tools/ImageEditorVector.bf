@@ -87,7 +87,8 @@ extension EditorApp
 
 		if (s.tool == .SelectObject && s.SelectionBounds(let min, let max))
 		{
-			DrawImageBox(.(min, max), scope => Screen);
+			// Not `scope => Screen`: the Windows Release compiler makes a bad call for it and stops.
+			DrawImageBox(.(min, max), scope (p) => { let v = s.CanvasToView(p.x + layer.x, p.y + layer.y, size.x, size.y); return .(origin.x + v.x, origin.y + v.y); });
 		}
 		if (s.VectorDragKind == .Marquee)
 		{
