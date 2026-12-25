@@ -19,8 +19,8 @@
 -			for (let elem in str.Split('-'))
 +			for (var elem in str.Split('-'))
  			{
-+				// Tallow: a version may end any part, as in x86_64-apple-ios15-simulator.
-+				while ((elem.Length > 1) && ((elem[elem.Length - 1].IsDigit) || (elem[elem.Length - 1] == '.')))
++				// Tallow: a version may end any part, as in x86_64-apple-ios15-simulator; the 32 of wasm32 is not one.
++				while ((elem.Length > 1) && (!elem.StartsWith("wasm")) && ((elem[elem.Length - 1].IsDigit) || (elem[elem.Length - 1] == '.')))
 +					elem.RemoveFromEnd(1);
  				switch (elem)
  				{

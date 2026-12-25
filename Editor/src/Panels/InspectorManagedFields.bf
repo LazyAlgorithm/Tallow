@@ -382,6 +382,28 @@ extension EditorApp
 		return true;
 	}
 
+	/// Puts a script's public fields back to its own defaults, keeping the script. A running script gets them at once.
+	void ResetManagedFields(CSharpBehaviour component)
+	{
+		if (component.IsLoaded && LoadManagedFieldCatalog())
+		{
+			for (var line in mManagedFieldCatalog.Split('\n', .RemoveEmptyEntries))
+			{
+				line.TrimEnd();
+				let columns = scope List<StringView>();
+				for (let part in line.Split('\t'))
+					columns.Add(part);
+				if (columns.Count < 4 || columns[0] != (StringView)component.scriptType)
+					continue;
+				if (columns[2] == "object")
+					component.SetReference(columns[1], null);
+				else
+					component.ResetEditorField(columns[1], columns[3]);
+			}
+		}
+		component.ClearInspectorOverrides();
+	}
+
 	/// only: just that field (and a [Serializable] field's own fields under it), for a C# Inspector's Field().
 	bool DrawManagedFields(CSharpBehaviour component, StringView only = default)
 	{
@@ -476,7 +498,7 @@ extension EditorApp
 			let label = scope String();
 			label.Append(' ', depth * 3);
 			NiceName(dot > 0 ? name.Substring(dot + 1) : name, label);
-			BeginProperty(label.CStr());
+			let reset = BeginProperty(label.CStr(), true);
 			if (mManagedFieldDocs.TryGetAlt(scope $"{component.scriptType}\t{name}", ?, let documentation)  &&
 				ImGui.IsItemHovered()) // The label: BeginProperty's last item.
 				ImGui.SetTooltip(documentation.CStr());
@@ -509,6 +531,8 @@ extension EditorApp
 				if (component.WriteEditorField(name, newValue))
 					changed = true;
 			}
+			if (reset && (kind == "object" ? component.SetReference(name, null) : component.ResetEditorField(name, columns[3])))
+				changed = true;
 			ImGui.PopID();
 		}
 		if (tableOpen)

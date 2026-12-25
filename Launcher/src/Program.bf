@@ -26,6 +26,8 @@ class LauncherApp : Application
 	String mUpgradeTo = new .() ~ delete _;
 	bool mUpgradePrompt;
 	String mEngineRoot = new .() ~ delete _;
+	/// The engine's version, for the corner of the window.
+	String mVersion = new .("Development build") ~ delete _;
 	// New C# projects use the empty managed template by default. The older
 	// voxel showcase still contains legacy Beef scripts pending conversion.
 	ProjectTemplate mTemplate = .Empty;
@@ -136,6 +138,9 @@ class LauncherApp : Application
 		ProjectGenerator.FindEngineRoot(mEngineRoot);
 		if (!mEngineRoot.IsEmpty)
 			SetWindowIcon(scope $"{mEngineRoot}/icon.png");
+		let version = scope String();
+		if (EngineVersions.Read(scope $"{mEngineRoot}/{EngineVersions.Manifest}", scope .(), version, scope .(), let projectFormat))
+			mVersion.Set(version);
 		RecentProjects.Load();
 		// C# gameplay needs the .NET SDK and an up-to-date managed runtime; check both
 		// without holding up the window. Native build tools are only checked on request.
@@ -361,6 +366,11 @@ class LauncherApp : Application
 		ImGui.Text("TALLOW");
 		ImGui.SameLine();
 		ImGui.TextDisabled("Projects");
+		ImGui.SameLine(ImGui.GetWindowWidth() - 22 - 70 - 12 - ImGui.CalcTextSize(mVersion).x);
+		ImGui.TextDisabled(mVersion);
+		ImGui.SameLine(ImGui.GetWindowWidth() - 22 - 70);
+		if (ImGui.Button("GitHub", .(70, 0)))
+			Terminal.Open("https://github.com/LazyAlgorithm/Tallow");
 		ImGui.Separator();
 		ImGui.Spacing();
 		PollDependencyCheck();

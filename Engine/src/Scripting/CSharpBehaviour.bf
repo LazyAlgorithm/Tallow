@@ -235,21 +235,40 @@ class CSharpBehaviour : Component
 			value.Contains('\r') || value.Contains('\0'))
 			return false;
 		let updated = scope String();
-		for (let line in fieldOverrides.View.Split('\n', .RemoveEmptyEntries))
-		{
-			let separator = line.IndexOf('\t');
-			if (separator < 0 || line.Substring(0, separator) != name)
-			{
-				updated.Append(line);
-				updated.Append('\n');
-			}
-		}
+		OverridesWithout(name, updated);
 		updated.AppendF("{}\t{}\n", name, value);
 		// Apply only the edited field to a live script: re-sending every
 		// saved override would undo values the game changed while playing.
 		// The managed loader validates before mutating; persist on success.
 		if (IsLoaded && !CSharpRuntime.ApplyFields(mInstance, scope $"{name}\t{value}\n"))
 			return false;
+		fieldOverrides.Set(updated);
+		OnValidate();
+		return true;
+	}
+
+	/// The saved field values, leaving out the one named.
+	void OverridesWithout(StringView name, String output)
+	{
+		for (let line in fieldOverrides.View.Split('\n', .RemoveEmptyEntries))
+		{
+			let separator = line.IndexOf('\t');
+			if (separator < 0 || line.Substring(0, separator) != name)
+			{
+				output.Append(line);
+				output.Append('\n');
+			}
+		}
+	}
+
+	/// Forgets a field's saved value, so it follows the script's own default again. A running script gets that
+	/// default at once.
+	public bool ResetEditorField(StringView name, StringView defaultValue)
+	{
+		if (IsLoaded && !CSharpRuntime.ApplyFields(mInstance, scope $"{name}\t{defaultValue}\n"))
+			return false;
+		let updated = scope String();
+		OverridesWithout(name, updated);
 		fieldOverrides.Set(updated);
 		OnValidate();
 		return true;
@@ -626,5 +645,13 @@ class CSharpBehaviour : Component
 		mInstance = -1;
 		mCallbacks = -1;
 		mHasSaved = -1;
+	}
+
+	/// Forgets every saved field value and reference, so the fields follow the script's own defaults. The script stays.
+	public void ClearInspectorOverrides()
+	{
+		fieldOverrides.Set("");
+		referenceNames.Set("");
+		referenceTargets.Clear();
 	}
 }

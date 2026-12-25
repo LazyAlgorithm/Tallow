@@ -590,7 +590,8 @@ extension EditorApp
 	{
 		if (!ImGui.BeginMenu(title))
 			return;
-		if (!mPaletteListed)
+		// Listed again each time the menu opens, so prefabs saved or copied in since are there.
+		if (!mPaletteListed || ImGui.IsWindowAppearing())
 			RefreshPalette();
 		for (let folder in mPaletteFolders)
 		{
