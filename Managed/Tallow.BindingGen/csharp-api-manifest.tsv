@@ -115,6 +115,9 @@ method	Tallow.CSharpCanvas	GizmoBegin	void	x:float	y:float	width:float	height:fl
 method	Tallow.CSharpCanvas	GizmoManipulate	bool	data:System.Span<float>	operation:int	local:bool
 method	Tallow.CSharpCanvas	GizmoOver	bool
 method	Tallow.CSharpCanvas	GizmoUsing	bool
+method	Tallow.CSharpCanvas	MouseHeld	bool	button:int
+method	Tallow.CSharpCanvas	MousePosition	System.Numerics.Vector2
+method	Tallow.CSharpCanvas	MousePressed	bool	button:int
 method	Tallow.CSharpCanvas	PopClip	void
 method	Tallow.CSharpCanvas	PopFont	void
 method	Tallow.CSharpCanvas	PushClip	void	minX:float	minY:float	maxX:float	maxY:float
@@ -152,6 +155,7 @@ method	Tallow.CSharpComponentActions	SkinnedPart	bool	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	SkinnedPartCount	int	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	SkinnedPartMaterial	bool	session:ulong	entity:ulong	index:int	path:string
 method	Tallow.CSharpComponentActions	SkinnedPartText	int	session:ulong	entity:ulong	which:int	index:int	part:string	buffer:System.Span<byte>
+method	Tallow.CSharpComponentActions	SkinnedRaycastUv	bool	session:ulong	entity:ulong	origin:System.Numerics.Vector3	direction:System.Numerics.Vector3	uv:System.Span<float>
 method	Tallow.CSharpComponentActions	TrailClear	bool	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	ViewmodelAimBlend	float	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	ViewmodelKick	bool	session:ulong	entity:ulong	amount:float
@@ -532,18 +536,37 @@ method	Tallow.CSharpSpawning	StartPhase	void	session:ulong	action:int
 method	Tallow.CSharpSpawning	Team	int	session:ulong	entity:ulong
 method	Tallow.CSharpSpawning	WorldStateNamed	int	name:string
 method	Tallow.CSharpSteam	ClearPresence	void
+method	Tallow.CSharpSteam	ClosePeer	void	peer:ulong
+method	Tallow.CSharpSteam	ClosePeerTransport	void
+method	Tallow.CSharpSteam	CreateLobby	bool	capacity:int
+method	Tallow.CSharpSteam	CurrentLobby	ulong
 method	Tallow.CSharpSteam	Error	int	buffer:System.Span<byte>
 method	Tallow.CSharpSteam	FriendAt	ulong	index:int
 method	Tallow.CSharpSteam	FriendCount	int
 method	Tallow.CSharpSteam	FriendName	int	id:ulong	buffer:System.Span<byte>
 method	Tallow.CSharpSteam	FriendOnline	bool	id:ulong
 method	Tallow.CSharpSteam	FriendPresence	int	id:ulong	key:string	buffer:System.Span<byte>
+method	Tallow.CSharpSteam	GetLobbyData	int	lobby:ulong	key:string	buffer:System.Span<byte>
 method	Tallow.CSharpSteam	Invite	bool	friend:ulong	connect:string
+method	Tallow.CSharpSteam	InviteToLobby	bool	friend:ulong
 method	Tallow.CSharpSteam	IsFriend	bool	id:ulong
+method	Tallow.CSharpSteam	IsLobbyMember	bool	member:ulong
 method	Tallow.CSharpSteam	IsReady	bool
+method	Tallow.CSharpSteam	JoinLobby	bool	lobby:ulong
+method	Tallow.CSharpSteam	LeaveLobby	void
+method	Tallow.CSharpSteam	LobbyAvailable	bool
+method	Tallow.CSharpSteam	LobbyError	int	buffer:System.Span<byte>
+method	Tallow.CSharpSteam	LobbyOwner	ulong
+method	Tallow.CSharpSteam	LobbyPending	bool
+method	Tallow.CSharpSteam	OpenPeerTransport	bool	host:ulong	port:int
+method	Tallow.CSharpSteam	PollPeer	int	header:System.Span<ulong>	data:System.Span<byte>
+method	Tallow.CSharpSteam	SendPeer	bool	peer:ulong	data:System.Span<byte>
+method	Tallow.CSharpSteam	SetLobbyData	void	key:string	value:string
+method	Tallow.CSharpSteam	SetLobbyJoinable	bool	joinable:bool
 method	Tallow.CSharpSteam	SetPresence	bool	key:string	value:string
 method	Tallow.CSharpSteam	Start	bool
 method	Tallow.CSharpSteam	TakeJoinRequest	int	buffer:System.Span<byte>
+method	Tallow.CSharpSteam	TakeLobbyJoin	ulong
 method	Tallow.CSharpSteam	Update	void
 method	Tallow.CSharpSteam	UserId	ulong
 method	Tallow.CSharpSteam	UserName	int	buffer:System.Span<byte>
@@ -616,6 +639,7 @@ method	Tallow.CSharpWorld	VoxelRemainingFraction	float	session:ulong	entity:ulon
 method	Tallow.CSharpWorld	VoxelRemainingVolume	float	session:ulong	entity:ulong
 method	Tallow.CSharpWorld	VoxelRemovedFraction	float	session:ulong	entity:ulong
 method	Tallow.CSharpWorld	VoxelVolume	float	session:ulong	entity:ulong
+method	Tallow.Cursor	IsCaptured	bool
 method	Tallow.Cursor	IsLocked	bool
 method	Tallow.Cursor	SetLocked	void	locked:bool
 method	Tallow.Ecs	BeginDataIteration	int	session:ulong	schemaIds:System.Span<ulong>	with:System.Span<ulong>	without:System.Span<ulong>	flags:int

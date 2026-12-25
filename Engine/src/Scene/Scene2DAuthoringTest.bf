@@ -98,12 +98,71 @@ static class Scene2DAuthoringTest
 			"collider framing bounds follow the object's planar rotation");
 	}
 
+	static void ScreenEdges()
+	{
+		let scene = scope Scene();
+		let eye = scene.CreateGameObject("camera");
+		var camera = eye.AddComponent<Camera>();
+		camera.orthographic = true;
+		camera.orthographicSize = 2;
+		eye.Transform.Position = .(0, 0, -10);
+
+		Vector2 center, half;
+		Check(ScreenEdges2DSystem.VisibleRect(camera, 800, 400, out center, out half) && center == .Zero && half == .(4, 2),
+			"screen edges follow the picture's shape");
+		camera.pixelPerfect = true;
+		camera.referenceWidth = 320;
+		camera.referenceHeight = 180;
+		camera.referencePixelsPerUnit = 100;
+		Check(ScreenEdges2DSystem.VisibleRect(camera, 1000, 600, out center, out half) && Near(half.x, 5.0f / 3) && Near(half.y, 1),
+			"pixel-perfect walls reach the full rendered view at the camera's whole-number scale");
+		camera.viewport = .(0.25f, 0, 0.5f, 1);
+		Check(ScreenEdges2DSystem.VisibleRect(camera, 1000, 600, out center, out half) && Near(half.x, 2.5f) && Near(half.y, 3),
+			"pixel-perfect scaling uses the camera's own viewport dimensions");
+		camera.viewport = .(0, 0, 1, 1);
+		camera.pixelPerfect = false;
+
+		let edges = scene.CreateGameObject("edges", eye.Transform);
+		var walls = edges.AddComponent<ScreenEdges2D>();
+		let ball = scene.CreateGameObject("ball");
+		ball.Transform.Position = .(3, 0, 0);
+		ball.AddComponent<Rigidbody2D>();
+		var collider = ball.AddComponent<Collider2D>();
+		collider.shape = .Circle;
+		collider.radius = 0.25f;
+
+		let before = ScreenEdges2DSystem.PictureSize;
+		ScreenEdges2DSystem.PictureSize = .(800, 400);
+		scene.StartPlay();
+		void Steps(int count)
+		{
+			for (int i < count)
+				scene.FixedUpdate();
+		}
+		Steps(120);
+		Check(Math.Abs(ball.Transform.Position.y + 1.75f) < 0.05f, "a body rests on the bottom edge");
+		// A narrower picture: the right edge moves from x = 4 to x = 2, past the ball at x = 3.
+		ScreenEdges2DSystem.PictureSize = .(400, 400);
+		Steps(180);
+		Check(Math.Abs(ball.Transform.Position.x - 1.75f) < 0.1f, "a shrinking picture pushes a body back in");
+		camera.pixelPerfect = true;
+		ScreenEdges2DSystem.PictureSize = .(1000, 600);
+		Steps(180);
+		Check(Math.Abs(ball.Transform.Position.y + 0.75f) < 0.03f, "a body rests at the full pixel-perfect view's bottom edge");
+		walls.enabled = false;
+		Steps(120);
+		Check(ball.Transform.Position.y < -3, "switched-off edges let the body leave");
+		scene.StopPlay();
+		ScreenEdges2DSystem.PictureSize = before;
+	}
+
 	public static int Run()
 	{
 		sFailed = 0;
 		Template();
 		Picking();
 		Framing();
+		ScreenEdges();
 		Console.WriteLine(sFailed == 0 ? "D5b 2D template/picking/framing RESULT PASS" : scope $"D5b 2D template/picking/framing RESULT FAIL ({sFailed})");
 		return sFailed == 0 ? 0 : 1;
 	}

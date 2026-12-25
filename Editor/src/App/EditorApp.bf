@@ -88,7 +88,6 @@ class EditorApp : Application
 	bool mShowOcclusionPicture;
 	CameraData mSceneCamera;
 	ImGui.Vec2 mSceneSize = .(640, 360);
-	ImGui.Vec2 mGameSize = .(640, 360);
 	bool mSceneVisible, mGameVisible;
 
 	public this()
@@ -701,9 +700,11 @@ class EditorApp : Application
 
 		AssetPreviews.Update();
 		let gameCamera = FindGameCamera();
+		// Screen Edges 2D wall in the Game view, not the editor window.
+		ScreenEdges2DSystem.PictureSize = .(mGameView.Width, mGameView.Height);
 		if (mGameVisible && gameCamera)
 		{
-			mGameView.Render(mScene, gameCamera.GetCameraData((int32)mGameSize.x, (int32)mGameSize.y));
+			mGameView.Render(mScene, gameCamera.GetViewportCameraData(mGameView.Width, mGameView.Height));
 		}
 		// The UI editor's preview shows the same camera behind the interface it is editing.
 		if (mUiPreviewVisible && gameCamera && mUiView != null)

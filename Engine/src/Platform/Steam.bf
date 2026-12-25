@@ -51,6 +51,8 @@ static class Steam
 	public static function void(void* message) ReleaseMessage;
 	public static function void(void* identity) IdentityClear;
 	public static function void(void* identity, uint64 steamId) IdentitySetSteamID64;
+	public static function uint64(void* identity) IdentityGetSteamID64;
+	public static function bool(void* sockets, uint32 connection, void* info) GetConnectionInfo;
 
 	static void* sUser, sFriends, sSockets, sUtils, sStats;
 
@@ -264,7 +266,49 @@ static class Steam
 
 	static void*[3] sJoinMethods;
 	static CallbackObject sJoinCallback;
+	static void*[3] sLobbyJoinMethods;
+	static CallbackObject sLobbyJoinCallback;
+	static uint64 sLobbyJoinRequest;
+	static function int32(void* apps, char8* commandLine, int32 capacity) sGetLaunchCommandLine;
 	const int32 JoinRequested = 337; // GameRichPresenceJoinRequested_t: the friend's ID (8 bytes), then the text.
+	const int32 LobbyJoinRequested = 333; // GameLobbyJoinRequested_t: the lobby ID, then the friend's ID.
+
+	public static void QueueLobbyJoin(uint64 lobby) => sLobbyJoinRequest = lobby;
+
+	public static uint64 TakeLobbyJoin()
+	{
+		let lobby = sLobbyJoinRequest;
+		sLobbyJoinRequest = 0;
+		return lobby;
+	}
+
+	static void OnLobbyJoinRequested(void* self, void* data) => QueueLobbyJoin(*(uint64*)data);
+	static int32 LobbyJoinRequestSize(void* self) => 16;
+
+	static void ReadLobbyLaunch()
+	{
+		if (sGetLaunchCommandLine == null)
+			return;
+		let apps = Interface("SteamAPI_SteamApps_v");
+		if (apps == null)
+			return;
+		char8[1024] command = default;
+		if (sGetLaunchCommandLine(apps, &command, (int32)command.Count) <= 0)
+			return;
+		bool lobbyNext = false;
+		for (let argument in StringView(&command).Split(' '))
+		{
+			if (argument.IsEmpty)
+				continue;
+			if (lobbyNext)
+			{
+				if (uint64.Parse(argument) case .Ok(let lobby))
+					QueueLobbyJoin(lobby);
+				return;
+			}
+			lobbyNext = argument == "+connect_lobby";
+		}
+	}
 
 	static void OnJoinRequested(void* self, void* data)
 	{
@@ -289,6 +333,15 @@ static class Steam
 #endif
 		sJoinCallback.methods = (void**)&sJoinMethods;
 		sRegisterCallback(&sJoinCallback, JoinRequested);
+		run = => OnLobbyJoinRequested;
+		size = => LobbyJoinRequestSize;
+#if BF_PLATFORM_WINDOWS
+		sLobbyJoinMethods = .((void*)result, (void*)run, (void*)size);
+#else
+		sLobbyJoinMethods = .((void*)run, (void*)result, (void*)size);
+#endif
+		sLobbyJoinCallback.methods = (void**)&sLobbyJoinMethods;
+		sRegisterCallback(&sLobbyJoinCallback, LobbyJoinRequested);
 	}
 
 	public static uint64 UserId => sReady && sUser != null && sGetSteamID != null ? sGetSteamID(sUser) : 0;
@@ -384,6 +437,7 @@ static class Steam
 		sClearRichPresence = (.)Symbol("SteamAPI_ISteamFriends_ClearRichPresence");
 		sGetFriendRichPresence = (.)Symbol("SteamAPI_ISteamFriends_GetFriendRichPresence");
 		sInviteUserToGame = (.)Symbol("SteamAPI_ISteamFriends_InviteUserToGame");
+		sGetLaunchCommandLine = (.)Symbol("SteamAPI_ISteamApps_GetLaunchCommandLine");
 		sHasFriend = (.)Symbol("SteamAPI_ISteamFriends_HasFriend");
 		sRegisterCallback = (.)Symbol("SteamAPI_RegisterCallback");
 		sShutdown = (.)Symbol("SteamAPI_Shutdown");
@@ -410,6 +464,8 @@ static class Steam
 		ReleaseMessage = (.)Symbol("SteamAPI_SteamNetworkingMessage_t_Release");
 		IdentityClear = (.)Symbol("SteamAPI_SteamNetworkingIdentity_Clear");
 		IdentitySetSteamID64 = (.)Symbol("SteamAPI_SteamNetworkingIdentity_SetSteamID64");
+		IdentityGetSteamID64 = (.)Symbol("SteamAPI_SteamNetworkingIdentity_GetSteamID64");
+		GetConnectionInfo = (.)Symbol("SteamAPI_ISteamNetworkingSockets_GetConnectionInfo");
 		sSetAchievement = (.)Symbol("SteamAPI_ISteamUserStats_SetAchievement");
 		sGetAchievement = (.)Symbol("SteamAPI_ISteamUserStats_GetAchievement");
 		sClearAchievement = (.)Symbol("SteamAPI_ISteamUserStats_ClearAchievement");
@@ -426,10 +482,10 @@ static class Steam
 	static bool Load()
 	{
 		if (sTried)
-			return sLibrary != null;
-		sTried = true;
+			return sLibrary != null && (sInitFlat != null || sInitPlain != null) && sRunCallbacks != null;
 #if BF_PLATFORM_WASM
 		// A web page cannot load the Steam client library: the game runs as if Steam were not there.
+		sTried = true;
 		if (sTried)
 			return false;
 		let fileName = "";
@@ -446,6 +502,7 @@ static class Steam
 			sError.Set(scope $"{fileName} was not found. Put the file from the Steamworks SDK in the project Libraries folder or beside the executable.");
 			return false;
 		}
+		sTried = true;
 		BindFunctions();
 		if ((sInitFlat == null && sInitPlain == null) || sRunCallbacks == null)
 		{
@@ -514,13 +571,16 @@ static class Steam
 		// for a moment, and everything sent after it then waits in Steam's queue. Allow up to SendRate.
 		if (sUtils != null && sSetGlobalInt != null)
 		{
+			const int32 SendBufferSize = 9;
 			const int32 SendRateMin = 10;
 			const int32 SendRateMax = 11;
+			sSetGlobalInt(sUtils, SendBufferSize, 4 * 1024 * 1024);
 			sSetGlobalInt(sUtils, SendRateMin, SendRate);
 			sSetGlobalInt(sUtils, SendRateMax, SendRate);
 		}
 		sReady = true;
 		ListenForJoinRequests();
+		ReadLobbyLaunch();
 		sError.Clear();
 		Log.Info(scope $"Steam ready: {sUserName} ({UserId}).");
 		return true;
@@ -551,12 +611,16 @@ static class Steam
 	public static void Shutdown()
 	{
 		Workshop.Reset();
+		CSharpSteam.ClosePeerTransport();
 		SteamLobbies.Reset();
 		if (sReady)
 			ClearPresence();
 		if (sReady && sShutdown != null)
 			sShutdown();
 		sReady = false;
+		sJoinCallback = default;
+		sLobbyJoinCallback = default;
+		sLobbyJoinRequest = 0;
 	}
 }
 
@@ -611,29 +675,35 @@ class SteamTransport : NetTransport
 		}
 		Steam.SetConnectionStatusCallback(Steam.Utils, => OnStatusChanged);
 		mPollGroup = Steam.CreatePollGroup(Steam.Sockets);
+		if (mPollGroup == 0)
+			return false;
 		sLive.Add(this);
 		mOpen = true;
 		return true;
 	}
 
-	public override bool Host(uint16 port)
+	public override bool Host(uint16 port) => HostRelay(0);
+
+	public bool HostRelay(uint16 port)
 	{
 		Close();
 		if (!Open())
 			return false;
-		// The "port" is a virtual one on this user's Steam ID; 0 is the usual choice.
-		mListen = Steam.CreateListenSocketP2P(Steam.Sockets, 0, 0, null);
+		mListen = Steam.CreateListenSocketP2P(Steam.Sockets, port, 0, null);
 		if (mListen == 0)
 		{
 			Log.Error("Steam transport: could not open a listen socket.");
 			Close();
 			return false;
 		}
-		Log.Info(scope $"Hosting on Steam as {Steam.UserName}. Others join with --connect {Steam.UserId}");
+		if (port == 0)
+			Log.Info(scope $"Hosting on Steam as {Steam.UserName}. Others join with --connect {Steam.UserId}");
 		return true;
 	}
 
-	public override bool Connect(StringView address, uint16 port, out void* server)
+	public override bool Connect(StringView address, uint16 port, out void* server) => ConnectRelay(address, 0, out server);
+
+	public bool ConnectRelay(StringView address, uint16 port, out void* server)
 	{
 		server = null;
 		Close();
@@ -652,7 +722,7 @@ class SteamTransport : NetTransport
 		uint8[160] identity = default;
 		Steam.IdentityClear(&identity);
 		Steam.IdentitySetSteamID64(&identity, hostId);
-		mServer = Steam.ConnectP2P(Steam.Sockets, &identity, 0, 0, null);
+		mServer = Steam.ConnectP2P(Steam.Sockets, &identity, port, 0, null);
 		if (mServer == 0)
 		{
 			Close();
@@ -679,13 +749,18 @@ class SteamTransport : NetTransport
 		// SteamNetConnectionStatusChangedCallback_t starts with the connection handle.
 		let connection = *(uint32*)info;
 		let state = StateOf(connection);
+		uint8[1024] details = default;
+		// SteamNetConnectionInfo_t starts with a 136-byte identity and an int64 before the listen socket.
+		uint32 listen = 0;
+		if (Steam.GetConnectionInfo != null && Steam.GetConnectionInfo(Steam.Sockets, connection, &details))
+			listen = *(uint32*)&details[144];
 		if (Trace)
 			Log.Info(scope $"Steam connection {connection} is now in state {state}.");
 		for (let transport in sLive)
-			transport.Changed(connection, state);
+			transport.Changed(connection, state, listen);
 	}
 
-	void Changed(uint32 connection, int32 state)
+	void Changed(uint32 connection, int32 state, uint32 listen)
 	{
 		let known = mConnections.Contains(connection);
 		NetEvent event = default;
@@ -694,7 +769,7 @@ class SteamTransport : NetTransport
 		{
 		case StateConnecting:
 			// Someone is knocking on the listen socket.
-			if (mListen != 0 && !known && connection != mServer)
+			if (mListen != 0 && (mListen == listen || Steam.GetConnectionInfo == null) && !known && connection != mServer)
 			{
 				if (Steam.AcceptConnection(Steam.Sockets, connection) == 1)
 				{
@@ -760,8 +835,17 @@ class SteamTransport : NetTransport
 
 	public override void Send(void* peer, Span<uint8> data, bool reliable)
 	{
-		if (mOpen && peer != null)
-			Steam.SendMessageToConnection(Steam.Sockets, (uint32)(int)peer, data.Ptr, (uint32)data.Length, reliable ? SendReliable : SendUnreliable, null);
+		SendPacket(peer, data, reliable);
+	}
+
+	public bool SendPacket(void* peer, Span<uint8> data, bool reliable) => mOpen && peer != null &&
+		Steam.SendMessageToConnection(Steam.Sockets, (uint32)(int)peer, data.Ptr, (uint32)data.Length, reliable ? SendReliable : SendUnreliable, null) == 1;
+
+	public uint64 PeerSteamId(void* peer)
+	{
+		uint8[1024] info = default;
+		return (mOpen && peer != null && Steam.GetConnectionInfo != null && Steam.IdentityGetSteamID64 != null &&
+			Steam.GetConnectionInfo(Steam.Sockets, (uint32)(int)peer, &info)) ? Steam.IdentityGetSteamID64(&info) : 0;
 	}
 
 	public override void Disconnect(void* peer)

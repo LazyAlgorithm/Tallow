@@ -22,6 +22,15 @@ public static class Canvas
         }
     }
 
+    /// <summary>The mouse position in the same coordinates as the canvas.</summary>
+    public static Vector2 MousePosition => CSharpCanvas.MousePosition();
+
+    /// <summary>Whether the canvas received a press for the mouse button this frame.</summary>
+    public static bool GetMouseButtonDown(MouseButton button) => CSharpCanvas.MousePressed((int)button);
+
+    /// <summary>Whether the mouse button is held in the canvas input frame.</summary>
+    public static bool GetMouseButton(MouseButton button) => CSharpCanvas.MouseHeld((int)button);
+
     /// <summary>Paints an image (a project path) into a rectangle.</summary>
     public static void DrawImage(string path, float minX, float minY, float maxX, float maxY,
         Color? tint = null, bool opaque = false) =>

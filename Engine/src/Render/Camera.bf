@@ -69,6 +69,14 @@ struct Camera : ComponentHandle<CameraSettings>
 		return GetCameraData(height > 0 ? (float)width / height : 16.0f / 9.0f, width, height);
 	}
 
+	/// Camera data for its viewport within the render target.
+	public CameraData GetViewportCameraData(int32 width, int32 height)
+	{
+		int32 x, y, viewportWidth, viewportHeight;
+		CameraData.ViewportPixels(viewport, width, height, out x, out y, out viewportWidth, out viewportHeight);
+		return GetCameraData(viewportWidth, viewportHeight);
+	}
+
 	/// Everything a RenderView needs to draw from this camera, for a picture of a width-to-height ratio. Without a
 	/// pixel size a pixel-perfect camera draws at normal resolution (its sprites still snap to the reference grid).
 	public CameraData GetCameraData(float aspect) => GetCameraData(aspect, 0, 0);
@@ -110,6 +118,7 @@ struct Camera : ComponentHandle<CameraSettings>
 		data.priority = settings.priority;
 		data.viewport = settings.viewport;
 		data.clear = settings.clear;
+		data.backgroundColor = settings.backgroundColor;
 		data.pixelPerfect = supported;
 		data.pixelPerfectIncompatible = requested && !supported;
 		data.referencePixelsPerUnit = settings.referencePixelsPerUnit;
@@ -210,6 +219,9 @@ struct CameraSettings
 	/// What this camera clears in its viewport before drawing. An overlay camera keeps the picture of the cameras
 	/// below it and clears only the depth (or nothing). The bottom camera (nothing below it) always clears both.
 	public CameraClearMode clear = .ColorAndDepth;
+	/// The colour behind everything where no sky is drawn: pixel-perfect (its letterbox bars too) and Sprites-only
+	/// cameras. Alpha is ignored.
+	public Color backgroundColor = .(0, 0, 0, 1);
 	/// Draws 2D at a reference resolution: sprites snap to that pixel grid, and (D4c2) presentation stays crisp at
 	/// whole-number scales. Needs an axis-aligned orthographic camera; otherwise it is ignored with a warning.
 	public bool pixelPerfect = false;
@@ -305,6 +317,8 @@ struct CameraData
 	public Vector4 viewport;
 	/// What this camera clears in its viewport before drawing.
 	public CameraClearMode clear;
+	/// Camera.backgroundColor; black for a default-built CameraData (the editor's own views).
+	public Color backgroundColor;
 
 	/// Whether the view draws meshes (and the effects that go with them).
 	public bool SeesMeshes => renderMask != .Sprites;

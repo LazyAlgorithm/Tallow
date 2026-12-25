@@ -39,7 +39,7 @@ public static class Steam
     {
         get
         {
-            var friends = new ulong[FriendCount];
+            var friends = new ulong[Math.Max(0, FriendCount)];
             for (int i = 0; i < friends.Length; i++)
                 friends[i] = FriendAt(i);
             return friends;
@@ -85,6 +85,50 @@ public static class Steam
         connect = length < 0 ? "" : System.Text.Encoding.UTF8.GetString(buffer[..Math.Min(length, buffer.Length)]);
         return length >= 0;
     }
+}
+
+/// <summary>A Steam lobby shared by the players, independent of which scene the game is running.</summary>
+public static class SteamLobby
+{
+    public static bool Available => CSharpSteam.LobbyAvailable();
+    public static ulong Id => CSharpSteam.CurrentLobby();
+    public static ulong Owner => CSharpSteam.LobbyOwner();
+    public static bool Pending => CSharpSteam.LobbyPending();
+    public static string Error => ActionText.Read(CSharpSteam.LobbyError) ?? "";
+
+    public static bool Create(int capacity) => CSharpSteam.CreateLobby(capacity);
+    public static bool Join(ulong lobby) => CSharpSteam.JoinLobby(lobby);
+    public static bool Contains(ulong player) => CSharpSteam.IsLobbyMember(player);
+    public static bool SetJoinable(bool joinable) => CSharpSteam.SetLobbyJoinable(joinable);
+    public static void SetData(string key, string value) => CSharpSteam.SetLobbyData(key, value);
+    public static string GetData(ulong lobby, string key) =>
+        ActionText.Read(buffer => CSharpSteam.GetLobbyData(lobby, key, buffer)) ?? "";
+    public static bool Invite(ulong friend) => CSharpSteam.InviteToLobby(friend);
+    public static ulong TakeJoinRequest() => CSharpSteam.TakeLobbyJoin();
+    public static void Leave() => CSharpSteam.LeaveLobby();
+}
+
+/// <summary>Reliable Steam relay packets outside the scene's replication session. Run on the game thread.</summary>
+public static class SteamPeers
+{
+    public enum Event { None, Connected, Disconnected, Packet }
+
+    public static bool Host(int virtualPort) => CSharpSteam.OpenPeerTransport(0, virtualPort);
+    public static bool Join(ulong host, int virtualPort) => host != 0 && CSharpSteam.OpenPeerTransport(host, virtualPort);
+
+    public static Event Poll(Span<byte> buffer, out ulong peer, out ulong steamId, out int length)
+    {
+        Span<ulong> header = stackalloc ulong[2];
+        int result = CSharpSteam.PollPeer(header, buffer);
+        peer = result == 0 ? 0 : header[0];
+        steamId = result == 0 ? 0 : header[1];
+        length = Math.Max(0, result);
+        return result switch { 0 => Event.None, -1 => Event.Connected, -2 => Event.Disconnected, _ => Event.Packet };
+    }
+
+    public static bool Send(ulong peer, Span<byte> packet) => CSharpSteam.SendPeer(peer, packet);
+    public static void Disconnect(ulong peer) => CSharpSteam.ClosePeer(peer);
+    public static void Close() => CSharpSteam.ClosePeerTransport();
 }
 
 /// <summary>The order <see cref="Workshop.Browse"/> lists items in.</summary>

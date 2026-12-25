@@ -12,4 +12,7 @@ public static partial class Cursor
         get => IsLocked();
         set => SetLocked(value);
     }
+
+    /// <summary>Whether the running game currently has the mouse captured.</summary>
+    public static bool Captured => IsCaptured();
 }

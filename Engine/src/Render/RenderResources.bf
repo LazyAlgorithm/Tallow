@@ -51,7 +51,7 @@ static class RenderResources
 	public static bgfx.ProgramHandle SpriteProgram;
 	/// A lit sprite: the view's 2D lights and an optional normal map (Light2D.bf).
 	public static bgfx.ProgramHandle SpriteLitProgram;
-	public static bgfx.UniformHandle uSpriteTangent, uSpriteBitangent, uSpriteNormal, uLight2dAmbient, uLight2dPosition, uLight2dColor;
+	public static bgfx.UniformHandle uSpriteTangent, uSpriteBitangent, uSpriteNormal, uLight2dAmbient, uLight2dPosition, uLight2dColor, uLight2dCone;
 	// Decals (tallowengine.com/docs/decals).
 	public static bgfx.ProgramHandle DecalProgram;
 	public static bgfx.UniformHandle uDecalBox, uDecalInverse, uDecalColor, uDecalAxis, uDecalParams;
@@ -212,6 +212,7 @@ static class RenderResources
 		uLight2dAmbient = bgfx.create_uniform("u_light2dAmbient", .Vec4, 1);
 		uLight2dPosition = bgfx.create_uniform("u_light2dPosition", .Vec4, SpriteLighting.MaxLights);
 		uLight2dColor = bgfx.create_uniform("u_light2dColor", .Vec4, SpriteLighting.MaxLights);
+		uLight2dCone = bgfx.create_uniform("u_light2dCone", .Vec4, SpriteLighting.MaxLights);
 		DecalProgram = Gfx.LoadProgram("vs_decal", "fs_decal");
 		uDecalBox = bgfx.create_uniform("u_decalBox", .Mat4, 1);
 		uDecalInverse = bgfx.create_uniform("u_decalInverse", .Mat4, 1);

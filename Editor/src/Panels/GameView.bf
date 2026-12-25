@@ -23,7 +23,6 @@ extension EditorApp
 			if (size.x > 8 && size.y > 8)
 			{
 				mGameVisible = true;
-				mGameSize = size;
 				mGameView.Resize((int32)size.x, (int32)size.y);
 				if (FindGameCamera() && mGameView.Width > 0)
 				{

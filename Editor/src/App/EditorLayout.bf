@@ -513,6 +513,20 @@ extension EditorApp
 			}
 			ImGui.EndMenu();
 		}
+		if (ImGui.BeginMenu("2D Object"))
+		{
+			for (let kind in StringView[?]("Square", "Circle", "Capsule 2D", "Triangle"))
+			{
+				if (ImGui.MenuItem(scope String(kind).CStr()))
+					CreateBuiltin(kind);
+			}
+			ImGui.Separator();
+			if (ImGui.MenuItem("Light 2D"))
+				CreateBuiltin("Light 2D");
+			if (ImGui.MenuItem("Screen Edges"))
+				CreateBuiltin("Screen Edges");
+			ImGui.EndMenu();
+		}
 		if (ImGui.BeginMenu("Light"))
 		{
 			for (let kind in StringView[?]("Directional Light", "Point Light", "Spot Light"))

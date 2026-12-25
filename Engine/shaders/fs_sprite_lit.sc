@@ -19,6 +19,8 @@ uniform vec4 u_light2dAmbient;
 uniform vec4 u_light2dPosition[SPRITE_LIGHTS];
 // rgb: linear colour times intensity; w: height.
 uniform vec4 u_light2dColor[SPRITE_LIGHTS];
+// Spot: xy direction it aims, z and w the cosines of half the outer and inner angles (w > z). Else zero.
+uniform vec4 u_light2dCone[SPRITE_LIGHTS];
 
 void main()
 {
@@ -52,6 +54,13 @@ void main()
 				float part = length(toLight) / source.w;
 				fade = clamp(1.0 - part * part, 0.0, 1.0);
 				fade *= fade;
+				vec4 cone = u_light2dCone[i];
+				float flatLength = length(toLight.xy);
+				if (cone.w > cone.z && flatLength > 1.0e-6)
+				{
+					float inCone = clamp((-dot(toLight.xy, cone.xy) / flatLength - cone.z) / (cone.w - cone.z), 0.0, 1.0);
+					fade *= inCone * inCone;
+				}
 				toLight += u_spriteNormal.xyz * u_light2dColor[i].w;
 			}
 			float distanceSquared = dot(toLight, toLight);

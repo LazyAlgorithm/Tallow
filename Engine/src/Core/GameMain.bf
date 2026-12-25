@@ -214,6 +214,11 @@ static class GameMain
 				NetworkSession.ModeOverride = .Client;
 				NetworkSession.AddressOverride.Set(args[++i]);
 			}
+			else if (arg == "+connect_lobby" && hasValue)
+			{
+				if (uint64.Parse(args[++i]) case .Ok(let lobby))
+					Steam.QueueLobbyJoin(lobby);
+			}
 			else if (arg == "--port" && hasValue)
 				NetworkSession.PortOverride = SceneSerializer.ParseInt(args[++i]);
 			else if (arg == "--lag" && hasValue)

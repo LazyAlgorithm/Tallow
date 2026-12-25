@@ -620,10 +620,12 @@ static class SpritePass
 		Vector4 ambient = .(sLights.ambient.x, sLights.ambient.y, sLights.ambient.z, sLights.count);
 		Vector4[SpriteLighting.MaxLights] positions = default;
 		Vector4[SpriteLighting.MaxLights] colors = default;
+		Vector4[SpriteLighting.MaxLights] cones = default;
 		for (int i < sLights.count)
 		{
 			positions[i] = sLights.lights[i].position;
 			colors[i] = sLights.lights[i].color;
+			cones[i] = sLights.lights[i].cone;
 		}
 		bgfx.set_uniform(RenderResources.uSpriteTangent, &tangent, 1);
 		bgfx.set_uniform(RenderResources.uSpriteBitangent, &bitangent, 1);
@@ -631,6 +633,7 @@ static class SpritePass
 		bgfx.set_uniform(RenderResources.uLight2dAmbient, &ambient, 1);
 		bgfx.set_uniform(RenderResources.uLight2dPosition, &positions, SpriteLighting.MaxLights);
 		bgfx.set_uniform(RenderResources.uLight2dColor, &colors, SpriteLighting.MaxLights);
+		bgfx.set_uniform(RenderResources.uLight2dCone, &cones, SpriteLighting.MaxLights);
 	}
 
 	/// Releases the pass's vertex buffers (the device is going away).

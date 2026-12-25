@@ -705,7 +705,12 @@ class EditMesh
 
 	/// Distance along a ray to a triangle, either side, or -1 (Moller-Trumbore).
 	public static float RayTriangle(Ray ray, Vector3 a, Vector3 b, Vector3 c)
+		=> RayTriangle(ray, a, b, c, let _);
+
+	/// Distance and the weights of the second and third vertices at the hit.
+	public static float RayTriangle(Ray ray, Vector3 a, Vector3 b, Vector3 c, out Vector2 weights)
 	{
+		weights = default;
 		let e1 = b - a, e2 = c - a;
 		let p = Vector3.Cross(ray.direction, e2);
 		let det = Vector3.Dot(e1, p);
@@ -721,6 +726,7 @@ class EditMesh
 		if (v < 0 || u + v > 1)
 			return -1;
 		let t = Vector3.Dot(e2, q) * inv;
+		weights = .(u, v);
 		return t >= 0 ? t : -1;
 	}
 

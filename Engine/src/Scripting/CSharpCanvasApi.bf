@@ -23,6 +23,20 @@ static class CSharpCanvas
 		values[3] = GUI.Height;
 	}
 
+	/// The pointer in the same coordinate space as the canvas and game view.
+	[CSharpExpose]
+	public static Vector2 MousePosition()
+	{
+		let mouse = ImGui.GetMousePos();
+		return .(mouse.x, mouse.y);
+	}
+
+	[CSharpExpose]
+	public static bool MousePressed(int32 button) => (uint32)button < 3 && ImGui.IsMouseClicked(button);
+
+	[CSharpExpose]
+	public static bool MouseHeld(int32 button) => (uint32)button < 3 && ImGui.IsMouseDown(button);
+
 	/// Paints an image (a project path, or "builtin:white") into a rectangle.
 	[CSharpExpose]
 	public static void DrawImage(StringView path, float minX, float minY, float maxX, float maxY, Vector4 tint, bool opaque)

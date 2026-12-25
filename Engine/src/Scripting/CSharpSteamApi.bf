@@ -40,6 +40,90 @@ static class CSharpSteam
 	}
 
 	// ---- Steam
+	static SteamTransport sPeerTransport = new .() ~ delete _;
+
+	[CSharpExpose]
+	public static bool OpenPeerTransport(uint64 host, int32 port)
+	{
+		if (!Steam.Start() || port < 0 || port > 65535 || Steam.GetConnectionInfo == null || Steam.IdentityGetSteamID64 == null)
+			return false;
+		if (host == 0)
+			return sPeerTransport.HostRelay((uint16)port);
+		return sPeerTransport.ConnectRelay(scope $"{host}", (uint16)port, let _);
+	}
+
+	[CSharpExpose]
+	public static int32 PollPeer(Span<uint64> header, Span<uint8> data)
+	{
+		if (header.Length < 2)
+			return 0;
+		if (!sPeerTransport.Poll(let event))
+			return 0;
+		header[0] = (uint32)(int)event.peer;
+		header[1] = event.kind == .Connected ? sPeerTransport.PeerSteamId(event.peer) : 0;
+		if (event.kind == .Connected)
+			return -1;
+		if (event.kind == .Disconnected || event.length <= 0 || event.length > data.Length)
+			return -2;
+		Span<uint8>(event.data, event.length).CopyTo(data);
+		return (int32)event.length;
+	}
+
+	[CSharpExpose]
+	public static bool SendPeer(uint64 peer, Span<uint8> data) => sPeerTransport.SendPacket((void*)(int)peer, data, true);
+
+	[CSharpExpose]
+	public static void ClosePeer(uint64 peer) => sPeerTransport.Disconnect((void*)(int)peer);
+
+	[CSharpExpose]
+	public static void ClosePeerTransport() => sPeerTransport.Close();
+
+	[CSharpExpose]
+	public static bool LobbyAvailable() => SteamLobbies.CanJoin;
+
+	[CSharpExpose]
+	public static bool CreateLobby(int32 capacity) => SteamLobbies.Create(.FriendsOnly, capacity);
+
+	[CSharpExpose]
+	public static bool JoinLobby(uint64 lobby) => SteamLobbies.Join(lobby);
+
+	[CSharpExpose]
+	public static uint64 CurrentLobby() => SteamLobbies.Current;
+
+	[CSharpExpose]
+	public static bool LobbyPending() => SteamLobbies.Creating || SteamLobbies.Joining;
+
+	[CSharpExpose]
+	public static int32 LobbyError(Span<uint8> buffer) => Copy(SteamLobbies.Error, buffer);
+
+	[CSharpExpose]
+	public static uint64 LobbyOwner() => SteamLobbies.Owner;
+
+	[CSharpExpose]
+	public static bool IsLobbyMember(uint64 member) => SteamLobbies.Contains(member);
+
+	[CSharpExpose]
+	public static bool SetLobbyJoinable(bool joinable) => SteamLobbies.SetJoinable(joinable);
+
+	[CSharpExpose]
+	public static void SetLobbyData(StringView key, StringView value) => SteamLobbies.Set(key, value);
+
+	[CSharpExpose]
+	public static int32 GetLobbyData(uint64 lobby, StringView key, Span<uint8> buffer)
+	{
+		let value = scope String();
+		SteamLobbies.Get(lobby, key, value);
+		return Copy(value, buffer);
+	}
+
+	[CSharpExpose]
+	public static bool InviteToLobby(uint64 friend) => SteamLobbies.Invite(friend);
+
+	[CSharpExpose]
+	public static uint64 TakeLobbyJoin() => Steam.TakeLobbyJoin();
+
+	[CSharpExpose]
+	public static void LeaveLobby() => SteamLobbies.Leave();
 
 	[CSharpExpose]
 	public static bool Start() => Steam.Start();

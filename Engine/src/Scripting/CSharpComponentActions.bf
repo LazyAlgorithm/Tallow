@@ -449,6 +449,19 @@ static class CSharpComponentActions
 		return -1;
 	}
 
+	[CSharpExpose]
+	public static bool SkinnedRaycastUv(uint64 session, uint64 entity, Vector3 origin, Vector3 direction, Span<float> uv)
+	{
+		let skinned = Get<SkinnedMeshRenderer>(Object(session, entity));
+		if (!skinned || uv.Length < 2)
+			return false;
+		if (!skinned.RaycastUv(.(origin, direction), let hit))
+			return false;
+		uv[0] = hit.x;
+		uv[1] = hit.y;
+		return true;
+	}
+
 	/// Plays an animation layer over some bones (empty name: stops the layer). False without a Skinned Mesh Renderer.
 	[CSharpExpose]
 	public static bool SkinnedLayer(uint64 session, uint64 entity, StringView name, StringView bones, float fadeSeconds)

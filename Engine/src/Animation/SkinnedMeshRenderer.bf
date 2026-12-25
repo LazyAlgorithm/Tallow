@@ -108,6 +108,7 @@ struct SkinnedMeshRenderer : ComponentHandle<SkinnedMeshRendererData>
 	/// Animates and bends it now, as a frame does (an editor tool that poses it outside the frame).
 	public void FrameNow() => Rig.[Friend]Frame();
 	public Bounds BoundsFromJoints() => Rig.BoundsFromJoints();
+	public bool RaycastUv(Ray ray, out Vector2 uv) => Rig.RaycastUv(ray, out uv);
 
 	/// Gives a part a .tmat of its own (empty: back to the model's own material). In a network session, on the server
 	/// or on the owner's machine, every machine follows.
@@ -983,6 +984,41 @@ class SkinnedRig
 		mSkinnedOnce = true;
 		for (let part in mParts)
 			part.mesh.Bounds = mCpuBounds;
+	}
+
+	/// Finds the UV at the nearest surface of the currently posed model, with GPU or CPU skinning.
+	[Optimize]
+	public bool RaycastUv(Ray ray, out Vector2 uv)
+	{
+		uv = default;
+		if (mModel == null || mSkin == null || mModel.Positions.IsEmpty)
+			return false;
+		let origin = Transform.InverseTransformPoint(ray.origin);
+		let direction = Transform.InverseTransformPoint(ray.origin + ray.direction) - origin;
+		let local = Ray(origin, direction);
+		let positions = scope Vector3[mModel.Positions.Count];
+		for (int i < positions.Count)
+		{
+			Vector3 point = .Zero;
+			for (int j < 4)
+			{
+				let weight = mModel.Weights[i * 4 + j];
+				if (weight > 0)
+					point += mSkin[mModel.JointIndices[i * 4 + j]].TransformPoint(mModel.Positions[i]) * weight;
+			}
+			positions[i] = .(point.x, point.y, -point.z);
+		}
+		float nearest = float.MaxValue;
+		for (int i = 0; i + 2 < mModel.Indices.Count; i += 3)
+		{
+			let a = (int)mModel.Indices[i], b = (int)mModel.Indices[i + 1], c = (int)mModel.Indices[i + 2];
+			let distance = EditMesh.RayTriangle(local, positions[a], positions[b], positions[c], let weights);
+			if (distance < 0 || distance >= nearest)
+				continue;
+			nearest = distance;
+			uv = mModel.UVs[a] * (1 - weights.x - weights.y) + mModel.UVs[b] * weights.x + mModel.UVs[c] * weights.y;
+		}
+		return nearest < float.MaxValue;
 	}
 
 	// This vertex loop also needs optimization in editor Debug builds. It runs on a job thread: it only reads the model

@@ -32,7 +32,7 @@ extension EditorApp
 
 	static readonly StringView[?] BuiltinObjects = .("Create Empty", "Folder", "Cube", "Sphere", "Capsule", "Cylinder", "Cone", "Plane", "Quad",
 		"Directional Light", "Point Light", "Spot Light", "Camera", "Decal", "Reflection Probe", "Light Probe Volume", "Spawn Point", "Audio Source", "Particle System", "Destructible Voxel Object",
-		"Voxel Terrain", "Network Session", "Water", "Water (Low Poly)", "Ocean", "Ocean (Low Poly)");
+		"Voxel Terrain", "Network Session", "Water", "Water (Low Poly)", "Ocean", "Ocean (Low Poly)", "Square", "Circle", "Capsule 2D", "Triangle", "Light 2D", "Screen Edges");
 
 	bool SnapActive => mSnap != ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
 
@@ -341,6 +341,20 @@ extension EditorApp
 		case "Cone": made = CreateObject("Cone", "builtin:cone");
 		case "Plane": made = CreateObject("Plane", "builtin:plane");
 		case "Quad": made = CreateObject("Quad", "builtin:quad");
+		case "Square": made = CreateSpritePrimitive("Square", "", 1, 1);
+		case "Circle": made = CreateSpritePrimitive("Circle", "Sprites/Primitives/Circle.png", 1, 1);
+		case "Capsule 2D": made = CreateSpritePrimitive("Capsule 2D", "Sprites/Primitives/Capsule.png", 1, 2);
+		case "Triangle": made = CreateSpritePrimitive("Triangle", "Sprites/Primitives/Triangle.png", 1, 1);
+		case "Light 2D": made = CreateObject("Light 2D");
+			made.AddComponent<Light2D>();
+			PlaceOn2DPlane(made);
+		case "Screen Edges":
+			// Under the game's camera; without one it follows whichever camera there is at Play.
+			let camera = mScene.ViewCamera;
+			made = mScene.CreateGameObject("Screen Edges", camera ? camera.GameObject.Transform : null);
+			made.Transform.LocalPosition = .Zero;
+			made.AddComponent<ScreenEdges2D>();
+			mSelectedId = made.Id;
 		case "Directional Light":
 			made = CreateObject("Directional Light");
 			made.AddComponent<Light>();
@@ -414,6 +428,76 @@ extension EditorApp
 		}
 		MarkDirty();
 		return made;
+	}
+
+	/// A sprite shape `width` x `height` metres on the 2D plane. A square needs no picture; the others get a white
+	/// PNG written into the project the first time (an existing file is the user's and is kept).
+	GameObject CreateSpritePrimitive(StringView name, StringView picture, int32 width, int32 height)
+	{
+		if (!picture.IsEmpty && !WritePrimitivePicture(name, picture, width * 256, height * 256))
+		{
+			Log.Error(scope $"Could not write {picture}.");
+			return null;
+		}
+		let made = CreateObject(name);
+		PlaceOn2DPlane(made);
+		let sprite = made.AddComponent<SpriteRenderer>();
+		sprite.texture.Set(picture);
+		sprite.size = .(width, height);
+		return made;
+	}
+
+	/// A new root object goes where the Scene view's middle meets the XY plane, not on a 3D surface.
+	void PlaceOn2DPlane(GameObject made)
+	{
+		let parent = made.Transform.Parent;
+		if (parent != null && !parent.GameObject.IsFolder)
+			return;
+		let forward = Quaternion.Euler(mCamPitch, mCamYaw, 0) * Vector3.Forward;
+		let t = Math.Abs(forward.z) > 1.0e-3f ? -mCamPosition.z / forward.z : -1;
+		let at = t > 0 ? mCamPosition + forward * t : mCamPosition;
+		made.Transform.Position = .(at.x, at.y, 0);
+	}
+
+	static bool WritePrimitivePicture(StringView name, StringView picture, int32 width, int32 height)
+	{
+		let full = Assets.ResolvePath(picture, .. scope .());
+		if (File.Exists(full))
+			return true;
+		let folder = Path.GetDirectoryPath(full, .. scope .());
+		if (Directory.CreateDirectory(folder) case .Err)
+			return false;
+		let pixels = scope uint8[width * height * 4];
+		for (int32 y < height)
+			for (int32 x < width)
+			{
+				// 4x4 samples a pixel for a smooth edge.
+				int32 hits = 0;
+				for (int32 s < 16)
+				{
+					// In picture widths from the middle of the picture, +y down.
+					let px = (x + ((s % 4) + 0.5f) / 4 - width * 0.5f) / width;
+					let py = (y + ((s / 4) + 0.5f) / 4 - height * 0.5f) / width;
+					bool inside;
+					if (name == "Triangle")
+						// shortcut: held 1/32 in from the top and bottom, as the wrapping sampler (and its mips) would draw
+						// the opaque base as a line above the tip; fill the picture once sprites can clamp.
+						inside = Math.Abs(py) <= 15.0f / 32 && Math.Abs(px) <= (py + 15.0f / 32) * 8.0f / 15;
+					else
+					{
+						// A circle; a capsule is one stretched along a straight middle section.
+						let half = (height - width) * 0.5f / width;
+						let dy = Math.Max(Math.Abs(py) - half, 0);
+						inside = px * px + dy * dy <= 0.25f;
+					}
+					if (inside)
+						hits++;
+				}
+				let at = (y * width + x) * 4;
+				pixels[at] = pixels[at + 1] = pixels[at + 2] = 255;
+				pixels[at + 3] = (uint8)(hits * 255 / 16);
+			}
+		return Native.tn_image_write_png(full.CStr(), pixels.CArray(), width, height);
 	}
 
 	/// An object named after a component, with that component on it.

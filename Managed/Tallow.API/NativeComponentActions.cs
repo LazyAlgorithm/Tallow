@@ -406,6 +406,14 @@ public readonly partial record struct Camera
 
 public readonly partial record struct SkinnedMeshRenderer
 {
+    /// <summary>Finds the texture coordinate under a world-space ray on the renderer's currently posed mesh.</summary>
+    public Vector2? RaycastUv(Ray ray)
+    {
+        Span<float> uv = stackalloc float[2];
+        return CSharpComponentActions.SkinnedRaycastUv(GameObject.SceneId, GameObject.Id, ray.Origin, ray.Direction, uv)
+            ? new Vector2(uv[0], uv[1]) : null;
+    }
+
     /// <summary>Plays a clip on some bones over the base animation (bones: a bone name; it and those below it).</summary>
     public void PlayLayer(string clip, string bones, float fadeSeconds = 0.15f)
     {

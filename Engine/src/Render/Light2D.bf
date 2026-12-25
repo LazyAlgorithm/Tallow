@@ -12,7 +12,9 @@ enum Light2DType : int32
 	/// From one direction everywhere: the way the object's forward axis points.
 	Directional,
 	/// From the object's position, fading to nothing at Range.
-	Point
+	Point,
+	/// A point light kept to a cone that opens in the XY plane along the object's down axis.
+	Spot
 }
 
 /// A light for lit sprites (a Sprite Renderer with Unlit off). It does not light meshes, and the 3D Light does not
@@ -39,6 +41,16 @@ struct Light2D : ComponentHandle<Light2DData>
 			Gizmos.Lines.Line(position - side, position - side + forward * 1.2f, tint);
 		case .Point:
 			Gizmos.Lines.Circle(position, .(0, 0, 1), selected ? light.range : 0.25f, tint);
+		case .Spot:
+			let reach = selected ? light.range : 0.75f;
+			let aim = SpriteLighting.SpotDirection(transform);
+			let angle = Math.Atan2(aim.y, aim.x);
+			let spread = Math.Clamp(light.spotAngle, 1, 360) * Math.PI_f / 360;
+			Vector3 At(float a) => position + Vector3(Math.Cos(a), Math.Sin(a), 0) * reach;
+			Gizmos.Lines.Line(position, At(angle - spread), tint);
+			Gizmos.Lines.Line(position, At(angle + spread), tint);
+			for (int i < 16)
+				Gizmos.Lines.Line(At(angle - spread + spread * i / 8), At(angle - spread + spread * (i + 1) / 8), tint);
 		}
 	}
 }
@@ -47,18 +59,25 @@ struct Light2D : ComponentHandle<Light2DData>
 [Component, HandleData]
 struct Light2DData
 {
-	/// Global (everywhere, from no direction), directional (from the way the object's forward axis points) or point.
+	/// Global (everywhere, from no direction), directional (from the way the object's forward axis points), point, or
+	/// spot (aimed down the object's down axis; turn it about Z).
 	public Light2DType type = .Point;
 	/// The light's colour.
 	public Color color = .White;
 	/// How bright the light is: at 1 a white global light shows a sprite in its own colour.
 	[Range(0, 8)]
 	public float intensity = 1.0f;
-	/// How far a point light reaches, in metres.
+	/// How far a point or spot light reaches, in metres.
 	public float range = 5.0f;
 	/// How far in front of each sprite a point light is taken to be when shading its normals, in metres, so that a
 	/// light placed in the sprites' own plane still lights them. It does not change how far the light reaches.
 	public float height = 1.0f;
+	/// The whole width of a spot light's cone, in degrees.
+	[Range(1, 360)]
+	public float spotAngle = 60.0f;
+	/// The width of the full-brightness middle of that cone, in degrees; from there it fades to the edge.
+	[Range(0, 360)]
+	public float innerSpotAngle = 40.0f;
 
 	public this() { }
 }
@@ -70,6 +89,8 @@ struct SpriteLight
 	public Vector4 position;
 	/// xyz the linear colour times intensity, w the height (point).
 	public Vector4 color;
+	/// Spot: xy the direction it aims, z and w the cosines of half the outer and inner angles (w > z). Else zero.
+	public Vector4 cone;
 }
 
 /// The 2D lights one view draws its lit sprites with.
@@ -113,6 +134,14 @@ static class SpriteLighting
 	/// A light's linear colour times its intensity, from its stored colour.
 	public static Vector3 Linear(Color c, float scale) =>
 		.(Math.Pow(Math.Max(c.r, 0), 2.2f) * scale, Math.Pow(Math.Max(c.g, 0), 2.2f) * scale, Math.Pow(Math.Max(c.b, 0), 2.2f) * scale);
+
+	/// Where a spot light aims: the object's down axis, flattened onto the XY plane (down if it has none there).
+	public static Vector2 SpotDirection(Transform transform)
+	{
+		let down = -transform.Up;
+		let length = Math.Sqrt(down.x * down.x + down.y * down.y);
+		return length > 1.0e-4f ? .(down.x / length, down.y / length) : .(0, -1);
+	}
 
 	static bool Finite(Vector3 v) => v.x.IsFinite && v.y.IsFinite && v.z.IsFinite;
 
@@ -170,6 +199,15 @@ static class SpriteLighting
 				candidate.distance = (position - camera.position).Length;
 				candidate.light.position = .(position.x, position.y, position.z, data.range);
 				candidate.light.color = .(color.x, color.y, color.z, data.height.IsFinite ? Math.Max(data.height, 0) : 0);
+				if (data.type == .Spot)
+				{
+					let aim = SpotDirection(gameObject.Transform);
+					let outer = data.spotAngle.IsFinite ? Math.Clamp(data.spotAngle, 1, 360) : 60;
+					let inner = data.innerSpotAngle.IsFinite ? Math.Clamp(data.innerSpotAngle, 0, outer) : 0;
+					let edge = Math.Cos(outer * Math.PI_f / 360);
+					// Kept apart so that equal angles give a hard edge rather than no cone.
+					candidate.light.cone = .(aim.x, aim.y, edge, Math.Max(Math.Cos(inner * Math.PI_f / 360), edge + 1.0e-4f));
+				}
 			}
 			candidates.Add(candidate);
 		}
@@ -247,6 +285,13 @@ static class SpriteLighting
 				let part = toLight.Length / source.position.w;
 				fade = Mathf.Clamp01(1 - part * part);
 				fade *= fade;
+				let cone = source.cone;
+				let flat = Math.Sqrt(toLight.x * toLight.x + toLight.y * toLight.y);
+				if (cone.w > cone.z && flat > 1.0e-6f)
+				{
+					let part2 = Mathf.Clamp01((-(toLight.x * cone.x + toLight.y * cone.y) / flat - cone.z) / (cone.w - cone.z));
+					fade *= part2 * part2;
+				}
 				toLight += frame.normal * source.color.w;
 			}
 			if (toLight.LengthSquared <= 1.0e-12f)

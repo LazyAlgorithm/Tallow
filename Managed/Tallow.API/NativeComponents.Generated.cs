@@ -368,6 +368,11 @@ public readonly partial record struct Camera(GameObject GameObject) : IComponent
     /// </summary>
     public CameraClearMode Clear { get => Data.GetEnum<CameraClearMode>("clear"); set => Data.Set("clear", value); }
     /// <summary>
+    /// The colour behind everything where no sky is drawn: pixel-perfect (its letterbox bars too) and Sprites-only
+    /// cameras. Alpha is ignored.
+    /// </summary>
+    public Color BackgroundColor { get => Data.GetColor("backgroundColor"); set => Data.Set("backgroundColor", value); }
+    /// <summary>
     /// Draws 2D at a reference resolution: sprites snap to that pixel grid, and (D4c2) presentation stays crisp at
     /// whole-number scales. Needs an axis-aligned orthographic camera; otherwise it is ignored with a warning.
     /// </summary>
@@ -1199,7 +1204,8 @@ public readonly partial record struct Light2D(GameObject GameObject) : IComponen
     /// <summary>Whether the object still exists and has this component.</summary>
     public bool IsValid => Data.IsValid;
     /// <summary>
-    /// Global (everywhere, from no direction), directional (from the way the object's forward axis points) or point.
+    /// Global (everywhere, from no direction), directional (from the way the object's forward axis points), point, or
+    /// spot (aimed down the object's down axis; turn it about Z).
     /// </summary>
     public Light2DType Type { get => Data.GetEnum<Light2DType>("type"); set => Data.Set("type", value); }
     /// <summary>
@@ -1211,7 +1217,7 @@ public readonly partial record struct Light2D(GameObject GameObject) : IComponen
     /// </summary>
     public float Intensity { get => Data.GetFloat("intensity"); set => Data.Set("intensity", value); }
     /// <summary>
-    /// How far a point light reaches, in metres.
+    /// How far a point or spot light reaches, in metres.
     /// </summary>
     public float Range { get => Data.GetFloat("range"); set => Data.Set("range", value); }
     /// <summary>
@@ -1219,6 +1225,14 @@ public readonly partial record struct Light2D(GameObject GameObject) : IComponen
     /// light placed in the sprites' own plane still lights them. It does not change how far the light reaches.
     /// </summary>
     public float Height { get => Data.GetFloat("height"); set => Data.Set("height", value); }
+    /// <summary>
+    /// The whole width of a spot light's cone, in degrees.
+    /// </summary>
+    public float SpotAngle { get => Data.GetFloat("spotAngle"); set => Data.Set("spotAngle", value); }
+    /// <summary>
+    /// The width of the full-brightness middle of that cone, in degrees; from there it fades to the edge.
+    /// </summary>
+    public float InnerSpotAngle { get => Data.GetFloat("innerSpotAngle"); set => Data.Set("innerSpotAngle", value); }
 }
 
 /// <summary>
@@ -2224,6 +2238,19 @@ public readonly partial record struct SceneLoader(GameObject GameObject) : IComp
     /// Off: wait at 0.9 until Activate is called.
     /// </summary>
     public bool ActivateWhenReady { get => Data.GetBool("activateWhenReady"); set => Data.Set("activateWhenReady", value); }
+}
+
+/// <summary>
+/// The built-in ScreenEdges2D component.
+/// </summary>
+[NativeComponent("Tallow.ScreenEdges2D")]
+public readonly partial record struct ScreenEdges2D(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.ScreenEdges2D");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    public float Friction { get => Data.GetFloat("friction"); set => Data.Set("friction", value); }
+    public float Bounciness { get => Data.GetFloat("bounciness"); set => Data.Set("bounciness", value); }
 }
 
 /// <summary>
@@ -3527,6 +3554,10 @@ public enum Light2DType
     /// From the object's position, fading to nothing at Range.
     /// </summary>
     Point = 2,
+    /// <summary>
+    /// A point light kept to a cone that opens in the XY plane along the object's down axis.
+    /// </summary>
+    Spot = 3,
 }
 
 /// <summary>
@@ -4015,6 +4046,7 @@ internal static partial class NativeComponentTypes
         Known[typeof(Rope)] = ("Tallow.Rope", o => new Rope(o));
         Known[typeof(SavedTransform)] = ("Tallow.SavedTransform", o => new SavedTransform(o));
         Known[typeof(SceneLoader)] = ("Tallow.SceneLoader", o => new SceneLoader(o));
+        Known[typeof(ScreenEdges2D)] = ("Tallow.ScreenEdges2D", o => new ScreenEdges2D(o));
         Known[typeof(SequencePlayer)] = ("Tallow.SequencePlayer", o => new SequencePlayer(o));
         Known[typeof(Skeleton2D)] = ("Tallow.Skeleton2D", o => new Skeleton2D(o));
         Known[typeof(SkinnedMeshRenderer)] = ("Tallow.SkinnedMeshRenderer", o => new SkinnedMeshRenderer(o));

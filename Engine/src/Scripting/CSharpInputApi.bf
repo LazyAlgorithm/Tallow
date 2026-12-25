@@ -12,6 +12,9 @@ static class Cursor
 	public static bool IsLocked() => Input.LockCursor;
 
 	[CSharpExpose]
+	public static bool IsCaptured() => Input.CursorLocked;
+
+	[CSharpExpose]
 	public static void SetLocked(bool locked)
 	{
 		Input.LockCursor = locked;

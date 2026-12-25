@@ -92,7 +92,6 @@ class RenderView
 	const int TonemapView = 28;
 
 	/// What the scene target is cleared to (RGBA): opaque black, under the sky.
-	const uint32 SceneClearColor = 0x000000ff;
 	/// How far past the scene's shadow distance an object may stand and still cast a shadow into it.
 	const float ShadowRangeMargin = 60.0f;
 	/// How far from the surface the shadow test is pushed, against shadow acne.
@@ -1252,15 +1251,16 @@ class RenderView
 		var projMatrix = SceneProjection(camera);
 		// The bottom camera (no picture below) always clears both, so its target starts defined.
 		let clearFlags = Over == null ? (uint16)(Gfx.ClearColor | Gfx.ClearDepth) : camera.ClearFlags;
-		SetUpView(view, "Scene", mSceneFb, mSceneX, mSceneY, mSceneW, mSceneH, clearFlags, SceneClearColor);
+		SetUpView(view, "Scene", mSceneFb, mSceneX, mSceneY, mSceneW, mSceneH, clearFlags,
+			Color(camera.backgroundColor.r, camera.backgroundColor.g, camera.backgroundColor.b, 1).ToRGBA());
 		bgfx.set_view_transform(view, &viewMatrix, &projMatrix);
 		bgfx.touch(view);
 		// A Sprites-only camera still clears here, but draws neither the sky nor any mesh. An overlay keeps the
 		// picture below it, so it draws no sky either.
 		if (camera.SeesMeshes)
 		{
-			// The bars around a letterboxed pixel-perfect picture stay the clear colour.
-			if (!camera.letterbox && !camera.Overlay)
+			// A pixel-perfect picture shows the camera's background colour, not the sky.
+			if (!camera.pixelPerfect && !camera.Overlay)
 				SubmitSky(view, scene, env);
 			SubmitMeshes(view, mItems);
 			GpuCullScene(camera);

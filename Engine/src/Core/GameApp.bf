@@ -160,9 +160,7 @@ class GameApp : Application
 			view.Over = i > 0 ? mViews[0] : null;
 			view.Resize(Width, Height);
 			let camera = useOverride ? cameraOverride : cameras[i];
-			int32 x, y, viewportWidth, viewportHeight;
-			CameraData.ViewportPixels(camera.viewport, Width, Height, out x, out y, out viewportWidth, out viewportHeight);
-			view.Render(mScene, camera.GetCameraData(viewportWidth, viewportHeight));
+			view.Render(mScene, camera.GetViewportCameraData(view.Width, view.Height));
 		}
 		if (mGui)
 		{

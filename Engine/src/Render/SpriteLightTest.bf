@@ -199,6 +199,21 @@ static class SpriteLightTest
 		Check(SpriteLighting.Shade(one, frame, .Zero, .(0, 0, 1)).x == 0, "a light in the sprite's plane with no height grazes it");
 		one.lights[0].color.w = 2;
 		Check(Near(SpriteLighting.Shade(one, frame, .Zero, .(0, 0, 1)).x, 0.5625f * Math.Sqrt(0.5f)), "height lifts the light without changing its reach");
+
+		let spotScene = scope Scene();
+		let lamp = spotScene.CreateGameObject("lamp");
+		lamp.Transform.Position = .(0, 2, 0);
+		var spot = lamp.AddComponent<Light2D>();
+		spot.type = .Spot;
+		spot.range = 4;
+		SpriteLightSet aimed = default;
+		SpriteLighting.Gather(spotScene, camera, frustum, null, ref aimed);
+		Check(aimed.count == 1 && SpriteLighting.Shade(aimed, frame, .Zero, .(0, 0, 1)).x > 0, "a spot light shines down");
+		Check(SpriteLighting.Shade(aimed, frame, .(2, 2, 0), .(0, 0, 1)).x == 0, "a spot light stays in its cone");
+		lamp.Transform.EulerAngles = .(0, 0, 90);
+		SpriteLighting.Gather(spotScene, camera, frustum, null, ref aimed);
+		Check(SpriteLighting.Shade(aimed, frame, .(2, 2, 0), .(0, 0, 1)).x > 0 && SpriteLighting.Shade(aimed, frame, .Zero, .(0, 0, 1)).x == 0,
+			"turning a spot light about Z turns its beam");
 	}
 
 	static void Batches()

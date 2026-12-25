@@ -156,12 +156,18 @@ struct SpriteRenderer : ComponentHandle<SpriteRendererData>
 		// The quad's middle depth on its plane, so a tilted sprite's outline is the real quad, not its world box.
 		let m = gameObject.Transform.LocalToWorld;
 		let size = sprite.WorldSize * 0.5f;
-		let center = Vector3(sprite.PivotOffset.x, sprite.PivotOffset.y, 0);
+		// The pivot is the origin, so the quad's centre is half a size on from the pivot's offset back.
+		let center = Vector3(size.x - sprite.PivotOffset.x, size.y - sprite.PivotOffset.y, 0);
 		let a = m.TransformPoint(center + Vector3(-size.x, -size.y, 0));
 		let b = m.TransformPoint(center + Vector3(size.x, -size.y, 0));
 		let c = m.TransformPoint(center + Vector3(size.x, size.y, 0));
 		let d = m.TransformPoint(center + Vector3(-size.x, size.y, 0));
-		Gizmos.Lines.Quad(a, b, c, d, selected ? .(1.0f, 0.75f, 0.2f, 1) : .(1.0f, 0.62f, 0.15f, 1));
+		// Four edges: LineBatch.Quad adds triangles, which a line batch would read as three stray lines.
+		let color = selected ? Color(1.0f, 0.75f, 0.2f, 1) : Color(1.0f, 0.62f, 0.15f, 1);
+		Gizmos.Lines.Line(a, b, color);
+		Gizmos.Lines.Line(b, c, color);
+		Gizmos.Lines.Line(c, d, color);
+		Gizmos.Lines.Line(d, a, color);
 	}
 }
 

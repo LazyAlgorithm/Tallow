@@ -517,6 +517,13 @@ extension EditorApp
 		}
 		fields.Clear();
 		HandleComponents.GetFields(gameObject, info, fields);
+		// The cone angles are a spot light's only.
+		if (info.fullName == "Tallow.Light2D" && gameObject.GetComponent<Light2D>().type != .Spot)
+		{
+			for (var field in ref fields)
+				if (field.name == "spotAngle" || field.name == "innerSpotAngle")
+					field.hidden = true;
+		}
 		bool changed = false;
 		int32 custom = FindExtensionComponentInspector(info.fullName);
 		if (custom >= 0)
@@ -1255,7 +1262,7 @@ extension EditorApp
 	{
 		if (!fullName.StartsWith("Tallow.")) return "Scripts";
 		if (name == "Camera" || name == "Light" || name == "MeshRenderer" || name == "WorldText" || name == "Decal" || name == "LODGroup" || name == "ReflectionProbe" || name == "LightProbeVolume" || name == "FogVolume" || name == "SpriteRenderer" || name == "Skeleton2D" || name == "Light2D") return "Rendering";
-		if (name == "Rigidbody" || name == "Rigidbody2D" || name == "SoftBody" || name == "Rope" || name.EndsWith("Collider") || name == "Collider2D" || name == "Joint2D" || name == "CharacterController" || name == "Ragdoll" || name == "Vehicle" || name == "Water" || name == "Floater") return "Physics";
+		if (name == "Rigidbody" || name == "Rigidbody2D" || name == "SoftBody" || name == "Rope" || name.EndsWith("Collider") || name == "Collider2D" || name == "Joint2D" || name == "ScreenEdges2D" || name == "CharacterController" || name == "Ragdoll" || name == "Vehicle" || name == "Water" || name == "Floater") return "Physics";
 		if (name == "SkinnedMeshRenderer" || name == "Animator" || name == "SequencePlayer") return "Animation";
 		if (name == "UIDocument") return "UI";
 		if (name.StartsWith("Audio") || name == "DialogueRunner") return "Audio";
