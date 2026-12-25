@@ -301,6 +301,8 @@ static class ImGui
 
 	public const int32 PopupMouseButtonRight = 2 << 2;
 	public const int32 ChildBorders = 1 << 0;
+	/// The arrow keys move between the child window's items and its parent's.
+	public const int32 ChildNavFlattened = 1 << 8;
 	public const int32 SliderAlwaysClamp = 1536;
 
 	// ---- backend (native/tallow_native.cpp) ----
@@ -426,6 +428,7 @@ static class ImGui
 	[CLink] static extern float igGetWindowWidth();
 	[CLink] static extern bool igIsWindowHovered(int32 flags);
 	[CLink] static extern bool igIsWindowFocused(int32 flags);
+	[CLink] static extern bool igIsWindowAppearing();
 	[CLink] static extern void igSetWindowFocus_Str(char8* name);
 	[CLink] static extern bool igIsItemClicked(int32 button);
 	[CLink] static extern bool igIsItemHovered(int32 flags);
@@ -731,6 +734,8 @@ static class ImGui
 	public static float GetWindowWidth() => igGetWindowWidth();
 	public static bool IsWindowHovered(int32 flags = 0) => igIsWindowHovered(flags);
 	public static bool IsWindowFocused(int32 flags = 0) => igIsWindowFocused(flags);
+	/// The window being drawn has just opened.
+	public static bool IsWindowAppearing() => igIsWindowAppearing();
 	public static void SetWindowFocus(char8* name) => igSetWindowFocus_Str(name);
 	public static bool IsItemClicked(int32 button = 0) => igIsItemClicked(button);
 	public static bool IsItemHovered(int32 flags = 0) => igIsItemHovered(flags);

@@ -9,16 +9,32 @@ namespace Tallow.Editor;
 /// The Inspector panel.
 extension EditorApp
 {
-	bool BeginProperty(char8* label)
+	/// Starts a row: its name, then the cursor where its value goes. With resettable, right-clicking the name offers
+	/// Reset; true on the frame it is chosen.
+	bool BeginProperty(char8* label, bool resettable = false)
 	{
 		ImGui.TableNextRow();
 		ImGui.TableNextColumn();
 		ImGui.AlignTextToFramePadding();
 		ImGui.Text(StringView(label));
+		let reset = resettable && DrawResetMenu();
 		ImGui.TableNextColumn();
 		ImGui.SetNextItemWidth(-1);
-		return true;
+		return reset;
 	}
+
+	/// The right-click menu of the item just drawn (a field's name). True when Reset is chosen.
+	bool DrawResetMenu()
+	{
+		if (!ImGui.BeginPopupContextItem("ResetField"))
+			return false;
+		let reset = ImGui.MenuItem("Reset");
+		ImGui.EndPopup();
+		return reset;
+	}
+
+	/// The field whose Reset was chosen in DrawFieldList; the component section that drew the list resets it.
+	String mResetField = new .() ~ delete _;
 
 	/// A component's fields: the ordinary ones, then any marked [Advanced] under a foldout that starts closed.
 	bool DrawFieldList(List<FieldRef> fields, StringView id)
@@ -523,6 +539,14 @@ extension EditorApp
 			changed |= DrawManagedComponentSection(gameObject, custom, info.fullName, fields);
 		else
 			changed |= DrawFieldList(fields, "handlefields");
+		if (!mResetField.IsEmpty)
+		{
+			let defaults = scope List<FieldRef>();
+			DataComponents.GetFields(info.dataType, info.defaults.Ptr, defaults, gameObject);
+			CopyFields(defaults, fields, mResetField);
+			mResetField.Clear();
+			changed = true;
+		}
 		if (changed)
 		{
 			MarkDirty();
@@ -639,6 +663,17 @@ extension EditorApp
 		DataComponents.GetFields(info.type, gameObject.GetData(info.type), fields, gameObject);
 		bool changed = false;
 		changed |= DrawFieldList(fields, "datafields");
+		if (!mResetField.IsEmpty)
+		{
+			// A data component starts as zeros, as its Reset does.
+			let zeros = scope List<uint8>();
+			zeros.Resize(info.type.Size);
+			let defaults = scope List<FieldRef>();
+			DataComponents.GetFields(info.type, zeros.Ptr, defaults, gameObject);
+			CopyFields(defaults, fields, mResetField);
+			mResetField.Clear();
+			changed = true;
+		}
 		if (changed)
 			MarkDirty();
 		return false;
@@ -691,20 +726,32 @@ extension EditorApp
 		var position = transform.LocalPosition;
 		var euler = transform.LocalEulerAngles;
 		var scale = transform.LocalScale;
-		BeginProperty("Position");
-		if (DrawVector3("pos", ref position, 0.05f))
+		ImGui.PushID("position");
+		let resetPosition = BeginProperty("Position", true);
+		ImGui.PopID();
+		if (resetPosition)
+			position = .Zero;
+		if (DrawVector3("pos", ref position, 0.05f) || resetPosition)
 		{
 			transform.LocalPosition = position;
 			MarkDirty();
 		}
-		BeginProperty("Rotation");
-		if (DrawVector3("rot", ref euler, 0.5f))
+		ImGui.PushID("rotation");
+		let resetRotation = BeginProperty("Rotation", true);
+		ImGui.PopID();
+		if (resetRotation)
+			euler = .Zero;
+		if (DrawVector3("rot", ref euler, 0.5f) || resetRotation)
 		{
 			transform.LocalEulerAngles = euler;
 			MarkDirty();
 		}
-		BeginProperty("Scale");
-		if (DrawVector3("scl", ref scale, 0.02f))
+		ImGui.PushID("scale");
+		let resetScale = BeginProperty("Scale", true);
+		ImGui.PopID();
+		if (resetScale)
+			scale = .One;
+		if (DrawVector3("scl", ref scale, 0.02f) || resetScale)
 		{
 			transform.LocalScale = scale;
 			MarkDirty();
@@ -781,6 +828,12 @@ extension EditorApp
 			changed |= DrawManagedComponentSection(gameObject, custom, info.fullName, fields);
 		else
 			changed |= DrawFieldList(fields, "fields");
+		if (!mResetField.IsEmpty)
+		{
+			ResetComponent(component, mResetField);
+			mResetField.Clear();
+			changed = true;
+		}
 		if (let managed = component as CSharpBehaviour)
 			changed |= DrawManagedSection(managed);
 		if (changed)
@@ -802,7 +855,7 @@ extension EditorApp
 		if (ImGui.MenuItem("Reset"))
 		{
 			if (let script = component as CSharpBehaviour)
-				script.ClearInspectorOverrides(mPlay == .Edit);
+				ResetManagedFields(script);
 			else
 				ResetComponent(component);
 
@@ -1056,7 +1109,7 @@ extension EditorApp
 			mFocusComponentSearch = false;
 		}
 		ImGui.InputText("##filter", mComponentSearch, 0, "Search");
-		ImGui.BeginChild("list", .(260, 320));
+		ImGui.BeginChild("list", .(260, 320), ImGui.ChildNavFlattened);
 		let searching = !mComponentSearch.IsEmpty;
 		for (let category in StringView[?]("Rendering", "Physics", "Animation", "Audio", "UI", "Particles", "World", "Networking", "AI", "Scripts"))
 		{
@@ -1148,8 +1201,8 @@ extension EditorApp
 			DrawManagedComponentChoices(gameObject, searching);
 	}
 
-	/// Puts every field of a component back to the value a new one would have.
-	void ResetComponent(Component component)
+	/// Puts every field of a component, or only the one named, back to the value a new one would have.
+	void ResetComponent(Component component, StringView only = default)
 	{
 		let fresh = ComponentRegistry.Create(component.GetType());
 		if (fresh == null)
@@ -1159,6 +1212,13 @@ extension EditorApp
 		List<FieldRef> to = scope .();
 		ComponentRegistry.GetFields(fresh, from);
 		ComponentRegistry.GetFields(component, to);
+		CopyFields(from, to, only);
+		component.OnValidate();
+	}
+
+	/// Copies the values of one component's fields to another of the same type: all of them, or only the one named.
+	void CopyFields(List<FieldRef> from, List<FieldRef> to, StringView only)
+	{
 		List<StringView> tokens = scope .();
 		List<String> storage = scope .();
 		defer
@@ -1168,13 +1228,14 @@ extension EditorApp
 		}
 		for (int i < Math.Min(from.Count, to.Count))
 		{
+			if (!only.IsEmpty && to[i].name != only)
+				continue;
 			let text = scope String();
 			SceneSerializer.WriteValue(from[i], text);
 			tokens.Clear();
 			SceneSerializer.Tokenize(text, tokens, storage);
 			SceneSerializer.ReadValue(to[i], Span<StringView>(tokens.Ptr, tokens.Count));
 		}
-		component.OnValidate();
 	}
 
 	/// X / Y / Z fields with coloured axis letters, as in Unity's Inspector.
@@ -1260,9 +1321,10 @@ extension EditorApp
 		NiceName(field.name, label);
 		if (field.kind == .List || field.kind == .Array)
 			return DrawCollection(field, label);
-		BeginProperty(label.CStr());
 		ImGui.PushID(field.ptr);
 		defer ImGui.PopID();
+		if (BeginProperty(label.CStr(), true))
+			mResetField.Set(field.name);
 		return DrawValue(field);
 	}
 
@@ -1289,6 +1351,8 @@ extension EditorApp
 			if (!mToggledCollections.Remove(key))
 				mToggledCollections.Add(key);
 		}
+		if (DrawResetMenu())
+			mResetField.Set(field.name);
 		if (open)
 			ImGui.TreePop();
 		ImGui.TableNextColumn();

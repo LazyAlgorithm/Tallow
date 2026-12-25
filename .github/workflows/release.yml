@@ -171,6 +171,8 @@ jobs:
           dotnet build Managed/Tallow.Build/Tallow.Build.csproj -c Debug --nologo -v minimal
           dotnet Managed/Tallow.Build/bin/Debug/net11.0/Tallow.Build.dll web-setup . --engine-pieces
           ls -la build/web-player/*.a build/native-web-dotnet/libtallow_native.a
+          # A player compiled without BF_PLATFORM_WASM links, but no exported game starts (issue #19).
+          grep -aq emscripten_set_main_loop build/web-player/libTallowPlayer_Release.a
 
       - name: Build and package
         run: |
