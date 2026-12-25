@@ -26,6 +26,13 @@ static class Icons
 	public const char8* PauseLabel = "\u{f04c}  Pause";
 	public const char8* StepLabel = "\u{f051}  Step";
 
+	public const char8* Play = "\u{f04b}";
+	public const char8* Pause = "\u{f04c}";
+	public const char8* First = "\u{f048}";
+	public const char8* Last = "\u{f051}";
+	public const char8* Previous = "\u{f104}";
+	public const char8* Next = "\u{f105}";
+
 	public static Color FolderColor => EditorTheme.Folder;
 	public static Color ObjectColor => EditorTheme.Object;
 	public static Color ComponentColor => EditorTheme.Component;

@@ -85,6 +85,7 @@ static class ImGui
 		public const int32 MenuBar = 1 << 10;
 		public const int32 HorizontalScrollbar = 1 << 11;
 		public const int32 NoBringToFrontOnFocus = 1 << 13;
+		public const int32 NoNavInputs = 1 << 16;
 		public const int32 NoNavFocus = 1 << 17;
 		public const int32 NoDocking = 1 << 19;
 		public const int32 NoDecoration = NoTitleBar | NoResize | NoScrollbar | NoCollapse;
@@ -120,6 +121,7 @@ static class ImGui
 		public const int32 HeaderHovered = 26;
 		public const int32 HeaderActive = 27;
 		public const int32 TextDisabled = 1;
+		public const int32 ModalWindowDimBg = 62;
 		public const int32 PopupBg = 4;
 		public const int32 Border = 5;
 		public const int32 CheckMark = 18;
@@ -220,6 +222,10 @@ static class ImGui
 	public static class Key
 	{
 		public const int32 Tab = 512;
+		public const int32 LeftArrow = 513;
+		public const int32 RightArrow = 514;
+		public const int32 UpArrow = 515;
+		public const int32 DownArrow = 516;
 		public const int32 Home = 519;
 		public const int32 End = 520;
 		public const int32 Delete = 522;
@@ -270,6 +276,7 @@ static class ImGui
 		public const int32 Period = 599;
 		public const int32 Equal = 602;
 		public const int32 LeftBracket = 603;
+		public const int32 Backslash = 604;
 		public const int32 RightBracket = 605;
 		public const int32 Keypad0 = 612;
 		public const int32 Keypad1 = 613;
@@ -489,6 +496,8 @@ static class ImGui
 	[CLink] static extern void igEndDisabled();
 	[CLink] static extern void igSetTooltip(char8* fmt, ...);
 	[CLink] static extern void igAlignTextToFramePadding();
+	[CLink] static extern bool igIsWindowAppearing();
+	[CLink] static extern bool igIsItemVisible();
 	[CLink] static extern float igGetFrameHeight();
 	[CLink] static extern float igGetTextLineHeight();
 	[CLink] static extern Vec2 igCalcTextSize(char8* text, char8* textEnd, bool hideAfterHash, float wrapWidth);
@@ -829,6 +838,9 @@ static class ImGui
 	public static void BeginDisabled(bool disabled = true) => igBeginDisabled(disabled);
 	public static void EndDisabled() => igEndDisabled();
 	public static void SetTooltip(char8* text) => igSetTooltip("%s", text);
+	public static bool IsWindowAppearing() => igIsWindowAppearing();
+	/// The last item is at least partly inside its window's view.
+	public static bool IsItemVisible() => igIsItemVisible();
 	public static void AlignTextToFramePadding() => igAlignTextToFramePadding();
 	public static float GetFrameHeight() => igGetFrameHeight();
 	public static float GetTextLineHeight() => igGetTextLineHeight();

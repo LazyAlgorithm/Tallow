@@ -16,16 +16,16 @@ Sources: `Engine/src/Sprites/Animation2DEditor.bf` (`Animation2DEditorSession`),
 
 ![Clip view](editor-clip.png)
 
-- Frames (left): type or drag a picture or `.tsprites` path into the source field, or use the selected asset. Add a
-  picture, one region, every region or a sheet animation; or drop a Project asset onto the frame list. A sheet region
-  can replace the picked frame. Up, Down, Duplicate, Remove.
-- Preview (middle): every frame is drawn at one scale around its pivot (cross). Mouse wheel zooms. Rewind, step,
-  play/pause (Space), preview speed.
-- Timeline: one block per step of a pass, sized by duration; ping-pong shows the way back; orange circles mark frames
-  with events. Click or drag to scrub. Scrubbing fires no events.
+- Pictures (left): choose a sheet or picture (or click one in the Project panel). Click regions to pick them (Ctrl and
+  Shift extend), then Add; or drag them onto the timeline. Replace swaps the picked frame's picture. A picture from a
+  numbered run (`run_01.png` ...) can add the whole run.
+- Preview (middle): every frame is drawn at one scale around its pivot. Drag the cross to move the pivot. The wheel
+  zooms about the pointer, middle-drag pans, Fit resets, Onion shows the frames before and after.
+- Timeline: a filmstrip sized by duration. Drag frames to reorder them, drag a frame's right edge for its duration,
+  Ctrl- or Shift-click for several (duration, pivot, copy and delete then act on all of them). Drag the ruler to scrub;
+  Ctrl+wheel zooms. Scrubbing fires no events. Keys are in the [guide](../../guide.md#2d-animation-keys).
 - Properties (right): loop mode (once, loop, ping-pong); time all frames from a frame rate; default duration for new
-  frames; the picked frame's duration (or copy it to all), pivot (type it, or tick "Click the picture to set" while
-  paused; half-texel steps), use for all, clear; events (name and number). Unresolved references and other problems
+  frames; the picked frame's duration (or copy it to all), pivot (type it, drag the cross, or use Middle or Bottom), use for all, clear; events (name and number). Unresolved references and other problems
   are listed, as are the events the preview played.
 
 ## Controller Preview view
@@ -73,11 +73,10 @@ Editor launch options for captures: `--animation2d-editor <.tanim2d>` with `--an
 ## Limits
 
 - The window's widgets and mouse handling have no automated test; the gate drives the session and preview they call.
-- One clip at a time; no multi-frame selection, copy/paste or drag reordering of frames.
+- One clip at a time.
 - The controller is edited in the Animator window; the preview here only runs it. Base Layer only, no frame blending
   (see [runtime.md](runtime.md)).
 - Quitting the editor does not ask about unsaved clip changes (nor does the Sprite Editor).
-- Ctrl+S also saves the open scene, as it does in other asset editors.
 - Seen in an exported rendered run: a whole picture whose opaque texels touch one edge can show a faint line along the
   opposite edge, apparently from texture wrapping. Leave a transparent margin.
 

@@ -429,6 +429,35 @@ static class Motion2DEditorTest
 		Succeeds(s.Save(error), error, "save settings");
 	}
 
+	/// Copy-dragging keys, stepping between them, and posing a rig that is not saved.
+	static void Editing()
+	{
+		let s = scope Motion2DEditorSession();
+		let error = scope String();
+		Succeeds(s.UseRig("Assets/unsaved.trig2d", Hero, "", error), error, "pose an unsaved rig");
+		Check(s.Rig != null && s.rigPath == "Assets/unsaved.trig2d", "it is open");
+		let rig = s.Rig;
+		Check(!s.UseRig("Assets/unsaved.trig2d", "nonsense", "", error) && s.Rig == rig, "a broken text leaves it");
+		s.New("Assets/drag.tmotion2d", 2, .Loop, error);
+		s.SetMode(.Animate, error);
+		for (let time in float[?](0.5f, 1))
+		{
+			s.Scrub(time);
+			s.SetBone("upper", .Rotation, .(time, 0), error);
+		}
+		s.SelectRange(0.5f, 1);
+		Check(s.SelectionSpan(let from, let to) && Near(from, 0.5f) && Near(to, 1), "the selection's span");
+		Succeeds(s.ShiftSelected(0.75f, error, true), error, "drag a copy");
+		Check(Key(s, .Rotation, "upper", 0.5f) != null && Near(Key(s, .Rotation, "upper", 1.25f).value.x, 0.5f) && Key(s, .Rotation, "upper", 1.75f) != null,
+			"the keys stay and copies land");
+		s.Scrub(1);
+		Check(Near(s.NextKeyTime(-1), 0.5f) && Near(s.NextKeyTime(1), 1.25f), "the keys beside the playhead");
+		s.Scrub(0.5f);
+		Check(Near(s.NextKeyTime(-1), 0), "then the start");
+		s.Scrub(1.75f);
+		Check(Near(s.NextKeyTime(1), 2), "and the end");
+	}
+
 	static void Preview(Motion2DEditorSession s)
 	{
 		let error = scope String();
@@ -675,6 +704,7 @@ static class Motion2DEditorTest
 			Preview(session);
 			Onion(session);
 			session.Save(scope .());
+			Editing();
 			Scripts();
 			Saved();
 		}

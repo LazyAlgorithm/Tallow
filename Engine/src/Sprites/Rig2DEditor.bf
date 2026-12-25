@@ -1030,6 +1030,28 @@ class Rig2DEditorSession
 	public bool RemoveVertex(StringView slot, StringView name, int index, String error) => ChangeMesh(slot, name, error, scope [&] (mesh) =>
 	{
 		if (!Vertex(mesh, index, error)) return false;
+		DropVertex(mesh, index);
+		return StillMesh(mesh, error);
+	});
+
+	/// Removes several vertices as one step.
+	public bool RemoveVertices(StringView slot, StringView name, List<int32> indices, String error) => ChangeMesh(slot, name, error, scope [&] (mesh) =>
+	{
+		let last = scope List<int32>(indices.GetEnumerator());
+		last.Sort(scope (a, b) => b <=> a);
+		for (let index in last)
+		{
+			if (!Vertex(mesh, index, error)) return false;
+			DropVertex(mesh, index);
+		}
+		return StillMesh(mesh, error);
+	});
+
+	bool StillMesh(Rig2DDocAttachment mesh, String error) =>
+		(mesh.vertices.Count >= 3 && !mesh.triangles.IsEmpty) || Fail(error, "A mesh needs 3 vertices and a triangle.");
+
+	static void DropVertex(Rig2DDocAttachment mesh, int index)
+	{
 		delete mesh.vertices[index];
 		mesh.vertices.RemoveAt(index);
 		let kept = scope List<int32>();
@@ -1045,9 +1067,7 @@ class Rig2DEditorSession
 		}
 		mesh.triangles.Clear();
 		mesh.triangles.AddRange(kept);
-		if (mesh.vertices.Count < 3 || mesh.triangles.IsEmpty) return Fail(error, "A mesh needs 3 vertices and a triangle.");
-		return true;
-	});
+	}
 
 	/// The first triangle using these three vertices, in any order, or -1.
 	static int FindTriangle(Rig2DDocAttachment mesh, int32[3] wanted)

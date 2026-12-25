@@ -143,27 +143,21 @@ extension EditorApp
 		if (changed) Skeleton2DResult(s.SetBoneLength(bone.name, length, error), error);
 		Skeleton2DGestureEnd(true);
 
-		if (ImGui.SmallButton("Add Child"))
-		{
-			let name = Skeleton2DFreeName("bone", scope (candidate) => mSkelDoc.FindBone(candidate) != null, .. scope .());
-			Rig2DTransform setup = .();
-			setup.x = bone.length;
-			if (Skeleton2DResult(s.AddBone(name, bone.name, setup, 50, error), error))
-				mSkelBone.Set(name);
-		}
+		if (ImGui.SmallButton("Add Child")) AddSkeleton2DChild(s, bone.name);
 		ImGui.SameLine();
-		if (ImGui.SmallButton("Remove Bone"))
-		{
-			let up = scope String(bone.parent);
-			if (Skeleton2DResult(s.RemoveBone(bone.name, error), error))
-				mSkelBone.Set(up);
-		}
+		if (ImGui.SmallButton("Add IK")) AddSkeleton2DIK(s, bone.name);
+		if (ImGui.IsItemHovered(ImGui.HoveredFlags.ForTooltip))
+			ImGui.SetTooltip("Lets this bone's tip be dragged, bending it and its parent (an arm or a leg).");
+		ImGui.SameLine();
+		if (ImGui.SmallButton("Remove Bone")) RemoveSkeleton2DBone(s, mSkelBone);
 	}
 
 	void DrawSkeleton2DSlotPanel(Rig2DEditorSession s)
 	{
 		let error = scope String();
-		if (ImGui.SmallButton("Add Slot on Bone") && !mSkelBone.IsEmpty)
+		let picture = scope String();
+		if (Asset2DCombo("##addpicture", "Add a picture on the bone...", picture, ".png")) AddSkeleton2DPicture(s, picture, Skeleton2DBoneMiddle(s));
+		if (ImGui.SmallButton("Add Empty Slot") && !mSkelBone.IsEmpty)
 		{
 			let name = Skeleton2DFreeName("slot", scope (candidate) => mSkelDoc.FindSlot(candidate) != null, .. scope .());
 			if (Skeleton2DResult(s.AddSlot(name, mSkelBone, "", error), error))
@@ -176,7 +170,7 @@ extension EditorApp
 		let slot = mSkelDoc.FindSlot(mSkelSlot);
 		if (slot == null)
 		{
-			ImGui.TextDisabled("Pick a slot on the left.");
+			ImGui.TextDisabled("Pick a slot on the left or its picture.");
 			return;
 		}
 		let index = mSkelDoc.slots.IndexOf(slot);
@@ -202,11 +196,11 @@ extension EditorApp
 		if (changed) Skeleton2DResult(s.SetSlotColor(slot.name, color, error), error);
 		Skeleton2DGestureEnd(true);
 		ImGui.BeginDisabled(index == 0);
-		if (ImGui.SmallButton("Draw Earlier")) Skeleton2DResult(s.MoveSlot(slot.name, index - 1, error), error);
+		if (ImGui.SmallButton("Back")) Skeleton2DResult(s.MoveSlot(slot.name, index - 1, error), error);
 		ImGui.EndDisabled();
 		ImGui.SameLine();
 		ImGui.BeginDisabled(index == mSkelDoc.slots.Count - 1);
-		if (ImGui.SmallButton("Draw Later")) Skeleton2DResult(s.MoveSlot(slot.name, index + 1, error), error);
+		if (ImGui.SmallButton("Forward")) Skeleton2DResult(s.MoveSlot(slot.name, index + 1, error), error);
 		ImGui.EndDisabled();
 		ImGui.SameLine();
 		if (ImGui.SmallButton("Remove Slot")) Skeleton2DResult(s.RemoveSlot(slot.name, error), error);
@@ -267,8 +261,9 @@ extension EditorApp
 		if (ImGui.InputText("Name##attachment", mSkelAttachName, ImGui.InputFlags.EnterReturnsTrue) &&
 			Skeleton2DResult(s.RenameAttachment(mSkelSlot, attachment.name, mSkelAttachName, error), error))
 			mSkelAttachment.Set(mSkelAttachName);
-		if (ImGui.InputText("Picture", mSkelPicture, ImGui.InputFlags.EnterReturnsTrue))
-			Skeleton2DResult(s.SetPicture(mSkelSlot, attachment.name, mSkelPicture, error), error);
+		let picture = scope String();
+		if (Asset2DCombo("Picture", mSkelPicture.IsEmpty ? "(none)" : mSkelPicture, picture, ".png"))
+			Skeleton2DResult(s.SetPicture(mSkelSlot, attachment.name, picture, error), error);
 		let dropped = scope String();
 		if (Animation2DDrop(dropped))
 			Skeleton2DResult(s.SetPicture(mSkelSlot, attachment.name, dropped, error), error);
@@ -313,7 +308,7 @@ extension EditorApp
 			mSkelRows = Math.Clamp(mSkelRows, 1, 63);
 			if (ImGui.SmallButton("Turn into Grid Mesh") &&
 				Skeleton2DResult(s.ToMesh(mSkelSlot, attachment.name, mSkelColumns, mSkelRows, error), error))
-				mSkelTool = .Vertex;
+				mSkelTool = .Weight;
 		}
 		else
 			DrawSkeleton2DMeshPanel(s, attachment);
@@ -331,7 +326,24 @@ extension EditorApp
 			if (mSkelVertices[i] >= mesh.vertices.Count)
 				mSkelVertices.RemoveAt(i);
 		ImGui.Text(scope $"{mesh.vertices.Count} vertices, {mesh.triangles.Count / 3} triangles");
-		if (mSkelTool != .Vertex && ImGui.SmallButton("Edit Vertices")) mSkelTool = .Vertex;
+		if (ImGui.SmallButton("Auto Weights"))
+		{
+			// Every bone but the points IK reaches for.
+			let bones = scope List<StringView>();
+			for (let bone in mSkelDoc.bones)
+			{
+				bool target = false;
+				for (let c in mSkelDoc.constraints) target |= c.kind == .IK && c.target == bone.name;
+				if (!target && bone.length > 0) bones.Add(bone.name);
+			}
+			if (Skeleton2DResult(s.AutoWeights(mSkelSlot, mesh.name, bones, error), error)) mSkelTool = .Weight;
+			return;
+		}
+		if (ImGui.IsItemHovered(ImGui.HoveredFlags.ForTooltip)) ImGui.SetTooltip("Binds the mesh to the bones nearest each vertex.");
+		ImGui.SameLine();
+		if (ImGui.SmallButton("Paint")) mSkelTool = .Weight;
+		ImGui.SameLine();
+		if (ImGui.SmallButton("Edit Vertices")) mSkelTool = .Vertex;
 		if (mSkelVertices.Count == 3)
 		{
 			if (ImGui.SmallButton("Add Triangle"))
@@ -344,7 +356,7 @@ extension EditorApp
 		{
 			let index = mSkelVertices.Back;
 			let vertex = mesh.vertices[index];
-			ImGui.SeparatorText(scope $"Vertex {index}");
+			ImGui.SeparatorText(mSkelVertices.Count > 1 ? scope $"Vertex {index} of {mSkelVertices.Count} picked" : scope $"Vertex {index}");
 			float[2] position = .(vertex.position.x, vertex.position.y);
 			var changed = ImGui.DragFloat2("At##vertex", &position, 0.5f);
 			Skeleton2DGesture(true);
@@ -375,7 +387,7 @@ extension EditorApp
 			if (ImGui.SmallButton("Remove Vertex") && Skeleton2DResult(s.RemoveVertex(mSkelSlot, mesh.name, index, error), error))
 				mSkelVertices.Clear();
 		}
-		if (ImGui.TreeNode("Weight by Distance"))
+		if (ImGui.TreeNode("Auto Weights to Chosen Bones"))
 		{
 			for (let bone in mSkelDoc.bones)
 				Skeleton2DPickName(mSkelWeightBones, bone.name);
@@ -437,7 +449,7 @@ extension EditorApp
 		if (bone == null) return;
 		let added = new Rig2DDocConstraint();
 		added.kind = kind;
-		Skeleton2DFreeName(kind == .IK ? "ik" : (kind == .Transform ? "follow" : "limit"),
+		Skeleton2DFreeName(kind == .Transform ? "follow" : "limit",
 			scope (candidate) => mSkelDoc.FindConstraint(candidate) != null, added.name);
 		added.bone.Set(bone.name);
 		if (kind != .Limit)
@@ -485,7 +497,7 @@ extension EditorApp
 		let error = scope String();
 		ImGui.Text("Add to bone:");
 		ImGui.SameLine();
-		if (ImGui.SmallButton("IK")) AddSkeleton2DConstraint(s, .IK);
+		if (ImGui.SmallButton("IK")) AddSkeleton2DIK(s, mSkelBone);
 		ImGui.SameLine();
 		if (ImGui.SmallButton("Transform")) AddSkeleton2DConstraint(s, .Transform);
 		ImGui.SameLine();
@@ -580,7 +592,7 @@ extension EditorApp
 	{
 		if (!Skeleton2DPosable)
 		{
-			ImGui.TextWrapped("Save the rig to pose it.");
+			ImGui.TextWrapped("The rig cannot be posed yet; see the message below.");
 			return;
 		}
 		let rig = s.Rig;
@@ -588,8 +600,8 @@ extension EditorApp
 		let error = scope String();
 		ImGui.PushItemWidth(-130);
 		ImGui.Text(s.Mode == .Animate ? "Changes are keyed at the playhead." : "Changes are held until keyed.");
-		ImGui.BeginDisabled(!s.IsOpen || s.PendingCount == 0);
-		if (ImGui.Button("Key Pose (K)")) Skeleton2DResult(s.KeyPose(error), error);
+		ImGui.BeginDisabled(!s.IsOpen);
+		if (ImGui.Button("Key Pose (K)")) KeySkeleton2DPose(s, error);
 		ImGui.EndDisabled();
 		ImGui.SameLine();
 		ImGui.BeginDisabled(s.PendingCount == 0);
@@ -686,11 +698,11 @@ extension EditorApp
 				let place = (int32)mSkelPose.order.IndexOf(slot);
 				ImGui.Text(scope $"Draw order {place + 1} of {rig.slots.Count}");
 				ImGui.BeginDisabled(place <= 0);
-				if (ImGui.SmallButton("Earlier")) Skeleton2DResult(s.MoveSlot(mSkelSlot, place - 1, error), error);
+				if (ImGui.SmallButton("Back")) Skeleton2DResult(s.MoveSlot(mSkelSlot, place - 1, error), error);
 				ImGui.EndDisabled();
 				ImGui.SameLine();
 				ImGui.BeginDisabled(place >= rig.slots.Count - 1);
-				if (ImGui.SmallButton("Later")) Skeleton2DResult(s.MoveSlot(mSkelSlot, place + 1, error), error);
+				if (ImGui.SmallButton("Forward")) Skeleton2DResult(s.MoveSlot(mSkelSlot, place + 1, error), error);
 				ImGui.EndDisabled();
 			}
 			ImGui.Text("Draw order");

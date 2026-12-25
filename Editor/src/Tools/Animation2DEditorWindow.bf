@@ -5,8 +5,8 @@ using Tallow;
 
 namespace Tallow.Editor;
 
-/// The 2D Animation tab (D10). Clip view: the frames on the left, the animated picture with its transport and timeline in
-/// the middle, loop mode, timing, pivot and events on the right; every change goes through `Animation2DEditorSession`,
+/// The 2D Animation tab (D10). Clip view: the project's pictures on the left, the animated picture in the middle, timing,
+/// pivot and events on the right and the timeline below (Animation2DTimeline.bf); every change goes through `Animation2DEditorSession`,
 /// which `--animation2d-editor-test` drives headless. Controller Preview view: runs the runtime state machine
 /// (`Animator2DPreview`) on a controller and clip list without a scene object. Opened from the Project panel
 /// (double-click a `.tanim2d`, Create > 2D Animation Clip) or Window > 2D Animation.
@@ -37,8 +37,12 @@ extension EditorApp
 	bool mAnim2DFocused;
 	int64 mAnim2DFocusAfter = 5;
 	int32 mAnim2DView; // 0: clip, 1: controller preview
-	bool mAnim2DPickPivot;
+	/// The stage: zoom over the fitted size, and pixels moved from the middle.
 	float mAnim2DZoom = 1;
+	ImGui.Vec2 mAnim2DPan, mAnim2DPanFrom;
+	bool mAnim2DPanning, mAnim2DPivotDrag;
+	bool mAnim2DOnion;
+	int32 mAnim2DOnionCount = 1;
 	// clip view fields, refilled from the session while no widget is held
 	float mAnim2DDuration, mAnim2DFps = 10, mAnim2DEventValue;
 	float mAnim2DPivotX, mAnim2DPivotY;
@@ -115,8 +119,10 @@ extension EditorApp
 
 	void OnAnimation2DOpened()
 	{
-		mAnim2DZoom = 1;
-		mAnim2DPickPivot = false;
+		FitAnimation2D();
+		mAnim2DPixels = mAnim2DScroll = 0;
+		mAnim2DStripDrag = .None;
+		mAnim2DPivotDrag = false;
 		mAnim2DDerivedRevision = -1;
 	}
 
@@ -178,7 +184,7 @@ extension EditorApp
 		else title.Append("No clip");
 		if (s.IsDirty) title.Append('*');
 		title.Append(" - 2D Animation###2D Animation");
-		let visible = ImGui.Begin(title, &open, ImGui.WindowFlags.MenuBar);
+		let visible = ImGui.Begin(title, &open, ImGui.WindowFlags.MenuBar | ImGui.WindowFlags.NoNavInputs);
 		mAnim2DFocused = visible && ImGui.IsWindowFocused(ImGui.HoveredFlags.ChildWindows);
 		if (visible)
 		{
@@ -205,9 +211,7 @@ extension EditorApp
 	void OpenAnimation2DPath(Animation2DPathAction action)
 	{
 		mAnim2DPathAction = action;
-		mAnim2DPathText.Clear();
-		if (action == .Open && mSelectedAsset.EndsWith(".tanim2d"))
-			Assets.MakeRelative(mSelectedAsset, mAnim2DPathText);
+		StartAsset2DChooser(mAnim2DPathText, ".tanim2d", action == .New);
 		mAnim2DOpenPath = true;
 	}
 
@@ -233,8 +237,7 @@ extension EditorApp
 			if (ImGui.MenuItem("Undo", "Ctrl+Z", false, s.UndoCount > 0)) s.Undo();
 			if (ImGui.MenuItem("Redo", "Ctrl+Y", false, s.RedoCount > 0)) s.Redo();
 			ImGui.Separator();
-			if (ImGui.MenuItem("Duplicate Frame", null, false, s.selected >= 0)) Animation2DLog(s.DuplicateFrame(s.selected, error), error);
-			if (ImGui.MenuItem("Remove Frame", "Delete", false, s.selected >= 0)) Animation2DLog(s.RemoveFrame(s.selected, error), error);
+			DrawAnimation2DFrameCommands(s);
 			ImGui.EndMenu();
 		}
 		ImGui.EndMenuBar();
@@ -261,14 +264,14 @@ extension EditorApp
 		return dropped;
 	}
 
-	/// Adds the file as one or more frames after the picked one.
-	void AddAnimation2DFile(Animation2DEditorSession s, StringView path)
+	/// Adds the file as one or more frames at `at` (-1: the end).
+	void AddAnimation2DFile(Animation2DEditorSession s, StringView path, int32 at)
 	{
 		let error = scope String();
 		if (path.EndsWith(".tsprites", .OrdinalIgnoreCase))
-			Animation2DLog(s.AddSheet(path, "", error), error);
+			Animation2DLog(s.AddSheet(path, "", error, at), error);
 		else
-			Animation2DLog(s.AddImage(path, s.selected < 0 ? (int32)-1 : s.selected + 1, error), error);
+			Animation2DLog(s.AddImage(path, at, error), error);
 	}
 
 	// ---- clip view ----
@@ -331,136 +334,31 @@ extension EditorApp
 		RefreshAnimation2DDerived(s);
 		if (!ImGui.IsAnyItemActive()) SyncAnimation2DFields(s);
 
-		ImGui.BeginChild("anim2dframes", .(260, height), 1);
-		DrawAnimation2DFrames(s);
+		let strip = Math.Clamp(height * 0.3f, 150, 230);
+		let upper = Math.Max(height - strip - 4, 120);
+		ImGui.BeginChild("anim2dlibrary", .(260, upper), 1);
+		DrawAnimation2DLibrary(s);
 		ImGui.EndChild();
 		ImGui.SameLine();
 		let panelWidth = 300.0f;
 		let viewWidth = Math.Max(ImGui.GetContentRegionAvail().x - panelWidth - 8, 160);
-		ImGui.BeginChild("anim2dview", .(viewWidth, height), 1, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse);
+		ImGui.BeginChild("anim2dview", .(viewWidth, upper), 1, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse | ImGui.WindowFlags.NoNavInputs);
 		DrawAnimation2DStage(s);
 		ImGui.EndChild();
 		ImGui.SameLine();
-		ImGui.BeginChild("anim2dprops", .(0, height), 1);
+		ImGui.BeginChild("anim2dprops", .(0, upper), 1);
 		DrawAnimation2DProperties(s);
+		ImGui.EndChild();
+		ImGui.BeginChild("anim2dstripview", .(0, strip), 1, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse | ImGui.WindowFlags.NoNavInputs);
+		DrawAnimation2DTimeline(s);
 		ImGui.EndChild();
 		DrawAnimation2DShortcuts(s);
 	}
 
-	void DrawAnimation2DFrames(Animation2DEditorSession s)
-	{
-		let error = scope String();
-		ImGui.SeparatorText("Add frames");
-		ImGui.SetNextItemWidth(-1);
-		ImGui.InputText("##source", mAnim2DSource, 0, "picture or .tsprites path");
-		let dropped = scope String();
-		if (Animation2DDrop(dropped)) mAnim2DSource.Set(dropped);
-		if (ImGui.SmallButton("Use selected asset") && !mSelectedAsset.IsEmpty)
-		{
-			mAnim2DSource.Clear();
-			Assets.MakeRelative(mSelectedAsset, mAnim2DSource);
-		}
-		if (mAnim2DSource.EndsWith(".tsprites"))
-			DrawAnimation2DSheetSource(s);
-		else
-		{
-			ImGui.BeginDisabled(mAnim2DSource.IsEmpty);
-			if (ImGui.Button("Add Picture", .(-1, 0))) AddAnimation2DFile(s, mAnim2DSource);
-			ImGui.EndDisabled();
-		}
-
-		ImGui.SeparatorText("Frames");
-		let selected = s.selected;
-		ImGui.BeginDisabled(selected <= 0);
-		if (ImGui.SmallButton("Up")) Animation2DLog(s.MoveFrame(selected, selected - 1, error), error);
-		ImGui.EndDisabled();
-		ImGui.SameLine();
-		ImGui.BeginDisabled(selected < 0 || selected + 1 >= s.clip.frames.Count);
-		if (ImGui.SmallButton("Down")) Animation2DLog(s.MoveFrame(selected, selected + 1, error), error);
-		ImGui.EndDisabled();
-		ImGui.SameLine();
-		ImGui.BeginDisabled(selected < 0);
-		if (ImGui.SmallButton("Duplicate")) Animation2DLog(s.DuplicateFrame(selected, error), error);
-		ImGui.SameLine();
-		if (ImGui.SmallButton("Remove")) Animation2DLog(s.RemoveFrame(selected, error), error);
-		ImGui.EndDisabled();
-
-		ImGui.BeginChild("anim2dlist", .(0, 0), 0);
-		let shown = s.PreviewFrame;
-		for (int32 i < (int32)s.clip.frames.Count)
-		{
-			let frame = s.clip.frames[i];
-			let label = scope String();
-			label.AppendF("{}{}  ", i == shown ? ">" : " ", i);
-			if (frame.image.IsEmpty)
-				label.Append(frame.regionName.IsEmpty ? scope $"region {frame.region}" : (StringView)frame.regionName);
-			else
-				Path.GetFileName(frame.image, label);
-			label.AppendF("  {:0.###}s", frame.duration);
-			if (!frame.events.IsEmpty) label.AppendF("  [{}]", frame.events.Count);
-			ImGui.PushID(i);
-			if (ImGui.Selectable(label, s.selected == i)) { s.Pause(); s.Select(i); }
-			ImGui.PopID();
-		}
-		ImGui.Dummy(.(ImGui.GetContentRegionAvail().x, Math.Max(ImGui.GetContentRegionAvail().y, 40)));
-		if (Animation2DDrop(dropped)) AddAnimation2DFile(s, dropped);
-		ImGui.EndChild();
-	}
-
-	void DrawAnimation2DSheetSource(Animation2DEditorSession s)
-	{
-		if (mAnim2DSheetPath != mAnim2DSource || mAnim2DSheetRevision != SpriteAssets.Revision)
-		{
-			mAnim2DSheetPath.Set(mAnim2DSource);
-			mAnim2DSheetRevision = SpriteAssets.Revision;
-			DeleteAndNullify!(mAnim2DSheet);
-			let sheet = new SpriteSheet();
-			if (sheet.Load(Assets.ResolvePath(mAnim2DSource, .. scope .()), scope .())) mAnim2DSheet = sheet;
-			else delete sheet;
-		}
-		if (mAnim2DSheet == null)
-		{
-			ImGui.TextDisabled("(no sheet at this path)");
-			return;
-		}
-		let error = scope String();
-		let at = s.selected < 0 ? (int32)-1 : s.selected + 1;
-		if (ImGui.Button("Add All Regions", .(-1, 0))) Animation2DLog(s.AddSheet(mAnim2DSource, "", error), error);
-		ImGui.SetNextItemWidth(-1);
-		if (ImGui.BeginCombo("##region", "Add a region..."))
-		{
-			for (let region in mAnim2DSheet.regions)
-				if (ImGui.Selectable(scope $"{region.id}  {region.name}"))
-					Animation2DLog(s.AddRegion(mAnim2DSource, region.id, "", at, error), error);
-			ImGui.EndCombo();
-		}
-		ImGui.BeginDisabled(s.selected < 0);
-		ImGui.SetNextItemWidth(-1);
-		if (ImGui.BeginCombo("##replace", "Replace picked frame with..."))
-		{
-			for (let region in mAnim2DSheet.regions)
-				if (ImGui.Selectable(scope $"{region.id}  {region.name}"))
-					Animation2DLog(s.SetRegion(s.selected, mAnim2DSource, region.id, "", error), error);
-			ImGui.EndCombo();
-		}
-		ImGui.EndDisabled();
-		if (!mAnim2DSheet.clips.IsEmpty)
-		{
-			ImGui.SetNextItemWidth(-1);
-			if (ImGui.BeginCombo("##sheetclip", "Add a sheet animation..."))
-			{
-				for (let animation in mAnim2DSheet.clips)
-					if (ImGui.Selectable(animation.name))
-						Animation2DLog(s.AddSheet(mAnim2DSource, animation.name, error), error);
-				ImGui.EndCombo();
-			}
-		}
-	}
-
-	/// Draws a frame so that every frame of `bounds` shares one scale and pivot point. Returns the picture's screen
-	/// rectangle and texels per pixel for picking.
+	/// Draws a frame so that every frame of `bounds` shares one scale and pivot point, between the frames `ghosts` names
+	/// (before it blue, after it orange). Gives the picture's screen corner and the pixels a texel for picking.
 	bool DrawAnimation2DPicture(Animation2DFrame frame, Animation2DBounds bounds, ImGui.Vec2 origin, ImGui.Vec2 size,
-		out ImGui.Vec2 min, out float scale)
+		out ImGui.Vec2 min, out float scale, Span<(Animation2DFrame frame, Color tint)> ghosts = default, bool cross = true)
 	{
 		min = default;
 		scale = 1;
@@ -476,25 +374,73 @@ extension EditorApp
 		all.Include(look);
 		let width = Math.Max(all.left + all.right, 1), height = Math.Max(all.bottom + all.top, 1);
 		scale = Math.Min(size.x / width, size.y / height) * 0.85f * mAnim2DZoom;
-		let anchor = ImGui.Vec2(origin.x + size.x * 0.5f + (all.left - all.right) * 0.5f * scale,
-			origin.y + size.y * 0.5f + (all.top - all.bottom) * 0.5f * scale);
-		let r = look.rect;
-		min = .(anchor.x - look.pivot.x * r.width * scale, anchor.y - (1 - look.pivot.y) * r.height * scale);
-		let max = ImGui.Vec2(min.x + r.width * scale, min.y + r.height * scale);
-		ImGui.DrawImage(mImageChecker.idx, min, max, .(0, 0), .((max.x - min.x) / 16, (max.y - min.y) / 16), true);
-		let texture = Assets.GetTexture(look.picture);
-		if (texture.Valid)
+		let anchor = ImGui.Vec2(origin.x + size.x * 0.5f + mAnim2DPan.x + (all.left - all.right) * 0.5f * scale,
+			origin.y + size.y * 0.5f + mAnim2DPan.y + (all.top - all.bottom) * 0.5f * scale);
+		let pixels = scale;
+		(ImGui.Vec2 min, ImGui.Vec2 max) Place(Animation2DLook of)
 		{
-			// half a texel in, so filtering takes nothing from neighbouring regions
-			float w = look.imageWidth, h = look.imageHeight;
-			let uv0 = ImGui.Vec2((r.x + 0.5f) / w, (h - r.y - r.height + 0.5f) / h);
-			let uv1 = ImGui.Vec2((r.x + r.width - 0.5f) / w, (h - r.y - 0.5f) / h);
-			ImGui.DrawImage(texture.idx, min, max, uv0, uv1, false);
+			let low = ImGui.Vec2(anchor.x - of.pivot.x * of.rect.width * pixels, anchor.y - (1 - of.pivot.y) * of.rect.height * pixels);
+			return (low, .(low.x + of.rect.width * pixels, low.y + of.rect.height * pixels));
 		}
-		ImGui.DrawRect(min, max, .(1, 1, 1, 0.35f));
-		ImGui.DrawLine(.(anchor.x - 9, anchor.y), .(anchor.x + 9, anchor.y), .(1, 0.25f, 0.75f, 1), 2);
-		ImGui.DrawLine(.(anchor.x, anchor.y - 9), .(anchor.x, anchor.y + 9), .(1, 0.25f, 0.75f, 1), 2);
+		let at = Place(look);
+		min = at.min;
+		ImGui.DrawImage(mImageChecker.idx, at.min, at.max, .(0, 0), .((at.max.x - at.min.x) / 16, (at.max.y - at.min.y) / 16), true);
+		void Draw(Animation2DLook of, ImGui.Vec2 low, ImGui.Vec2 high, Color tint)
+		{
+			let texture = Assets.GetTexture(of.picture);
+			if (!texture.Valid) return;
+			Animation2DUv(of, let uv0, let uv1);
+			ImGui.DrawImage(texture.idx, low, high, uv0, uv1, tint);
+		}
+		let other = scope Animation2DLook();
+		for (let ghost in ghosts)
+			if (other.Resolve(ghost.frame))
+			{
+				let place = Place(other);
+				Draw(other, place.min, place.max, ghost.tint);
+			}
+		// Seen through, so the ghosts behind it show.
+		Draw(look, at.min, at.max, ghosts.IsEmpty ? Color.White : Color(1, 1, 1, 0.75f));
+		ImGui.DrawRect(at.min, at.max, .(1, 1, 1, 0.35f));
+		if (cross) DrawAnimation2DCross(anchor);
 		return true;
+	}
+
+	static void DrawAnimation2DCross(ImGui.Vec2 at)
+	{
+		ImGui.DrawLine(.(at.x - 9, at.y), .(at.x + 9, at.y), .(1, 0.25f, 0.75f, 1), 2);
+		ImGui.DrawLine(.(at.x, at.y - 9), .(at.x, at.y + 9), .(1, 0.25f, 0.75f, 1), 2);
+		ImGui.DrawCircle(at, 5, .(1, 0.25f, 0.75f, 1), 1.5f);
+	}
+
+	void FitAnimation2D()
+	{
+		mAnim2DZoom = 1;
+		mAnim2DPan = .(0, 0);
+	}
+
+	/// The wheel zooms about the pointer; the middle or right button drags the view.
+	void UpdateAnimation2DView(ImGui.Vec2 origin, ImGui.Vec2 size, bool hovered)
+	{
+		let mouse = ImGui.GetMousePos();
+		if (hovered && Input.MouseWheel != 0)
+		{
+			let zoom = Math.Clamp(mAnim2DZoom * (Input.MouseWheel > 0 ? 1.25f : 0.8f), 0.1f, 64);
+			let by = 1 - zoom / mAnim2DZoom;
+			mAnim2DPan.x += (mouse.x - origin.x - size.x * 0.5f - mAnim2DPan.x) * by;
+			mAnim2DPan.y += (mouse.y - origin.y - size.y * 0.5f - mAnim2DPan.y) * by;
+			mAnim2DZoom = zoom;
+		}
+		if (hovered && (ImGui.IsMouseClicked(1) || ImGui.IsMouseClicked(2)))
+		{
+			mAnim2DPanning = true;
+			mAnim2DPanFrom = mouse;
+		}
+		if (!mAnim2DPanning) return;
+		mAnim2DPan.x += mouse.x - mAnim2DPanFrom.x;
+		mAnim2DPan.y += mouse.y - mAnim2DPanFrom.y;
+		mAnim2DPanFrom = mouse;
+		mAnim2DPanning = ImGui.IsMouseDown(1) || ImGui.IsMouseDown(2);
 	}
 
 	void DrawAnimation2DStage(Animation2DEditorSession s)
@@ -503,120 +449,91 @@ extension EditorApp
 		let origin = ImGui.GetCursorScreenPos();
 		var size = ImGui.GetContentRegionAvail();
 		size.x = Math.Max(size.x, 32);
-		size.y = Math.Max(size.y - ImGui.GetFrameHeight() * 2 - 52, 32);
+		size.y = Math.Max(size.y, 32);
 		ImGui.InvisibleButton("stage", size);
 		let hovered = ImGui.IsItemHovered();
-		let clicked = ImGui.IsItemClicked();
-		if (hovered && Input.MouseWheel != 0)
-			mAnim2DZoom = Math.Clamp(mAnim2DZoom * (Input.MouseWheel > 0 ? 1.25f : 0.8f), 0.1f, 16);
+		let dropped = scope String();
+		if (Animation2DDrop(dropped))
+		{
+			AddAnimation2DFile(s, dropped, Animation2DInsertAt(s));
+			return;
+		}
+		UpdateAnimation2DView(origin, size, hovered);
 		let index = s.PreviewFrame;
 		let frame = index >= 0 ? s.clip.frames[index] : null;
+		let ghosts = scope List<(Animation2DFrame frame, Color tint)>();
+		if (mAnim2DOnion && frame != null && !s.IsPlaying)
+		{
+			let count = (int32)s.clip.frames.Count;
+			// The farthest first, so nearer ones draw over them.
+			for (int32 away = Math.Min(mAnim2DOnionCount, count - 1); away > 0; away--)
+				for (let side in int32[2](-1, 1))
+				{
+					var at = index + side * away;
+					if (s.clip.loop == .Loop) at = (at + count) % count;
+					if (at < 0 || at >= count) continue;
+					let alpha = 0.55f / away;
+					let tint = (side < 0) ? Color(0.45f, 0.65f, 1, alpha) : Color(1, 0.6f, 0.3f, alpha);
+					ghosts.Add((s.clip.frames[at], tint));
+				}
+		}
 		ImGui.PushClipRect(origin, .(origin.x + size.x, origin.y + size.y));
-		let drawn = DrawAnimation2DPicture(frame, mAnim2DBounds, origin, size, let min, let scale);
-		ImGui.PopClipRect();
-		if (drawn && mAnim2DPickPivot && clicked && !s.IsPlaying)
+		defer ImGui.PopClipRect();
+		if (!DrawAnimation2DPicture(frame, mAnim2DBounds, origin, size, let min, let scale, ghosts, !mAnim2DPivotDrag))
 		{
-			let look = scope Animation2DLook();
-			look.Resolve(frame);
-			let mouse = ImGui.GetMousePos();
-			Animation2DLog(s.SetPivotAt(index, (mouse.x - min.x) / scale, look.rect.height - (mouse.y - min.y) / scale, error), error);
-		}
-
-		// transport
-		if (ImGui.Button("|<")) s.Rewind();
-		ImGui.SameLine();
-		if (ImGui.Button("<")) s.StepFrames(-1);
-		ImGui.SameLine();
-		ImGui.BeginDisabled(s.clip.frames.IsEmpty);
-		if (ImGui.Button(s.IsPlaying ? "Pause" : "Play", .(60, 0)))
-		{
-			if (s.IsPlaying) s.Pause();
-			else s.Play();
-		}
-		ImGui.EndDisabled();
-		ImGui.SameLine();
-		if (ImGui.Button(">")) s.StepFrames(1);
-		ImGui.SameLine();
-		ImGui.SetNextItemWidth(110);
-		ImGui.SliderFloat("Speed", ref s.previewSpeed, 0, 4, "%.2fx");
-		ImGui.SameLine();
-		ImGui.TextDisabled(scope $"{s.PreviewTime:0.000} / {s.PreviewLength:0.000}s");
-
-		DrawAnimation2DTimeline(s);
-	}
-
-	/// One pass: a block per step sized by its duration, a mark per event, and the playhead. Dragging scrubs.
-	void DrawAnimation2DTimeline(Animation2DEditorSession s)
-	{
-		let origin = ImGui.GetCursorScreenPos();
-		let size = ImGui.Vec2(Math.Max(ImGui.GetContentRegionAvail().x, 32), 40);
-		ImGui.InvisibleButton("timeline", size);
-		let length = s.PreviewLength;
-		ImGui.DrawRectFilled(origin, .(origin.x + size.x, origin.y + size.y), .(0.11f, 0.11f, 0.12f, 1));
-		if (length <= 0)
+			mAnim2DPivotDrag = false;
 			return;
-		if (ImGui.IsItemActive())
-		{
-			s.Pause();
-			// the very end of a repeating pass is its start
-			s.Scrub(Math.Clamp((ImGui.GetMousePos().x - origin.x) / size.x, 0, 0.99999f) * length);
 		}
-		double time = 0;
-		for (int32 step < s.clip.Steps(s.clip.loop))
-		{
-			let index = s.clip.FrameAt(step);
-			let frame = s.clip.frames[index];
-			let x0 = origin.x + (float)(time / length) * size.x;
-			time += frame.duration;
-			let x1 = origin.x + (float)(time / length) * size.x;
-			ImGui.DrawRectFilled(.(x0 + 1, origin.y + 2), .(Math.Max(x1 - 1, x0 + 1), origin.y + size.y - 2),
-				index == s.selected ? Color(0.32f, 0.45f, 0.68f, 1) : Color(0.24f, 0.25f, 0.28f, 1));
-			let label = scope $"{index}";
-			if (x1 - x0 > ImGui.CalcStringSize(label).x + 6)
-				ImGui.DrawText(.(x0 + 4, origin.y + 20), .(1, 1, 1, 0.85f), label);
-			if (!frame.events.IsEmpty)
-				ImGui.DrawCircle(.(x0 + 6, origin.y + 10), 4, .(1, 0.75f, 0.2f, 1), 2);
-		}
-		let head = origin.x + (float)(s.PreviewTime / length) * size.x;
-		ImGui.DrawLine(.(head, origin.y), .(head, origin.y + size.y), .(1, 0.95f, 0.2f, 1), 2);
+		ImGui.DrawText(.(origin.x + 8, origin.y + size.y - 20), .(1, 1, 1, 0.5f), scope $"{scale * 100:0}%");
+
+		// The pivot cross is dragged in half texels; the picture holds still until it is let go.
+		let look = scope Animation2DLook();
+		look.Resolve(frame);
+		let mouse = ImGui.GetMousePos();
+		let pivot = ImGui.Vec2(min.x + look.pivot.x * look.rect.width * scale, min.y + (1 - look.pivot.y) * look.rect.height * scale);
+		let near = hovered && !s.IsPlaying && Math.Abs(mouse.x - pivot.x) < 10 && Math.Abs(mouse.y - pivot.y) < 10;
+		if (near && !mAnim2DPivotDrag) ImGui.SetTooltip("Drag to move the pivot");
+		if (near && ImGui.IsMouseClicked(0)) mAnim2DPivotDrag = true;
+		if (!mAnim2DPivotDrag) return;
+		let x = (float)Math.Round((mouse.x - min.x) / scale * 2) * 0.5f;
+		let y = look.rect.height - (float)Math.Round((mouse.y - min.y) / scale * 2) * 0.5f;
+		DrawAnimation2DCross(.(min.x + x * scale, min.y + (look.rect.height - y) * scale));
+		ImGui.SetTooltip(scope $"{x / look.rect.width:0.###}, {y / look.rect.height:0.###}");
+		if (ImGui.IsMouseDown(0)) return;
+		mAnim2DPivotDrag = false;
+		if (x != look.pivot.x * look.rect.width || y != look.pivot.y * look.rect.height)
+			Animation2DLog(s.SetPivotAt(index, x, y, error), error);
 	}
 
 	void DrawAnimation2DProperties(Animation2DEditorSession s)
 	{
 		let error = scope String();
-		ImGui.SeparatorText("Clip");
-		if (ImGui.RadioButton("Once", s.clip.loop == .Once)) Animation2DLog(s.SetLoop(.Once, error), error);
-		ImGui.SameLine();
-		if (ImGui.RadioButton("Loop", s.clip.loop == .Loop)) Animation2DLog(s.SetLoop(.Loop, error), error);
-		ImGui.SameLine();
-		if (ImGui.RadioButton("Ping-pong", s.clip.loop == .PingPong)) Animation2DLog(s.SetLoop(.PingPong, error), error);
+		ImGui.SeparatorText("Timing");
 		ImGui.SetNextItemWidth(80);
 		ImGui.DragFloat("##fps", ref mAnim2DFps, 0.1f, 0.1f, 240, "%.1f fps");
 		ImGui.SameLine();
 		ImGui.BeginDisabled(s.clip.frames.IsEmpty);
-		if (ImGui.Button("Time All Frames")) Animation2DLog(s.SetFrameRate(mAnim2DFps, error), error);
+		if (ImGui.Button("Set Every Frame")) Animation2DLog(s.SetFrameRate(mAnim2DFps, error), error);
 		ImGui.EndDisabled();
 		ImGui.SetNextItemWidth(80);
-		ImGui.DragFloat("New frame seconds", ref s.frameSeconds, 0.005f, Animation2DClip.MinDuration, 60, "%.3f");
-		s.frameSeconds = Math.Clamp(s.frameSeconds, Animation2DClip.MinDuration, Animation2DClip.MaxDuration);
+		float added = s.frameSeconds * 1000;
+		if (ImGui.DragFloat("New frames", ref added, 1, 1, 60000, "%.0f ms"))
+			s.frameSeconds = Math.Clamp(added / 1000, Animation2DClip.MinDuration, Animation2DClip.MaxDuration);
 
 		let index = s.selected;
 		let frame = s.Selected;
 		if (frame != null)
 		{
-			ImGui.SeparatorText(scope $"Frame {index}");
+			let several = s.picked.Count > 1;
+			ImGui.SeparatorText(several ? scope $"{s.picked.Count} frames" : scope $"Frame {index + 1}");
 			if (frame.image.IsEmpty)
 				ImGui.TextWrapped(scope $"{frame.sheet} : {frame.region} {frame.regionName}");
 			else
 				ImGui.TextWrapped(scope String(frame.image));
-			if (!mAnim2DSource.IsEmpty && Animation2DEditorSession.IsPictureName(mAnim2DSource) && ImGui.SmallButton("Replace with source picture"))
-			{
-				Animation2DLog(s.SetImage(index, mAnim2DSource, error), error);
-				return;
-			}
 			ImGui.SetNextItemWidth(100);
-			ImGui.DragFloat("Seconds", ref mAnim2DDuration, 0.005f, Animation2DClip.MinDuration, 60, "%.3f");
-			if (ImGui.IsItemDeactivatedAfterEdit()) { Animation2DLog(s.SetDuration(index, mAnim2DDuration, error), error); return; }
+			float shown = mAnim2DDuration * 1000;
+			if (ImGui.DragFloat("Duration", ref shown, 1, 1, 60000, "%.0f ms")) mAnim2DDuration = shown / 1000;
+			if (ImGui.IsItemDeactivatedAfterEdit()) { Animation2DLog(s.SetPickedDuration(mAnim2DDuration, error), error); return; }
 			ImGui.SameLine();
 			if (ImGui.SmallButton("All##duration")) { Animation2DLog(s.SetDuration(-1, frame.duration, error), error); return; }
 
@@ -626,9 +543,12 @@ extension EditorApp
 			ImGui.SetNextItemWidth(100);
 			ImGui.DragFloat("Pivot Y", ref mAnim2DPivotY, 0.005f, 0, 0, "%.3f");
 			pivotChanged |= ImGui.IsItemDeactivatedAfterEdit();
-			if (pivotChanged) { Animation2DLog(s.SetPivot(index, .(mAnim2DPivotX, mAnim2DPivotY), error), error); return; }
+			if (pivotChanged) { Animation2DLog(s.SetPickedPivot(.(mAnim2DPivotX, mAnim2DPivotY), error), error); return; }
 			ImGui.TextDisabled(frame.hasPivot ? "This frame has its own pivot." : "Pivot from the region or renderer.");
-			ImGui.Checkbox("Click the picture to set", ref mAnim2DPickPivot);
+			if (ImGui.SmallButton("Middle")) { Animation2DLog(s.SetPickedPivot(.(0.5f, 0.5f), error), error); return; }
+			ImGui.SameLine();
+			if (ImGui.SmallButton("Bottom")) { Animation2DLog(s.SetPickedPivot(.(0.5f, 0), error), error); return; }
+			ImGui.SameLine();
 			if (ImGui.SmallButton("Use for all frames"))
 			{
 				Animation2DLog(s.SetPivot(-1, .(mAnim2DPivotX, mAnim2DPivotY), error), error);
@@ -637,7 +557,7 @@ extension EditorApp
 			ImGui.SameLine();
 			if (ImGui.SmallButton("Clear")) { Animation2DLog(s.ClearPivot(index, error), error); return; }
 
-			ImGui.SeparatorText("Events");
+			ImGui.SeparatorText(several ? scope $"Events on frame {index + 1}" : "Events");
 			for (int32 i < (int32)Math.Min(mAnim2DEventNames.Count, frame.events.Count))
 			{
 				ImGui.PushID(i);
@@ -687,23 +607,6 @@ extension EditorApp
 			for (int i = s.fired.Count - 1; i >= Math.Max(s.fired.Count - 12, 0); i--)
 				ImGui.TextDisabled(scope $"frame {s.fired[i]}");
 		}
-	}
-
-	void DrawAnimation2DShortcuts(Animation2DEditorSession s)
-	{
-		if (!mAnim2DFocused || ImGui.IsAnyItemActive()) return;
-		let error = scope String();
-		if (ImGui.IsKeyDown(ImGui.Key.LeftCtrl))
-		{
-			if (ImGui.IsKeyPressed(ImGui.Key.S) && s.IsOpen) Animation2DLog(s.Save(error), error);
-			return;
-		}
-		if (ImGui.IsKeyPressed(ImGui.Key.Space) && !s.clip.frames.IsEmpty)
-		{
-			if (s.IsPlaying) s.Pause();
-			else s.Play();
-		}
-		if (ImGui.IsKeyPressed(ImGui.Key.Delete) && s.selected >= 0) Animation2DLog(s.RemoveFrame(s.selected, error), error);
 	}
 
 	// ---- controller preview ----
@@ -759,8 +662,7 @@ extension EditorApp
 		size.x = Math.Max(size.x, 32);
 		size.y = Math.Max(size.y - ImGui.GetFrameHeight() - 12, 32);
 		ImGui.InvisibleButton("previewstage", size);
-		if (ImGui.IsItemHovered() && Input.MouseWheel != 0)
-			mAnim2DZoom = Math.Clamp(mAnim2DZoom * (Input.MouseWheel > 0 ? 1.25f : 0.8f), 0.1f, 16);
+		UpdateAnimation2DView(origin, size, ImGui.IsItemHovered());
 		ImGui.PushClipRect(origin, .(origin.x + size.x, origin.y + size.y));
 		if (preview.IsSkeletal)
 			DrawSkeleton2DPreview(preview, origin, size, mAnim2DZoom);
@@ -942,16 +844,16 @@ extension EditorApp
 
 	void DrawAnimation2DDialogs(Animation2DEditorSession s)
 	{
-		if (mAnim2DOpenPath) { ImGui.OpenPopup("2D Animation File"); mAnim2DOpenPath = false; }
-		if (mAnim2DOpenUnsaved) { ImGui.OpenPopup("Unsaved 2D Animation"); mAnim2DOpenUnsaved = false; }
+		if (mAnim2DOpenPath && !mAnim2DFocus) { ImGui.OpenPopup("2D Animation File"); mAnim2DOpenPath = false; }
+		if (mAnim2DOpenUnsaved && !mAnim2DFocus) { ImGui.OpenPopup("Unsaved 2D Animation"); mAnim2DOpenUnsaved = false; }
 		let error = scope String();
 
-		if (ImGui.BeginPopupModal("2D Animation File", null, ImGui.WindowFlags.AlwaysAutoResize))
+		if (BeginAsset2DDialog("2D Animation File"))
 		{
-			ImGui.Text(mAnim2DPathAction == .New ? "New clip, in the project (.tanim2d):" : "Clip to open (.tanim2d):");
-			ImGui.SetNextItemWidth(520);
-			let enter = ImGui.InputText("##path", mAnim2DPathText, ImGui.InputFlags.EnterReturnsTrue);
-			if (ImGui.Button("OK") || enter)
+			let making = mAnim2DPathAction == .New;
+			ImGui.Text(making ? "Name the new clip. It is saved with its first frames." : "Open a clip");
+			let chosen = DrawAsset2DChooser(mAnim2DPathText, ".tanim2d", making);
+			if (ImGui.Button(making ? "Create" : "Open") || chosen)
 			{
 				let path = scope String(mAnim2DPathText);
 				let action = mAnim2DPathAction;
@@ -961,11 +863,11 @@ extension EditorApp
 				else OpenAnimation2DClip(path);
 			}
 			ImGui.SameLine();
-			if (ImGui.Button("Cancel")) { mAnim2DPathAction = .None; ImGui.CloseCurrentPopup(); }
+			if (ImGui.Button("Cancel") || ImGui.IsKeyPressed(ImGui.Key.Escape)) { mAnim2DPathAction = .None; ImGui.CloseCurrentPopup(); }
 			ImGui.EndPopup();
 		}
 
-		if (ImGui.BeginPopupModal("Unsaved 2D Animation", null, ImGui.WindowFlags.AlwaysAutoResize))
+		if (BeginAsset2DDialog("Unsaved 2D Animation"))
 		{
 			ImGui.Text("Save these changes?");
 			ImGui.BulletText(scope String(s.path));

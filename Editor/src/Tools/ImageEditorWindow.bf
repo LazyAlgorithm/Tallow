@@ -6,9 +6,10 @@ using Tallow;
 
 namespace Tallow.Editor;
 
-/// The Image Editor tab (D6d): edits a layered `.timage` document (Engine/src/Image2D). Tool palette, colours and
-/// palette on the left; the canvas with zoom/pan, guides and the drag preview in the middle; layers, guides and export
-/// settings on the right, and the lit preview beside the canvas. Every command goes through `ImageEditorSession`,
+/// The Image Editor tab (D6d): edits a layered `.timage` document (Engine/src/Image2D), laid out and keyed like
+/// Photoshop on a raster layer and like Illustrator on a vector layer. Options of the tool along the top; tools and
+/// colours on the left; the canvas with zoom/pan, guides and the drag preview in the middle; layers, swatches, guides
+/// and export settings on the right, and the lit preview beside the canvas. Every command goes through `ImageEditorSession`,
 /// which `--image2d-test` drives headless. Opened from the Project panel (double-click a `.timage`, "Edit in Image
 /// Editor" / "Import as Image Layer" on a picture, + > Image) or Window > Image Editor. Vector layer tools and panels
 /// are in `ImageEditorVector.bf`, normal-map ones in `ImageEditorNormal.bf`.
@@ -30,6 +31,7 @@ extension EditorApp
 	int32 mImageTexWidth, mImageTexHeight;
 	int mImageTexRevision = -1;
 	List<uint8> mImageFlat = new .() ~ delete _;
+	(int32 w, int32 h) mImageFlatFor;
 	bool mImagePanning;
 	ImGui.Vec2 mImageLastMouse;
 	ImagePoint mImageCursor;
@@ -50,6 +52,17 @@ extension EditorApp
 	int mImageGuideDrag = -1;
 	float mImageGuideValue;
 	float mImageAlphaValue = 0.5f;
+	bool mImageOpenAdjust;
+	Color mImageModalDim;
+	// layer thumbnails: one strip texture, a row per layer from the bottom
+	const int32 ImageThumbSize = 32, ImageThumbCount = 64;
+	bgfx.TextureHandle mImageThumbs = .() { idx = uint16.MaxValue };
+	int mImageThumbRevision = -1;
+	// the outline of the selection mask in canvas pixels, rebuilt when a step changes it
+	List<ImageRect> mImageAnts = new .() ~ delete _;
+	List<uint8> mImageAntsMask;
+	int64 mImageAntsPushes;
+	int mImageAntsUndo;
 
 	ImageEditorSession ImageSession => mImage ?? (mImage = new .());
 
@@ -159,13 +172,15 @@ extension EditorApp
 		let title = scope String();
 		s.DisplayName(title);
 		title.Append(" - Image Editor###Image Editor");
-		let visible = ImGui.Begin(title, &open, ImGui.WindowFlags.MenuBar);
+		let visible = ImGui.Begin(title, &open, ImGui.WindowFlags.MenuBar | ImGui.WindowFlags.NoNavInputs);
 		mImageFocused = visible && ImGui.IsWindowFocused(ImGui.HoveredFlags.ChildWindows);
 		if (visible)
 		{
 			DrawImageMenu(s);
+			DrawImageOptions(s);
 			let height = ImGui.GetContentRegionAvail().y - ImGui.GetFrameHeight() - 4;
-			ImGui.BeginChild("imagetools", .(190, height), 1);
+			// Alt and the arrows are the tools' here, not ImGui's way into the menu bar and between buttons
+			ImGui.BeginChild("imagetools", .(84, height), 1, ImGui.WindowFlags.NoNavInputs);
 			DrawImageTools(s);
 			ImGui.EndChild();
 			ImGui.SameLine();
@@ -180,7 +195,7 @@ extension EditorApp
 			if (s.PreviewMode == .SideBySide) viewWidth = (viewWidth - 8) * 0.5f;
 			if (s.PreviewMode != .Lit)
 			{
-				ImGui.BeginChild("imagecanvas", .(viewWidth, height), 1, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse);
+				ImGui.BeginChild("imagecanvas", .(viewWidth, height), 1, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse | ImGui.WindowFlags.NoNavInputs);
 				DrawImageCanvas(s);
 				ImGui.EndChild();
 				ImGui.SameLine();
@@ -222,7 +237,7 @@ extension EditorApp
 			if (ImGui.MenuItem("Save As...")) OpenImagePath(.SaveAs, s.path);
 			ImGui.Separator();
 			if (ImGui.MenuItem("Import Picture as Layer...")) OpenImagePath(.ImportLayer, "");
-			if (ImGui.MenuItem("Export", "Ctrl+E", false, !s.IsUntitled))
+			if (ImGui.MenuItem("Export", "Ctrl+Alt+Shift+W", false, !s.IsUntitled))
 			{
 				let written = scope String(), warning = scope String();
 				if (!s.Export(error, written, warning)) Log.Error(error);
@@ -236,12 +251,16 @@ extension EditorApp
 			if (ImGui.MenuItem("Undo", "Ctrl+Z", false, s.document.History.CanUndo)) s.Undo();
 			if (ImGui.MenuItem("Redo", "Ctrl+Y", false, s.document.History.CanRedo)) s.Redo();
 			ImGui.Separator();
-			if (ImGui.MenuItem("Select All", "Ctrl+A")) { if (s.tool.IsVector) s.SelectAllNodes(); else s.SelectAll(); }
-			if (ImGui.MenuItem("Deselect", "Ctrl+D")) s.Deselect();
-			if (ImGui.MenuItem("Invert Selection", "Ctrl+I")) s.InvertSelection();
-			if (ImGui.MenuItem("Fill Selection with Foreground")) s.FillSelection();
-			if (ImGui.MenuItem("Fill Selection with Background")) s.FillSelection(true);
+			if (ImGui.MenuItem("Cut", "Ctrl+X")) s.Cut();
+			if (ImGui.MenuItem("Copy", "Ctrl+C")) s.Copy();
+			if (ImGui.MenuItem("Copy Merged", "Ctrl+Shift+C")) s.Copy(true);
+			if (ImGui.MenuItem("Paste", "Ctrl+V", false, s.CanPaste)) s.Paste();
+			if (ImGui.MenuItem("Clear", "Del")) s.DeleteSelected();
 			ImGui.Separator();
+			if (ImGui.MenuItem("Fill with Foreground", "Alt+Backspace")) s.FillSelection();
+			if (ImGui.MenuItem("Fill with Background", "Ctrl+Backspace")) s.FillSelection(true);
+			ImGui.Separator();
+			if (ImGui.MenuItem("Free Transform", "Ctrl+T")) s.BeginTransform();
 			if (ImGui.MenuItem("Flip Horizontal")) s.FlipActive(true);
 			if (ImGui.MenuItem("Flip Vertical")) s.FlipActive(false);
 			if (ImGui.MenuItem("Rotate 90 Clockwise")) s.RotateActive(true);
@@ -252,6 +271,12 @@ extension EditorApp
 		}
 		if (ImGui.BeginMenu("Image"))
 		{
+			if (ImGui.MenuItem("Brightness/Contrast...")) OpenImageAdjust(s, .BrightnessContrast);
+			if (ImGui.MenuItem("Levels...", "Ctrl+L")) OpenImageAdjust(s, .Levels);
+			if (ImGui.MenuItem("Hue/Saturation...", "Ctrl+U")) OpenImageAdjust(s, .HueSaturation);
+			if (ImGui.MenuItem("Desaturate", "Ctrl+Shift+U")) s.AdjustNow(.Desaturate);
+			if (ImGui.MenuItem("Invert", "Ctrl+I")) s.AdjustNow(.Invert);
+			ImGui.Separator();
 			if (ImGui.MenuItem("Canvas Size..."))
 			{
 				mImageResizeWidth = s.document.width; mImageResizeHeight = s.document.height;
@@ -260,10 +285,47 @@ extension EditorApp
 			if (ImGui.MenuItem("Crop to Selection", null, false, s.document.selection != null)) s.CropToSelection();
 			ImGui.EndMenu();
 		}
+		if (ImGui.BeginMenu("Layer"))
+		{
+			let vector = s.ActiveLayer?.kind == .Vector;
+			if (ImGui.MenuItem("New Layer", "Ctrl+Shift+N")) { s.AddLayer(); s.MatchToolToLayer(); }
+			if (ImGui.MenuItem("New Vector Layer")) { s.AddVectorLayer(); s.MatchToolToLayer(); }
+			if (ImGui.MenuItem("Duplicate", "Ctrl+J")) s.DuplicateActive();
+			if (ImGui.MenuItem("Delete Layer")) s.RemoveActiveLayer();
+			ImGui.Separator();
+			if (ImGui.MenuItem("Rasterize", null, false, vector)) s.RasterizeActive();
+			if (ImGui.MenuItem("Merge Down", "Ctrl+E")) s.MergeDown();
+			if (ImGui.MenuItem("Flatten Image")) s.FlattenImage();
+			ImGui.EndMenu();
+		}
+		if (ImGui.BeginMenu("Object", s.ActiveLayer?.kind == .Vector))
+		{
+			if (ImGui.MenuItem("Bring to Front", "Ctrl+Shift+]")) s.Arrange(1, true);
+			if (ImGui.MenuItem("Bring Forward", "Ctrl+]")) s.Arrange(1);
+			if (ImGui.MenuItem("Send Backward", "Ctrl+[")) s.Arrange(-1);
+			if (ImGui.MenuItem("Send to Back", "Ctrl+Shift+[")) s.Arrange(-1, true);
+			ImGui.Separator();
+			if (ImGui.MenuItem("Group", "Ctrl+G")) s.GroupSelection();
+			if (ImGui.MenuItem("Ungroup", "Ctrl+Shift+G")) s.UngroupSelection();
+			ImGui.EndMenu();
+		}
+		if (ImGui.BeginMenu("Select"))
+		{
+			if (ImGui.MenuItem("All", "Ctrl+A")) { if (s.tool.IsVector) s.SelectAllNodes(); else s.SelectAll(); }
+			if (ImGui.MenuItem("Deselect", "Ctrl+D")) DeselectImage(s);
+			if (ImGui.MenuItem("Inverse", "Ctrl+Shift+I")) s.InvertSelection();
+			if (ImGui.MenuItem("Layer Pixels", null, false, s.ActiveLayer?.kind == .Raster)) { s.document.SelectLayerAlpha(s.ActiveLayer); s.Touch(); }
+			ImGui.EndMenu();
+		}
+		if (ImGui.BeginMenu("Filter"))
+		{
+			if (ImGui.MenuItem("Gaussian Blur...")) OpenImageAdjust(s, .GaussianBlur);
+			ImGui.EndMenu();
+		}
 		if (ImGui.BeginMenu("View"))
 		{
-			if (ImGui.MenuItem("Zoom In", "+")) s.ZoomStep(true, 800, 600);
-			if (ImGui.MenuItem("Zoom Out", "-")) s.ZoomStep(false, 800, 600);
+			if (ImGui.MenuItem("Zoom In", "Ctrl++")) s.ZoomStep(true, 800, 600);
+			if (ImGui.MenuItem("Zoom Out", "Ctrl+-")) s.ZoomStep(false, 800, 600);
 			if (ImGui.MenuItem("Actual Size", "Ctrl+1")) s.ActualSize();
 			if (ImGui.MenuItem("Fit", "Ctrl+0")) mImageFitPending = true;
 			ImGui.Separator();
@@ -303,57 +365,178 @@ extension EditorApp
 		mImageOpenExport = true;
 	}
 
-	static readonly ImageEditorTool[?] sImageTools = .(.SelectRect, .SelectEllipse, .Move, .Brush, .Eraser, .Fill, .Line, .Rectangle, .Ellipse, .Picker);
-	static readonly char8*[?] sImageToolKeys = .("M", "", "V", "B", "E", "G", "L", "U", "", "I");
+	struct ImageToolButton
+	{
+		public ImageEditorTool tool;
+		public StringView icon, key;
+		public this(ImageEditorTool tool, StringView icon, StringView key) { this.tool = tool; this.icon = icon; this.key = key; }
+	}
+
+	/// Photoshop's tools, on a raster layer.
+	static readonly ImageToolButton[?] sImageRasterTools = .(
+		.(.Move, "\u{f047}", "V"), .(.SelectRect, "\u{f247}", "M"),
+		.(.SelectEllipse, "\u{f1ce}", "M"), .(.Lasso, "\u{f0c4}", "L"),
+		.(.MagicWand, "\u{f0d0}", "W"), .(.Crop, "\u{f125}", "C"),
+		.(.Picker, "\u{f1fb}", "I"), .(.Brush, "\u{f1fc}", "B"),
+		.(.Eraser, "\u{f12d}", "E"), .(.Fill, "\u{f043}", "G"),
+		.(.Gradient, "\u{f042}", "G"), .(.Rectangle, "\u{f0c8}", "U"),
+		.(.Ellipse, "\u{f111}", "U"), .(.Line, "\u{f068}", "U"),
+		.(.NormalBrush, "\u{f185}", "J"), .(.NormalEmboss, "\u{f1b2}", "K"),
+		.(.NormalBlur, "\u{f0c2}", "H"));
+	/// Illustrator's, on a vector layer.
+	static readonly ImageToolButton[?] sImageVectorTools = .(
+		.(.SelectObject, "\u{f245}", "V"), .(.EditPoints, "\u{f248}", "A"),
+		.(.Pen, "\u{f040}", "P"), .(.ShapeRectangle, "\u{f0c8}", "M"),
+		.(.ShapeEllipse, "\u{f111}", "L"), .(.ShapePolygon, "\u{f005}", "Y"),
+		.(.ShapeLine, "\u{f068}", "\\"), .(.Picker, "\u{f1fb}", "I"),
+		.(.Move, "\u{f047}", ""), .(.Crop, "\u{f125}", ""));
 
 	void DrawImageTools(ImageEditorSession s)
 	{
-		ImGui.SeparatorText("Tools");
-		for (int i < sImageTools.Count)
+		let vector = s.ActiveLayer?.kind == .Vector;
+		let side = (ImGui.GetContentRegionAvail().x - 4) * 0.5f;
+		for (int i < (vector ? sImageVectorTools.Count : sImageRasterTools.Count))
 		{
-			let tool = sImageTools[i];
-			let label = scope String(tool.Name);
-			if (*sImageToolKeys[i] != 0) label.AppendF(" ({})", StringView(sImageToolKeys[i]));
-			if (ImGui.Selectable(label, s.tool == tool)) s.SelectTool(tool);
+			let button = vector ? sImageVectorTools[i] : sImageRasterTools[i];
+			if (i % 2 != 0) ImGui.SameLine(0, 4);
+			ImGui.PushID((int32)button.tool);
+			let active = s.tool == button.tool;
+			if (active) ImGui.PushStyleColor(ImGui.Col.Button, ImGui.GetStyleColor(ImGui.Col.HeaderActive));
+			if (ImGui.Button(button.icon.ToScopeCStr!(), .(side, side))) s.SelectTool(button.tool);
+			if (active) ImGui.PopStyleColor();
+			if (ImGui.IsItemHovered())
+				ImGui.SetTooltip(button.key.IsEmpty ? scope String(button.tool.Name) : scope String()..AppendF("{} ({})", button.tool.Name, button.key));
+			ImGui.PopID();
 		}
-		DrawImageVectorToolList(s);
-		DrawImageNormalToolList(s);
-		ImGui.SeparatorText("Options");
-		ImGui.PushID("opts");
+		ImGui.Separator();
+		// the foreground over the background, with swap and reset beside them
+		let at = ImGui.GetCursorScreenPos();
+		ImageColorWell("bgcolor", .(at.x + side * 0.7f, at.y + side * 0.7f), side, ref s.palette.background);
+		ImageColorWell("fgcolor", at, side, ref s.palette.foreground);
+		ImGui.SetCursorScreenPos(.(at.x, at.y + side * 1.7f + 6));
+		if (ImGui.Button("X", .(side, 0))) s.SwapColors();
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("Swap foreground and background (X)");
+		ImGui.SameLine(0, 4);
+		if (ImGui.Button("D", .(side, 0))) s.DefaultColors();
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("Black and white (D)");
+	}
+
+	void ImageColorWell(char8* id, ImGui.Vec2 at, float side, ref uint8[4] value)
+	{
+		ImGui.SetCursorScreenPos(at);
+		ImGui.PushStyleVar(ImGui.StyleVar.FramePadding, ImGui.Vec2(0, (side - ImGui.GetFontSize()) * 0.5f));
+		ImGui.SetNextItemWidth(side);
+		var color = ToColor(value);
+		if (ImGui.ColorEdit4(id, ref color, ImGui.ColorFlags.AlphaBar | ImGui.ColorFlags.NoInputs | ImGui.ColorFlags.NoLabel)) value = ToBytes(color);
+		ImGui.PopStyleVar();
+	}
+
+	/// The strip under the menu: what the current tool can be set to.
+	void DrawImageOptions(ImageEditorSession s)
+	{
+		ImGui.BeginChild("imageoptions", .(0, ImGui.GetFrameHeight() + 16), 1, ImGui.WindowFlags.NoScrollbar);
+		ImGui.AlignTextToFramePadding();
+		void Slider(char8* id, ref float value, float min, float max, char8* format, float width = 130)
+		{
+			ImGui.SameLine();
+			ImGui.SetNextItemWidth(width);
+			ImGui.SliderFloat(id, ref value, min, max, format);
+		}
+		void Check(char8* label, ref bool value) { ImGui.SameLine(); ImGui.Checkbox(label, ref value); }
+		if (s.Transforming)
+		{
+			ImGui.Text("Free Transform");
+			Check("Smooth", ref s.smoothTransform);
+			ImGui.SameLine(); if (ImGui.Button("Apply")) s.CommitTransform();
+			ImGui.SameLine(); if (ImGui.Button("Cancel")) s.CancelTransform();
+			ImGui.SameLine(); ImGui.TextDisabled("Drag a handle to scale, outside to rotate. Shift constrains, Alt scales from the centre. Enter applies, Esc cancels.");
+			ImGui.EndChild();
+			return;
+		}
+		ImGui.Text(s.tool.Name);
 		switch (s.tool)
 		{
 		case .Brush, .Eraser:
-			ImGui.SetNextItemWidth(-1); ImGui.SliderFloat("##radius", ref s.brush.radius, 0.5f, 128, "radius %.1f");
-			ImGui.SetNextItemWidth(-1); ImGui.SliderFloat("##hard", ref s.brush.hardness, 0, 1, "hardness %.2f");
-			ImGui.SetNextItemWidth(-1); ImGui.SliderFloat("##opacity", ref s.brush.opacity, 0.01f, 1, "opacity %.2f");
-			ImGui.SetNextItemWidth(-1); ImGui.SliderFloat("##spacing", ref s.brush.spacing, 0.05f, 2, "spacing %.2f");
-			if (s.tool == .Brush) ImGui.Checkbox("Lock alpha", ref s.brush.preserveAlpha);
+			Slider("##radius", ref s.brush.radius, 0.5f, 128, "size %.1f");
+			Slider("##hard", ref s.brush.hardness, 0, 1, "hardness %.2f");
+			Slider("##opacity", ref s.brush.opacity, 0.01f, 1, "opacity %.2f");
+			Slider("##spacing", ref s.brush.spacing, 0.05f, 2, "spacing %.2f");
+			if (s.tool == .Brush) Check("Lock alpha", ref s.brush.preserveAlpha);
 		case .Line, .Rectangle, .Ellipse:
-			ImGui.SetNextItemWidth(-1); ImGui.SliderFloat("##width", ref s.lineWidth, 0.5f, 64, "width %.1f");
-			if (s.tool != .Line) ImGui.Checkbox("Filled", ref s.shapeFilled);
-		case .Fill:
-			ImGui.SetNextItemWidth(-1); ImGui.DragInt("##tol", ref s.fillTolerance, 1, 0, 255);
-			ImGui.Checkbox("Contiguous", ref s.fillContiguous);
-		case .SelectRect, .SelectEllipse:
-			for (let mode in Enum.GetValues<ImageSelectionMode>())
-				if (ImGui.RadioButton(mode.ToString(.. scope .()), s.selectionMode == mode)) s.selectionMode = mode;
+			Slider("##width", ref s.lineWidth, 0.5f, 64, "width %.1f");
+			if (s.tool != .Line) Check("Filled", ref s.shapeFilled);
+		case .Fill, .MagicWand:
+			ImGui.SameLine(); ImGui.SetNextItemWidth(90); ImGui.DragInt("Tolerance", ref s.fillTolerance, 1, 0, 255);
+			Check("Contiguous", ref s.fillContiguous);
+			if (s.tool == .MagicWand) { Check("Sample all layers", ref s.pickMerged); ImageSelectionModes(s); }
+		case .SelectRect, .SelectEllipse, .Lasso:
+			ImageSelectionModes(s);
+			ImGui.SameLine(); ImGui.TextDisabled("Shift adds, Alt subtracts.");
+		case .Gradient:
+			Check("Radial", ref s.gradientRadial);
+			ImGui.SameLine(); ImGui.TextDisabled("Foreground to background. Shift: 45 degree steps.");
 		case .Picker:
-			ImGui.Checkbox("Sample all layers", ref s.pickMerged);
+			Check("Sample all layers", ref s.pickMerged);
 		case .Move:
-			ImGui.TextWrapped("Drags the selection; with nothing selected it moves the whole layer.");
+			ImGui.SameLine(); ImGui.TextDisabled("Drags the selected pixels, or the whole layer. Shift: one axis. Alt: copies the layer.");
+		case .Crop:
+			ImGui.SameLine();
+			if (s.cropRect.IsEmpty) ImGui.TextDisabled("Drag the area to keep.");
+			else
+			{
+				if (ImGui.Button("Crop")) { s.ApplyCrop(); mImageFitPending = true; }
+				ImGui.SameLine(); if (ImGui.Button("Cancel")) s.cropRect = default;
+				ImGui.SameLine(); ImGui.TextDisabled(scope String()..AppendF("{} x {}", s.cropRect.width, s.cropRect.height));
+			}
 		default:
-			if (s.tool.IsVector) DrawImageVectorOptions(s);
-			else if (s.tool.IsNormal) DrawImageNormalOptions(s);
+			ImGui.SameLine();
+			switch (s.tool)
+			{
+			case .SelectObject: ImGui.TextDisabled("Drag moves or marquee-selects; handles scale, outside a corner rotates. Alt copies, Shift adds or constrains, Ctrl picks inside a group.");
+			case .EditPoints: ImGui.TextDisabled("Drag anchors and handles. Ctrl-click a curve to insert, Ctrl-drag an anchor for handles.");
+			case .Pen: ImGui.TextDisabled("Click: corner. Drag: curve. Click the first point to close; Enter ends.");
+			case .NormalBrush, .NormalEmboss, .NormalBlur: ImGui.TextDisabled("Settings under Tool, on the right.");
+			default: ImGui.TextDisabled("Shift constrains, Alt draws from the centre. Settings under Tool, on the right.");
+			}
 		}
-		ImGui.PopID();
+		ImGui.EndChild();
+	}
 
-		ImGui.SeparatorText("Colour");
-		var fg = ToColor(s.palette.foreground), bg = ToColor(s.palette.background);
-		if (ImGui.ColorEdit4("Foreground", ref fg, ImGui.ColorFlags.AlphaBar | ImGui.ColorFlags.NoInputs)) s.palette.foreground = ToBytes(fg);
-		if (ImGui.ColorEdit4("Background", ref bg, ImGui.ColorFlags.AlphaBar | ImGui.ColorFlags.NoInputs)) s.palette.background = ToBytes(bg);
-		if (ImGui.SmallButton("Swap (X)")) s.SwapColors();
-		ImGui.SameLine();
-		if (ImGui.SmallButton("+ Palette")) s.AddForegroundToPalette();
+	void ImageSelectionModes(ImageEditorSession s)
+	{
+		for (let mode in Enum.GetValues<ImageSelectionMode>())
+		{
+			ImGui.SameLine();
+			if (ImGui.RadioButton(mode.ToString(.. scope .()), s.selectionMode == mode)) s.selectionMode = mode;
+		}
+	}
+
+	/// Ctrl+D: nothing selected, objects or pixels.
+	void DeselectImage(ImageEditorSession s)
+	{
+		if (s.tool.IsVector) { s.CancelDrag(); s.vectorSelection.Clear(); s.selectedPoint = -1; }
+		else s.Deselect();
+	}
+
+	/// Opens an adjustment's dialog. The screen is not dimmed behind it: the colours of the live preview must be true.
+	void OpenImageAdjust(ImageEditorSession s, ImageAdjustment kind)
+	{
+		if (!s.BeginAdjust(kind)) return;
+		mImageOpenAdjust = true;
+		mImageModalDim = ImGui.GetStyleColor(ImGui.Col.ModalWindowDimBg);
+		ImGui.SetStyleColor(ImGui.Col.ModalWindowDimBg, .(0, 0, 0, 0));
+	}
+
+	void CloseImageAdjust(ImageEditorSession s, bool keep)
+	{
+		s.EndAdjust(keep);
+		ImGui.SetStyleColor(ImGui.Col.ModalWindowDimBg, mImageModalDim);
+		ImGui.CloseCurrentPopup();
+	}
+
+	void DrawImageSwatches(ImageEditorSession s)
+	{
+		if (!ImGui.CollapsingHeader("Swatches", ImGui.TreeFlags.DefaultOpen)) return;
 		let cell = 18.0f;
 		let perRow = Math.Max(1, (int)((ImGui.GetContentRegionAvail().x + 4) / (cell + 4)));
 		int removeAt = -1;
@@ -371,8 +554,12 @@ extension EditorApp
 			ImGui.PopID();
 		}
 		if (removeAt >= 0) s.palette.colors.RemoveAt(removeAt);
+		if (ImGui.SmallButton("+ Foreground")) s.AddForegroundToPalette();
+	}
 
-		ImGui.SeparatorText("Alpha");
+	void DrawImageAlpha(ImageEditorSession s)
+	{
+		if (!ImGui.CollapsingHeader("Alpha")) return;
 		ImGui.SetNextItemWidth(-1); ImGui.SliderFloat("##alpha", ref mImageAlphaValue, 0, 1, "%.2f");
 		if (ImGui.SmallButton("Set")) s.AdjustAlpha(.Set, mImageAlphaValue);
 		ImGui.SameLine();
@@ -404,8 +591,16 @@ extension EditorApp
 		}
 		if (mImageTexRevision == s.Revision) return;
 		mImageTexRevision = s.Revision;
-		s.document.Composite(mImageFlat..Clear());
-		bgfx.update_texture_2d(mImageTexture, 0, 0, 0, 0, (uint16)w, (uint16)h, bgfx.copy(mImageFlat.Ptr, (uint32)mImageFlat.Count), (uint16)(w * 4));
+		// a stroke redraws only the part it painted
+		var dirty = s.TakeDirty();
+		if (mImageFlat.Count != w * h * 4 || mImageFlatFor != (w, h)) dirty = s.document.CanvasRect;
+		mImageFlatFor = (w, h);
+		if (dirty.IsEmpty) return;
+		s.document.CompositeScaled(mImageFlat, w, h, null, -1, 0, dirty);
+		let pixels = bgfx.alloc((uint32)(dirty.width * dirty.height * 4));
+		for (int32 y < dirty.height)
+			Internal.MemCpy(pixels.data + y * dirty.width * 4, &mImageFlat[((dirty.y + y) * w + dirty.x) * 4], dirty.width * 4);
+		bgfx.update_texture_2d(mImageTexture, 0, 0, (uint16)dirty.x, (uint16)dirty.y, (uint16)dirty.width, (uint16)dirty.height, pixels, (uint16)(dirty.width * 4));
 	}
 
 	void DrawImageCanvas(ImageEditorSession s)
@@ -433,9 +628,11 @@ extension EditorApp
 			mImageLastMouse = mouse;
 			if (!ImGui.IsMouseDown(2) && !ImGui.IsMouseDown(0)) mImagePanning = false;
 		}
-		else if (hovered && ImGui.IsMouseClicked(0))
+		s.constrain = ImGui.IsKeyDown(ImGui.Key.LeftShift);
+		s.fromCenter = ImGui.IsKeyDown(ImGui.Key.LeftAlt);
+		if (!mImagePanning && hovered && ImGui.IsMouseClicked(0))
 		{
-			s.extendSelection = ImGui.IsKeyDown(ImGui.Key.LeftShift);
+			s.extendSelection = s.constrain;
 			s.editModifier = ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
 			s.PointerDown(point);
 		}
@@ -472,18 +669,104 @@ extension EditorApp
 				if (guide.vertical) ImGui.DrawLine(.(origin.x + at.x, origin.y), .(origin.x + at.x, origin.y + size.y), .(0.2f, 0.85f, 1, 0.9f));
 				else ImGui.DrawLine(.(origin.x, origin.y + at.y), .(origin.x + size.x, origin.y + at.y), .(0.2f, 0.85f, 1, 0.9f));
 			}
-		// selection bounds
-		if (s.document.selection != null)
-		{
-			let r = s.document.SelectionBounds();
-			if (!r.IsEmpty) DrawImageRect(s, origin, size, r, .(1, 1, 1, 0.95f), true);
-		}
+		DrawImageAnts(s, origin, size);
 		DrawImageDragPreview(s, origin, size);
 		DrawImageVectorOverlay(s, origin, size, hovered, mouse);
 		// brush cursor
 		if (hovered && s.tool.IsStroke)
-			ImGui.DrawCircle(mouse, s.brush.radius * s.zoom, .(1, 1, 1, 0.7f));
+		{
+			ImGui.DrawCircle(mouse, s.brush.radius * s.zoom + 1, .(0, 0, 0, 0.6f));
+			ImGui.DrawCircle(mouse, s.brush.radius * s.zoom, .(1, 1, 1, 0.8f));
+		}
+		if (s.Transforming)
+			DrawImageBox(s.TransformBox, scope (p) => { let v = s.CanvasToView(p.x, p.y, size.x, size.y); return .(origin.x + v.x, origin.y + v.y); });
+		if (!s.cropRect.IsEmpty) DrawImageCrop(s, origin, size, s.cropRect);
 		ImGui.PopClipRect();
+	}
+
+	/// The frame and eight handles of a transform box; `screen` maps the box's space to the screen.
+	void DrawImageBox(ImageBox shape, delegate ImGui.Vec2(Vector2) screen)
+	{
+		var frame = shape;
+		ImGui.Vec2 At(ImageBoxHandle handle) => screen(frame.transform.Apply(frame.At(handle)));
+		ImageBoxHandle[4] corners = .(.TopLeft, .TopRight, .BottomRight, .BottomLeft);
+		for (int i < 4) ImGui.DrawLine(At(corners[i]), At(corners[(i + 1) % 4]), .(0.25f, 0.6f, 1, 1), 1.5f);
+		for (int h = (int)ImageBoxHandle.TopLeft; h <= (int)ImageBoxHandle.Left; h++)
+		{
+			let p = At((ImageBoxHandle)h);
+			ImGui.DrawRectFilled(.(p.x - 4, p.y - 4), .(p.x + 4, p.y + 4), .(1, 1, 1, 1));
+			ImGui.DrawRect(.(p.x - 4, p.y - 4), .(p.x + 4, p.y + 4), .(0.1f, 0.35f, 0.75f, 1));
+		}
+	}
+
+	/// The crop frame with thirds, everything outside it darkened.
+	void DrawImageCrop(ImageEditorSession s, ImGui.Vec2 origin, ImGui.Vec2 size, ImageRect r)
+	{
+		let a = s.CanvasToView(r.x, r.y, size.x, size.y), b = s.CanvasToView(r.x + r.width, r.y + r.height, size.x, size.y);
+		let x0 = origin.x + a.x, y0 = origin.y + a.y, x1 = origin.x + b.x, y1 = origin.y + b.y;
+		let right = origin.x + size.x, bottom = origin.y + size.y, shade = Color(0, 0, 0, 0.55f);
+		if (y0 > origin.y) ImGui.DrawRectFilled(origin, .(right, y0), shade);
+		if (y1 < bottom) ImGui.DrawRectFilled(.(origin.x, y1), .(right, bottom), shade);
+		if (x0 > origin.x) ImGui.DrawRectFilled(.(origin.x, y0), .(x0, y1), shade);
+		if (x1 < right) ImGui.DrawRectFilled(.(x1, y0), .(right, y1), shade);
+		ImGui.DrawRect(.(x0, y0), .(x1, y1), .(1, 1, 1, 0.95f));
+		for (int i = 1; i < 3; i++)
+		{
+			let x = x0 + (x1 - x0) * i / 3, y = y0 + (y1 - y0) * i / 3;
+			ImGui.DrawLine(.(x, y0), .(x, y1), .(1, 1, 1, 0.3f)); ImGui.DrawLine(.(x0, y), .(x1, y), .(1, 1, 1, 0.3f));
+		}
+	}
+
+	/// The outline of the selection (where coverage crosses one half) as runs of pixel edges.
+	void UpdateImageAnts(ImageEditorSession s)
+	{
+		let mask = s.document.selection;
+		let history = s.document.History;
+		if (mask == mImageAntsMask && history.Pushes == mImageAntsPushes && history.UndoCount == mImageAntsUndo) return;
+		mImageAntsMask = mask; mImageAntsPushes = history.Pushes; mImageAntsUndo = history.UndoCount;
+		mImageAnts.Clear();
+		if (mask == null) return;
+		let w = s.document.width, h = s.document.height;
+		bool On(int32 x, int32 y) => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] >= 128;
+		for (int32 y = 0; y <= h; y++)
+			for (int32 x = 0, from = -1; x <= w; x++)
+			{
+				let edge = x < w && On(x, y) != On(x, y - 1);
+				if (edge && from < 0) from = x;
+				if (!edge && from >= 0) { mImageAnts.Add(.(from, y, x - from, 0)); from = -1; }
+			}
+		for (int32 x = 0; x <= w; x++)
+			for (int32 y = 0, from = -1; y <= h; y++)
+			{
+				let edge = y < h && On(x, y) != On(x - 1, y);
+				if (edge && from < 0) from = y;
+				if (!edge && from >= 0) { mImageAnts.Add(.(x, from, 0, y - from)); from = -1; }
+			}
+	}
+
+	/// Marching ants: white dashes moving along a black outline.
+	void DrawImageAnts(ImageEditorSession s, ImGui.Vec2 origin, ImGui.Vec2 size)
+	{
+		UpdateImageAnts(s);
+		if (mImageAnts.IsEmpty) return;
+		// shortcut: an outline this ragged shows its bounds only, to keep the frame cheap
+		if (mImageAnts.Count > 20000) { DrawImageRect(s, origin, size, s.document.SelectionBounds(), .(1, 1, 1, 0.95f), true); return; }
+		const float Dash = 5;
+		let phase = (float)((ImGui.GetTime() * 12) % (Dash * 2));
+		for (let run in mImageAnts)
+		{
+			let a = s.CanvasToView(run.x, run.y, size.x, size.y), b = s.CanvasToView(run.x + run.width, run.y + run.height, size.x, size.y);
+			let across = run.height == 0;
+			let fixedAt = across ? a.y : a.x;
+			let from = Math.Max(across ? a.x : a.y, 0), to = Math.Min(across ? b.x : b.y, across ? size.x : size.y);
+			if (from >= to || fixedAt < 0 || fixedAt > (across ? size.y : size.x)) continue;
+			ImGui.Vec2 Point(float along) => across ? .(origin.x + along, origin.y + fixedAt) : .(origin.x + fixedAt, origin.y + along);
+			ImGui.DrawLine(Point(from), Point(to), .(0, 0, 0, 1));
+			// one dash pattern over the whole view, so short runs join up
+			let start = Math.Floor((from + fixedAt - phase) / (Dash * 2)) * Dash * 2 + phase - fixedAt;
+			for (var at = start; at < to; at += Dash * 2)
+				if (at + Dash > from) ImGui.DrawLine(Point(Math.Max(at, from)), Point(Math.Min(at + Dash, to)), .(1, 1, 1, 1));
+		}
 	}
 
 	void DrawImageRect(ImageEditorSession s, ImGui.Vec2 origin, ImGui.Vec2 size, ImageRect r, Color color, bool shadow)
@@ -510,7 +793,7 @@ extension EditorApp
 
 	void DrawImageDragPreview(ImageEditorSession s, ImGui.Vec2 origin, ImGui.Vec2 size)
 	{
-		if (!s.Dragging) return;
+		if (!s.Dragging || s.Transforming || s.LiveStroke) return;
 		let color = ToColor(s.palette.foreground);
 		let a = s.CanvasToView(s.dragStart.x, s.dragStart.y, size.x, size.y), b = s.CanvasToView(s.dragEnd.x, s.dragEnd.y, size.x, size.y);
 		let va = ImGui.Vec2(origin.x + a.x, origin.y + a.y), vb = ImGui.Vec2(origin.x + b.x, origin.y + b.y);
@@ -518,6 +801,18 @@ extension EditorApp
 		{
 		case .SelectRect:
 			DrawImageRect(s, origin, size, s.DragRect(), .(1, 1, 1, 0.95f), true);
+		case .Crop:
+			DrawImageCrop(s, origin, size, s.DragRect());
+		case .Lasso:
+			for (int i < s.strokePoints.Count)
+			{
+				let from = s.strokePoints[i], to = s.strokePoints[(i + 1) % s.strokePoints.Count];
+				let p = s.CanvasToView(from.x, from.y, size.x, size.y), q = s.CanvasToView(to.x, to.y, size.x, size.y);
+				ImGui.DrawLine(.(origin.x + p.x, origin.y + p.y), .(origin.x + q.x, origin.y + q.y), .(1, 1, 1, i == s.strokePoints.Count - 1 ? 0.4f : 0.95f));
+			}
+		case .Gradient:
+			ImGui.DrawLine(va, vb, .(1, 1, 1, 0.9f), 1.5f);
+			ImGui.DrawCircle(va, 5, .(1, 1, 1, 0.9f)); ImGui.DrawCircle(vb, 5, .(1, 1, 1, 0.9f));
 		case .SelectEllipse:
 			let r = s.DragRect();
 			let ra = s.CanvasToView(r.x, r.y, size.x, size.y), rb = s.CanvasToView(r.x + r.width, r.y + r.height, size.x, size.y);
@@ -549,71 +844,122 @@ extension EditorApp
 				ImGui.DrawLine(.(origin.x + p.x, origin.y + p.y), .(origin.x + q.x, origin.y + q.y), strokeColor, thickness);
 			}
 			if (s.strokePoints.Count == 1) ImGui.DrawCircleFilled(va, thickness * 0.5f, strokeColor);
-		case .Move:
-			let layer = s.ActiveLayer;
-			var r = s.document.selection != null ? s.document.SelectionBounds() : (layer?.Bounds ?? s.document.CanvasRect);
-			r.x += (int32)Math.Round(s.dragEnd.x - s.dragStart.x); r.y += (int32)Math.Round(s.dragEnd.y - s.dragStart.y);
-			DrawImageRect(s, origin, size, r, .(1, 0.8f, 0.2f, 0.95f), true);
 		default:
+		}
+	}
+
+	void UploadImageThumbs(ImageEditorSession s)
+	{
+		if (!mImageThumbs.Valid)
+		{
+			mImageThumbs = bgfx.create_texture_2d((uint16)ImageThumbSize, (uint16)(ImageThumbSize * ImageThumbCount), false, 1, .RGBA8, Gfx.SamplerPointClamp, null, 0);
+			mImageThumbRevision = -1;
+		}
+		if (mImageThumbRevision == s.Revision || s.Dragging) return;
+		mImageThumbRevision = s.Revision;
+		let pixels = scope List<uint8>();
+		// shortcut: layers past the 64th show no thumbnail; grow the strip if anyone gets there
+		for (int i < Math.Min(s.document.layers.Count, ImageThumbCount))
+		{
+			s.document.Thumbnail(s.document.layers[i], ImageThumbSize, pixels);
+			bgfx.update_texture_2d(mImageThumbs, 0, 0, 0, (uint16)(i * ImageThumbSize), (uint16)ImageThumbSize, (uint16)ImageThumbSize, bgfx.copy(pixels.Ptr, (uint32)pixels.Count), (uint16)(ImageThumbSize * 4));
 		}
 	}
 
 	void DrawImageLayers(ImageEditorSession s)
 	{
-		ImGui.SeparatorText("Layers");
-		if (ImGui.SmallButton("+")) { s.AddLayer(); s.MatchToolToLayer(); }
-		if (ImGui.IsItemHovered()) ImGui.SetTooltip("New raster layer above the selected one");
-		ImGui.SameLine();
-		if (ImGui.SmallButton("+ Vector")) { s.AddVectorLayer(); s.MatchToolToLayer(); }
-		if (ImGui.IsItemHovered()) ImGui.SetTooltip("New vector layer above the selected one");
-		ImGui.SameLine();
-		if (ImGui.SmallButton("-")) s.RemoveActiveLayer();
-		ImGui.SameLine();
-		if (ImGui.SmallButton("Up")) s.MoveLayer(s.activeLayerId, 1);
-		ImGui.SameLine();
-		if (ImGui.SmallButton("Down")) s.MoveLayer(s.activeLayerId, -1);
-		// top of the stack first
-		for (int i = s.document.layers.Count - 1; i >= 0; i--)
+		if (s.tool.IsShape || s.tool.IsNormal || s.tool.IsVector)
 		{
-			let layer = s.document.layers[i];
-			ImGui.PushID((int32)layer.id);
-			var visible = layer.visible;
-			if (ImGui.Checkbox("##vis", ref visible)) s.SetVisible(layer.id, visible);
-			ImGui.SameLine();
-			let label = scope String(layer.name);
-			if (layer.kind == .Vector) label.Append("  (vector)");
-			if (layer.opacity < 1) label.AppendF("  {}%", (int)Math.Round(layer.opacity * 100));
-			if (ImGui.Selectable(label, layer.id == s.activeLayerId))
-			{
-				s.CancelDrag();
-				s.activeLayerId = layer.id;
-				s.MatchToolToLayer();
-			}
+			ImGui.SeparatorText("Tool");
+			ImGui.PushID("opts");
+			if (s.tool.IsVector) DrawImageVectorOptions(s); else DrawImageNormalOptions(s);
 			ImGui.PopID();
 		}
+		ImGui.SeparatorText("Layers");
 		let layer = s.ActiveLayer;
 		if (layer != null)
 		{
-			ImGui.Separator();
-			if (mImageLayerNameId != layer.id || !ImGui.IsAnyItemActive()) { mImageLayerName.Set(layer.name); mImageLayerNameId = layer.id; }
-			ImGui.SetNextItemWidth(-1);
-			ImGui.InputText("##name", mImageLayerName);
-			if (ImGui.IsItemDeactivatedAfterEdit()) s.RenameLayer(layer.id, mImageLayerName);
-			var opacity = layer.opacity;
-			ImGui.SetNextItemWidth(-1);
-			if (ImGui.SliderFloat("##layeropacity", ref opacity, 0, 1, "opacity %.2f")) s.PreviewOpacity(layer.id, opacity);
-			if (ImGui.IsItemDeactivated()) s.CommitOpacity();
-			ImGui.SetNextItemWidth(-1);
+			ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().x * 0.5f - 4);
 			if (ImGui.BeginCombo("##blend", layer.blend.ToString(.. scope .())))
 			{
 				for (int b < (int)ImageBlendMode.Count)
 					if (ImGui.Selectable(((ImageBlendMode)b).ToString(.. scope .()), (int)layer.blend == b)) s.SetBlend(layer.id, (ImageBlendMode)b);
 				ImGui.EndCombo();
 			}
-			ImGui.TextDisabled(layer.kind == .Vector ? scope String()..AppendF("vector, offset {},{}", layer.x, layer.y)
-				: scope String()..AppendF("{}x{} at {},{}", layer.width, layer.height, layer.x, layer.y));
+			ImGui.SameLine();
+			var opacity = layer.opacity;
+			ImGui.SetNextItemWidth(-1);
+			if (ImGui.SliderFloat("##layeropacity", ref opacity, 0, 1, "opacity %.2f")) s.PreviewOpacity(layer.id, opacity);
+			if (ImGui.IsItemDeactivated()) s.CommitOpacity();
+		}
+		UploadImageThumbs(s);
+		// top of the stack first
+		uint32 dragged = 0;
+		int dropAt = -1;
+		for (int i = s.document.layers.Count - 1; i >= 0; i--)
+		{
+			let row = s.document.layers[i];
+			ImGui.PushID((int32)row.id);
+			let eye = row.visible ? "\u{f06e}" : "\u{f070}";
+			let at = ImGui.GetCursorScreenPos();
+			if (ImGui.Button(eye, .(28, ImageThumbSize + 4))) s.SetVisible(row.id, !row.visible);
+			ImGui.SameLine(0, 4);
+			let label = scope String()..Append(' ', 14)..Append(row.name);
+			if (row.kind == .Vector) label.Append("  (vector)");
+			if (row.opacity < 1) label.AppendF("  {}%", (int)Math.Round(row.opacity * 100));
+			label.Append("##row");
+			if (ImGui.Selectable(label, row.id == s.activeLayerId, 0, .(0, ImageThumbSize + 4)))
+			{
+				s.CancelDrag();
+				s.activeLayerId = row.id;
+				s.MatchToolToLayer();
+			}
+			if (ImGui.BeginDragDropSource())
+			{
+				var id = row.id;
+				ImGui.SetDragDropPayload("IMAGE_LAYER", &id, sizeof(uint32));
+				ImGui.Text(row.name);
+				ImGui.EndDragDropSource();
+			}
+			if (ImGui.BeginDragDropTarget())
+			{
+				let payload = ImGui.AcceptDragDropPayload("IMAGE_LAYER");
+				if (payload != null) { dragged = *(uint32*)payload.data; dropAt = i; }
+				ImGui.EndDragDropTarget();
+			}
+			if (i < ImageThumbCount)
+			{
+				let tl = ImGui.Vec2(at.x + 34, at.y + 2), br = ImGui.Vec2(at.x + 34 + ImageThumbSize, at.y + 2 + ImageThumbSize);
+				ImGui.DrawImage(mImageChecker.idx, tl, br, .(0, 0), .(2, 2), true);
+				ImGui.DrawImage(mImageThumbs.idx, tl, br, .(0, (float)i / ImageThumbCount), .(1, (float)(i + 1) / ImageThumbCount));
+			}
+			ImGui.PopID();
+		}
+		if (dropAt >= 0 && s.document.MoveLayer(dragged, dropAt)) s.Touch();
+		if (ImGui.Button("\u{f067}")) { s.AddLayer(); s.MatchToolToLayer(); }
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("New raster layer above the selected one (Ctrl+Shift+N)");
+		ImGui.SameLine(0, 4);
+		if (ImGui.Button("\u{f1e0}")) { s.AddVectorLayer(); s.MatchToolToLayer(); }
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("New vector layer: Illustrator tools for shapes and paths");
+		ImGui.SameLine(0, 4);
+		if (ImGui.Button("\u{f24d}")) s.DuplicateActive();
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("Duplicate the layer, or the selection onto a new one (Ctrl+J)");
+		ImGui.SameLine(0, 4);
+		if (ImGui.Button("\u{f1f8}")) { s.RemoveActiveLayer(); s.MatchToolToLayer(); }
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("Delete the layer");
+		// the commands above may have removed the layer
+		if (let named = s.ActiveLayer)
+		{
+			if (mImageLayerNameId != named.id || !ImGui.IsAnyItemActive()) { mImageLayerName.Set(named.name); mImageLayerNameId = named.id; }
+			ImGui.SetNextItemWidth(-1);
+			ImGui.InputText("##name", mImageLayerName);
+			if (ImGui.IsItemDeactivatedAfterEdit()) s.RenameLayer(named.id, mImageLayerName);
+			ImGui.TextDisabled(named.kind == .Vector ? scope String()..AppendF("vector, offset {},{}", named.x, named.y)
+				: scope String()..AppendF("{}x{} at {},{}", named.width, named.height, named.x, named.y));
 		}
 
+		DrawImageSwatches(s);
+		if (s.ActiveLayer?.kind == .Raster) DrawImageAlpha(s);
 		DrawImageVectorPanel(s);
 		DrawImageNormalPanels(s);
 
@@ -671,36 +1017,91 @@ extension EditorApp
 	void DrawImageShortcuts(ImageEditorSession s)
 	{
 		if (!mImageFocused || ImGui.IsAnyItemActive() && !s.Dragging) return;
-		let ctrl = ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
+		// a command in the middle of a drag would work on pixels that are not recorded yet
+		if (s.Dragging)
+		{
+			if (ImGui.IsKeyPressed(ImGui.Key.Escape)) { if (s.Transforming) s.CancelTransform(); else s.CancelDrag(); }
+			return;
+		}
+		let ctrl = ImGui.IsKeyDown(ImGui.Key.LeftCtrl), shift = ImGui.IsKeyDown(ImGui.Key.LeftShift), alt = ImGui.IsKeyDown(ImGui.Key.LeftAlt);
+		let vector = s.ActiveLayer?.kind == .Vector;
+		bool Pressed(int32 key, bool repeat_ = false) => ImGui.IsKeyPressed(key, repeat_);
+		let enter = Pressed(ImGui.Key.Enter) || Pressed(ImGui.Key.KeypadEnter), escape = Pressed(ImGui.Key.Escape);
+		if (s.Transforming)
+		{
+			if (enter) s.CommitTransform();
+			else if (escape) s.CancelTransform();
+			return;
+		}
+		if (!s.cropRect.IsEmpty)
+		{
+			if (enter) { s.ApplyCrop(); mImageFitPending = true; return; }
+			if (escape) { s.cropRect = default; return; }
+		}
 		let error = scope String();
 		if (ctrl)
 		{
-			if (ImGui.IsKeyPressed(ImGui.Key.S)) { if (s.IsUntitled) OpenImagePath(.SaveAs, ""); else if (!s.Save(error)) Log.Error(error); }
-			if (ImGui.IsKeyPressed(ImGui.Key.E) && !s.IsUntitled && !s.Export(error)) Log.Error(error);
-			if (ImGui.IsKeyPressed(ImGui.Key.A)) { if (s.tool.IsVector) s.SelectAllNodes(); else s.SelectAll(); }
-			if (ImGui.IsKeyPressed(ImGui.Key.D)) s.Deselect();
-			if (ImGui.IsKeyPressed(ImGui.Key.I)) s.InvertSelection();
-			if (ImGui.IsKeyPressed(ImGui.Key.Zero)) mImageFitPending = true;
-			if (ImGui.IsKeyPressed(ImGui.Key.One)) s.ActualSize();
+			if (Pressed(ImGui.Key.S)) { if (s.IsUntitled || shift) OpenImagePath(.SaveAs, s.path); else if (!s.Save(error)) Log.Error(error); }
+			if (Pressed(ImGui.Key.W) && shift && alt && !s.IsUntitled && !s.Export(error)) Log.Error(error);
+			if (Pressed(ImGui.Key.O)) OpenImagePath(.OpenDocument, "");
+			if (Pressed(ImGui.Key.N)) { if (shift) { s.AddLayer(); s.MatchToolToLayer(); } else mImageOpenNew = true; }
+			if (Pressed(ImGui.Key.A)) { if (s.tool.IsVector) s.SelectAllNodes(); else s.SelectAll(); }
+			if (Pressed(ImGui.Key.D)) DeselectImage(s);
+			if (Pressed(ImGui.Key.I)) { if (shift) s.InvertSelection(); else s.AdjustNow(.Invert); }
+			if (Pressed(ImGui.Key.C)) s.Copy(shift);
+			if (Pressed(ImGui.Key.X)) s.Cut();
+			if (Pressed(ImGui.Key.V)) s.Paste();
+			if (Pressed(ImGui.Key.T)) s.BeginTransform();
+			if (Pressed(ImGui.Key.J)) s.DuplicateActive();
+			if (Pressed(ImGui.Key.E)) s.MergeDown();
+			if (Pressed(ImGui.Key.L)) OpenImageAdjust(s, .Levels);
+			if (Pressed(ImGui.Key.U)) { if (shift) s.AdjustNow(.Desaturate); else OpenImageAdjust(s, .HueSaturation); }
+			if (Pressed(ImGui.Key.G) && vector) { if (shift) s.UngroupSelection(); else s.GroupSelection(); }
+			if (Pressed(ImGui.Key.Backspace)) s.FillSelection(true);
+			let order = Pressed(ImGui.Key.RightBracket) ? 1 : (Pressed(ImGui.Key.LeftBracket) ? -1 : 0);
+			if (order != 0) { if (vector) s.Arrange(order, shift); else s.MoveLayer(s.activeLayerId, order); }
+			if (Pressed(ImGui.Key.Zero)) mImageFitPending = true;
+			if (Pressed(ImGui.Key.One)) s.ActualSize();
+			if (Pressed(ImGui.Key.Equal) || Pressed(ImGui.Key.KeypadAdd)) s.ZoomStep(true, 800, 600);
+			if (Pressed(ImGui.Key.Minus) || Pressed(ImGui.Key.KeypadSubtract)) s.ZoomStep(false, 800, 600);
 			return;
 		}
-		if (ImGui.IsKeyPressed(ImGui.Key.M)) s.SelectTool(s.tool == .SelectRect ? .SelectEllipse : .SelectRect);
-		if (ImGui.IsKeyPressed(ImGui.Key.V)) s.SelectTool(.Move);
-		if (ImGui.IsKeyPressed(ImGui.Key.B)) s.SelectTool(.Brush);
-		if (ImGui.IsKeyPressed(ImGui.Key.E)) s.SelectTool(.Eraser);
-		if (ImGui.IsKeyPressed(ImGui.Key.G)) s.SelectTool(.Fill);
-		if (ImGui.IsKeyPressed(ImGui.Key.L)) s.SelectTool(.Line);
-		if (ImGui.IsKeyPressed(ImGui.Key.U)) s.SelectTool(s.tool == .Rectangle ? .Ellipse : .Rectangle);
-		if (ImGui.IsKeyPressed(ImGui.Key.I)) s.SelectTool(.Picker);
-		if (ImGui.IsKeyPressed(ImGui.Key.X)) s.SwapColors();
-		for (int i < sImageNormalTools.Count)
-			if (ImGui.IsKeyPressed(i == 0 ? ImGui.Key.J : i == 1 ? ImGui.Key.K : ImGui.Key.H)) s.SelectTool(sImageNormalTools[i]);
-		if (ImGui.IsKeyPressed(ImGui.Key.LeftBracket, true)) s.brush.radius = Math.Max(0.5f, s.brush.radius / 1.25f);
-		if (ImGui.IsKeyPressed(ImGui.Key.RightBracket, true)) s.brush.radius = Math.Min(128, s.brush.radius * 1.25f);
-		if (ImGui.IsKeyPressed(ImGui.Key.Equal) || ImGui.IsKeyPressed(ImGui.Key.KeypadAdd)) s.ZoomStep(true, 800, 600);
-		if (ImGui.IsKeyPressed(ImGui.Key.Minus) || ImGui.IsKeyPressed(ImGui.Key.KeypadSubtract)) s.ZoomStep(false, 800, 600);
-		if (ImGui.IsKeyPressed(ImGui.Key.Escape)) s.CancelDrag();
-		DrawImageVectorShortcuts(s);
+		if (alt)
+		{
+			if (Pressed(ImGui.Key.Backspace)) s.FillSelection();
+			return;
+		}
+		if (Pressed(ImGui.Key.I)) s.SelectTool(.Picker);
+		if (Pressed(ImGui.Key.X)) s.SwapColors();
+		if (Pressed(ImGui.Key.D)) s.DefaultColors();
+		if (Pressed(ImGui.Key.Delete) || Pressed(ImGui.Key.Backspace)) s.DeleteSelected();
+		if (Pressed(ImGui.Key.LeftBracket, true)) s.brush.radius = Math.Max(0.5f, s.brush.radius / 1.25f);
+		if (Pressed(ImGui.Key.RightBracket, true)) s.brush.radius = Math.Min(128, s.brush.radius * 1.25f);
+		if (Pressed(ImGui.Key.Equal) || Pressed(ImGui.Key.KeypadAdd)) s.ZoomStep(true, 800, 600);
+		if (Pressed(ImGui.Key.Minus) || Pressed(ImGui.Key.KeypadSubtract)) s.ZoomStep(false, 800, 600);
+		if (s.tool.IsVector || s.tool == .Move)
+		{
+			let step = shift ? 10 : 1;
+			let dx = (Pressed(ImGui.Key.RightArrow, true) ? step : 0) - (Pressed(ImGui.Key.LeftArrow, true) ? step : 0);
+			let dy = (Pressed(ImGui.Key.DownArrow, true) ? step : 0) - (Pressed(ImGui.Key.UpArrow, true) ? step : 0);
+			if (dx != 0 || dy != 0) s.Nudge((int32)dx, (int32)dy);
+		}
+		if (vector) { DrawImageVectorShortcuts(s, enter || escape); return; }
+		if (Pressed(ImGui.Key.V)) s.SelectTool(.Move);
+		if (Pressed(ImGui.Key.M)) s.SelectTool(s.tool == .SelectRect ? .SelectEllipse : .SelectRect);
+		if (Pressed(ImGui.Key.L)) s.SelectTool(.Lasso);
+		if (Pressed(ImGui.Key.W)) s.SelectTool(.MagicWand);
+		if (Pressed(ImGui.Key.C)) s.SelectTool(.Crop);
+		if (Pressed(ImGui.Key.B)) s.SelectTool(.Brush);
+		if (Pressed(ImGui.Key.E)) s.SelectTool(.Eraser);
+		if (Pressed(ImGui.Key.G)) s.SelectTool(s.tool == .Fill ? .Gradient : .Fill);
+		if (Pressed(ImGui.Key.U)) s.SelectTool(s.tool == .Rectangle ? .Ellipse : (s.tool == .Ellipse ? .Line : .Rectangle));
+		if (Pressed(ImGui.Key.J)) s.SelectTool(.NormalBrush);
+		if (Pressed(ImGui.Key.K)) s.SelectTool(.NormalEmboss);
+		if (Pressed(ImGui.Key.H)) s.SelectTool(.NormalBlur);
+		// digits set the brush opacity: 1 is 10%, 0 is 100%
+		for (int32 digit < 10)
+			if (Pressed(ImGui.Key.Zero + digit)) s.brush.opacity = digit == 0 ? 1 : digit * 0.1f;
 	}
 
 	void DrawImageDialogs(ImageEditorSession s)
@@ -710,7 +1111,40 @@ extension EditorApp
 		if (mImageOpenExport) { ImGui.OpenPopup("Export Settings"); mImageOpenExport = false; }
 		if (mImageOpenPath) { ImGui.OpenPopup("Image File"); mImageOpenPath = false; }
 		if (mImageOpenUnsaved) { ImGui.OpenPopup("Unsaved Image"); mImageOpenUnsaved = false; }
+		if (mImageOpenAdjust) { ImGui.OpenPopup("Adjust"); mImageOpenAdjust = false; }
 		let error = scope String();
+
+		if (ImGui.BeginPopupModal("Adjust", null, ImGui.WindowFlags.AlwaysAutoResize))
+		{
+			bool changed = false;
+			ImGui.PushItemWidth(280);
+			switch (s.adjust.kind)
+			{
+			case .BrightnessContrast:
+				ImGui.Text("Brightness/Contrast");
+				changed |= ImGui.SliderFloat("Brightness", ref s.adjust.brightness, -1, 1, "%.2f");
+				changed |= ImGui.SliderFloat("Contrast", ref s.adjust.contrast, -1, 1, "%.2f");
+			case .HueSaturation:
+				ImGui.Text("Hue/Saturation");
+				changed |= ImGui.SliderFloat("Hue", ref s.adjust.hue, -180, 180, "%.0f");
+				changed |= ImGui.SliderFloat("Saturation", ref s.adjust.saturation, -1, 1, "%.2f");
+				changed |= ImGui.SliderFloat("Lightness", ref s.adjust.lightness, -1, 1, "%.2f");
+			case .Levels:
+				ImGui.Text("Levels");
+				changed |= ImGui.SliderFloat("Black point", ref s.adjust.black, 0, 1, "%.2f");
+				changed |= ImGui.SliderFloat("Midtones", ref s.adjust.gamma, 0.1f, 5, "%.2f");
+				changed |= ImGui.SliderFloat("White point", ref s.adjust.white, 0, 1, "%.2f");
+			default:
+				ImGui.Text("Gaussian Blur");
+				changed |= ImGui.SliderFloat("Radius", ref s.adjust.blur, 0.5f, 64, "%.1f px");
+			}
+			ImGui.PopItemWidth();
+			if (changed) s.PreviewAdjust();
+			if (ImGui.Button("OK") || ImGui.IsKeyPressed(ImGui.Key.Enter)) { s.PreviewAdjust(); CloseImageAdjust(s, true); }
+			ImGui.SameLine();
+			if (ImGui.Button("Cancel") || ImGui.IsKeyPressed(ImGui.Key.Escape)) CloseImageAdjust(s, false);
+			ImGui.EndPopup();
+		}
 
 		if (ImGui.BeginPopupModal("New Image", null, ImGui.WindowFlags.AlwaysAutoResize))
 		{

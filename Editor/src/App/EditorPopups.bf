@@ -77,6 +77,25 @@ extension EditorApp
 		// A modelling tool that follows the pointer owns the keyboard until it ends (ModelTools.bf).
 		if (typing || ModelToolActive)
 			return;
+		// The image editor has its own keys (ImageEditorWindow.bf); none of them may reach the scene.
+		if (mShowImage && mImageFocused)
+		{
+			let redoKey = ImGui.IsKeyPressed(ImGui.Key.Y);
+			if (ImGui.IsKeyDown(ImGui.Key.LeftCtrl) && (redoKey || ImGui.IsKeyPressed(ImGui.Key.Z)))
+				ImageUndo(redoKey || ImGui.IsKeyDown(ImGui.Key.LeftShift));
+			return;
+		}
+		// So do the 2D animation and rigging tabs (Animation2DTimeline.bf, Skeleton2DEditorWindow.bf).
+		if ((mShowAnim2D && mAnim2DFocused && mAnim2DView == 0) || (mShowSkel && mSkelFocused))
+		{
+			let redoKey = ImGui.IsKeyPressed(ImGui.Key.Y, true);
+			if (ImGui.IsKeyDown(ImGui.Key.LeftCtrl) && (redoKey || ImGui.IsKeyPressed(ImGui.Key.Z, true)))
+			{
+				let redo = redoKey || ImGui.IsKeyDown(ImGui.Key.LeftShift);
+				if (!Animation2DUndo(redo)) Skeleton2DUndo(redo);
+			}
+			return;
+		}
 		let ctrl = ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
 		// While a model is edited, its own keys (ModelCommands.bf) take Delete, Ctrl+D, Ctrl+R, E, R and F.
 		// Building tools own Delete too (it removes the picked door or window, not the building).
@@ -95,7 +114,7 @@ extension EditorApp
 		if (ctrl && ImGui.IsKeyPressed(ImGui.Key.Z))
 		{
 			let redo = ImGui.IsKeyDown(ImGui.Key.LeftShift);
-			if (!SpriteUndo(redo) && !TilemapUndo(redo) && !Animation2DUndo(redo) && !Skeleton2DUndo(redo) && !RigUndo(redo))
+			if (!SpriteUndo(redo) && !TilemapUndo(redo) && !RigUndo(redo))
 			{
 				if (redo)
 					Redo();
@@ -103,7 +122,7 @@ extension EditorApp
 					Undo();
 			}
 		}
-		if (ctrl && ImGui.IsKeyPressed(ImGui.Key.Y) && !SpriteUndo(true) && !TilemapUndo(true) && !Animation2DUndo(true) && !Skeleton2DUndo(true) && !RigUndo(true))
+		if (ctrl && ImGui.IsKeyPressed(ImGui.Key.Y) && !SpriteUndo(true) && !TilemapUndo(true) && !RigUndo(true))
 			Redo();
 		// Only where objects are picked: the Project panel's Delete is for its assets, and the Inspector's must not
 		// take away the object it shows.

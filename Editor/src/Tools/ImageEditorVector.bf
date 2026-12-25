@@ -15,31 +15,11 @@ extension EditorApp
 	float[2] mImagePointValue;
 	bool mImagePointEditing;
 
-	static readonly ImageEditorTool[?] sImageVectorTools = .(.SelectObject, .EditPoints, .Pen, .ShapeRectangle, .ShapeEllipse, .ShapePolygon, .ShapeLine);
-	static readonly char8*[?] sImageVectorToolKeys = .("O", "A", "P", "R", "C", "Y", "N");
-
-	void DrawImageVectorToolList(ImageEditorSession s)
-	{
-		ImGui.SeparatorText("Vector Tools");
-		for (int i < sImageVectorTools.Count)
-		{
-			let tool = sImageVectorTools[i];
-			let label = scope String()..AppendF("{} ({})", tool.Name, StringView(sImageVectorToolKeys[i]));
-			if (ImGui.Selectable(label, s.tool == tool)) s.SelectTool(tool);
-		}
-	}
-
 	/// The options of a vector tool and the snapping toggles.
 	void DrawImageVectorOptions(ImageEditorSession s)
 	{
 		switch (s.tool)
 		{
-		case .SelectObject:
-			ImGui.TextWrapped("Drag moves. Shift adds or removes, Ctrl picks inside a group.");
-		case .EditPoints:
-			ImGui.TextWrapped("Drag anchors and handles. Ctrl-click a curve to insert, Ctrl-drag an anchor for handles.");
-		case .Pen:
-			ImGui.TextWrapped("Click: corner. Drag: curve. Click the first point to close; Enter ends.");
 		case .ShapeRectangle:
 			ImGui.SetNextItemWidth(-1); ImGui.DragFloat("##corner", ref s.cornerRadius, 0.25f, 0, 4096, "corner radius %.1f");
 			s.cornerRadius = Math.Max(s.cornerRadius, 0);
@@ -107,8 +87,14 @@ extension EditorApp
 
 		if (s.tool == .SelectObject && s.SelectionBounds(let min, let max))
 		{
-			let a = Screen(min), b = Screen(max);
-			ImGui.DrawRect(.(a.x - 3, a.y - 3), .(b.x + 3, b.y + 3), .(1, 1, 1, 0.85f));
+			DrawImageBox(.(min, max), scope => Screen);
+		}
+		if (s.VectorDragKind == .Marquee)
+		{
+			let a = s.CanvasToView(s.dragStart.x, s.dragStart.y, size.x, size.y), b = s.CanvasToView(s.dragEnd.x, s.dragEnd.y, size.x, size.y);
+			let low = ImGui.Vec2(origin.x + Math.Min(a.x, b.x), origin.y + Math.Min(a.y, b.y)), high = ImGui.Vec2(origin.x + Math.Max(a.x, b.x), origin.y + Math.Max(a.y, b.y));
+			ImGui.DrawRectFilled(low, high, .(0.25f, 0.6f, 1, 0.15f));
+			ImGui.DrawRect(low, high, .(0.25f, 0.6f, 1, 0.9f));
 		}
 		if (s.tool != .EditPoints && s.tool != .Pen) return;
 
@@ -314,17 +300,16 @@ extension EditorApp
 		DrawImageVectorTransform(s);
 	}
 
-	/// O/A/P/R/C/Y/N pick a vector tool, Delete removes the point or objects, Enter/Escape end the pen path.
-	void DrawImageVectorShortcuts(ImageEditorSession s)
+	/// Illustrator's keys: V/A/P/M/L/\ and Y (polygon) pick a tool; Enter or Escape (`finish`) ends the pen path.
+	void DrawImageVectorShortcuts(ImageEditorSession s, bool finish)
 	{
-		if (ImGui.IsKeyPressed(ImGui.Key.O)) s.SelectTool(.SelectObject);
+		if (ImGui.IsKeyPressed(ImGui.Key.V)) s.SelectTool(.SelectObject);
 		if (ImGui.IsKeyPressed(ImGui.Key.A)) s.SelectTool(.EditPoints);
 		if (ImGui.IsKeyPressed(ImGui.Key.P)) s.SelectTool(.Pen);
-		if (ImGui.IsKeyPressed(ImGui.Key.R)) s.SelectTool(.ShapeRectangle);
-		if (ImGui.IsKeyPressed(ImGui.Key.C)) s.SelectTool(.ShapeEllipse);
+		if (ImGui.IsKeyPressed(ImGui.Key.M)) s.SelectTool(.ShapeRectangle);
+		if (ImGui.IsKeyPressed(ImGui.Key.L)) s.SelectTool(.ShapeEllipse);
 		if (ImGui.IsKeyPressed(ImGui.Key.Y)) s.SelectTool(.ShapePolygon);
-		if (ImGui.IsKeyPressed(ImGui.Key.N)) s.SelectTool(.ShapeLine);
-		if (s.tool.IsVector && (ImGui.IsKeyPressed(ImGui.Key.Delete) || ImGui.IsKeyPressed(ImGui.Key.Backspace))) s.DeleteVectorSelected();
-		if (ImGui.IsKeyPressed(ImGui.Key.Enter) || ImGui.IsKeyPressed(ImGui.Key.Escape)) s.FinishPen();
+		if (ImGui.IsKeyPressed(ImGui.Key.Backslash)) s.SelectTool(.ShapeLine);
+		if (finish) s.FinishPen();
 	}
 }

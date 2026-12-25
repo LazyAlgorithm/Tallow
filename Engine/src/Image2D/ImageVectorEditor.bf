@@ -4,7 +4,7 @@ using System.Collections;
 namespace Tallow;
 
 /// What a canvas drag of a vector tool changes.
-enum ImageVectorDrag : uint8 { None, Nodes, Anchor, Handle, PullHandles, Shape }
+enum ImageVectorDrag : uint8 { None, Nodes, Anchor, Handle, PullHandles, Shape, Box, Marquee }
 
 /// D7c: the vector half of `ImageEditorSession` - every vector tool and panel command of the image editor window,
 /// without UI. Each command or canvas drag on the active vector layer is one undo step: a drag (or a held slider)
@@ -64,6 +64,11 @@ extension ImageEditorSession
 	List<uint32> mDragNodes = new .() ~ delete _;
 	bool mPenCreates;
 	uint32 mDragCreated;
+	/// What was selected at the press, which a Shift marquee adds to.
+	List<uint32> mMarqueeBase = new .() ~ delete _;
+	/// The copies an Alt-drag leaves the originals behind for.
+	List<uint32> mDragCopies = new .() ~ delete _;
+	bool mDragCopy;
 
 	void ResetVectorState()
 	{
@@ -402,6 +407,7 @@ extension ImageEditorSession
 	{
 		CancelDrag();
 		if (next != .Pen) penPath = 0;
+		if (next != .Crop) cropRect = default;
 		tool = next;
 	}
 
@@ -455,10 +461,25 @@ extension ImageEditorSession
 	void SelectDown(VectorDrawing drawing, Vector2 p)
 	{
 		selectedPoint = -1;
+		mDragNodes.Clear(); mDragCopies.Clear();
+		// the handles around the selection scale it, and just outside a corner rotates
+		if (SelectionBounds(let low, let high))
+		{
+			mBoxStart = .(low, high);
+			mBoxHandle = mBoxStart.Hit(p, VectorReach / zoom);
+			if (mBoxHandle != .None && mBoxHandle != .Move)
+			{
+				TopSelected(drawing, mDragNodes);
+				StartVectorDrag(.Box, p);
+				return;
+			}
+		}
 		let leaf = HitNodes(drawing.nodes, .Identity, p, VectorReach / zoom);
 		if (leaf == 0)
 		{
 			if (!extendSelection) vectorSelection.Clear();
+			mMarqueeBase.Clear(); mMarqueeBase.AddRange(vectorSelection);
+			StartVectorDrag(.Marquee, p);
 			return;
 		}
 		// an already selected node on the way up, else the outermost group (Ctrl: the path itself)
@@ -478,8 +499,8 @@ extension ImageEditorSession
 			vectorSelection.Clear();
 			vectorSelection.Add(target);
 		}
-		mDragNodes.Clear();
 		TopSelected(drawing, mDragNodes);
+		mDragCopy = fromCenter;
 		if (!SelectionBounds(let min, ?)) return;
 		mDragOrigin = min;
 		StartVectorDrag(.Nodes, p);
@@ -585,13 +606,42 @@ extension ImageEditorSession
 			let others = scope VectorDrawing();
 			if (!others.Parse(mVectorLiveBefore, scope .())) return;
 			for (let id in mDragNodes) others.Delete(id);
-			let move = SnapDrawing(others, mDragOrigin + delta) - mDragOrigin;
+			var move = SnapDrawing(others, mDragOrigin + delta) - mDragOrigin;
+			if (constrain) { if (Math.Abs(move.x) >= Math.Abs(move.y)) move.y = 0; else move.x = 0; }
+			mDragCopies.Clear();
+			ApplyVectorLive(scope (d) =>
+				{
+					for (var id in mDragNodes)
+					{
+						if (mDragCopy && d.Locate(id, let list, let index, ?))
+						{
+							let copy = list[index].Clone(ref d.nextId);
+							list.Insert(index + 1, copy);
+							id = copy.id;
+							mDragCopies.Add(id);
+						}
+						if (!Transform(d, id, VectorAffine.Translate(move.x, move.y))) return false;
+					}
+					return true;
+				});
+		case .Box:
+			let rest = scope VectorDrawing();
+			if (!rest.Parse(mVectorLiveBefore, scope .())) return;
+			for (let id in mDragNodes) rest.Delete(id);
+			let now = mBoxHandle == .Rotate ? p : SnapDrawing(rest, p);
+			let change = mBoxStart.Drag(mBoxHandle, mVectorPress, now, constrain, fromCenter);
 			ApplyVectorLive(scope (d) =>
 				{
 					for (let id in mDragNodes)
-						if (!Transform(d, id, VectorAffine.Translate(move.x, move.y))) return false;
+						if (!Transform(d, id, change)) return false;
 					return true;
 				});
+		case .Marquee:
+			let low = Vector2(Math.Min(p.x, mVectorPress.x), Math.Min(p.y, mVectorPress.y)), high = Vector2(Math.Max(p.x, mVectorPress.x), Math.Max(p.y, mVectorPress.y));
+			vectorSelection.Clear(); vectorSelection.AddRange(mMarqueeBase);
+			for (let node in start.nodes)
+				if (start.Bounds(node.id, let min, let max) && min.x <= high.x && max.x >= low.x && min.y <= high.y && max.y >= low.y && !vectorSelection.Contains(node.id))
+					vectorSelection.Add(node.id);
 		case .Anchor:
 			let target = SnapDrawing(start, mDragOrigin + delta, mDragPath, mDragPoint);
 			ApplyVectorLive(scope (d) =>
@@ -633,7 +683,10 @@ extension ImageEditorSession
 				});
 		case .Shape:
 			let end = SnapDrawing(start, p);
-			if (!ApplyVectorLive(scope (d) => AddShape(d, mDragOrigin, end))) mDragCreated = 0;
+			var a = ImagePoint(mDragOrigin.x, mDragOrigin.y), b = ImagePoint(end.x, end.y);
+			if (tool == .ShapeLine || tool == .ShapePolygon) { if (constrain) b = Turn45(a, b); }
+			else DragCorners(a, b, out a, out b);
+			if (!ApplyVectorLive(scope (d) => AddShape(d, .(a.x, a.y), .(b.x, b.y)))) mDragCreated = 0;
 		default:
 		}
 	}
@@ -684,6 +737,10 @@ extension ImageEditorSession
 		if (kind == .Shape && mDragCreated != 0)
 		{
 			vectorSelection.Clear(); vectorSelection.Add(mDragCreated); selectedPoint = -1;
+		}
+		else if (kind == .Nodes && !mDragCopies.IsEmpty)
+		{
+			vectorSelection.Clear(); vectorSelection.AddRange(mDragCopies);
 		}
 		else if (kind == .PullHandles && mPenCreates)
 		{

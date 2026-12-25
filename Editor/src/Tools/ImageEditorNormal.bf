@@ -19,20 +19,6 @@ extension EditorApp
 	bool mImagePreviewOpenPanels;
 	bool mImageLightDrag;
 
-	static readonly ImageEditorTool[?] sImageNormalTools = .(.NormalBrush, .NormalEmboss, .NormalBlur);
-	static readonly char8*[?] sImageNormalToolKeys = .("J", "K", "H");
-
-	void DrawImageNormalToolList(ImageEditorSession s)
-	{
-		ImGui.SeparatorText("Normal Tools");
-		for (int i < sImageNormalTools.Count)
-		{
-			let tool = sImageNormalTools[i];
-			let label = scope String()..AppendF("{} ({})", tool.Name, StringView(sImageNormalToolKeys[i]));
-			if (ImGui.Selectable(label, s.tool == tool)) s.SelectTool(tool);
-		}
-	}
-
 	void DrawImageNormalOptions(ImageEditorSession s)
 	{
 		ImGui.SetNextItemWidth(-1); ImGui.SliderFloat("##radius", ref s.brush.radius, 0.5f, 128, "radius %.1f");

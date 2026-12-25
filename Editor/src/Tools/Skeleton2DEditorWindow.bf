@@ -14,9 +14,9 @@ namespace Tallow.Editor;
 extension EditorApp
 {
 	enum Skeleton2DEditMode { Rig, Pose, Animate }
-	enum Skeleton2DTool { Rotate, Move, Tip, DrawBone, Vertex }
+	enum Skeleton2DTool { Rotate, Move, Tip, DrawBone, Art, Vertex, Weight }
 	enum Skeleton2DAction { None, NewRig, OpenRig, CloseRig, NewMotion, OpenMotion, CloseMotion, CloseWindow }
-	enum Skeleton2DDrag { None, Bone, Target, Vertex, Draw }
+	enum Skeleton2DDrag { None, Bone, Target, Vertex, Draw, Art, Paint, Box }
 
 	Rig2DEditorSession mSkelRig ~ delete _;
 	Motion2DEditorSession mSkelMotion ~ delete _;
@@ -195,16 +195,16 @@ extension EditorApp
 		mSkelSceneInFront = HasArg("--skel2d-scene");
 	}
 
-	/// Gives the posing session the rig as it is saved. Pose changes not keyed are dropped.
+	/// The rig revision the posing session holds.
+	int mSkelSynced = -1;
+
+	/// Gives the posing session the rig as it is being edited, when it changed. Pose changes not keyed are then dropped.
 	void SyncSkeleton2DRig()
 	{
 		let s = Skeleton2DRigSession;
-		if (!s.IsOpen || !AssetPack.Exists(Assets.ResolvePath(s.path, .. scope .()))) return;
-		let motion = Skeleton2DMotionSession;
+		if (!s.IsOpen || (mSkelSynced == s.Revision && Skeleton2DPosable)) return;
 		let error = scope String();
-		// A skin not saved yet is posed as the default one.
-		if (!motion.OpenRig(s.path, s.skin, error))
-			Skeleton2DResult(motion.OpenRig(s.path, "", error), error);
+		if (Skeleton2DResult(Skeleton2DMotionSession.UseRig(s.path, s.doc.ToText(.. scope .()), s.skin, error), error)) mSkelSynced = s.Revision;
 	}
 
 	bool SaveSkeleton2DRig()
@@ -266,6 +266,7 @@ extension EditorApp
 		Skeleton2DMotionSession.EndGesture();
 		if (mode != .Rig)
 		{
+			SyncSkeleton2DRig();
 			let error = scope String();
 			let motion = Skeleton2DMotionSession;
 			if (!Skeleton2DResult(motion.SetMode(mode == .Pose ? .Pose : .Animate, error), error))
@@ -414,7 +415,7 @@ extension EditorApp
 		else title.Append("No rig");
 		if (rig.IsDirty || motion.IsDirty) title.Append('*');
 		title.Append(" - 2D Rig###2D Rigging");
-		let visible = ImGui.Begin(title, &open, ImGui.WindowFlags.MenuBar);
+		let visible = ImGui.Begin(title, &open, ImGui.WindowFlags.MenuBar | ImGui.WindowFlags.NoNavInputs);
 		mSkelFocused = visible && ImGui.IsWindowFocused(ImGui.HoveredFlags.ChildWindows);
 		if (visible)
 		{
@@ -423,7 +424,7 @@ extension EditorApp
 			EnsureImageChecker();
 			let avail = ImGui.GetContentRegionAvail();
 			let status = ImGui.GetFrameHeight() + 4;
-			let timeline = (mSkelMode != .Rig && motion.IsOpen) ? Math.Clamp(avail.y * 0.38f, 150, 330) : 0;
+			let timeline = (mSkelMode != .Rig && motion.IsOpen) ? Math.Clamp(avail.y * 0.42f, 170, 380) : 0;
 			let height = Math.Max(avail.y - status - (timeline > 0 ? timeline + 4 : 0), 120);
 			if (!rig.IsOpen)
 				DrawSkeleton2DEmpty(height);
@@ -435,7 +436,7 @@ extension EditorApp
 				ImGui.SameLine();
 				let panel = 320.0f;
 				let width = Math.Max(ImGui.GetContentRegionAvail().x - panel - 8, 160);
-				ImGui.BeginChild("skelview", .(width, height), 1, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse);
+				ImGui.BeginChild("skelview", .(width, height), 1, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse | ImGui.WindowFlags.NoNavInputs);
 				DrawSkeleton2DStage(rig, motion);
 				ImGui.EndChild();
 				ImGui.SameLine();
@@ -449,8 +450,8 @@ extension EditorApp
 			if (timeline > 0)
 				DrawSkeleton2DTimeline(motion, timeline);
 			DrawSkeleton2DStatus(rig, motion);
-			if (mSkelFocused && !ImGui.IsAnyItemActive())
-				DrawSkeleton2DShortcuts(motion);
+			if (mSkelFocused && !ImGui.IsAnyItemActive() && (ImGui.tn_imgui_capture_flags() & 4) == 0)
+				DrawSkeleton2DShortcuts(rig, motion);
 		}
 		DrawSkeleton2DDialogs(rig, motion);
 		ImGui.End();
@@ -461,7 +462,7 @@ extension EditorApp
 	void DrawSkeleton2DEmpty(float height)
 	{
 		ImGui.BeginChild("skelempty", .(0, height), 1);
-		ImGui.TextWrapped("Open or create a .trig2d rig to author bones, slots, meshes and constraints, then pose it and key .tmotion2d motions.");
+		ImGui.TextWrapped("A rig is a skeleton with pictures on it. Create one, draw its bones, drop pictures on them, then pose and animate it.");
 		if (ImGui.Button("New Rig...")) OpenSkeleton2DPath(.NewRig);
 		ImGui.SameLine();
 		if (ImGui.Button("Open Rig...")) OpenSkeleton2DPath(.OpenRig);
@@ -506,13 +507,12 @@ extension EditorApp
 			if (ImGui.MenuItem("New Rig...")) OpenSkeleton2DPath(.NewRig);
 			if (ImGui.MenuItem("Open Rig...")) OpenSkeleton2DPath(.OpenRig);
 			if (ImGui.MenuItem("Save Rig", "Ctrl+S", false, rig.IsOpen)) SaveSkeleton2DRig();
-			if (ImGui.MenuItem("Reload Rig for Posing", null, false, rig.IsOpen)) SyncSkeleton2DRig();
 			if (ImGui.MenuItem("Close Rig", null, false, rig.IsOpen) && !AskSkeleton2DUnsaved(.CloseRig, ""))
 				CloseSkeleton2DRig();
 			ImGui.Separator();
 			if (ImGui.MenuItem("New Motion...")) OpenSkeleton2DPath(.NewMotion);
 			if (ImGui.MenuItem("Open Motion...")) OpenSkeleton2DPath(.OpenMotion);
-			if (ImGui.MenuItem("Save Motion", null, false, motion.IsOpen)) SaveSkeleton2DMotion();
+			if (ImGui.MenuItem("Save Motion", "Ctrl+S", false, motion.IsOpen)) SaveSkeleton2DMotion();
 			if (ImGui.MenuItem("Close Motion", null, false, motion.IsOpen) && !AskSkeleton2DUnsaved(.CloseMotion, ""))
 				CloseSkeleton2DMotion();
 			ImGui.EndMenu();
@@ -536,10 +536,10 @@ extension EditorApp
 				mSkelCopiedPose = false;
 				Skeleton2DResult(motion.Cut(error), error);
 			}
-			if (ImGui.MenuItem("Paste Keys at Playhead", null, false, !rigMode && motion.ClipboardCount > 0))
+			if (ImGui.MenuItem("Paste Keys at Playhead", "Ctrl+V", false, !rigMode && motion.ClipboardCount > 0))
 				Skeleton2DResult(motion.Paste(motion.Time, error), error);
 			if (ImGui.MenuItem("Delete Keys", "Delete", false, keys)) Skeleton2DResult(motion.DeleteSelected(error), error);
-			if (ImGui.MenuItem("Select All Keys", null, false, !rigMode && motion.IsOpen)) motion.SelectAll();
+			if (ImGui.MenuItem("Select All Keys", "Ctrl+A", false, !rigMode && motion.IsOpen)) motion.SelectAll();
 			ImGui.Separator();
 			if (ImGui.MenuItem("Copy Pose", null, false, !rigMode && motion.Rig != null)) CopySkeleton2D(motion, false);
 			if (ImGui.MenuItem("Paste Pose", null, false, !rigMode && motion.Rig != null))
@@ -551,7 +551,7 @@ extension EditorApp
 			if (ImGui.MenuItem("Bones", null, mSkelShowBones)) mSkelShowBones = !mSkelShowBones;
 			if (ImGui.MenuItem("Mesh Wireframes", null, mSkelShowMeshes)) mSkelShowMeshes = !mSkelShowMeshes;
 			if (ImGui.MenuItem("Constraints in Rig Mode", null, mSkelRigConstraints)) mSkelRigConstraints = !mSkelRigConstraints;
-			if (ImGui.MenuItem("Fit Rig")) mSkelFit = true;
+			if (ImGui.MenuItem("Fit Rig", "F")) mSkelFit = true;
 			ImGui.EndMenu();
 		}
 		ImGui.EndMenuBar();
@@ -559,12 +559,12 @@ extension EditorApp
 
 	void DrawSkeleton2DToolbar(Rig2DEditorSession rig, Motion2DEditorSession motion)
 	{
-		if (ImGui.RadioButton("Rig", mSkelMode == .Rig)) SetSkeleton2DMode(.Rig);
+		if (ToolButton("1 Rig", mSkelMode == .Rig)) SetSkeleton2DMode(.Rig);
 		ImGui.SameLine();
 		ImGui.BeginDisabled(!rig.IsOpen);
-		if (ImGui.RadioButton("Pose", mSkelMode == .Pose)) SetSkeleton2DMode(.Pose);
+		if (ToolButton("2 Pose", mSkelMode == .Pose)) SetSkeleton2DMode(.Pose);
 		ImGui.SameLine();
-		if (ImGui.RadioButton("Animate", mSkelMode == .Animate)) SetSkeleton2DMode(.Animate);
+		if (ToolButton("3 Animate", mSkelMode == .Animate)) SetSkeleton2DMode(.Animate);
 		ImGui.EndDisabled();
 		if (!rig.IsOpen) return;
 
@@ -585,60 +585,36 @@ extension EditorApp
 		ImGui.SameLine(0, 24);
 		void Tool(char8* label, Skeleton2DTool tool, char8* tip)
 		{
-			if (ImGui.RadioButton(label, mSkelTool == tool)) mSkelTool = tool;
+			if (ToolButton(label, mSkelTool == tool)) mSkelTool = tool;
 			if (ImGui.IsItemHovered(ImGui.HoveredFlags.ForTooltip)) ImGui.SetTooltip(tip);
 			ImGui.SameLine();
 		}
 		if (mSkelMode == .Rig)
 		{
-			Tool("Rotate", .Rotate, "Drag a bone to turn it toward the pointer.");
-			Tool("Move", .Move, "Drag a bone's origin.");
-			Tool("Tip", .Tip, "Drag a bone's tip: turns it and sets its length.");
-			Tool("Draw Bone", .DrawBone, "Drag to draw a child of the picked bone.");
-			Tool("Vertex", .Vertex, "Move mesh vertices. Shift picks more, Ctrl+click adds one.");
+			Tool("Rotate", .Rotate, "Drag a bone to turn it toward the pointer. (R)");
+			Tool("Move", .Move, "Drag a bone's origin. (V)");
+			Tool("Tip", .Tip, "Drag a bone's tip: turns it and sets its length. (T)");
+			Tool("Draw Bone", .DrawBone, "Drag to draw a child of the picked bone. Start at its tip to join them. (B)");
+			Tool("Picture", .Art, "Move a picture, turn it by its round handle, size it by its corners. (A)");
+			Tool("Vertex", .Vertex, "Move mesh vertices. Drag a box or Shift+click to pick more, Ctrl+click adds one. (E)");
+			Tool("Weights", .Weight, "Paint how much the picked bone moves a mesh. Alt+click picks a bone. (W)");
 		}
 		else
 		{
-			Tool("Rotate", .Rotate, "Drag a bone to turn it toward the pointer, or an IK target to move it.");
-			Tool("Move", .Move, "Drag a bone's origin or an IK target.");
+			Tool("Rotate", .Rotate, "Drag a bone to turn it toward the pointer, or an IK target to move it. (R)");
+			Tool("Move", .Move, "Drag a bone's origin or an IK target. (V)");
 		}
-		if (ImGui.SmallButton("Fit")) mSkelFit = true;
+		if (ImGui.Button("Fit")) mSkelFit = true;
+		if (mSkelMode == .Rig && mSkelTool == .Weight) DrawSkeleton2DBrushOptions();
 	}
 
 	/// Bones as a tree, the slots in draw order and the constraints.
 	void DrawSkeleton2DTree(Rig2DEditorSession rig, Motion2DEditorSession motion)
 	{
 		ImGui.SeparatorText("Bones");
-		let depths = scope Dictionary<StringView, int>();
-		void Bones(StringView parent, int depth)
-		{
-			for (let bone in mSkelDoc.bones)
-			{
-				if (bone.parent != parent || depths.ContainsKey(bone.name)) continue;
-				depths[bone.name] = depth;
-				if (depth > 0) ImGui.Indent(depth * 10);
-				if (ImGui.Selectable(scope $"{bone.name}##bone", mSkelBone == bone.name))
-					mSkelBone.Set(bone.name);
-				if (depth > 0) ImGui.Unindent(depth * 10);
-				Bones(bone.name, depth + 1);
-			}
-		}
-		Bones("", 0);
-
-		ImGui.SeparatorText("Slots (back to front)");
-		let order = scope List<StringView>();
-		if (mSkelMode != .Rig && Skeleton2DPosable && motion.Evaluate(motion.Time, mSkelGhostPose))
-		{
-			for (let slot in mSkelGhostPose.order)
-				order.Add(motion.Rig.slots[slot].name);
-		}
-		else
-			for (let slot in mSkelDoc.slots)
-				order.Add(slot.name);
-		for (let name in order)
-			if (ImGui.Selectable(scope $"{name}##slot", mSkelSlot == name))
-				SelectSkeleton2DSlot(name);
-		if (order.IsEmpty) ImGui.TextDisabled("(none)");
+		DrawSkeleton2DBoneRows(rig);
+		ImGui.SeparatorText("Slots (front on top)");
+		DrawSkeleton2DSlotRows(rig, motion);
 
 		ImGui.SeparatorText("Constraints");
 		for (let constraint in mSkelDoc.constraints)
@@ -774,7 +750,7 @@ extension EditorApp
 		for (int32 i < (int32)rig.bones.Count)
 		{
 			let picked = rig.bones[i].name == mSkelBone;
-			let color = picked ? Color(1, 0.82f, 0.2f, 0.95f) : Color(0.82f, 0.85f, 0.9f, 0.6f);
+			let color = picked ? Color(1, 0.82f, 0.2f, 0.95f) : Color(0.88f, 0.91f, 0.96f, 0.85f);
 			let a = Skeleton2DScreen(Skeleton2DBoneOrigin(pose, i));
 			let b = Skeleton2DScreen(pose.world[i].Point(.(rig.bones[i].length, 0)));
 			let dx = b.x - a.x, dy = b.y - a.y;
@@ -786,6 +762,12 @@ extension EditorApp
 				let left = ImGui.Vec2(a.x + dx * 0.18f + nx, a.y + dy * 0.18f + ny);
 				let right = ImGui.Vec2(a.x + dx * 0.18f - nx, a.y + dy * 0.18f - ny);
 				ImGui.DrawQuadFilled(a, left, b, right, Color(color.r, color.g, color.b, color.a * 0.45f));
+				// A dark edge keeps the bone readable over any picture.
+				let edge = Color(0, 0, 0, 0.55f);
+				ImGui.DrawLine(a, left, edge, 3);
+				ImGui.DrawLine(left, b, edge, 3);
+				ImGui.DrawLine(b, right, edge, 3);
+				ImGui.DrawLine(right, a, edge, 3);
 				ImGui.DrawLine(a, left, color);
 				ImGui.DrawLine(left, b, color);
 				ImGui.DrawLine(b, right, color);
@@ -825,7 +807,12 @@ extension EditorApp
 		let dropped = scope String();
 		if (Animation2DDrop(dropped))
 		{
-			Skeleton2DDropped(dropped);
+			if (rigSession.IsOpen && Animation2DEditorSession.IsPictureName(dropped))
+			{
+				if (mSkelMode != .Rig) SetSkeleton2DMode(.Rig);
+				AddSkeleton2DPicture(rigSession, dropped, Skeleton2DPoint(ImGui.GetMousePos()));
+			}
+			else Skeleton2DDropped(dropped);
 			return;
 		}
 		let max = ImGui.Vec2(mSkelOrigin.x + size.x, mSkelOrigin.y + size.y);
@@ -834,7 +821,7 @@ extension EditorApp
 		if (posing && !Skeleton2DPosable)
 		{
 			ImGui.DrawTextWrapped(.(mSkelOrigin.x + 12, mSkelOrigin.y + 12), .(0.9f, 0.75f, 0.45f, 1),
-				"Save the rig to pose it.", size.x - 24);
+				"The rig cannot be posed yet; see the message below.", size.x - 24);
 			return;
 		}
 
@@ -912,7 +899,7 @@ extension EditorApp
 			}
 			if (attachment == null) continue;
 			DrawSkeleton2DAttachment(rig, mSkelPose, slot, attachment, .White, positions);
-			if (mSkelShowMeshes || (rig.slots[slot].name == mSkelSlot))
+			if (mSkelShowMeshes || (rig.slots[slot].name == mSkelSlot && !posing && mSkelTool != .Art))
 			{
 				let color = rig.slots[slot].name == mSkelSlot ? Color(0.4f, 1, 0.8f, 0.85f) : Color(0.4f, 0.9f, 0.8f, 0.35f);
 				for (int i = 0; i + 2 < attachment.triangles.Count; i += 3)
@@ -922,7 +909,15 @@ extension EditorApp
 			}
 		}
 
+		if (!posing && mSkelTool == .Weight) DrawSkeleton2DHeat(rigSession, hovered);
 		if (mSkelShowBones) DrawSkeleton2DBones(rig, mSkelPose);
+		if (!posing && mSkelTool == .Art) DrawSkeleton2DArtHandles(rigSession);
+		// The bone a click would take.
+		if (hovered && mSkelDrag == .None && mSkelShowBones && (posing || (mSkelTool != .Art && mSkelTool != .Vertex && mSkelTool != .DrawBone)))
+		{
+			let under = mSkelPose.NearestBone(rig, Skeleton2DPoint(mouse), 10 / mSkelZoom);
+			if (under >= 0) ImGui.DrawText(.(mouse.x + 14, mouse.y + 8), .(1, 1, 1, 0.9f), rig.bones[under].name);
+		}
 		DrawSkeleton2DTargets(rig, mSkelPose);
 
 		if (!posing && mSkelTool == .Vertex && edited != null)
@@ -939,6 +934,13 @@ extension EditorApp
 					if (order >= 0) ImGui.DrawText(.(at.x + 6, at.y - 14), .(1, 1, 1, 0.9f), scope $"{i}");
 				}
 		}
+		if (mSkelDrag == .Box)
+		{
+			let low = ImGui.Vec2(Math.Min(mouse.x, mSkelPress.x), Math.Min(mouse.y, mSkelPress.y));
+			let high = ImGui.Vec2(Math.Max(mouse.x, mSkelPress.x), Math.Max(mouse.y, mSkelPress.y));
+			ImGui.DrawRectFilled(low, high, .(0.4f, 0.6f, 1, 0.15f));
+			ImGui.DrawRect(low, high, .(0.4f, 0.6f, 1, 0.8f));
+		}
 		if (mSkelDrag == .Draw)
 		{
 			ImGui.DrawLine(Skeleton2DScreen(mSkelDrawStart), mouse, .(1, 0.82f, 0.2f, 1), 2);
@@ -947,7 +949,6 @@ extension EditorApp
 		if (posing)
 		{
 			let note = motion.PendingCount > 0 ? scope $"{motion.PendingCount} pose change(s) not keyed (K keys them)" : scope String();
-			if (rigSession.IsDirty) note.Append(note.IsEmpty ? "Posing the saved rig; save to see rig changes." : "  |  posing the saved rig");
 			if (!note.IsEmpty) ImGui.DrawText(.(mSkelOrigin.x + 8, mSkelOrigin.y + 8), .(1, 0.8f, 0.4f, 1), note);
 		}
 		ImGui.PopClipRect();
@@ -959,6 +960,8 @@ extension EditorApp
 		let mouse = ImGui.GetMousePos();
 		let point = Skeleton2DPoint(mouse);
 		let error = scope String();
+		if (mSkelTool == .Art || mSkelDrag == .Art) { UpdateSkeleton2DArt(s, hovered); return; }
+		if (mSkelTool == .Weight || mSkelDrag == .Paint) { UpdateSkeleton2DPaint(s, hovered); return; }
 		if (mSkelDrag == .None)
 		{
 			if (!hovered || !ImGui.IsMouseClicked(0)) return;
@@ -982,14 +985,14 @@ extension EditorApp
 				if (index < 0)
 				{
 					if (!more) mSkelVertices.Clear();
+					mSkelDrag = .Box;
 					return;
 				}
-				if (!more) mSkelVertices.Clear();
+				// One of several picked moves them all.
+				if (!more && !mSkelVertices.Contains(index)) mSkelVertices.Clear();
 				mSkelVertices.Remove(index);
 				mSkelVertices.Add(index);
-				while (mSkelVertices.Count > 3) mSkelVertices.RemoveAt(0);
-				let position = s.doc.FindSkin(s.SkinName).Find(mSkelSlot, mSkelAttachment).vertices[index].position;
-				mSkelGrab = .(position.x - point.x, position.y - point.y);
+				mSkelGrab = point;
 				mSkelDrag = .Vertex;
 			case .DrawBone:
 				mSkelDrawStart = point;
@@ -1006,7 +1009,13 @@ extension EditorApp
 				mSkelDrag = .Draw;
 			default:
 				let picked = s.PickBone(point, 10 / mSkelZoom);
-				if (picked < 0) return;
+				if (picked < 0)
+				{
+					// Off the bones a click picks the picture there.
+					let slot = s.PickSlot(point);
+					if (slot >= 0) SelectSkeleton2DSlot(s.Rig.slots[slot].name);
+					return;
+				}
 				mSkelBone.Set(s.Rig.bones[picked].name);
 				s.Evaluate(mSkelGhostPose, false);
 				// The grabbed point follows the pointer: the origin when moving, the tip when setting it.
@@ -1023,11 +1032,11 @@ extension EditorApp
 		if (ImGui.IsMouseDown(0))
 		{
 			if (!mSkelDragged && !moved) return;
-			if (!mSkelDragged && mSkelDrag != .Draw) s.BeginGesture();
+			if (!mSkelDragged && mSkelDrag != .Draw && mSkelDrag != .Box) s.BeginGesture();
 			mSkelDragged = true;
 			let to = Vector2(point.x + mSkelGrab.x, point.y + mSkelGrab.y);
 			if (mSkelDrag == .Vertex && !mSkelVertices.IsEmpty)
-				Skeleton2DResult(s.MoveVertex(mSkelSlot, mSkelAttachment, mSkelVertices.Back, to, error), error);
+				Skeleton2DResult(s.MoveVertices(mSkelSlot, mSkelAttachment, mSkelVertices, .(point.x - mSkelGrab.x, point.y - mSkelGrab.y), error), error);
 			else if (mSkelDrag == .Bone)
 			{
 				bool ok;
@@ -1040,6 +1049,18 @@ extension EditorApp
 				Skeleton2DResult(ok, error);
 			}
 			return;
+		}
+		if (mSkelDrag == .Box && mSkelDragged)
+		{
+			let from = Skeleton2DPoint(mSkelPress);
+			if (let mesh = Skeleton2DEdited(s))
+				for (int32 i < (int32)mesh.vertices.Count)
+				{
+					let p = mesh.vertices[i].position;
+					if (p.x >= Math.Min(from.x, point.x) && p.x <= Math.Max(from.x, point.x) &&
+						p.y >= Math.Min(from.y, point.y) && p.y <= Math.Max(from.y, point.y) && !mSkelVertices.Contains(i))
+						mSkelVertices.Add(i);
+				}
 		}
 		if (mSkelDrag == .Draw && mSkelDragged)
 		{
@@ -1172,37 +1193,84 @@ extension EditorApp
 			mSkelCopiedPose = !keys;
 	}
 
-	void DrawSkeleton2DShortcuts(Motion2DEditorSession s)
+	void DrawSkeleton2DShortcuts(Rig2DEditorSession rig, Motion2DEditorSession s)
 	{
 		let control = ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
 		let error = scope String();
-		if (control && ImGui.IsKeyPressed(ImGui.Key.S))
+		bool Pressed(int32 key, bool repeats = false) => ImGui.IsKeyPressed(key, repeats);
+		if (control && Pressed(ImGui.Key.S))
 		{
-			if (mSkelMode == .Rig) SaveSkeleton2DRig();
-			else SaveSkeleton2DMotion();
+			if (rig.IsOpen && rig.IsDirty) SaveSkeleton2DRig();
+			if (s.IsOpen && s.IsDirty) SaveSkeleton2DMotion();
 			return;
 		}
-		if (mSkelMode == .Rig) return;
+		if (!control)
+		{
+			if (Pressed(ImGui.Key.One)) SetSkeleton2DMode(.Rig);
+			if (rig.IsOpen && Pressed(ImGui.Key.Two)) SetSkeleton2DMode(.Pose);
+			if (rig.IsOpen && Pressed(ImGui.Key.Three)) SetSkeleton2DMode(.Animate);
+			if (Pressed(ImGui.Key.F)) mSkelFit = true;
+			if (Pressed(ImGui.Key.R)) mSkelTool = .Rotate;
+			if (Pressed(ImGui.Key.V)) mSkelTool = .Move;
+		}
+		if (mSkelMode == .Rig)
+		{
+			if (control || !rig.IsOpen) return;
+			if (Pressed(ImGui.Key.T)) mSkelTool = .Tip;
+			if (Pressed(ImGui.Key.B)) mSkelTool = .DrawBone;
+			if (Pressed(ImGui.Key.A)) mSkelTool = .Art;
+			if (Pressed(ImGui.Key.E)) mSkelTool = .Vertex;
+			if (Pressed(ImGui.Key.W)) mSkelTool = .Weight;
+			if (Pressed(ImGui.Key.LeftBracket, true)) mSkelBrush = Math.Max(mSkelBrush / 1.15f, 8);
+			if (Pressed(ImGui.Key.RightBracket, true)) mSkelBrush = Math.Min(mSkelBrush * 1.15f, 200);
+			if (Pressed(ImGui.Key.Delete)) DeleteSkeleton2DPicked(rig);
+			return;
+		}
 		if (control)
 		{
-			if (ImGui.IsKeyPressed(ImGui.Key.C)) CopySkeleton2D(s, mSkelMode == .Animate && !s.selection.IsEmpty);
-			if (ImGui.IsKeyPressed(ImGui.Key.X) && !s.selection.IsEmpty)
+			if (Pressed(ImGui.Key.C)) CopySkeleton2D(s, mSkelMode == .Animate && !s.selection.IsEmpty);
+			if (Pressed(ImGui.Key.X) && !s.selection.IsEmpty)
 			{
 				mSkelCopiedPose = false;
 				Skeleton2DResult(s.Cut(error), error);
 			}
-			if (ImGui.IsKeyPressed(ImGui.Key.V))
+			if (Pressed(ImGui.Key.V))
 				Skeleton2DResult(mSkelCopiedPose ? s.PastePose(Span<StringView>(), error) : s.Paste(s.Time, error), error);
+			if (Pressed(ImGui.Key.A) && s.IsOpen) s.SelectAll();
 			return;
 		}
-		if (ImGui.IsKeyPressed(ImGui.Key.Space) && s.IsOpen)
+		if (!s.IsOpen) return;
+		if (Pressed(ImGui.Key.Space)) ToggleSkeleton2DPlay(s);
+		if (Pressed(ImGui.Key.K)) KeySkeleton2DPose(s, error);
+		if (Pressed(ImGui.Key.Delete)) DeleteSkeleton2DKeys(s);
+		if (Pressed(ImGui.Key.Home)) s.Rewind();
+		if (Pressed(ImGui.Key.End)) s.Scrub(s.motion.length);
+		let frame = 1.0f / (mSkelSnap > 0 ? mSkelSnap : 30);
+		for (let direction in int32[2](-1, 1))
 		{
-			if (s.IsPlaying) s.Pause();
-			else Skeleton2DResult(s.Play(error), error);
+			if (Pressed(direction < 0 ? ImGui.Key.UpArrow : ImGui.Key.DownArrow, true)) s.Scrub(s.NextKeyTime(direction));
+			if (!Pressed(direction < 0 ? ImGui.Key.LeftArrow : ImGui.Key.RightArrow, true)) continue;
+			if (!ImGui.IsKeyDown(ImGui.Key.LeftAlt)) s.Scrub(SnapSkeleton2D(s.Time + direction * frame, s.motion.length));
+			else if (!s.selection.IsEmpty) Skeleton2DResult(s.ShiftSelected(direction * frame, error), error);
 		}
-		if (ImGui.IsKeyPressed(ImGui.Key.K) && s.IsOpen) Skeleton2DResult(s.KeyPose(error), error);
-		if (ImGui.IsKeyPressed(ImGui.Key.Delete) && !s.selection.IsEmpty) Skeleton2DResult(s.DeleteSelected(error), error);
-		if (ImGui.IsKeyPressed(ImGui.Key.Home)) s.Rewind();
+	}
+
+	/// Keys the pose changes; with none, the picked bone's angle, or its IK target when one bends it.
+	void KeySkeleton2DPose(Motion2DEditorSession s, String error)
+	{
+		if (s.PendingCount > 0)
+		{
+			Skeleton2DResult(s.KeyPose(error), error);
+			return;
+		}
+		if (mSkelBone.IsEmpty) return;
+		for (let c in mSkelDoc.constraints)
+			if (c.kind == .IK && (c.bone == mSkelBone || c.child == mSkelBone))
+			{
+				Skeleton2DResult(s.KeyChannel(.Target, c.name, error), error);
+				return;
+			}
+		Skeleton2DResult(s.KeyChannel(.Rotation, mSkelBone, error), error);
 	}
 
 	// ---- dialogs ----
@@ -1211,29 +1279,23 @@ extension EditorApp
 	{
 		ShowSkeleton2DEditor();
 		mSkelPathAction = action;
-		mSkelPathText.Clear();
-		let type = (action == .OpenRig) ? ".trig2d" : ".tmotion2d";
-		if ((action == .OpenRig || action == .OpenMotion) && mSelectedAsset.EndsWith(type))
-			Assets.MakeRelative(mSelectedAsset, mSkelPathText);
+		let rig = action == .NewRig || action == .OpenRig;
+		StartAsset2DChooser(mSkelPathText, rig ? ".trig2d" : ".tmotion2d", action == .NewRig || action == .NewMotion);
 		mSkelOpenPath = true;
 	}
 
 	void DrawSkeleton2DDialogs(Rig2DEditorSession rig, Motion2DEditorSession motion)
 	{
-		if (mSkelOpenPath) { ImGui.OpenPopup("2D Rig File"); mSkelOpenPath = false; }
-		if (mSkelOpenUnsaved) { ImGui.OpenPopup("Unsaved 2D Rig"); mSkelOpenUnsaved = false; }
+		// Focusing the window closes any popup, so dialogs wait until that has happened.
+		if (mSkelOpenPath && !mSkelFocus) { ImGui.OpenPopup("2D Rig File"); mSkelOpenPath = false; }
+		if (mSkelOpenUnsaved && !mSkelFocus) { ImGui.OpenPopup("Unsaved 2D Rig"); mSkelOpenUnsaved = false; }
 
-		if (ImGui.BeginPopupModal("2D Rig File", null, ImGui.WindowFlags.AlwaysAutoResize))
+		if (BeginAsset2DDialog("2D Rig File"))
 		{
-			switch (mSkelPathAction)
-			{
-			case .NewRig: ImGui.Text("New rig, in the project (.trig2d):");
-			case .OpenRig: ImGui.Text("Rig to open (.trig2d):");
-			case .NewMotion: ImGui.Text("New motion, in the project (.tmotion2d):");
-			default: ImGui.Text("Motion to open (.tmotion2d):");
-			}
-			ImGui.SetNextItemWidth(520);
-			let enter = ImGui.InputText("##path", mSkelPathText, ImGui.InputFlags.EnterReturnsTrue);
+			let making = mSkelPathAction == .NewRig || mSkelPathAction == .NewMotion;
+			let rigFile = mSkelPathAction == .NewRig || mSkelPathAction == .OpenRig;
+			ImGui.Text(scope $"{(making ? "Name the new" : "Open a")} {(rigFile ? "rig" : "motion")}");
+			let chosen = DrawAsset2DChooser(mSkelPathText, rigFile ? ".trig2d" : ".tmotion2d", making);
 			if (mSkelPathAction == .NewMotion)
 			{
 				ImGui.SetNextItemWidth(140);
@@ -1245,7 +1307,7 @@ extension EditorApp
 				ImGui.SameLine();
 				if (ImGui.RadioButton("Ping-pong", mSkelNewLoop == 2)) mSkelNewLoop = 2;
 			}
-			if (ImGui.Button("OK") || enter)
+			if (ImGui.Button(making ? "Create" : "Open") || chosen)
 			{
 				let path = scope String(mSkelPathText);
 				let action = mSkelPathAction;
@@ -1261,11 +1323,11 @@ extension EditorApp
 				}
 			}
 			ImGui.SameLine();
-			if (ImGui.Button("Cancel")) { mSkelPathAction = .None; ImGui.CloseCurrentPopup(); }
+			if (ImGui.Button("Cancel") || ImGui.IsKeyPressed(ImGui.Key.Escape)) { mSkelPathAction = .None; ImGui.CloseCurrentPopup(); }
 			ImGui.EndPopup();
 		}
 
-		if (ImGui.BeginPopupModal("Unsaved 2D Rig", null, ImGui.WindowFlags.AlwaysAutoResize))
+		if (BeginAsset2DDialog("Unsaved 2D Rig"))
 		{
 			let action = mSkelPending;
 			let asksRig = rig.IsDirty && (action == .NewRig || action == .OpenRig || action == .CloseRig || action == .CloseWindow);

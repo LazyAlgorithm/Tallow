@@ -134,7 +134,7 @@ extension ImageDocument
 {
 	public ImageRect CanvasRect => .(0, 0, width, height);
 
-	static ImageRect Union(ImageRect a, ImageRect b)
+	public static ImageRect Union(ImageRect a, ImageRect b)
 	{
 		if (a.IsEmpty) return b;
 		if (b.IsEmpty) return a;
@@ -311,31 +311,33 @@ extension ImageDocument
 		if (area.IsEmpty) return;
 		if (op == .Over) GrowLayer(layer, area);
 		let local = BeginPixelEdit(layer, area);
-		let sa = color[3] / 255.0f;
 		for (int32 ly = local.y; ly < local.y + local.height; ly++)
 			for (int32 lx = local.x; lx < local.x + local.width; lx++)
 			{
 				let cx = lx + layer.x, cy = ly + layer.y;
 				let c = coverage[(cy - rect.y) * rect.width + (cx - rect.x)] * SelectionAt(cx, cy);
 				if (c <= 0) continue;
-				let p = layer.pixels.Ptr + (ly * layer.width + lx) * 4;
-				let da = p[3] / 255.0f;
-				switch (op)
-				{
-				case .Erase:
-					p[3] = (uint8)(da * (1 - c) * 255 + 0.5f);
-				case .PreserveAlpha:
-					let amount = c * sa;
-					for (int k < 3) p[k] = (uint8)(p[k] + ((float)color[k] - p[k]) * amount + 0.5f);
-				case .Over:
-					let s = c * sa;
-					if (s <= 0) continue;
-					let oa = s + da * (1 - s);
-					for (int k < 3) p[k] = (uint8)Math.Clamp((int32)((color[k] * s + p[k] * da * (1 - s)) / oa + 0.5f), 0, 255);
-					p[3] = (uint8)Math.Clamp((int32)(oa * 255 + 0.5f), 0, 255);
-				}
+				PaintPixel(layer.pixels.Ptr + (ly * layer.width + lx) * 4, color, c, op);
 			}
 		EndPixelEdit();
+	}
+
+	/// Paints `color` at coverage `c` (0..1) onto one straight-alpha pixel.
+	public static void PaintPixel(uint8* p, uint8[4] color, float c, ImagePaintOp op)
+	{
+		let da = p[3] / 255.0f, s = c * (color[3] / 255.0f);
+		switch (op)
+		{
+		case .Erase:
+			p[3] = (uint8)(da * (1 - c) * 255 + 0.5f);
+		case .PreserveAlpha:
+			for (int k < 3) p[k] = (uint8)(p[k] + ((float)color[k] - p[k]) * s + 0.5f);
+		case .Over:
+			if (s <= 0) return;
+			let oa = s + da * (1 - s);
+			for (int k < 3) p[k] = (uint8)Math.Clamp((int32)((color[k] * s + p[k] * da * (1 - s)) / oa + 0.5f), 0, 255);
+			p[3] = (uint8)Math.Clamp((int32)(oa * 255 + 0.5f), 0, 255);
+		}
 	}
 
 	/// Grows a raster layer (transparent padding) so it covers `canvasArea`; recorded as a size swap with no pixel
@@ -377,7 +379,7 @@ extension ImageDocument
 
 	/// The canvas rectangle a stroke covers and its coverage (maximum over dabs, including `brush.opacity`); false when
 	/// the stroke paints nothing. Shared by the colour tools and the normal-map brushes.
-	bool StrokeCoverage(Span<ImagePoint> points, ImageBrush brush, out ImageRect rect, List<float> coverage)
+	public bool StrokeCoverage(Span<ImagePoint> points, ImageBrush brush, out ImageRect rect, List<float> coverage)
 	{
 		rect = default;
 		if (points.Length == 0 || brush.radius <= 0 || brush.opacity <= 0) return false;
@@ -454,17 +456,11 @@ extension ImageDocument
 		ApplyCoverage(layer, rect, coverage, color, .Over);
 	}
 
-	/// Bucket fill from the canvas pixel (x, y) on `layer`: pixels whose RGBA differs from the seed by at most
-	/// `tolerance` in every channel (all fully transparent pixels count as equal), 4-connected when `contiguous`.
-	public void FloodFill(ImageLayer layer, int32 x, int32 y, uint8[4] color, int32 tolerance = 0, bool contiguous = true)
+	/// Marks (1, in `mask`, `area`-sized) the pixels of `area` that match the one at (x, y) as `FloodFill` describes and
+	/// returns their bounds. `pixels` is RGBA8 covering `bounds`, which holds `area`, which holds (x, y).
+	static ImageRect FloodMask(uint8* pixels, ImageRect bounds, ImageRect area, int32 x, int32 y, int32 tolerance, bool contiguous, List<uint8> mask)
 	{
-		if (layer == null || layer.kind != .Raster || x < 0 || y < 0 || x >= width || y >= height) return;
-		History.BeginGroup();
-		defer History.EndGroup(this);
-		GrowLayer(layer, CanvasRect);
-		let area = layer.Bounds.Intersect(CanvasRect);
-		if (!area.Contains(x, y)) return;
-		uint8* PixelAt(int32 cx, int32 cy) => layer.pixels.Ptr + ((cy - layer.y) * layer.width + cx - layer.x) * 4;
+		uint8* PixelAt(int32 cx, int32 cy) => pixels + ((cy - bounds.y) * bounds.width + cx - bounds.x) * 4;
 		uint8[4] seed = default;
 		Internal.MemCpy(&seed[0], PixelAt(x, y), 4);
 		bool Matches(int32 cx, int32 cy)
@@ -474,7 +470,6 @@ extension ImageDocument
 			for (int k < 4) if (Math.Abs((int32)p[k] - seed[k]) > tolerance) return false;
 			return true;
 		}
-		let mask = scope List<uint8>();
 		mask.Count = area.width * area.height;
 		Internal.MemSet(mask.Ptr, 0, mask.Count);
 		int32 left = x, top = y, right = x, bottom = y;
@@ -506,7 +501,21 @@ extension ImageDocument
 				for (int32 cx = area.x; cx < area.x + area.width; cx++)
 					if (Matches(cx, cy)) Mark(cx, cy);
 		}
-		let rect = ImageRect(left, top, right - left + 1, bottom - top + 1);
+		return .(left, top, right - left + 1, bottom - top + 1);
+	}
+
+	/// Bucket fill from the canvas pixel (x, y) on `layer`: pixels whose RGBA differs from the seed by at most
+	/// `tolerance` in every channel (all fully transparent pixels count as equal), 4-connected when `contiguous`.
+	public void FloodFill(ImageLayer layer, int32 x, int32 y, uint8[4] color, int32 tolerance = 0, bool contiguous = true)
+	{
+		if (layer == null || layer.kind != .Raster || x < 0 || y < 0 || x >= width || y >= height) return;
+		History.BeginGroup();
+		defer History.EndGroup(this);
+		GrowLayer(layer, CanvasRect);
+		let area = layer.Bounds.Intersect(CanvasRect);
+		if (!area.Contains(x, y)) return;
+		let mask = scope List<uint8>();
+		let rect = FloodMask(layer.pixels.Ptr, layer.Bounds, area, x, y, tolerance, contiguous, mask);
 		let coverage = scope List<float>();
 		coverage.Count = rect.width * rect.height;
 		for (int32 cy < rect.height)
@@ -560,8 +569,8 @@ extension ImageDocument
 	// ---- move / transform ----
 
 	/// Lifts the selected pixels of `layer` (all of it when nothing is selected), maps them through `transform` with
-	/// nearest sampling and puts them back source-over; the selection moves with them. One undo step.
-	public bool TransformSelection(ImageLayer layer, ImageAffine transform)
+	/// nearest sampling (`smooth`: bilinear) and puts them back source-over; the selection moves with them. One undo step.
+	public bool TransformSelection(ImageLayer layer, ImageAffine transform, bool smooth = false)
 	{
 		if (layer == null || layer.kind != .Raster) return false;
 		ImageAffine inverse;
@@ -573,8 +582,9 @@ extension ImageDocument
 		transform.Apply(source.x + source.width, source.y, out x1, out y1);
 		transform.Apply(source.x, source.y + source.height, out x2, out y2);
 		transform.Apply(source.x + source.width, source.y + source.height, out x3, out y3);
-		let target = Cover(Math.Min(Math.Min(x0, x1), Math.Min(x2, x3)), Math.Min(Math.Min(y0, y1), Math.Min(y2, y3)),
-			Math.Max(Math.Max(x0, x1), Math.Max(x2, x3)), Math.Max(Math.Max(y0, y1), Math.Max(y2, y3)));
+		let pad = smooth ? 1 : 0;
+		let target = Cover(Math.Min(Math.Min(x0, x1), Math.Min(x2, x3)) - pad, Math.Min(Math.Min(y0, y1), Math.Min(y2, y3)) - pad,
+			Math.Max(Math.Max(x0, x1), Math.Max(x2, x3)) + pad, Math.Max(Math.Max(y0, y1), Math.Max(y2, y3)) + pad);
 
 		History.BeginGroup();
 		defer History.EndGroup(this);
@@ -599,11 +609,31 @@ extension ImageDocument
 			{
 				float sx, sy;
 				inverse.Apply(x + 0.5f, y + 0.5f, out sx, out sy);
+				let p = layer.pixels.Ptr + ((y - layer.y) * layer.width + x - layer.x) * 4;
+				if (smooth)
+				{
+					// shortcut: bilinear only, so shrinking below half size aliases; area-average if that ever shows
+					let fx = sx - 0.5f - source.x, fy = sy - 0.5f - source.y;
+					let bx = (int32)Math.Floor(fx), by = (int32)Math.Floor(fy);
+					float[4] sum = default;
+					for (int32 k < 4)
+					{
+						let tx = bx + (k & 1), ty = by + (k >> 1);
+						if (tx < 0 || ty < 0 || tx >= source.width || ty >= source.height) continue;
+						let t = lifted.Ptr + (ty * source.width + tx) * 4;
+						let weight = ((k & 1) != 0 ? fx - bx : 1 - (fx - bx)) * ((k >> 1) != 0 ? fy - by : 1 - (fy - by)) * t[3] / 255.0f;
+						for (int channel < 3) sum[channel] += t[channel] * weight;
+						sum[3] += weight;
+					}
+					if (sum[3] <= 0.001f) continue;
+					uint8[4] color = .((uint8)(sum[0] / sum[3] + 0.5f), (uint8)(sum[1] / sum[3] + 0.5f), (uint8)(sum[2] / sum[3] + 0.5f), 255);
+					PaintPixel(p, color, Math.Min(sum[3], 1), .Over);
+					continue;
+				}
 				let ix = (int32)Math.Floor(sx) - source.x, iy = (int32)Math.Floor(sy) - source.y;
 				if (ix < 0 || iy < 0 || ix >= source.width || iy >= source.height) continue;
 				let s = lifted.Ptr + (iy * source.width + ix) * 4;
 				if (s[3] == 0) continue;
-				let p = layer.pixels.Ptr + ((y - layer.y) * layer.width + x - layer.x) * 4;
 				let sa = s[3] / 255.0f, da = p[3] / 255.0f;
 				let oa = sa + da * (1 - sa);
 				for (int k < 3) p[k] = (uint8)Math.Clamp((int32)((s[k] * sa + p[k] * da * (1 - sa)) / oa + 0.5f), 0, 255);
@@ -627,11 +657,11 @@ extension ImageDocument
 		return true;
 	}
 
-	/// With nothing selected this is the non-destructive layer offset; otherwise the selected pixels move.
+	/// With nothing selected (or on a vector layer) this is the non-destructive layer offset; otherwise the selected pixels move.
 	public bool MoveSelection(ImageLayer layer, int32 dx, int32 dy)
 	{
 		if (layer == null || (dx == 0 && dy == 0)) return false;
-		if (selection != null) return TransformSelection(layer, .Translate(dx, dy));
+		if (selection != null && layer.kind == .Raster) return TransformSelection(layer, .Translate(dx, dy));
 		var props = layer.Properties;
 		props.x += dx; props.y += dy;
 		return SetLayerProperties(layer.id, props);

@@ -113,6 +113,16 @@ class VectorNode
 	// Group data (bottom first).
 	public List<VectorNode> children = new .() ~ DeleteContainerAndItems!(_);
 
+	/// A deep copy whose nodes take fresh IDs from `nextId`.
+	public VectorNode Clone(ref uint32 nextId)
+	{
+		let copy = new VectorNode();
+		copy.id = nextId++; copy.kind = kind; copy.name.Set(name); copy.transform = transform; copy.style = style; copy.closed = closed;
+		copy.points.AddRange(points);
+		for (let child in children) copy.children.Add(child.Clone(ref nextId));
+		return copy;
+	}
+
 	public int SegmentCount => kind != .Path || points.Count < 2 ? 0 : (closed ? points.Count : points.Count - 1);
 
 	/// Control points of segment `i` (point i to point i+1, the last one wrapping when closed), in path space.

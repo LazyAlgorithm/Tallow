@@ -352,6 +352,27 @@ class Motion2DEditorSession
 			delete loaded;
 			return Report(false, error);
 		}
+		return Pose(loaded, name, skinName, error);
+	}
+
+	/// Poses a rig as it is being edited, saved or not, from its source text. On failure the open rig is unchanged.
+	public bool UseRig(StringView file, StringView text, StringView skinName, String error)
+	{
+		error.Clear();
+		let name = scope String();
+		if (!AssetName(file, ".trig2d", name, error)) return false;
+		let compiled = new Rig2D();
+		if (!compiled.Compile(text, error))
+		{
+			delete compiled;
+			return Report(false, error);
+		}
+		return Pose(compiled, name, skinName, error);
+	}
+
+	/// Takes ownership of `loaded`.
+	bool Pose(Rig2D loaded, StringView name, StringView skinName, String error)
+	{
 		if (!skinName.IsEmpty && loaded.FindSkin(skinName) == null)
 		{
 			delete loaded;
@@ -848,6 +869,26 @@ class Motion2DEditorSession
 		return start;
 	}
 
+	/// The first and last selected times; false without a selection.
+	public bool SelectionSpan(out float from, out float to)
+	{
+		from = selection.IsEmpty ? 0 : SelectionStart();
+		to = from;
+		for (let item in selection) to = Math.Max(to, item.time);
+		return !selection.IsEmpty;
+	}
+
+	/// The nearest key time before (-1) or after (1) the playhead, in any track; the motion's end when there is none.
+	public float NextKeyTime(int direction)
+	{
+		float best = direction < 0 ? 0 : motion.length;
+		for (let track in motion.tracks)
+			for (let key in track.keys)
+				if (direction < 0 ? key.time < Time - KeyTolerance : key.time > Time + KeyTolerance)
+					best = direction < 0 ? Math.Max(best, key.time) : Math.Min(best, key.time);
+		return best;
+	}
+
 	void CopyKeys(Motion2D into, float start)
 	{
 		Empty(into);
@@ -923,8 +964,8 @@ class Motion2DEditorSession
 		return Reselecting(error, scope [&] () => Place(mClipboard, at, error));
 	}
 
-	/// Moves the selected keys in time, replacing unselected keys they land on.
-	public bool ShiftSelected(float seconds, String error)
+	/// Moves the selected keys in time, replacing unselected keys they land on; with `copy`, leaves them and moves copies.
+	public bool ShiftSelected(float seconds, String error, bool copy = false)
 	{
 		error.Clear();
 		if (!RequireSelection(error)) return false;
@@ -934,7 +975,7 @@ class Motion2DEditorSession
 		CopyKeys(moved, start);
 		return Reselecting(error, scope [&] () =>
 		{
-			RemoveSelected(false);
+			if (!copy) RemoveSelected(false);
 			return Place(moved, start + seconds, error);
 		});
 	}

@@ -26,6 +26,8 @@ class Animation2DEditorSession
 	public String path = new .() ~ delete _;
 	/// The picked frame; -1 without frames.
 	public int32 selected = -1;
+	/// Every picked frame, ascending; holds `selected`.
+	public List<int32> picked = new .() ~ delete _;
 	/// The duration new frames get when their source has none.
 	public float frameSeconds = DefaultFrameSeconds;
 	/// The last command's message or problem.
@@ -100,6 +102,22 @@ class Animation2DEditorSession
 		Revision++;
 		mDirty = IsOpen && clip.ToText(.. scope .()) != mSaved;
 		selected = clip.frames.IsEmpty ? -1 : Math.Clamp(selected, 0, (int32)clip.frames.Count - 1);
+		KeepPicked();
+	}
+
+	/// Moves the main pick to a frame, alone unless it is one of those picked.
+	void Show(int32 index)
+	{
+		selected = index;
+		KeepPicked();
+	}
+
+	void KeepPicked()
+	{
+		picked.RemoveAll(scope (i) => i >= clip.frames.Count);
+		if (selected >= 0 && picked.Contains(selected)) return;
+		picked.Clear();
+		if (selected >= 0) picked.Add(selected);
 	}
 
 	static void Trim(List<String> steps)
@@ -113,6 +131,17 @@ class Animation2DEditorSession
 			steps.RemoveAt(0);
 		}
 	}
+
+	bool mGesture, mGestureStep;
+
+	/// Every change until EndGesture is one undo step (a drag). Undo, redo and file commands end it.
+	public void BeginGesture()
+	{
+		mGesture = true;
+		mGestureStep = false;
+	}
+
+	public void EndGesture() => mGesture = mGestureStep = false;
 
 	/// Runs a clip command as one undo step. A command that changed nothing leaves no step; one whose result could not
 	/// be read back is undone and fails.
@@ -131,7 +160,11 @@ class Animation2DEditorSession
 			clip.Parse(before, scope .(), true);
 			return Report(false, error);
 		}
-		mUndo.Add(new String(before));
+		if (!mGestureStep)
+		{
+			mUndo.Add(new String(before));
+			mGestureStep = mGesture;
+		}
 		ClearAndDeleteItems!(mRedo);
 		Trim(mUndo);
 		Touch();
@@ -141,6 +174,7 @@ class Animation2DEditorSession
 
 	bool Step(List<String> from, List<String> to, StringView what)
 	{
+		EndGesture();
 		if (from.IsEmpty) { status.Set(scope $"Nothing to {what}."); return false; }
 		let at = PreviewTime;
 		let now = clip.ToText(.. new .());
@@ -151,6 +185,7 @@ class Animation2DEditorSession
 		delete target;
 		to.Add(now);
 		status.Clear();
+		picked.Clear();
 		Touch();
 		FollowEdit(at);
 		return true;
@@ -163,6 +198,8 @@ class Animation2DEditorSession
 
 	void Reset(StringView file)
 	{
+		EndGesture();
+		picked.Clear();
 		ClearAndDeleteItems!(mUndo);
 		ClearAndDeleteItems!(mRedo);
 		path.Set(file);
@@ -284,6 +321,7 @@ class Animation2DEditorSession
 		frame.duration = frameSeconds;
 		if (!ImageFrame(picture, frame, error)) { delete frame; return false; }
 		clip.frames.Insert(index, frame);
+		picked.Clear();
 		selected = index;
 		return true;
 	});
@@ -301,13 +339,14 @@ class Animation2DEditorSession
 		frame.duration = frameSeconds;
 		RegionFrame(name, region, frame);
 		clip.frames.Insert(index, frame);
+		picked.Clear();
 		selected = index;
 		return true;
 	});
 
-	/// Appends a sheet's animation with its durations (and its loop mode, into an empty clip), or with an empty
-	/// `animation` every region of the sheet in ID order.
-	public bool AddSheet(StringView file, StringView animation, String error) => Edit(error, scope [&] () =>
+	/// Adds a sheet's animation with its durations (and its loop mode, into an empty clip), or with an empty
+	/// `animation` every region of the sheet in ID order, at `at` (-1: the end).
+	public bool AddSheet(StringView file, StringView animation, String error, int32 at = -1) => Edit(error, scope [&] () =>
 	{
 		let name = scope String();
 		let sheet = scope SpriteSheet();
@@ -341,10 +380,11 @@ class Animation2DEditorSession
 			}
 		}
 		if (added.IsEmpty) return Fail(error, scope $"{name} has nothing to add.");
-		if (!InsertAt(-1, added.Count, let index, error)) return false;
+		if (!InsertAt(at, added.Count, let index, error)) return false;
 		if (clip.frames.IsEmpty) clip.loop = loop;
-		clip.frames.AddRange(added);
+		clip.frames.Insert(index, added);
 		added.Clear();
+		picked.Clear();
 		selected = index;
 		return true;
 	});
@@ -381,6 +421,7 @@ class Animation2DEditorSession
 		delete clip.frames[index];
 		clip.frames.RemoveAt(index);
 		if (selected > index) selected--;
+		picked.Clear();
 		return true;
 	});
 
@@ -391,16 +432,13 @@ class Animation2DEditorSession
 		let frame = clip.frames[from];
 		clip.frames.RemoveAt(from);
 		clip.frames.Insert(to, frame);
+		picked.Clear();
 		selected = to;
 		return true;
 	});
 
-	/// Puts a copy of a frame (events and all) after it.
-	public bool DuplicateFrame(int32 index, String error) => Edit(error, scope [&] () =>
+	static Animation2DFrame Clone(Animation2DFrame source)
 	{
-		if (!RequireFrame(index, error)) return false;
-		if (!InsertAt(index + 1, 1, let at, error)) return false;
-		let source = clip.frames[index];
 		let frame = new Animation2DFrame();
 		frame.sheet.Set(source.sheet);
 		frame.region = source.region;
@@ -411,7 +449,16 @@ class Animation2DEditorSession
 		frame.pivot = source.pivot;
 		for (let event in source.events)
 			frame.events.Add(new .(event.name, event.value));
-		clip.frames.Insert(at, frame);
+		return frame;
+	}
+
+	/// Puts a copy of a frame (events and all) after it.
+	public bool DuplicateFrame(int32 index, String error) => Edit(error, scope [&] () =>
+	{
+		if (!RequireFrame(index, error)) return false;
+		if (!InsertAt(index + 1, 1, let at, error)) return false;
+		clip.frames.Insert(at, Clone(clip.frames[index]));
+		picked.Clear();
 		selected = at;
 		return true;
 	});
@@ -457,7 +504,7 @@ class Animation2DEditorSession
 	});
 
 	/// The pivot under a point of the frame's picture: texels from the shown rectangle's bottom left, rounded to half
-	/// texels.
+	/// texels. With several frames picked, `index` among them, they all take it.
 	public bool SetPivotAt(int32 index, float x, float y, String error)
 	{
 		error.Clear();
@@ -465,7 +512,9 @@ class Animation2DEditorSession
 		let look = scope Animation2DLook();
 		if (!look.Resolve(clip.frames[index])) return Fail(error, look.message);
 		let px = (float)Math.Round(x * 2) * 0.5f, py = (float)Math.Round(y * 2) * 0.5f;
-		return SetPivot(index, .(px / look.rect.width, py / look.rect.height), error);
+		let at = Vector2(px / look.rect.width, py / look.rect.height);
+		if (picked.Count > 1 && picked.Contains(index)) return SetPickedPivot(at, error);
+		return SetPivot(index, at, error);
 	}
 
 	/// Drops a frame's own pivot (or every frame's with -1), so the sheet region's or renderer's shows again.
@@ -561,6 +610,9 @@ class Animation2DEditorSession
 	/// The frame the preview shows; -1 without frames.
 	public int32 PreviewFrame => !clip.frames.IsEmpty && mCursor.step < clip.Steps(clip.loop) ? clip.FrameAt(mCursor.step) : -1;
 	public bool IsFinished => mCursor.finished;
+	/// Seconds the preview is into its frame, and whether a ping-pong is on its way back.
+	public double FrameTime => PreviewFrame < 0 ? 0 : mCursor.into;
+	public bool IsReturning => mCursor.step >= clip.frames.Count;
 
 	/// Seconds into the current pass.
 	public double PreviewTime
@@ -620,7 +672,9 @@ class Animation2DEditorSession
 	{
 		if (index < 0 || index >= clip.frames.Count)
 			return;
-		selected = index;
+		picked.Clear();
+		Show(index);
+		mAnchor = index;
 		MoveTo(StepStart(index));
 	}
 
@@ -630,7 +684,7 @@ class Animation2DEditorSession
 		if (clip.frames.IsEmpty || !time.IsFinite)
 			return;
 		MoveTo(time);
-		selected = PreviewFrame;
+		Show(PreviewFrame);
 	}
 
 	/// Goes to the start of the next (or an earlier) step of the pass, wrapping, without firing events.
@@ -681,7 +735,7 @@ class Animation2DEditorSession
 	{
 		StopPreview();
 		if (!clip.frames.IsEmpty)
-			selected = 0;
+			Show(0);
 	}
 
 	/// Moves a playing preview on by `seconds` at the preview speed, as the runtime would.
@@ -692,7 +746,7 @@ class Animation2DEditorSession
 		let passed = scope List<Animation2DFired>();
 		mCursor.Advance(clip, clip.loop, seconds * Math.Max(previewSpeed, 0), passed);
 		Take(passed);
-		selected = PreviewFrame;
+		Show(PreviewFrame);
 		if (mCursor.finished)
 			IsPlaying = false;
 	}

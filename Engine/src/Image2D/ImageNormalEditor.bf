@@ -317,7 +317,7 @@ extension ImageEditorSession
 	/// Adds and selects a light; false for a global light or beyond the number a sprite can have.
 	public bool AddPreviewLight(Light2DType type)
 	{
-		if (type == .Global || mPreviewLights.Count >= SpriteLighting.MaxLights) return false;
+		if (type == .Global || type == .Spot || mPreviewLights.Count >= SpriteLighting.MaxLights) return false;
 		var light = ImagePreviewLight();
 		light.type = type;
 		mPreviewLights.Add(light);
@@ -417,7 +417,7 @@ extension ImageEditorSession
 		{
 			if (light.intensity <= 0) continue;
 			let color = SpriteLighting.Linear(light.color, light.intensity);
-			SpriteLight source;
+			SpriteLight source = default;
 			if (light.type == .Directional)
 			{
 				let to = light.Direction;

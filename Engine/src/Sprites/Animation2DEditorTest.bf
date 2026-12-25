@@ -200,6 +200,84 @@ static class Animation2DEditorTest
 		Check(problems.Count == 1 && problems[0].StartsWith("Frame 0:"), "a missing picture is reported");
 	}
 
+	/// The frames' region IDs, a character each.
+	static bool Regions(Animation2DEditorSession s, StringView expected)
+	{
+		let row = scope String();
+		for (let frame in s.clip.frames) row.AppendF("{}", frame.region);
+		return row == expected;
+	}
+
+	static bool Picks(Animation2DEditorSession s, params int32[] expected)
+	{
+		if (s.picked.Count != expected.Count || !s.picked.Contains(s.selected)) return false;
+		for (int i < expected.Count)
+			if (s.picked[i] != expected[i]) return false;
+		return true;
+	}
+
+	static void Groups()
+	{
+		let s = scope Animation2DEditorSession();
+		let error = scope String();
+		Succeeds(s.New("Assets/group.tanim2d", error), error, "new group");
+		Succeeds(s.AddRegions("Assets/hero.tsprites", scope .() { 1, 2, 3, 4 }, -1, error), error, "add regions");
+		Check(Regions(s, "1234") && Picks(s, 0, 1, 2, 3) && s.UndoCount == 1, "regions are one step and picked");
+		s.Select(1);
+		Check(Picks(s, 1), "a plain pick is alone");
+		s.TogglePick(3);
+		Check(Picks(s, 1, 3) && s.selected == 3, "toggle adds");
+		Succeeds(s.MovePicked(0, error), error, "move two to the front");
+		Check(Regions(s, "2413") && Picks(s, 0, 1) && s.selected == 1, "moved together, in order");
+		Succeeds(s.MovePicked(4, error), error, "move to the end");
+		Check(Regions(s, "1324") && Picks(s, 2, 3), "at the end");
+		let steps = s.UndoCount;
+		Succeeds(s.MovePicked(3, error), error, "a drop inside itself");
+		Check(Regions(s, "1324") && s.UndoCount == steps, "changes nothing");
+		s.TogglePick(2);
+		s.TogglePick(3);
+		Check(Picks(s, 3), "the last pick stays");
+		s.Select(0);
+		s.PickTo(2);
+		Check(Picks(s, 0, 1, 2), "a range");
+		s.PickTo(1);
+		Check(Picks(s, 0, 1), "a range starts again from its anchor");
+		Succeeds(s.CopyPicked(error), error, "copy");
+		Succeeds(s.Paste(4, error), error, "paste");
+		Check(Regions(s, "132413") && Picks(s, 4, 5), "pasted frames are picked");
+		Succeeds(s.DuplicatePicked(error), error, "duplicate");
+		Check(Regions(s, "13241313") && Picks(s, 6, 7), "copies follow");
+		Succeeds(s.CutPicked(error), error, "cut");
+		Check(Regions(s, "132413") && Picks(s, 5), "cut leaves the neighbour picked");
+		s.Select(1);
+		s.PickTo(3);
+		Succeeds(s.ReversePicked(error), error, "reverse");
+		Check(Regions(s, "142313"), "only the picked frames turn around");
+		let before = s.UndoCount;
+		s.BeginGesture();
+		s.SetPickedDuration(0.2f, error);
+		s.SetPickedDuration(0.4f, error);
+		s.EndGesture();
+		Check(s.UndoCount == before + 1 && Same(s.clip.frames[3].duration, 0.4f) && Same(s.clip.frames[4].duration, 0.1f), "a drag is one step");
+		Check(s.Undo() && Same(s.clip.frames[3].duration, 0.1f) && Picks(s, s.selected), "undone whole");
+		s.Select(1);
+		s.TogglePick(2);
+		Succeeds(s.SetPivotAt(2, 4, 8, error), error, "pivot");
+		Check(s.clip.frames[1].hasPivot && s.clip.frames[2].hasPivot && !s.clip.frames[3].hasPivot && Same(s.clip.frames[1].pivot.x, 0.25f), "the picked frames share it");
+		Succeeds(s.AddSheet("Assets/hero.tsprites", "walk", error, 1), error, "a sheet animation in the middle");
+		Check(Regions(s, "12342313"), "goes where asked");
+		s.PickAll();
+		Succeeds(s.RemovePicked(error), error, "remove all");
+		Check(s.clip.frames.IsEmpty && s.picked.IsEmpty && s.selected == -1 && !s.RemovePicked(error), "an empty clip has no pick");
+
+		for (let name in StringView[?]("run_10.tga", "run_2.tga", "run_1.tga", "runs.tga", "jump_3.tga"))
+			WritePicture(Assets.ResolvePath(scope $"Assets/{name}", .. scope .()), 4, 4);
+		Succeeds(s.AddSequence("Assets/run_2.tga", -1, error), error, "a sequence");
+		Check(s.clip.frames.Count == 3 && s.clip.frames[0].image == "Assets/run_1.tga" && s.clip.frames[2].image == "Assets/run_10.tga", "in number order");
+		Succeeds(s.AddSequence("Assets/runs.tga", 0, error), error, "a lone picture");
+		Check(s.clip.frames.Count == 4 && s.clip.frames[0].image == "Assets/runs.tga", "is just itself");
+	}
+
 	static void Preview()
 	{
 		let s = scope Animation2DEditorSession();
@@ -460,6 +538,7 @@ static class Animation2DEditorTest
 		{
 			Authoring();
 			Sheets();
+			Groups();
 			Preview();
 			Scripts();
 			Controllers();

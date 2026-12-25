@@ -183,3 +183,44 @@ physics is unaffected. A game that needs 2D gameplay physics can ship on Linux x
 - **Editors.** Widgets and mouse handling have no automated tests. Quitting does not ask about unsaved sprite,
   animation or image changes. The tilemap editor has no stamps, selections or Scene view painting.
 - **Saving.** The first editor save of a hand-written scene may reorder component blocks once.
+
+## Image Editor keys
+
+A raster layer has Photoshop's tools and keys, a vector layer Illustrator's. Picking a layer switches between them.
+
+| | Keys |
+|---|---|
+| Raster tools | V move, M marquee (again: ellipse), L lasso, W wand, C crop, I picker, B brush, E eraser, G fill (again: gradient), U shapes, J/K/H normal brush/emboss/blur |
+| Vector tools | V select, A edit points, P pen, M rectangle, L ellipse, Y polygon/star, `\` line, I picker |
+| Brush | `[` `]` size, 1-9 and 0 opacity, Shift-click a line from the last stroke, Alt-click picks a colour |
+| Selections | Shift adds, Alt subtracts; Ctrl+A all, Ctrl+D none, Ctrl+Shift+I inverse |
+| Edit | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z; Ctrl+X/C/V, Ctrl+Shift+C copy merged; Delete; Alt+Backspace fills with the foreground, Ctrl+Backspace with the background |
+| Transform | Ctrl+T; Shift constrains, Alt scales from the centre; Enter applies, Esc cancels |
+| Adjust | Ctrl+L levels, Ctrl+U hue/saturation, Ctrl+Shift+U desaturate, Ctrl+I invert |
+| Layers | Ctrl+Shift+N new, Ctrl+J duplicate, Ctrl+E merge down, Ctrl+`[` `]` order |
+| Objects | Ctrl+G group, Ctrl+Shift+G ungroup, Ctrl+`[` `]` arrange (with Shift: to the back or front) |
+| Colours, view | X swap, D black and white; Ctrl+`+` `-` 0 1 zoom, fit, 100%; Space-drag or middle-drag pans |
+| File | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Alt+Shift+W export |
+
+Arrows nudge with the Move and vector tools by 1 px, with Shift by 10.
+
+## 2D Animation keys
+
+| | Keys |
+|---|---|
+| Play | Space; Left and Right step a frame, Home and End jump |
+| Pick frames | Ctrl-click, Shift-click, Shift+Left/Right, Ctrl+A |
+| Edit frames | Ctrl+X/C/V, Ctrl+D duplicate, Delete, Alt+Left/Right move |
+| View | O onion skin, F fit, Ctrl+wheel zooms the timeline |
+
+## 2D Rig keys
+
+| | Keys |
+|---|---|
+| Modes | 1 rig, 2 pose, 3 animate; F fits |
+| Rig tools | R rotate, V move, T tip, B draw bone, A picture, E vertices, W weights; `[` `]` brush size; Delete |
+| Picture tool | Shift frees the proportions, or snaps turning to 15 degrees |
+| Weight brush | Ctrl subtracts, Shift smooths, Alt-click picks a bone |
+| Animate | Space play, K key, Left/Right step a frame, Up/Down next key, Home/End, Alt+Left/Right nudge keys, Alt-drag copies keys |
+
+Ctrl+S saves the open file or files, and Ctrl+Z and Ctrl+Y undo in the focused tab, not in the scene.

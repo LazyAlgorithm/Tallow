@@ -8,7 +8,7 @@ namespace Tallow.Editor;
 /// `.tmotion2d`, and beside it the picked keys' curve and value and the motion's events.
 extension EditorApp
 {
-	enum Skeleton2DKeyDrag { None, Press, Move, Box }
+	enum Skeleton2DKeyDrag { None, Press, Move, Box, Event, Pan }
 
 	const float cSkelLabelWidth = 150, cSkelRowHeight = 18;
 
@@ -19,6 +19,8 @@ extension EditorApp
 	/// Where the key being dragged was, so it lands on a whole frame.
 	float mSkelKeyFrom, mSkelKeyShift;
 	bool mSkelScrubbing;
+	/// The time at the timeline's left edge, and the seconds across it; 0 shows the whole motion.
+	float mSkelViewStart, mSkelViewSpan;
 	/// The handle of the easing curve being dragged: 1 or 2, 0 for none.
 	int mSkelHandle;
 	Motion2DTrackKind mSkelMenuKind;
@@ -85,14 +87,19 @@ extension EditorApp
 	void DrawSkeleton2DTransport(Motion2DEditorSession s)
 	{
 		let error = scope String();
-		if (ImGui.Button(s.IsPlaying ? "Pause###skelplay" : "Play###skelplay", .(52, 0)))
+		void Tip(char8* text)
 		{
-			if (s.IsPlaying) s.Pause();
-			else Skeleton2DResult(s.Play(error), error);
+			if (ImGui.IsItemHovered(ImGui.HoveredFlags.ForTooltip)) ImGui.SetTooltip(text);
+			ImGui.SameLine();
 		}
-		ImGui.SameLine();
-		if (ImGui.Button("Rewind")) s.Rewind();
-		ImGui.SameLine();
+		if (ImGui.Button(Icons.First)) s.Rewind();
+		Tip("Start (Home)");
+		if (ImGui.Button(Icons.Previous)) s.Scrub(s.NextKeyTime(-1));
+		Tip("Previous key (Up). Left and Right step a frame.");
+		if (ToolButton(s.IsPlaying ? Icons.Pause : Icons.Play, s.IsPlaying, 44)) ToggleSkeleton2DPlay(s);
+		Tip("Play or pause (Space)");
+		if (ImGui.Button(Icons.Next)) s.Scrub(s.NextKeyTime(1));
+		Tip("Next key (Down)");
 		float time = s.Time;
 		ImGui.SetNextItemWidth(72);
 		if (ImGui.DragFloat("Time", ref time, 0.01f, 0, mSkelClip.length)) s.Scrub(SnapSkeleton2D(time, mSkelClip.length));
@@ -129,7 +136,11 @@ extension EditorApp
 		if (ImGui.DragFloat("Speed", ref speed, 0.01f, 0, 8, "%.2f")) s.previewSpeed = speed;
 		ImGui.SameLine();
 		ImGui.SetNextItemWidth(44);
-		ImGui.DragInt("Snap fps", ref mSkelSnap, 1, 0, 240);
+		ImGui.DragInt("fps", ref mSkelSnap, 1, 0, 240);
+		Tip("Keys and the playhead fall on whole frames of this rate; 0 lets them fall anywhere.");
+		if (ImGui.Button("Fit##keys")) mSkelViewStart = mSkelViewSpan = 0;
+		if (ImGui.IsItemHovered(ImGui.HoveredFlags.ForTooltip))
+			ImGui.SetTooltip("Show the whole motion. Ctrl+wheel zooms, Shift+wheel or the middle button scrolls.");
 		if (s.FiredCount > 0)
 		{
 			ImGui.SameLine();
@@ -137,52 +148,115 @@ extension EditorApp
 		}
 	}
 
+	void ToggleSkeleton2DPlay(Motion2DEditorSession s)
+	{
+		let error = scope String();
+		if (s.IsPlaying) s.Pause();
+		else Skeleton2DResult(s.Play(error), error);
+	}
+
+	/// Deletes the picked keys, else the picked event.
+	void DeleteSkeleton2DKeys(Motion2DEditorSession s)
+	{
+		let error = scope String();
+		if (!s.selection.IsEmpty) Skeleton2DResult(s.DeleteSelected(error), error);
+		else if (mSkelEvent >= 0 && Skeleton2DResult(s.RemoveEvent(mSkelEvent, error), error)) mSkelEvent = -1;
+	}
+
+	static void Skeleton2DDiamond(float x, float y, float size, Color color) =>
+		ImGui.DrawQuadFilled(.(x - size, y), .(x, y - size), .(x + size, y), .(x, y + size), color);
+
+	/// Rows: the events, every key at once, then a row a track.
 	void DrawSkeleton2DKeys(Motion2DEditorSession s)
 	{
+		const int cTracks = 2;
 		let clip = mSkelClip;
+		let error = scope String();
 		let origin = ImGui.GetCursorScreenPos();
 		let width = ImGui.GetContentRegionAvail().x;
 		let left = origin.x + cSkelLabelWidth;
-		let span = Math.Max(width - cSkelLabelWidth - 22, 40);
-		float X(float time) => left + time / clip.length * span;
-		float Time(float x) => (x - left) / span * clip.length;
+		let across = Math.Max(width - cSkelLabelWidth - 22, 40);
+		let mouse = ImGui.GetMousePos();
+		let control = ImGui.IsKeyDown(ImGui.Key.LeftCtrl), shift = ImGui.IsKeyDown(ImGui.Key.LeftShift);
+
+		// Zoom and scroll before anything is placed.
+		let bottom = origin.y + ImGui.GetContentRegionAvail().y;
+		let inside = ImGui.IsWindowHovered(ImGui.HoveredFlags.ChildWindows) && mouse.x >= left - 7 && mouse.x <= left + across + 22 && mouse.y >= origin.y && mouse.y < bottom;
+		var span = mSkelViewSpan > 0 ? Math.Min(mSkelViewSpan, clip.length) : clip.length;
+		if (inside && Input.MouseWheel != 0 && control)
+		{
+			let under = mSkelViewStart + (mouse.x - left) / across * span;
+			span = Math.Clamp(span * (Input.MouseWheel > 0 ? 0.8f : 1.25f), Math.Min(0.05f, clip.length), clip.length);
+			mSkelViewStart = under - (mouse.x - left) / across * span;
+			mSkelViewSpan = span < clip.length ? span : 0;
+		}
+		else if (inside && Input.MouseWheel != 0 && shift) mSkelViewStart -= Input.MouseWheel * span * 0.1f;
+		if (inside && ImGui.IsMouseClicked(2))
+		{
+			mSkelKeyDrag = .Pan;
+			mSkelKeyPress = mouse;
+		}
+		if (mSkelKeyDrag == .Pan)
+		{
+			mSkelViewStart -= (mouse.x - mSkelKeyPress.x) / across * span;
+			mSkelKeyPress = mouse;
+			if (!ImGui.IsMouseDown(2)) mSkelKeyDrag = .None;
+		}
+		if (s.IsPlaying && (s.Time > mSkelViewStart + span || s.Time < mSkelViewStart)) mSkelViewStart = s.Time;
+		mSkelViewStart = Math.Clamp(mSkelViewStart, 0, clip.length - span);
+		let start = mSkelViewStart, shown = span;
+		float X(float time) => left + (time - start) / shown * across;
+		float Time(float x) => start + (x - left) / across * shown;
 
 		// The ruler: drag it to move the playhead.
 		ImGui.InvisibleButton("skelruler", .(width, cSkelRowHeight));
-		let mouse = ImGui.GetMousePos();
 		if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(0) && mouse.x >= left - 6) mSkelScrubbing = true;
 		if (mSkelScrubbing)
 		{
 			s.Scrub(SnapSkeleton2D(Time(mouse.x), clip.length));
 			mSkelScrubbing = ImGui.IsMouseDown(0);
 		}
-		ImGui.DrawRectFilled(.(left - 6, origin.y), .(left + span + 6, origin.y + cSkelRowHeight), .(0.18f, 0.18f, 0.2f, 1));
-		float step = 3600;
-		for (let candidate in float[?](0.01f, 0.02f, 0.05f, 0.1f, 0.2f, 0.25f, 0.5f, 1, 2, 5, 10, 30, 60, 300, 600))
-			if (candidate / clip.length * span >= 46)
-			{
-				step = candidate;
-				break;
-			}
-		for (int i = 0; i * step <= clip.length + 0.0001f && i < 1000; i++)
+		let clipLow = ImGui.Vec2(left - 7, origin.y);
+		ImGui.PushClipRect(clipLow, .(left + across + 24, bottom));
+		ImGui.DrawRectFilled(.(left - 6, origin.y), .(left + across + 6, origin.y + cSkelRowHeight), .(0.18f, 0.18f, 0.2f, 1));
+		// Frames when keys fall on them, else seconds.
+		let frames = mSkelSnap > 0;
+		let unit = frames ? 1.0f / mSkelSnap : 0.01f;
+		float step = unit;
+		for (let many in int32[?](1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000, 20000, 100000))
+		{
+			step = unit * many;
+			if (step / shown * across >= 42) break;
+		}
+		for (int i = (int)(start / step); i * step <= Math.Min(start + shown, clip.length) + 0.0001f; i++)
 		{
 			let x = X(i * step);
+			ImGui.DrawLine(.(x, origin.y + 11), .(x, bottom), .(1, 1, 1, 0.06f));
 			ImGui.DrawLine(.(x, origin.y + 11), .(x, origin.y + cSkelRowHeight), .(0.6f, 0.6f, 0.65f, 1));
-			ImGui.DrawText(.(x + 2, origin.y), .(0.75f, 0.75f, 0.8f, 1), scope String()..AppendF("{:0.##}", i * step));
+			let label = scope String();
+			if (frames) label.AppendF("{}", (int)Math.Round(i * step * mSkelSnap));
+			else label.AppendF("{:0.##}", i * step);
+			ImGui.DrawText(.(x + 2, origin.y), .(0.75f, 0.75f, 0.8f, 1), label);
 		}
-		ImGui.DrawText(.(origin.x + 2, origin.y + 1), .(0.75f, 0.75f, 0.8f, 1), "seconds");
+		ImGui.PopClipRect();
+		ImGui.DrawText(.(origin.x + 2, origin.y + 1), .(0.75f, 0.75f, 0.8f, 1), frames ? "frames" : "seconds");
 
-		ImGui.BeginChild("skelrows", .(width, 0));
+		ImGui.BeginChild("skelrows", .(width, 0), 0, ImGui.WindowFlags.NoNavInputs | ((control || shift) ? ImGui.WindowFlags.NoScrollWithMouse : 0));
 		let top = ImGui.GetCursorScreenPos();
-		let rows = clip.tracks.Count + 1;
+		let rows = clip.tracks.Count + cTracks;
 		ImGui.InvisibleButton("skelrowarea", .(Math.Max(width - 14, 10), Math.Max(rows * cSkelRowHeight, ImGui.GetContentRegionAvail().y)));
 		let hovered = ImGui.IsItemHovered();
 		let over = (int)Math.Floor((mouse.y - top.y) / cSkelRowHeight);
+		let times = scope List<float>();
+		for (let track in clip.tracks)
+			for (let key in track.keys)
+				if (!times.Contains(key.time)) times.Add(key.time);
 
-		// The key under the pointer.
+		// The key, key time or event under the pointer.
 		Motion2DTrack hitTrack = null;
 		Motion2DKey hitKey = null;
 		int32 hitEvent = -1;
+		float hitTime = -1;
 		if (hovered && mouse.x >= left - 7)
 		{
 			if (over == 0)
@@ -190,28 +264,46 @@ extension EditorApp
 				for (int32 i < (int32)clip.events.Count)
 					if (Math.Abs(mouse.x - X(clip.events[i].time)) <= 6) hitEvent = i;
 			}
-			else if (over > 0 && over < rows)
+			else if (over == 1)
 			{
-				let track = clip.tracks[over - 1];
+				for (let time in times)
+					if (Math.Abs(mouse.x - X(time)) <= 6) hitTime = time;
+			}
+			else if (over > 1 && over < rows)
+			{
+				let track = clip.tracks[over - cTracks];
 				for (let key in track.keys)
 					if (Math.Abs(mouse.x - X(key.time)) <= 6)
 					{
 						hitTrack = track;
 						hitKey = key;
+						hitTime = key.time;
 					}
 			}
 		}
 
-		let control = ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
-		let error = scope String();
-		if (hovered && ImGui.IsMouseClicked(0))
+		if (hovered && mouse.x >= left - 7 && ImGui.IsMouseDoubleClicked(0) && hitTime < 0 && hitEvent < 0 && over < rows && over != 1)
+		{
+			// An empty place gets an event, or a key of what the track shows there.
+			s.Scrub(SnapSkeleton2D(Time(mouse.x), clip.length));
+			mSkelKeyDrag = .None;
+			if (over == 0) AddSkeleton2DEvent(s);
+			else
+			{
+				let track = clip.tracks[over - cTracks];
+				let name = scope String(track.name);
+				let kind = track.kind;
+				if (Skeleton2DResult(s.KeyChannel(kind, name, error), error)) s.SelectKey(kind, name, s.Time, false, error);
+			}
+		}
+		else if (hovered && ImGui.IsMouseClicked(0))
 		{
 			if (mouse.x < left - 7)
 			{
 				// A row's name picks what it animates.
-				if (over > 0 && over < rows)
+				if (over >= cTracks && over < rows)
 				{
-					let track = clip.tracks[over - 1];
+					let track = clip.tracks[over - cTracks];
 					switch (track.kind)
 					{
 					case .Position, .Rotation, .Scale: mSkelBone.Set(track.name);
@@ -223,24 +315,41 @@ extension EditorApp
 			}
 			else if (hitEvent >= 0)
 			{
+				s.ClearSelection();
 				mSkelEvent = hitEvent;
 				mSkelEventRevision = -1;
 				s.Scrub(clip.events[hitEvent].time);
+				mSkelKeyDrag = .Event;
+				mSkelKeyPress = mouse;
+				s.BeginGesture();
 			}
-			else if (hitKey != null)
+			else if (hitTime >= 0)
 			{
-				if (control)
-					s.SelectKey(hitTrack.kind, hitTrack.name, hitKey.time, true, error);
-				else if (!s.IsSelected(hitTrack.kind, hitTrack.name, hitKey.time))
-					s.SelectKey(hitTrack.kind, hitTrack.name, hitKey.time, false, error);
+				if (hitKey == null)
+				{
+					// The keys of a whole moment, unless they are among those picked.
+					bool all = true;
+					for (let track in clip.tracks)
+						for (let key in track.keys)
+							if (key.time == hitTime) all &= s.IsSelected(track.kind, track.name, key.time);
+					if (!all && !control) s.ClearSelection();
+					if (!all)
+						for (let track in clip.tracks)
+							for (let key in track.keys)
+								if (key.time == hitTime) s.SelectKey(track.kind, track.name, key.time, true, error);
+				}
+				else if (control || !s.IsSelected(hitTrack.kind, hitTrack.name, hitTime))
+					s.SelectKey(hitTrack.kind, hitTrack.name, hitTime, control, error);
+				mSkelEvent = -1;
 				mSkelKeyDrag = .Press;
 				mSkelKeyPress = mouse;
-				mSkelKeyFrom = hitKey.time;
+				mSkelKeyFrom = hitTime;
 				mSkelKeyShift = 0;
 			}
 			else
 			{
 				if (!control) s.ClearSelection();
+				mSkelEvent = -1;
 				mSkelKeyDrag = .Box;
 				mSkelKeyPress = mouse;
 			}
@@ -249,11 +358,16 @@ extension EditorApp
 		{
 			if (hitKey != null && !s.IsSelected(hitTrack.kind, hitTrack.name, hitKey.time))
 				s.SelectKey(hitTrack.kind, hitTrack.name, hitKey.time, false, error);
-			mSkelMenuTrack.Clear();
-			if (over > 0 && over < rows)
+			if (hitEvent >= 0)
 			{
-				mSkelMenuKind = clip.tracks[over - 1].kind;
-				mSkelMenuTrack.Set(clip.tracks[over - 1].name);
+				s.ClearSelection();
+				mSkelEvent = hitEvent;
+			}
+			mSkelMenuTrack.Clear();
+			if (over >= cTracks && over < rows)
+			{
+				mSkelMenuKind = clip.tracks[over - cTracks].kind;
+				mSkelMenuTrack.Set(clip.tracks[over - cTracks].name);
 				if (mSkelMenuKind == .Order) mSkelMenuTrack.Set("*");
 			}
 			ImGui.OpenPopup("skelkeymenu");
@@ -262,31 +376,47 @@ extension EditorApp
 		if (mSkelKeyDrag == .Press && Math.Abs(mouse.x - mSkelKeyPress.x) > 3)
 			mSkelKeyDrag = .Move;
 		if (mSkelKeyDrag == .Move)
-			mSkelKeyShift = SnapSkeleton2D(mSkelKeyFrom + (mouse.x - mSkelKeyPress.x) / span * clip.length, clip.length) - mSkelKeyFrom;
-
-		for (int row < rows)
 		{
-			let y = top.y + row * cSkelRowHeight;
-			if ((row & 1) == 0)
-				ImGui.DrawRectFilled(.(origin.x, y), .(left + span + 6, y + cSkelRowHeight), .(1, 1, 1, 0.035f));
-			let mid = y + cSkelRowHeight * 0.5f;
-			if (row == 0)
+			mSkelKeyShift = SnapSkeleton2D(mSkelKeyFrom + (mouse.x - mSkelKeyPress.x) / across * shown, clip.length) - mSkelKeyFrom;
+			// The whole selection stays inside the motion.
+			s.SelectionSpan(let first, let last);
+			mSkelKeyShift = Math.Clamp(mSkelKeyShift, -first, Math.Max(clip.length - last, 0));
+		}
+		if (mSkelKeyDrag == .Event)
+		{
+			if (!ImGui.IsMouseDown(0))
 			{
-				ImGui.DrawText(.(origin.x + 2, y + 1), .(0.8f, 0.8f, 0.6f, 1), "events");
-				for (int32 i < (int32)clip.events.Count)
-				{
-					let x = X(clip.events[i].time);
-					ImGui.DrawTriangleFilled(.(x - 5, y + 3), .(x + 5, y + 3), .(x, y + 14),
-						i == mSkelEvent ? Color(1, 0.82f, 0.2f, 1) : Color(0.95f, 0.55f, 0.3f, 1));
-				}
-				continue;
+				s.EndGesture();
+				mSkelKeyDrag = .None;
 			}
-			let track = clip.tracks[row - 1];
-			let picked = ((track.kind == .Position || track.kind == .Rotation || track.kind == .Scale) && track.name == mSkelBone);
-			ImGui.PushClipRect(.(origin.x, y), .(left - 8, y + cSkelRowHeight));
-			ImGui.DrawText(.(origin.x + 2, y + 1), picked ? Color(1, 0.85f, 0.35f, 1) : Color(0.82f, 0.82f, 0.86f, 1),
-				Skeleton2DTrackLabel(track, .. scope .()));
-			ImGui.PopClipRect();
+			else if (mSkelEvent >= 0 && mSkelEvent < clip.events.Count && Math.Abs(mouse.x - mSkelKeyPress.x) > 3)
+			{
+				let event = clip.events[mSkelEvent];
+				let to = SnapSkeleton2D(Time(mouse.x), clip.length);
+				if (to != event.time) Skeleton2DResult(s.SetEvent(mSkelEvent, to, event.name, event.value, error), error);
+			}
+		}
+
+		// Left off the names while keys scroll under them.
+		ImGui.PushClipRect(.(left - 7, top.y), .(left + across + 24, Math.Max(bottom, top.y + rows * cSkelRowHeight)));
+		for (int row < rows)
+			if ((row & 1) == 0)
+				ImGui.DrawRectFilled(.(left - 7, top.y + row * cSkelRowHeight), .(left + across + 6, top.y + (row + 1) * cSkelRowHeight), .(1, 1, 1, 0.035f));
+		for (int32 i < (int32)clip.events.Count)
+		{
+			let x = X(clip.events[i].time);
+			ImGui.DrawTriangleFilled(.(x - 5, top.y + 3), .(x + 5, top.y + 3), .(x, top.y + 14),
+				i == mSkelEvent ? Color(1, 0.82f, 0.2f, 1) : Color(0.95f, 0.55f, 0.3f, 1));
+			ImGui.DrawText(.(x + 7, top.y + 1), .(0.95f, 0.75f, 0.55f, 0.8f), clip.events[i].name);
+		}
+		for (let time in times)
+			Skeleton2DDiamond(X(time), top.y + cSkelRowHeight * 1.5f, 4, .(0.6f, 0.63f, 0.7f, 1));
+		let moving = mSkelKeyDrag == .Move;
+		let copying = moving && ImGui.IsKeyDown(ImGui.Key.LeftAlt);
+		for (int row = cTracks; row < rows; row++)
+		{
+			let mid = top.y + (row + 0.5f) * cSkelRowHeight;
+			let track = clip.tracks[row - cTracks];
 			for (int i < track.keys.Count)
 			{
 				let key = track.keys[i];
@@ -294,13 +424,24 @@ extension EditorApp
 				// A held value shows as a bar to the next key.
 				if (key.curve == .Stepped && i + 1 < track.keys.Count)
 					ImGui.DrawLine(.(X(key.time), mid), .(X(track.keys[i + 1].time), mid), .(0.5f, 0.5f, 0.55f, 0.8f), 2);
-				var x = X(key.time);
-				if (selected && mSkelKeyDrag == .Move)
-					x = X(Math.Clamp(key.time + mSkelKeyShift, 0, clip.length));
-				let color = selected ? Color(1, 0.82f, 0.2f, 1) :
-					(key.curve == .Bezier ? Color(0.45f, 0.85f, 1, 1) : Color(0.85f, 0.87f, 0.92f, 1));
-				ImGui.DrawQuadFilled(.(x - 5, mid), .(x, mid - 5), .(x + 5, mid), .(x, mid + 5), color);
+				let picked = selected && !copying;
+				let rest = key.curve == .Bezier ? Color(0.45f, 0.85f, 1, 1) : Color(0.85f, 0.87f, 0.92f, 1);
+				if (!selected || !moving || copying) Skeleton2DDiamond(X(key.time), mid, 5, picked ? Color(1, 0.82f, 0.2f, 1) : rest);
+				if (selected && moving) Skeleton2DDiamond(X(key.time + mSkelKeyShift), mid, 5, copying ? Color(0.5f, 1, 0.6f, 1) : Color(1, 0.82f, 0.2f, 1));
 			}
+		}
+		ImGui.PopClipRect();
+		ImGui.DrawText(.(origin.x + 2, top.y + 1), .(0.8f, 0.8f, 0.6f, 1), "events");
+		ImGui.DrawText(.(origin.x + 2, top.y + cSkelRowHeight + 1), .(0.7f, 0.72f, 0.78f, 1), clip.tracks.IsEmpty ? "no keys yet" : "all keys");
+		for (int row = cTracks; row < rows; row++)
+		{
+			let track = clip.tracks[row - cTracks];
+			let y = top.y + row * cSkelRowHeight;
+			let picked = ((track.kind == .Position || track.kind == .Rotation || track.kind == .Scale) && track.name == mSkelBone);
+			ImGui.PushClipRect(.(origin.x, y), .(left - 8, y + cSkelRowHeight));
+			ImGui.DrawText(.(origin.x + 2, y + 1), picked ? Color(1, 0.85f, 0.35f, 1) : Color(0.82f, 0.82f, 0.86f, 1),
+				Skeleton2DTrackLabel(track, .. scope .()));
+			ImGui.PopClipRect();
 		}
 
 		if (mSkelKeyDrag == .Box)
@@ -311,11 +452,11 @@ extension EditorApp
 			ImGui.DrawRect(low, high, .(0.4f, 0.6f, 1, 0.8f));
 			if (!ImGui.IsMouseDown(0))
 			{
-				for (int row = 1; row < rows; row++)
+				for (int row = cTracks; row < rows; row++)
 				{
 					let mid = top.y + (row + 0.5f) * cSkelRowHeight;
 					if (mid < low.y || mid > high.y) continue;
-					let track = clip.tracks[row - 1];
+					let track = clip.tracks[row - cTracks];
 					for (let key in track.keys)
 						if (X(key.time) >= low.x && X(key.time) <= high.x)
 							s.SelectKey(track.kind, track.name, key.time, true, error);
@@ -323,10 +464,10 @@ extension EditorApp
 				mSkelKeyDrag = .None;
 			}
 		}
-		else if (mSkelKeyDrag != .None && !ImGui.IsMouseDown(0))
+		else if ((mSkelKeyDrag == .Press || moving) && !ImGui.IsMouseDown(0))
 		{
-			if (mSkelKeyDrag == .Move && mSkelKeyShift != 0)
-				Skeleton2DResult(s.ShiftSelected(mSkelKeyShift, error), error);
+			if (moving && mSkelKeyShift != 0)
+				Skeleton2DResult(s.ShiftSelected(mSkelKeyShift, error, copying), error);
 			mSkelKeyDrag = .None;
 		}
 
@@ -345,7 +486,7 @@ extension EditorApp
 			}
 			if (ImGui.MenuItem("Paste at Playhead", "Ctrl+V", false, s.ClipboardCount > 0))
 				Skeleton2DResult(s.Paste(s.Time, error), error);
-			if (ImGui.MenuItem("Delete", "Delete", false, keys)) Skeleton2DResult(s.DeleteSelected(error), error);
+			if (ImGui.MenuItem("Delete", "Delete", false, keys || mSkelEvent >= 0)) DeleteSkeleton2DKeys(s);
 			ImGui.Separator();
 			if (ImGui.MenuItem("Remove Track", null, false, !mSkelMenuTrack.IsEmpty))
 				Skeleton2DResult(s.RemoveTrack(mSkelMenuKind, mSkelMenuKind == .Order ? "" : (StringView)mSkelMenuTrack, error), error);
@@ -353,9 +494,18 @@ extension EditorApp
 		}
 
 		let head = X(Math.Clamp(s.Time, 0, clip.length));
-		ImGui.DrawLine(.(head, top.y), .(head, top.y + Math.Max(rows * cSkelRowHeight, 40)), .(1, 0.35f, 0.3f, 0.9f), 1.5f);
+		let seen = head >= left - 7 && head <= left + across + 7;
+		if (seen) ImGui.DrawLine(.(head, top.y), .(head, Math.Max(bottom, top.y + rows * cSkelRowHeight)), .(1, 0.35f, 0.3f, 0.9f), 1.5f);
 		ImGui.EndChild();
-		ImGui.DrawLine(.(head, origin.y), .(head, origin.y + cSkelRowHeight), .(1, 0.35f, 0.3f, 1), 2);
+		if (seen) ImGui.DrawTriangleFilled(.(head - 5, origin.y), .(head + 5, origin.y), .(head, origin.y + 10), .(1, 0.35f, 0.3f, 1));
+	}
+
+	void AddSkeleton2DEvent(Motion2DEditorSession s)
+	{
+		let error = scope String();
+		if (!Skeleton2DResult(s.AddEvent(s.Time, "event", 0, error), error)) return;
+		mSkelEvent = (int32)s.motion.events.Count - 1;
+		mSkelEventRevision = -1;
 	}
 
 	// ---- curve, value and events ----
@@ -378,12 +528,7 @@ extension EditorApp
 			ImGui.TextDisabled("Click a key to edit its curve and value.");
 
 		ImGui.SeparatorText("Events");
-		if (ImGui.SmallButton("Add at Playhead") &&
-			Skeleton2DResult(s.AddEvent(s.Time, "event", 0, error), error))
-		{
-			mSkelEvent = (int32)s.motion.events.Count - 1;
-			mSkelEventRevision = -1;
-		}
+		if (ImGui.SmallButton("Add at Playhead")) AddSkeleton2DEvent(s);
 		for (int32 i < (int32)mSkelClip.events.Count)
 		{
 			let event = mSkelClip.events[i];

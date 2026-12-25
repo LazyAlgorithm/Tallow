@@ -11,7 +11,8 @@ namespace Tallow;
 /// `Composite`/export time. A vector layer keeps its editable source text (`VectorDrawing`) and is rasterized at the
 /// output size by `VectorRaster` only while compositing; its offset moves the drawing.
 /// Every change goes through `History`, so it can be undone and redone. See docs/2d-suite/evidence/d6/document.md.
-enum ImageBlendMode : uint8 { Normal, Multiply, Screen, Add, Count }
+/// Stored by number in `.timage` files: only append.
+enum ImageBlendMode : uint8 { Normal, Multiply, Screen, Add, Darken, Lighten, Overlay, HardLight, SoftLight, ColorDodge, ColorBurn, Difference, Exclusion, Count }
 enum ImageLayerKind : uint8 { Raster, Vector, Count }
 
 struct ImageRect
@@ -282,6 +283,18 @@ class ImageDocument
 		case .Multiply: return backdrop * source;
 		case .Screen: return backdrop + source - backdrop * source;
 		case .Add: return Math.Min(1.0f, backdrop + source);
+		case .Darken: return Math.Min(backdrop, source);
+		case .Lighten: return Math.Max(backdrop, source);
+		case .Overlay: return Blend(.HardLight, source, backdrop);
+		case .HardLight: return source <= 0.5f ? backdrop * 2 * source : Blend(.Screen, backdrop, 2 * source - 1);
+		case .SoftLight:
+			if (source <= 0.5f) return backdrop - (1 - 2 * source) * backdrop * (1 - backdrop);
+			let curve = backdrop <= 0.25f ? ((16 * backdrop - 12) * backdrop + 4) * backdrop : Math.Sqrt(backdrop);
+			return backdrop + (2 * source - 1) * (curve - backdrop);
+		case .ColorDodge: return backdrop <= 0 ? 0 : (source >= 1 ? 1 : Math.Min(1.0f, backdrop / (1 - source)));
+		case .ColorBurn: return backdrop >= 1 ? 1 : (source <= 0 ? 0 : 1 - Math.Min(1.0f, (1 - backdrop) / source));
+		case .Difference: return Math.Abs(backdrop - source);
+		case .Exclusion: return backdrop + source - 2 * backdrop * source;
 		default: return source;
 		}
 	}
@@ -323,10 +336,12 @@ class ImageDocument
 	/// pixel repetition at whole-number upscales). Works one row at a time so a large canvas costs a few rows of
 	/// scratch memory. A fully transparent result pixel is written as 0,0,0,0. Returns false (with `error`) when a
 	/// visible vector layer could not be read and so is missing from the result. `layerCount` composites only that many
-	/// layers from the bottom.
-	public bool CompositeScaled(List<uint8> outPixels, int32 outWidth, int32 outHeight, String error = null, int layerCount = -1)
+	/// layers, starting at `firstLayer`. With `region` only those output pixels are written; the rest keep their values.
+	public bool CompositeScaled(List<uint8> outPixels, int32 outWidth, int32 outHeight, String error = null, int layerCount = -1,
+		int firstLayer = 0, ImageRect? region = null)
 	{
-		let used = Span<ImageLayer>(layers.Ptr, layerCount < 0 ? layers.Count : Math.Min(layerCount, layers.Count));
+		let used = Span<ImageLayer>(layers.Ptr + firstLayer, layerCount < 0 ? layers.Count - firstLayer : Math.Min(layerCount, layers.Count - firstLayer));
+		let clip = ImageRect(0, 0, outWidth, outHeight).Intersect(region ?? .(0, 0, outWidth, outHeight));
 		outPixels.Count = outWidth * outHeight * 4;
 		bool complete = true;
 		let vectors = scope List<VectorRaster>();
@@ -345,7 +360,7 @@ class ImageDocument
 		let row = scope List<float>(); row.Count = outWidth * 4;
 		let layerRow = scope List<float>(); layerRow.Count = outWidth * 4;
 		let resampled = scope List<uint8>(); resampled.Count = outWidth * 4;
-		for (int32 y < outHeight)
+		for (int32 y = clip.y; y < clip.y + clip.height; y++)
 		{
 			Internal.MemSet(row.Ptr, 0, row.Count * sizeof(float));
 			for (let layer in used)
@@ -357,7 +372,7 @@ class ImageDocument
 					if (raster == null || raster.IsEmpty) continue;
 					Internal.MemSet(layerRow.Ptr, 0, layerRow.Count * sizeof(float));
 					if (!raster.RenderRow(y, layerRow.Ptr)) continue;
-					for (int32 x < outWidth)
+					for (int32 x = clip.x; x < clip.x + clip.width; x++)
 					{
 						if (layerRow[x * 4 + 3] <= 0) continue;
 						// Through RGBA8, so a vector layer composites exactly like a raster layer holding its pixels.
@@ -376,13 +391,13 @@ class ImageDocument
 				{
 					let ly = y - layer.y;
 					if (ly < 0 || ly >= layer.height) continue;
-					let x0 = Math.Max(0, layer.x), x1 = Math.Min(width, layer.x + layer.width);
+					let x0 = Math.Max(clip.x, layer.x), x1 = Math.Min(clip.x + clip.width, layer.x + layer.width);
 					for (int32 x = x0; x < x1; x++)
 						BlendPixel(&row[x * 4], layer.pixels.Ptr + (ly * layer.width + (x - layer.x)) * 4, layer.opacity, layer.blend);
 				}
 			}
 			let outRow = outPixels.Ptr + y * outWidth * 4;
-			for (int32 x < outWidth)
+			for (int32 x = clip.x; x < clip.x + clip.width; x++)
 				ResolvePixel(&row[x * 4], outRow + x * 4);
 		}
 		return complete;
@@ -867,13 +882,8 @@ class ImageHistory
 	public void Push(ImageDocument document, ImageEdit edit)
 	{
 		if (mGroup != null) { mGroup.edits.Add(edit); return; }
-		while (mEdits.Count > mCursor)
-		{
-			let dropped = mEdits.PopBack();
-			mBytes -= dropped.Bytes;
-			delete dropped;
-		}
-		if (mSavedCursor > mCursor) mSavedCursor = -1;
+		DropRedo();
+		Pushes++;
 		mEdits.Add(edit);
 		mBytes += edit.Bytes;
 		mCursor++;
@@ -885,6 +895,21 @@ class ImageHistory
 			mCursor--;
 			mSavedCursor = mSavedCursor > 0 ? mSavedCursor - 1 : -1;
 		}
+	}
+
+	/// How many steps were ever recorded, to tell whether a command recorded one (`UndoCount` stays level when the
+	/// budget drops an old step for a new one).
+	public int64 Pushes { get; private set; }
+
+	public void DropRedo()
+	{
+		while (mEdits.Count > mCursor)
+		{
+			let dropped = mEdits.PopBack();
+			mBytes -= dropped.Bytes;
+			delete dropped;
+		}
+		if (mSavedCursor > mCursor) mSavedCursor = -1;
 	}
 
 	public bool Undo(ImageDocument document)

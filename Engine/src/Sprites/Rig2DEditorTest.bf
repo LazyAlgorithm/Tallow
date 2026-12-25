@@ -29,6 +29,66 @@ static class Rig2DEditorTest
 		return outText;
 	}
 
+	/// The one-step jobs: a dropped picture, an IK chain, painting and vertices moved together.
+	static void Jobs()
+	{
+		let s = scope Rig2DEditorSession();
+		let error = scope String();
+		let name = scope String();
+		Succeeds(s.New("Assets/jobs.trig2d", error), error, "new jobs rig");
+		s.AddBone("upper", "root", .() { x = 10, y = 20, rotation = 90 }, 50, error);
+		s.AddBone("lower", "upper", .() { x = 50, rotation = -40 }, 40, error);
+
+		var steps = s.UndoCount;
+		Succeeds(s.AddPicture("Assets/hand.png", "upper", .(30, 45), .(20, 10), name, error), error, "drop a picture");
+		let corners = scope List<Vector2>();
+		Check(name == "hand" && s.UndoCount == steps + 1 && Skinned(s, "hand", "hand", corners), "one step, named by its file");
+		Check(Near(corners[0], 20, 40) && Near(corners[2], 40, 50), "upright on a turned bone, where it was dropped");
+		Succeeds(s.AddPicture("Assets/hand.png", "root", .(30, 45), .(4, 4), name, error), error, "again");
+		Check(name == "hand2" && s.PickSlot(.(30, 45)) == 1 && s.PickSlot(.(38, 45)) == 0 && s.PickSlot(.(0, 0)) == -1, "the front slot is picked");
+		Check(!s.AddPicture("Assets/hand.png", "none", .(0, 0), .(4, 4), name, error), "an unknown bone is refused");
+
+		for (int turn < 2)
+		{
+			if (turn == 1) { s.Undo(); s.SetBoneRotation("lower", 40, error); }
+			let before = World(s, "lower");
+			steps = s.UndoCount;
+			Succeeds(s.AddIK("lower", name, error), error, "add IK");
+			let pose = scope Rig2DPose();
+			s.Evaluate(pose, true);
+			let after = pose.world[s.Rig.FindBone("lower")];
+			Check(s.UndoCount == steps + 1 && s.doc.FindBone(name).parent == "root" && s.doc.FindConstraint(name).bone == "upper" &&
+				Math.Abs(after.a - before.a) < 0.01f && Math.Abs(after.b - before.b) < 0.01f && Math.Abs(after.ty - before.ty) < 0.05f,
+				"the chain stays as it was, bent either way");
+		}
+		Check(!s.AddIK("lower", name, error) && !s.AddIK("root", name, error), "a chain once, and only with a length");
+
+		Succeeds(s.ToMesh("hand", "hand", 2, 1, error), error, "mesh");
+		Rig2DDocAttachment mesh() => Att(s, "default", "hand", "hand");
+		let amounts = scope List<float>() { 1, 0.5f, 0, 0, 0, 0 };
+		Succeeds(s.PaintWeights("hand", "hand", "lower", amounts, .Add, error), error, "paint");
+		Check(Weighted(mesh().vertices[0], "lower=1") && mesh().vertices[1].weights.Count == 2 && Near(mesh().vertices[1].weights[0].weight, 0.5f) &&
+			mesh().vertices[2].weights.IsEmpty, "painted by amount from the slot's bone");
+		steps = s.UndoCount;
+		s.BeginGesture();
+		amounts[1] = 0.5f; amounts[0] = 0.5f;
+		s.PaintWeights("hand", "hand", "lower", amounts, .Subtract, error);
+		amounts[1] = 1;
+		Succeeds(s.PaintWeights("hand", "hand", "lower", amounts, .Subtract, error), error, "brush off");
+		s.EndGesture();
+		Check(s.UndoCount == steps + 1 && Weighted(mesh().vertices[0], "lower=1") && Weighted(mesh().vertices[1], "upper=1"),
+			"a stroke is one step; a vertex of one bone keeps it");
+		Succeeds(s.PaintWeights("hand", "hand", "lower", scope .() { 0, 1, 0, 0, 0, 0 }, .Smooth, error), error, "smooth");
+		Check(mesh().vertices[1].weights.Count == 2 && mesh().vertices[1].weights[0].bone == "upper", "smoothing brings the neighbours in");
+		Check(!s.PaintWeights("hand", "hand", "lower", scope .() { 1 }, .Add, error), "amounts must match");
+		let was = mesh().vertices[5].position;
+		Succeeds(s.MoveVertices("hand", "hand", scope .() { 4, 5 }, .(1, 2), error), error, "move two vertices");
+		Check(Near(mesh().vertices[5].position, was.x + 1, was.y + 2), "both moved");
+		Succeeds(s.RemoveVertices("hand", "hand", scope .() { 0, 3 }, error), error, "remove two vertices");
+		Check(mesh().vertices.Count == 4 && mesh().triangles.Count == 6 && !s.RemoveVertices("hand", "hand", scope .() { 0, 1 }, error) &&
+			mesh().vertices.Count == 4, "their triangles went; the last ones stay");
+	}
+
 	/// A command that must fail, say why, and change nothing.
 	static void Refuses(Rig2DEditorSession s, bool ok, String error, StringView what, StringView before)
 	{
@@ -834,6 +894,7 @@ static class Rig2DEditorTest
 			Meshes(session);
 			Constraints(session);
 			History(session);
+			Jobs();
 			Scripts();
 			Saved();
 		}

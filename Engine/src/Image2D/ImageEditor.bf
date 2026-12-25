@@ -11,7 +11,9 @@ enum ImageEditorTool : uint8
 		// vector layer tools (D7c)
 		SelectObject, EditPoints, Pen, ShapeRectangle, ShapeEllipse, ShapePolygon, ShapeLine,
 		// normal-map tools (D8d, `ImageNormalEditor.bf`)
-		NormalBrush, NormalEmboss, NormalBlur, Count;
+		NormalBrush, NormalEmboss, NormalBlur,
+		// `ImageEditing.bf`
+		Lasso, MagicWand, Crop, Gradient, Count;
 
 	public StringView Name
 	{
@@ -39,13 +41,20 @@ enum ImageEditorTool : uint8
 			case .NormalBrush: return "Normal Brush";
 			case .NormalEmboss: return "Emboss";
 			case .NormalBlur: return "Normal Blur";
+			case .Lasso: return "Lasso";
+			case .MagicWand: return "Magic Wand";
+			case .Crop: return "Crop";
+			case .Gradient: return "Gradient";
 			default: return "";
 			}
 		}
 	}
 
 	/// Tools that change pixels of the active layer (refused on a vector layer).
-	public bool Paints => this == .Brush || this == .Eraser || this == .Fill || this == .Line || this == .Rectangle || this == .Ellipse || this == .Move || this.IsNormal;
+	public bool Paints => this == .Brush || this == .Eraser || this == .Fill || this == .Line || this == .Rectangle || this == .Ellipse || this == .Gradient || this.IsNormal;
+
+	/// Tools that make a pixel selection.
+	public bool IsSelect => this == .SelectRect || this == .SelectEllipse || this == .Lasso || this == .MagicWand;
 
 	/// Tools that paint or reshape the normals of a raster layer (D8d).
 	public bool IsNormal => this == .NormalBrush || this == .NormalEmboss || this == .NormalBlur;
@@ -163,7 +172,7 @@ class ImageEditorSession
 
 	public ImageLayer ActiveLayer => document.Find(activeLayerId);
 	public bool IsUntitled => path.IsEmpty;
-	public void Touch() => mRevision++;
+	public void Touch() { mRevision++; mDirtyAll = true; }
 
 	public void DisplayName(String outName)
 	{
@@ -175,12 +184,14 @@ class ImageEditorSession
 	void Replace(ImageDocument next, StringView nextPath)
 	{
 		CancelDrag();
+		cropRect = default; mHasLastPoint = false; mLivePush = 0;
 		ResetVectorState();
 		ResetNormalState();
 		delete document;
 		document = next;
 		path.Set(nextPath);
 		activeLayerId = document.layers.IsEmpty ? 0 : document.layers.Back.id;
+		MatchToolToLayer();
 		centerX = document.width * 0.5f; centerY = document.height * 0.5f;
 		Touch();
 	}
@@ -290,6 +301,7 @@ class ImageEditorSession
 
 	public bool Undo()
 	{
+		if (Transforming) { CancelTransform(); return true; }
 		CancelDrag();
 		if (!document.History.Undo(document)) return false;
 		FixActiveLayer(); SyncVectorSelection(); Touch();
@@ -532,12 +544,32 @@ class ImageEditorSession
 
 	// ---- canvas pointer (canvas coordinates) ----
 
+	/// What the drag does to the selection (Shift adds, Alt subtracts, both intersect).
+	ImageSelectionMode mDragMode;
+	/// Shift and Alt chose the mode at the press, so they do not shape the marquee until released.
+	bool mModeKeys;
+	bool mCopyDrag;
+
 	public void PointerDown(ImagePoint at)
 	{
+		if (Transforming)
+		{
+			mBoxStart = mTransformBox;
+			mBoxPress = .(at.x, at.y);
+			mBoxHandle = mTransformBox.Hit(mBoxPress, VectorReach / zoom);
+			if (mBoxHandle == .None) mBoxHandle = .Rotate;
+			mDragging = true;
+			return;
+		}
 		CancelDrag();
 		// vector tools snap in the drawing (grid, guides and anchors)
 		if (tool.IsVector) { VectorPointerDown(at); return; }
 		let p = Snap(at);
+		// Alt picks a colour while painting, as in Photoshop
+		if (fromCenter && (tool == .Brush || tool == .Fill || tool == .Gradient)) { Pick(p); return; }
+		mModeKeys = tool.IsSelect && (constrain || fromCenter);
+		mDragMode = !mModeKeys ? selectionMode : (constrain ? (fromCenter ? .Intersect : .Add) : .Subtract);
+		mCopyDrag = tool == .Move && fromCenter && document.selection == null;
 		switch (tool)
 		{
 		case .Fill:
@@ -547,6 +579,10 @@ class ImageEditorSession
 				Touch();
 			}
 			return;
+		case .MagicWand:
+			document.SelectSimilar(pickMerged ? null : RasterLayer(), (int32)Math.Floor(p.x), (int32)Math.Floor(p.y), fillTolerance, fillContiguous, mDragMode);
+			Touch();
+			return;
 		case .Picker:
 			Pick(p);
 			mDragging = true;
@@ -554,24 +590,55 @@ class ImageEditorSession
 		default:
 		}
 		if (tool.Paints && RasterLayer() == null) return;
+		if (tool == .Move && ActiveLayer == null) { status.Set("No layer is selected."); return; }
 		mDragging = true;
 		dragStart = dragEnd = p;
 		strokePoints.Clear();
+		// Shift-click paints a straight line from the end of the last stroke
+		if ((tool == .Brush || tool == .Eraser) && constrain && mHasLastPoint) strokePoints.Add(mLastPoint);
 		strokePoints.Add(p);
+		if (tool == .Brush || tool == .Eraser)
+		{
+			BeginLiveStroke(ActiveLayer);
+			if (LiveStroke) ExtendLiveStroke(strokePoints);
+		}
 	}
 
 	public void PointerMove(ImagePoint at)
 	{
 		if (!Dragging) return;
+		if (Transforming) { ShowTransform(mBoxStart.Drag(mBoxHandle, mBoxPress, .(at.x, at.y), constrain, fromCenter)); return; }
 		if (mVectorDrag != .None) { VectorPointerMove(at); return; }
-		let p = Snap(at);
-		dragEnd = p;
-		if (tool == .Picker) { Pick(p); return; }
-		if (tool.IsStroke)
+		if (mModeKeys)
 		{
+			if (!constrain && !fromCenter) mModeKeys = false;
+			else constrain = fromCenter = false;
+		}
+		var p = Snap(at);
+		if (constrain && (tool == .Line || tool == .Gradient)) p = Turn45(dragStart, p);
+		dragEnd = p;
+		switch (tool)
+		{
+		case .Picker: Pick(p);
+		case .Move:
+			var dx = (int32)Math.Round(p.x - dragStart.x), dy = (int32)Math.Round(p.y - dragStart.y);
+			if (constrain) { if (Math.Abs(dx) >= Math.Abs(dy)) dy = 0; else dx = 0; }
+			LiveStep(scope () =>
+				{
+					if (!mCopyDrag) { document.MoveSelection(ActiveLayer, dx, dy); return; }
+					if (dx == 0 && dy == 0) return;
+					document.History.BeginGroup();
+					document.MoveSelection(document.InsertCopy(ActiveLayer, scope $"{ActiveLayer.name} copy", AboveActive), dx, dy);
+					document.History.EndGroup(document);
+				});
+		case .Gradient:
+			LiveStep(scope () => { document.DrawGradient(ActiveLayer, dragStart, dragEnd, palette.foreground, palette.background, gradientRadial); });
+		default:
+			if (!tool.IsStroke && tool != .Lasso) return;
 			let last = strokePoints.Back;
-			if ((last.x - p.x) * (last.x - p.x) + (last.y - p.y) * (last.y - p.y) >= 0.25f)
-				strokePoints.Add(p);
+			if ((last.x - p.x) * (last.x - p.x) + (last.y - p.y) * (last.y - p.y) < 0.25f) return;
+			strokePoints.Add(p);
+			if (LiveStroke) ExtendLiveStroke(.(&strokePoints[strokePoints.Count - 2], 2));
 		}
 	}
 
@@ -580,6 +647,7 @@ class ImageEditorSession
 	{
 		if (!Dragging) return;
 		PointerMove(at);
+		if (Transforming) { mDragging = false; return; }
 		if (mVectorDrag != .None) { VectorPointerUp(); return; }
 		mDragging = false;
 		let layer = ActiveLayer;
@@ -588,14 +656,28 @@ class ImageEditorSession
 		{
 		case .SelectRect, .SelectEllipse:
 			let rect = DragRect();
-			if (rect.width <= 1 && rect.height <= 1 && selectionMode == .Replace) document.Deselect();
-			else document.SelectShape(tool == .SelectRect ? ImageShape.Rectangle : ImageShape.Ellipse, rect, selectionMode);
+			if (rect.width <= 1 && rect.height <= 1 && mDragMode == .Replace) document.Deselect();
+			else document.SelectShape(tool == .SelectRect ? ImageShape.Rectangle : ImageShape.Ellipse, rect, mDragMode);
+		case .Lasso:
+			if (strokePoints.Count >= 3) document.SelectPolygon(strokePoints, mDragMode);
+			else if (mDragMode == .Replace) document.Deselect();
+		case .Crop:
+			cropRect = DragRect();
+			if (cropRect.width <= 1 && cropRect.height <= 1) cropRect = default;
 		case .Move:
-			document.MoveSelection(layer, (int32)Math.Round(dragEnd.x - dragStart.x), (int32)Math.Round(dragEnd.y - dragStart.y));
-		case .Brush:
-			document.BrushStroke(layer, strokePoints, brush, color);
-		case .Eraser:
-			document.EraseStroke(layer, strokePoints, brush);
+			if (mCopyDrag && mLivePush != 0) activeLayerId = document.layers[AboveActive].id;
+			KeepLive();
+		case .Gradient:
+			KeepLive();
+		case .Brush, .Eraser:
+			let live = LiveStroke;
+			EndLiveStroke();
+			if (tool == .Brush) document.BrushStroke(layer, strokePoints, brush, color);
+			else document.EraseStroke(layer, strokePoints, brush);
+			mLastPoint = strokePoints.Back;
+			mHasLastPoint = true;
+			strokePoints.Clear();
+			if (live) { TouchRect(mStrokeRect); return; }
 		case .NormalBrush:
 			document.NormalBrushStroke(layer, strokePoints, brush, NormalDirection, ToolConvention);
 		case .NormalEmboss:
@@ -613,9 +695,14 @@ class ImageEditorSession
 		Touch();
 	}
 
-	/// Drops the canvas drag in progress (a vector drag restores the drawing) and records any slider preview.
+	/// Drops the canvas drag in progress (a vector drag restores the drawing), and records any slider preview and
+	/// Free Transform.
 	public void CancelDrag()
 	{
+		if (LiveStroke) EndLiveStroke();
+		if (mDragging && !Transforming && (tool == .Move || tool == .Gradient)) UndoLive();
+		CommitTransform();
+		KeepLive();
 		if (mVectorDrag != .None) CancelVectorLive();
 		else CommitVectorLive();
 		mVectorDrag = .None;
@@ -625,8 +712,9 @@ class ImageEditorSession
 	/// The whole pixels the drag covers (start and end corners included).
 	public ImageRect DragRect()
 	{
-		let x0 = (int32)Math.Floor(Math.Min(dragStart.x, dragEnd.x)), y0 = (int32)Math.Floor(Math.Min(dragStart.y, dragEnd.y));
-		let x1 = (int32)Math.Ceiling(Math.Max(dragStart.x, dragEnd.x)), y1 = (int32)Math.Ceiling(Math.Max(dragStart.y, dragEnd.y));
+		DragCorners(dragStart, dragEnd, let a, let b);
+		let x0 = (int32)Math.Floor(Math.Min(a.x, b.x)), y0 = (int32)Math.Floor(Math.Min(a.y, b.y));
+		let x1 = (int32)Math.Ceiling(Math.Max(a.x, b.x)), y1 = (int32)Math.Ceiling(Math.Max(a.y, b.y));
 		return .(x0, y0, Math.Max(1, x1 - x0), Math.Max(1, y1 - y0));
 	}
 
