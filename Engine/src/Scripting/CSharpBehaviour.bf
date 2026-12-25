@@ -557,4 +557,32 @@ class CSharpBehaviour : Component
 		mCallbacks = -1;
 		mHasSaved = -1;
 	}
+
+	public void ClearInspectorOverrides(bool isEditMode)
+	{
+		if (isEditMode)
+		{
+			fieldOverrides.Set("");
+			referenceNames.Set("");
+			referenceTargets.Clear();
+			return;
+		}
+
+		let defaultsInstance = CSharpRuntime.Attach(scriptType, GameObject);
+		if (defaultsInstance <= 0)
+			return;
+
+		defer CSharpRuntime.Detach(defaultsInstance);
+
+		let defaults = scope String();
+
+		if (!CSharpRuntime.ReadFields(defaultsInstance, false, defaults))
+			return;
+
+		if (!CSharpRuntime.ApplyFields(mInstance, defaults))
+			return;
+
+		for (let name in referenceNames.View.Split(';', .RemoveEmptyEntries))
+			ApplyReference(name, null);
+	}
 }
