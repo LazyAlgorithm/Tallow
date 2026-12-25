@@ -321,6 +321,8 @@ jobs:
         if: steps.rapier-cache.outputs.cache-hit != 'true'
         run: |
           rustup update stable --no-self-update && rustup default stable
+          # Git's own "link" program comes first on this shell's PATH; Rust needs Visual Studio's.
+          export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="$(cygpath -w "$VCToolsInstallDir/bin/Hostx64/x64/link.exe")"
           cd tallow && python tools/build_rapier.py --platform windows
 
       - name: Cache the Rapier2D library
@@ -336,6 +338,8 @@ jobs:
         run: |
           rustup update stable --no-self-update && rustup default stable
           rustup component add rust-docs
+          # Git's own "link" program comes first on this shell's PATH; Rust needs Visual Studio's.
+          export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="$(cygpath -w "$VCToolsInstallDir/bin/Hostx64/x64/link.exe")"
           cd tallow && python tools/build_rapier2d.py
 
       - name: Native libraries
