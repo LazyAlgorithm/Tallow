@@ -32,11 +32,14 @@ def ensure_rapier(root, parser, windows):
         archive = root / 'third_party/rapier/prebuilt/windows-x86_64/rapier3d_ffi.lib'
         missing = [] if have(archive) else [
             (archive, [sys.executable, root / 'tools/build_rapier.py', '--platform', 'windows'])]
+        planar = root / 'third_party/rapier2d/prebuilt/windows-x86_64/rapier2d_ffi.lib'
+        if not have(planar):
+            missing.append((planar, [sys.executable, root / 'tools/build_rapier2d.py']))
     else:
         archive = root / 'third_party/rapier/prebuilt/linux-x86_64/librapier3d_ffi.a'
         missing = [] if have(archive) else [
             (archive, [sys.executable, root / 'tools/build_rapier.py', '--platform', 'linux'])]
-        # The planar provider is verified only on Linux x64, exactly the target tools/build_rapier2d.py builds.
+        # On Linux tools/build_rapier2d.py builds x64 only.
         if platform.machine() in ('x86_64', 'AMD64', 'amd64'):
             planar = root / 'third_party/rapier2d/prebuilt/linux-x86_64/librapier2d_ffi.a'
             if not have(planar):

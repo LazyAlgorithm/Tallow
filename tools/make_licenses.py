@@ -49,8 +49,7 @@ libraries = [
 ]
 # Rapier2D's optional archive embeds Rust runtime objects. Its builder emits the notices for
 # that exact toolchain; export already copies this aggregate into every game.
-r2_notices = tp / 'rapier2d/prebuilt/linux-x86_64/NOTICES.txt'
-if r2_notices.is_file():
+for r2_notices in sorted((tp / 'rapier2d/prebuilt').glob('*/NOTICES.txt'))[:1]:
     libraries.append(('Rapier2D dependencies', 'Locked dependencies and Rust standard library', r2_notices))
 out = ['Third-party software in Tallow', '=' * 31, '',
        'Tallow, and every game built with it, includes the libraries below. Their licences follow in full.', '']

@@ -149,22 +149,24 @@ Evidence is from [D13](evidence/d13/verification.md). "Not run" is not a pass.
 
 | Target | Sprites, lights, tilemaps, skeletons | 2D physics | C# | Evidence |
 | --- | --- | --- | --- | --- |
-| Linux x64 | yes (Vulkan) | **yes** (Rapier2D) | JIT, NativeAOT | run natively, editor and exports |
-| Windows x64 | yes (Vulkan) | **no** | JIT run; NativeAOT not run | **Wine only**, not native Windows; editor not run |
-| Web wasm32 | yes (WebGL 2) | **no** | in the browser | headless Chrome |
-| Android x86_64 | yes (OpenGL ES 3.0) | **no** | NativeAOT | emulator only |
-| Android arm64 | built | **no** | NativeAOT | **never run** |
-| macOS Intel x64 | unverified | **no** | unverified | **no host, not run** |
-| iOS device and simulator | unverified | **no** | unverified | **no host, not run** |
-| macOS Apple silicon | unverified | **no** | unverified | not a supported 2D target |
+| Linux x64 | yes (Vulkan) | Rapier2D, Stampede2D | JIT, NativeAOT | run natively, editor and exports |
+| Windows x64 | yes (Vulkan) | Rapier2D, Stampede2D | JIT run; NativeAOT not run | **Wine only**, not native Windows; editor not run |
+| Web wasm32 | yes (WebGL 2) | Stampede2D (not run) | in the browser | headless Chrome |
+| Android x86_64 | yes (OpenGL ES 3.0) | Stampede2D (not run) | NativeAOT | emulator only |
+| Android arm64 | built | Stampede2D (not run) | NativeAOT | **never run** |
+| macOS Intel x64 | unverified | Rapier2D, Stampede2D | unverified | **no host, not run** |
+| iOS device and simulator | unverified | Stampede2D (not run) | unverified | **no host, not run** |
+| macOS Apple silicon | unverified | not run | unverified | not a supported 2D target |
 
 OpenGL on Linux is **not verified**: on the test host `--renderer opengl` started Vulkan.
 
-### Without a 2D physics provider
+### 2D physics on each platform
 
-Everywhere but Linux x86_64, `Rigidbody2D`, `Collider2D`, `Joint2D` and tilemap collision do not simulate: objects
-stay where they are, contacts and triggers never fire and 2D ray casts find nothing. Play logs one warning. The 3D
-physics is unaffected. A game that needs 2D gameplay physics can ship on Linux x86_64 only.
+Two 2D physics engines are included. **Rapier2D** is in the Linux, Windows and macOS builds and is the default there.
+**Stampede2D** is in every build and is the default on the web, Android and iOS, where Rapier isn't available.
+
+A project that names Rapier2D in its settings has no 2D physics on the web or mobile: choose Stampede2D, or leave the
+setting empty, for a game that ships there. The two engines don't move bodies identically.
 
 ## Other limits
 

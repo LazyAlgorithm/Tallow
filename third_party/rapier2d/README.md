@@ -3,7 +3,8 @@
 Uses the commit and binding-only patch in `../rapier/VERSION` and
 `../rapier/bindings-changes/`. `Cargo.lock` pins the D3-selected dependency graph.
 Build with `python3 tools/build_rapier2d.py` from the repository root; `--source`
-clones a local source without modifying it. Linux x64 is the verified host.
+clones a local source without modifying it. `--platform linux|windows|macos` picks the
+target (default: this machine); Windows can also be built from Linux.
 
 Generated archives, C headers and notices stay under ignored `prebuilt/`.
 Retain the full Rapier license in `../rapier/LICENSE`, dependency notices from

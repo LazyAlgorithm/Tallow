@@ -315,22 +315,31 @@ add_library(tallow_native STATIC
 	tallow_network.c
 	$<TARGET_OBJECTS:opus>
 )
-# Rapier2D is independent of the Rapier3D option. Only the verified Linux x64 archive is produced by
-# tools/build_rapier2d.py; other targets keep the stub until their conformance/build matrix is executed.
-option(TALLOW_RAPIER2D "Link the Rapier2D C bindings (Linux x86_64)" ON)
-# A native Linux x64 build must ship the planar provider too: a missing archive is an error, not a silent downgrade.
-option(TALLOW_RAPIER2D_REQUIRED "Fail when the Rapier2D archive is missing for a native Linux x86_64 build" ON)
-set(_r2_dir ${TP}/rapier2d/prebuilt/linux-x86_64)
-set(_r2_supported OFF)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID
-   AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
-	set(_r2_supported ON)
+# Rapier2D is independent of the Rapier3D option. tools/build_rapier2d.py builds its archive for the desktop
+# platforms; the others keep the stub and use Stampede2D.
+option(TALLOW_RAPIER2D "Link the Rapier2D C bindings (desktop platforms)" ON)
+# A native desktop build must ship the planar provider too: a missing archive is an error, not a silent downgrade.
+option(TALLOW_RAPIER2D_REQUIRED "Fail when the Rapier2D archive is missing for a native desktop build" ON)
+set(_r2_platform "")
+set(_r2_library "librapier2d_ffi.a")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+	set(_r2_platform "linux-x86_64")
+elseif(WIN32)
+	set(_r2_platform "windows-x86_64")
+	set(_r2_library "rapier2d_ffi.lib")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+	if(CMAKE_OSX_ARCHITECTURES MATCHES "arm64" OR (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64"))
+		set(_r2_platform "macos-arm64")
+	else()
+		set(_r2_platform "macos-x86_64")
+	endif()
 endif()
+set(_r2_dir ${TP}/rapier2d/prebuilt/${_r2_platform})
 target_sources(tallow_native PRIVATE tallow_physics2d.cpp)
-if(TALLOW_RAPIER2D AND _r2_supported)
-	if(NOT EXISTS ${_r2_dir}/librapier2d_ffi.a)
+if(TALLOW_RAPIER2D AND _r2_platform)
+	if(NOT EXISTS ${_r2_dir}/${_r2_library})
 		if(TALLOW_RAPIER2D_REQUIRED AND NOT CMAKE_CROSSCOMPILING)
-			message(FATAL_ERROR "Rapier2D: no archive at ${_r2_dir}/librapier2d_ffi.a. Build it with "
+			message(FATAL_ERROR "Rapier2D: no archive at ${_r2_dir}/${_r2_library}. Build it with "
 				"`python3 tools/build_rapier2d.py` (Rust), or configure with -DTALLOW_RAPIER2D_REQUIRED=OFF "
 				"for a provider-less build.")
 		endif()
@@ -340,20 +349,26 @@ if(TALLOW_RAPIER2D AND _r2_supported)
 			message(FATAL_ERROR "Rapier2D archive has no distribution notices; rebuild with tools/build_rapier2d.py")
 		endif()
 		# Embed the Rust objects so all existing Beef/player/export link lists remain complete.
-		# Re-extract on archive changes (configure dependency), never from an existing source checkout.
-		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_r2_dir}/librapier2d_ffi.a)
-		set(_r2_objects ${CMAKE_BINARY_DIR}/rapier2d-objects)
-		file(REMOVE_RECURSE ${_r2_objects})
-		file(MAKE_DIRECTORY ${_r2_objects})
-		execute_process(COMMAND ${CMAKE_AR} x ${_r2_dir}/librapier2d_ffi.a
-			WORKING_DIRECTORY ${_r2_objects} COMMAND_ERROR_IS_FATAL ANY)
-		file(GLOB _r2_obj ${_r2_objects}/*.o)
-		set_source_files_properties(${_r2_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-		target_sources(tallow_native PRIVATE ${_r2_obj})
+		if(WIN32)
+			# The librarian merges whole libraries.
+			set_property(TARGET tallow_native APPEND PROPERTY STATIC_LIBRARY_OPTIONS "${_r2_dir}/${_r2_library}")
+		else()
+			# Re-extract on archive changes (configure dependency), never from an existing source checkout.
+			set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_r2_dir}/${_r2_library})
+			set(_r2_objects ${CMAKE_BINARY_DIR}/rapier2d-objects)
+			file(REMOVE_RECURSE ${_r2_objects})
+			file(MAKE_DIRECTORY ${_r2_objects})
+			execute_process(COMMAND ${CMAKE_AR} x ${_r2_dir}/${_r2_library}
+				WORKING_DIRECTORY ${_r2_objects} COMMAND_ERROR_IS_FATAL ANY)
+			file(GLOB _r2_obj ${_r2_objects}/*.o)
+			set_source_files_properties(${_r2_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+			target_sources(tallow_native PRIVATE ${_r2_obj})
+		endif()
 		set_source_files_properties(tallow_physics2d.cpp PROPERTIES
+			OBJECT_DEPENDS ${_r2_dir}/${_r2_library}
 			COMPILE_DEFINITIONS "TALLOW_RAPIER2D;RAPIER_STATIC;RAPIER_DIM2;RAPIER_F32"
 			INCLUDE_DIRECTORIES ${_r2_dir}/include)
-		message(STATUS "Rapier2D: enabled (serial Linux x64)")
+		message(STATUS "Rapier2D: enabled (serial ${_r2_platform})")
 	endif()
 else()
 	message(STATUS "Rapier2D: not built for this target; provider unlisted")

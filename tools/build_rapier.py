@@ -41,6 +41,17 @@ def run(command, cwd=None, env=None):
     subprocess.run([str(c) for c in command], cwd=cwd, check=True, env=env)
 
 
+def windows_cross_env(env):
+    """Cross-built from Linux, Rust's MSVC target links with the engine's Windows toolchain (clang-cl/lld-link + the
+    xwin SDK/CRT)."""
+    tool = Path(os.environ.get('TALLOW_WIN', Path.home() / '.local/share/tessera-win')).expanduser()
+    xwin = tool / 'xwin'
+    libs = [xwin / 'crt/lib/x86_64', xwin / 'sdk/lib/um/x86_64', xwin / 'sdk/lib/ucrt/x86_64']
+    env['CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER'] = str(tool / 'bin' / 'lld-link')
+    env['LIB'] = ';'.join(str(path) for path in libs)
+    env['RUSTFLAGS'] = ' '.join(f'-C link-arg=/LIBPATH:{path}' for path in libs)
+
+
 def apply_bindings_changes(source):
     """Applies bindings-changes/*.patch (name order) on top of the pinned commit, once each."""
     for patch in sorted(BINDINGS_CHANGES.glob('*.patch')):
@@ -98,19 +109,11 @@ def main():
                  f'-DRAPIER_ENABLE_PARALLEL={"OFF" if args.serial else "ON"}']
     if target:
         configure.append(f'-DRAPIER_TARGET={target}')
-    if target == 'x86_64-pc-windows-msvc' and os.name == 'nt':
+    if target:
+        run(['rustup', 'target', 'add', target])
         # On Windows itself Rust's MSVC target uses Visual Studio's linker and libraries (a developer shell).
-        run(['rustup', 'target', 'add', target])
-    elif target == 'x86_64-pc-windows-msvc':
-        # Cross-built from Linux, Rust's MSVC target links with the engine's Windows toolchain (clang-cl/lld-link +
-        # the xwin SDK/CRT).
-        tool = Path(os.environ.get('TALLOW_WIN', Path.home() / '.local/share/tessera-win')).expanduser()
-        xwin = tool / 'xwin'
-        libs = [xwin / 'crt/lib/x86_64', xwin / 'sdk/lib/um/x86_64', xwin / 'sdk/lib/ucrt/x86_64']
-        run(['rustup', 'target', 'add', target])
-        env['CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER'] = str(tool / 'bin' / 'lld-link')
-        env['LIB'] = ';'.join(str(path) for path in libs)
-        env['RUSTFLAGS'] = ' '.join(f'-C link-arg=/LIBPATH:{path}' for path in libs)
+        if os.name != 'nt':
+            windows_cross_env(env)
     run(configure, env=env)
     run(['cmake', '--build', str(build), '--target', 'rapier_cargo_build', '--parallel',
          str(min(os.cpu_count() or 4, 12))],

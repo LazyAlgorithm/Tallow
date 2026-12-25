@@ -186,6 +186,7 @@ static class PhysicsBodyOwnership2DTest
 		{
 			let actor = Actor(scene); let parent = scene.CreateGameObject("parent");
 			actor.Transform.SetParent(parent.Transform,true);
+			let actorId = actor.Id, parentId = parent.Id;
 			let prepared = Prepare(actor);
 			Check(owner.Create(actor,prepared,.Dynamic,out reference) == .None,"lifecycle creation");
 			let owned = reference;
@@ -214,8 +215,9 @@ static class PhysicsBodyOwnership2DTest
 			}
 			// Automatic replacements and actors from this reason must not leak into
 			// the next pass's exact counts.
-			if (actor != null && !actor.IsDestroyed) scene.DestroyImmediate(actor);
-			if (parent != null && !parent.IsDestroyed) scene.DestroyImmediate(parent);
+			// By id: a reason above may already have deleted the object.
+			if (let left = scene.FindById(actorId)) scene.DestroyImmediate(left);
+			if (let left = scene.FindById(parentId)) scene.DestroyImmediate(left);
 			Check(owner.Sweep(true) == .None && owner.Count == 0 && scene.Bodies2D.Count == 0,"lifecycle loop cleanup");
 		}
 		obj.GetComponent<Rigidbody2D>().enabled = true;
