@@ -143,19 +143,51 @@ static class LocalControls
 	/// sensitivity setting).
 	public static float Sensitivity = 0.15f;
 
-	public static void Read(ref NetInput input)
+	/// The frame whose mouse movement Yaw and Pitch already have.
+	static int64 sLookFrame = -1;
+	// Since the last tick: all of it, and what came while the right mouse button was held.
+	static Vector2 sLook, sHeldLook;
+
+	/// How far Look moved since the last tick, for controls read once a tick: with several frames to a tick every
+	/// frame counts, and with several ticks to a frame it counts once, so the frame rate never changes how far a view
+	/// turns. holdRightMouse: only movement made while that button was held (a controller always turns).
+	public static Vector2 TickLook(bool holdRightMouse) => !Input.Enabled ? .(0, 0) : holdRightMouse ? sHeldLook : sLook;
+
+	static Vector2 FrameLook(bool holdRightMouse) =>
+		(!holdRightMouse || Input.GetMouseButton(1) || InputActions.FromGamepad("Look")) ? InputActions.Delta("Look") : .(0, 0);
+
+	/// Every frame, before its ticks.
+	public static void BeginFrame()
 	{
-		Read(ref input, ref Yaw, ref Pitch, true, HoldRightMouseToLook, Sensitivity);
+		sLook += FrameLook(false);
+		sHeldLook += FrameLook(true);
+		// While time stands still there are no ticks, and the mouse is moving in a menu.
+		if (Time.TimeScale <= 0)
+			EndTick();
 	}
 
+	/// After every tick: its movement has been used.
+	public static void EndTick() => (sLook, sHeldLook) = (.(0, 0), .(0, 0));
+
+	/// For objects with no NetworkScript of their own. Ticks and frames both read this, so each frame's movement is
+	/// added by the first of them only.
+	public static void Read(ref NetInput input)
+	{
+		let look = sLookFrame == Time.FrameCount ? Vector2(0, 0) : FrameLook(HoldRightMouseToLook);
+		sLookFrame = Time.FrameCount;
+		Read(ref input, ref Yaw, ref Pitch, look * Sensitivity);
+	}
+
+	/// Once a tick, for an object that keeps its own look direction.
 	public static void Read(ref NetInput input, ref float yaw, ref float pitch, bool mouseLook = true, bool holdRightMouseToLook = false, float sensitivity = 0.15f)
 	{
-		if (mouseLook && (!holdRightMouseToLook || Input.GetMouseButton(1) || InputActions.FromGamepad("Look")))
-		{
-			let look = InputActions.Delta("Look");
-			yaw += look.x * sensitivity;
-			pitch = Mathf.Clamp(pitch - look.y * sensitivity, -85, 85);
-		}
+		Read(ref input, ref yaw, ref pitch, mouseLook ? TickLook(holdRightMouseToLook) * sensitivity : .(0, 0));
+	}
+
+	static void Read(ref NetInput input, ref float yaw, ref float pitch, Vector2 turn)
+	{
+		yaw += turn.x;
+		pitch = Mathf.Clamp(pitch - turn.y, -85, 85);
 		let move = InputActions.Vector("Move");
 		input.moveX = move.x;
 		input.moveZ = move.y;

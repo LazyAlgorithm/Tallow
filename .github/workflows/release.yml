@@ -199,7 +199,7 @@ jobs:
           cd ../out && zip -qr9 Tallow-Linux.zip Tallow-Linux
 
       # The packaged engine itself, on this system: both 2D physics engines are linked and work.
-      - name: Check 2D physics
+      - name: Check 2D physics and looking around
         timeout-minutes: 5
         run: |
           cd out/Tallow-Linux
@@ -207,6 +207,7 @@ jobs:
             ./Tallow --physics2d-test --physics2d-test-provider $provider > ../physics2d.txt 2>&1 || { cat ../physics2d.txt; exit 1; }
             grep -a "D3a RESULT PASS" ../physics2d.txt
           done
+          ./Tallow --look-test
 
       - name: Keep the zip
         uses: actions/upload-artifact@v4

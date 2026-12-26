@@ -38,12 +38,9 @@ class CharacterMotor : NetworkBehaviour
 	public override void GatherInput(ref NetInput input)
 	{
 		// From the project's input actions: keyboard and mouse (hold the right button to turn), or a controller.
-		if (Input.GetMouseButton(1) || InputActions.FromGamepad("Look"))
-		{
-			let look = InputActions.Delta("Look");
-			mYaw += look.x * mouseSensitivity;
-			mPitch = Mathf.Clamp(mPitch - look.y * mouseSensitivity, -80, 80);
-		}
+		let look = LocalControls.TickLook(true);
+		mYaw += look.x * mouseSensitivity;
+		mPitch = Mathf.Clamp(mPitch - look.y * mouseSensitivity, -80, 80);
 		let move = InputActions.Vector("Move");
 		input.moveX = move.x;
 		input.moveZ = move.y;
@@ -59,7 +56,12 @@ class CharacterMotor : NetworkBehaviour
 		if (Scene.Network == null || Scene.Network.Mode == .Offline)
 		{
 			NetInput input = default;
-			GatherInput(ref input);
+			// A Network Identity has read this tick's controls already; read again, the mouse would turn it twice as far.
+			let identity = GetComponent<NetworkIdentity>();
+			if (identity.IsActiveAndEnabled && identity.playerControlled)
+				input = identity.LastInput;
+			else
+				GatherInput(ref input);
 			Simulate(input, Time.FixedDeltaTime);
 		}
 	}

@@ -505,6 +505,8 @@ class Application
 			PhysicsBackends.Override2D(provider.Id);
 			Console.WriteLine(scope $"D3a test scene provider {provider.Id}");
 		}
+		if (HasArg("--look-test"))
+			return LocalControlsTest.Run();
 		if (HasArg("--render2d-test"))
 			return SpriteRendererTest.Run();
 		if (HasArg("--sprite-asset-test"))
@@ -923,6 +925,7 @@ class Application
 		if (delta > 0)
 			Time.SmoothedFps = Mathf.Lerp(Time.SmoothedFps, (float)(1.0 / delta), Time.SmoothedFps <= 0 ? 1.0f : 0.05f);
 
+		LocalControls.BeginFrame();
 		mAccumulator += delta * Time.TimeScale;
 		int steps = 0;
 		Watchdog.Stage = "running simulation ticks";
@@ -931,6 +934,7 @@ class Application
 		{
 			using (sFixedMarker.Sample())
 				OnFixedUpdate();
+			LocalControls.EndTick();
 			mAccumulator -= tickLength;
 			steps++;
 			tickLength = (double)Time.FixedDeltaTime / Math.Clamp(Time.TickScale, 0.5f, 2.0f);
