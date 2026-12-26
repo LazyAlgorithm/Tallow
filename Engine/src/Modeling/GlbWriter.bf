@@ -20,6 +20,9 @@ static class GlbWriter
 		return start.Contains(Generator) || start.Contains(Before);
 	}
 
+	/// Not AddRange(float[?](...)): the Beef compiler stops on that when it builds for Android.
+	static void Put<T>(List<T> list, params Span<T> values) => list.AddRange(values);
+
 	public static bool Write(StringView path, EditMesh model, Span<StringView> materialNames)
 	{
 		let file = scope List<uint8>();
@@ -57,17 +60,17 @@ static class GlbWriter
 			for (let v in mesh.Vertices)
 			{
 				// Tallow is left-handed; glTF is right-handed with Z the other way.
-				positions.AddRange(float[?](v.position.x, v.position.y, -v.position.z));
-				normals.AddRange(float[?](v.normal.x, v.normal.y, -v.normal.z));
-				uvs.AddRange(float[?](v.uv.x, v.uv.y));
+				Put(positions, v.position.x, v.position.y, -v.position.z);
+				Put(normals, v.normal.x, v.normal.y, -v.normal.z);
+				Put(uvs, v.uv.x, v.uv.y);
 				// glTF's colours are linear, ours sRGB.
 				let c = EditMesh.ColorFromABGR(v.color);
-				colors.AddRange(float[?](Math.Pow(c.r, 2.2f), Math.Pow(c.g, 2.2f), Math.Pow(c.b, 2.2f), c.a));
+				Put(colors, Math.Pow(c.r, 2.2f), Math.Pow(c.g, 2.2f), Math.Pow(c.b, 2.2f), c.a);
 			}
 			// Flipping Z turns the triangles' winding round: put it back.
 			let indices = scope List<uint32>();
 			for (int i = 0; i + 2 < mesh.Indices.Count; i += 3)
-				indices.AddRange(uint32[?](mesh.Indices[i], mesh.Indices[i + 2], mesh.Indices[i + 1]));
+				Put(indices, mesh.Indices[i], mesh.Indices[i + 2], mesh.Indices[i + 1]);
 			let position = file.Bounded(positions, "VEC3", GlbFile.Vertices);
 			let normal = file.Floats(normals, "VEC3", GlbFile.Vertices);
 			let uv = file.Floats(uvs, "VEC2", GlbFile.Vertices);
