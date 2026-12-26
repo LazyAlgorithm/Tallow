@@ -162,7 +162,7 @@ extension EditorApp
 		RemapInPlace(mScene.Environment.lightProbes, moves);
 		String[?] open = .(mScene.Path, mPrefabPath, mStashedScenePath, mAnimControllerPath, mClipPath, mDialoguePath,
 			mEditedDataPath, mGraphPath, mImportSettingsPath, mMaterialPath, mSeqPath, mTreePath, mUiPath, mRigPath,
-			mRiggedPath, mPaletteEditPath, mBrowsePath, mSelectedAsset);
+			mRiggedPath, mBoneMapModel, mPaletteEditPath, mBrowsePath, mSelectedAsset);
 		for (let path in open)
 			RemapInPlace(path, moves);
 		for (let document in mScripts)

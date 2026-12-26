@@ -107,6 +107,24 @@ extension EditorApp
 			ImGui.EndDisabled();
 			ModelHint("The picked corners go back to where the model itself has them: this blend shape no longer moves them.");
 		}
+		if (!mesh.shapes.IsEmpty)
+		{
+			// Across the first axis edits are mirrored along, or X.
+			let axis = mModelSymmetry[0] ? 0 : (mModelSymmetry[1] ? 1 : (mModelSymmetry[2] ? 2 : 0));
+			let axisName = "XYZ"[axis];
+			ImGui.BeginDisabled(mesh.shape < 0);
+			let copy = ImGui.Button("Duplicate", .(half, 0));
+			ModelHint(mesh.shape < 0 ? "Edit a blend shape first, with its pencil." : "Adds a copy of the blend shape you are editing, and starts editing that.");
+			ImGui.SameLine(0, 4);
+			let mirror = ImGui.Button("Mirrored Copy", .(half, 0));
+			ModelHint(mesh.shape < 0 ? "Edit a blend shape first, with its pencil." : scope $"Adds one that does the same on the other side of the model's origin along {axisName}, and starts editing it: a right wink from a left one. Tick another axis at Mirror edits to mirror along that.");
+			ImGui.EndDisabled();
+			if (copy || mirror)
+			{
+				edit = mesh.CopyShape(mesh.shape, mirror ? axis : -1);
+				CommitModel(model);
+			}
+		}
 		if (remove >= 0)
 		{
 			mesh.RemoveShape(remove);

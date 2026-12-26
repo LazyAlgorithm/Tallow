@@ -31,6 +31,14 @@ class BoneMap
 	public const int Count = (int)HumanBone.RightLittle3 + 1;
 	public const String Extension = ".bonemap";
 
+	/// Where a model's bone map is, if it has one: "Models/hero.bonemap" for "Models/hero.glb".
+	public static void PathFor(StringView model, String into)
+	{
+		let dot = model.LastIndexOf('.');
+		into.Append(dot > model.LastIndexOf('/') ? model.Substring(0, dot) : model);
+		into.Append(Extension);
+	}
+
 	String[Count] mJoints;
 
 	public this()

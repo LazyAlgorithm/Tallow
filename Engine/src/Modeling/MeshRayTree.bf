@@ -252,6 +252,51 @@ class MeshRayTree
 		return best;
 	}
 
+	static float Distance(Vector3 p, Node node) => Vector3.Max(Vector3.Max(node.min - p, p - node.max), .Zero).Length;
+
+	/// The face nearest a point, or -1, and the place on it. Of faces as near as each other, the one furthest towards
+	/// `side`.
+	public int32 Nearest(Vector3 point, Vector3 side, out Vector3 place)
+	{
+		place = point;
+		if (mNodes.IsEmpty)
+			return -1;
+		let same = (mNodes[0].max - mNodes[0].min).Length * 1.0e-5f;
+		int32 best = -1;
+		float nearest = float.MaxValue, bestTowards = 0;
+		int32[64] stack = ?;
+		int depth = 0;
+		stack[depth++] = 0;
+		while (depth > 0)
+		{
+			let node = mNodes[stack[--depth]];
+			if (Distance(point, node) > nearest + same)
+				continue;
+			if (node.count == 0)
+			{
+				// The nearer child is looked at first.
+				let far = Distance(point, mNodes[node.start]) > Distance(point, mNodes[node.start + 1]) ? 0 : 1;
+				stack[depth++] = (int32)(node.start + far);
+				stack[depth++] = (int32)(node.start + 1 - far);
+				continue;
+			}
+			for (int32 i = node.start; i < node.start + node.count; i++)
+			{
+				let t = mOrder[i];
+				let at = MeshOps.ClosestOnTriangle(point, mCorners[t * 3], mCorners[t * 3 + 1], mCorners[t * 3 + 2]);
+				let distance = (at - point).Length;
+				let towards = Vector3.Dot((mCentres[t] - point).Normalized, side);
+				if (distance > nearest + same || (distance >= nearest - same && towards <= bestTowards))
+					continue;
+				nearest = Math.Min(nearest, distance);
+				bestTowards = towards;
+				best = mFaces[t];
+				place = at;
+			}
+		}
+		return best;
+	}
+
 	/// Whether anything lies along a ray closer than `limit`; stops at the first such hit.
 	public bool Blocked(Ray ray, float limit)
 	{

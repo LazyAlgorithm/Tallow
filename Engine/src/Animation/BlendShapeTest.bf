@@ -200,6 +200,86 @@ static class BlendShapeTest
 		Check(mesh.shape == -1 && Near(mesh.positions[0], at) && mesh.shapes.Count == 1, "deleting the one being edited shows the model");
 	}
 
+	/// Duplicates and mirrored copies.
+	static void Copies()
+	{
+		let ball = Ball();
+		defer delete ball;
+		ball.NameShape(2, "SmileLeft");
+		ball.shapes[2].weight = 1;
+		ball.EditShape(2);
+		let same = ball.CopyShape(2), mirrored = ball.CopyShape(2, 0), again = ball.CopyShape(mirrored, 0);
+		Check(ball.shape == 2 && ball.shapes[mirrored].weight == 0, "a copy starts at nothing, and the shape being edited stays open");
+		Check(ball.shapes[same].name == "SmileLeft 2" && ball.shapes[mirrored].name == "SmileRight" && ball.shapes[again].name == "SmileLeft 3", scope $"copies are named after the shape ('{ball.shapes[same].name}', '{ball.shapes[mirrored].name}', '{ball.shapes[again].name}')");
+		float off = 0, other = 0, back = 0;
+		int moving = 0;
+		for (int v < ball.positions.Count)
+		{
+			let p = ball.Basis(v);
+			let wanted = p.x < -0.1f ? Vector3(-p.x * p.x, 0, p.y * 0.3f) : Vector3.Zero;
+			moving += wanted.Length > 0.01f ? 1 : 0;
+			off = Math.Max(off, (ball.Move(same, v) - ball.Move(2, v)).Length);
+			other = Math.Max(other, (ball.Move(mirrored, v) - wanted).Length);
+			back = Math.Max(back, (ball.Move(again, v) - ball.Move(2, v)).Length);
+		}
+		Check(off == 0, "a duplicate moves the same");
+		Check(moving > 20 && other < 0.0001f, scope $"a mirrored copy moves the other side ({other} off)");
+		Check(back < 0.0001f, scope $"and one of that moves this side again ({back} off)");
+		ball.NameShape(0, "Viseme 1");
+		Check(ball.shapes[ball.CopyShape(0)].name == "Viseme 2" && ball.shapes[ball.CopyShape(0, 0)].name == "Viseme 1 Mirrored", "a number is counted on, and a name without a side says what was done");
+
+		// Lips that touch: two pairs of faces with their edges in one place, each with vertices of its own.
+		let lips = scope EditMesh();
+		for (int lip < 2)
+		{
+			let first = (int32)lips.positions.Count;
+			for (int k < 6)
+				lips.AddVertex(.(k % 3 - 1, k < 3 ? 0 : (lip == 0 ? 1 : -1), 0));
+			for (int32 k < 2)
+				lips.AddFace(first + k, first + k + 1, first + k + 4, first + k + 3);
+		}
+		let open = lips.AddShape("Open");
+		lips.SetMove(open, 2, .(0.1f, 0.5f, 0));
+		lips.SetMove(open, 8, .(0.1f, -0.5f, 0));
+		let opened = lips.CopyShape(open, 0);
+		Check(Near(lips.Move(opened, 0), .(-0.1f, 0.5f, 0)) && Near(lips.Move(opened, 6), .(-0.1f, -0.5f, 0)) && Near(lips.Move(opened, 2), .Zero) && Near(lips.Move(opened, 8), .Zero), "lips that touch each go their own way");
+
+		// A box around its origin whose left half has more vertices, on every axis.
+		let uneven = Box();
+		defer delete uneven;
+		for (var p in ref uneven.positions)
+			p.y -= 0.5f;
+		let left = scope List<int32>();
+		for (int32 f < (int32)uneven.faces.Count)
+		{
+			if (uneven.FaceCenter(uneven.faces[f]).x < 0)
+				left.Add(f);
+		}
+		MeshOps.Subdivide(uneven, left);
+		static Vector3 Lean(Vector3 p) => .(0.1f + p.y * 0.2f, 0.3f - p.x * 0.4f, p.z * 0.5f + p.x * 0.6f - 0.2f);
+		let lean = uneven.AddShape("Lean");
+		for (int v < uneven.positions.Count)
+			uneven.SetMove(lean, v, Lean(uneven.positions[v]));
+		for (int axis < 3)
+		{
+			let turned = uneven.CopyShape(lean, axis);
+			let across = MeshOps.Across(axis);
+			off = 0;
+			for (int v < uneven.positions.Count)
+				off = Math.Max(off, (uneven.Move(turned, v) - across.TransformDirection(Lean(across.TransformPoint(uneven.positions[v])))).Length);
+			Check(off < 0.0001f, scope $"a model with uneven sides moves as the side opposite does ({off} off, axis {axis})");
+		}
+
+		let names = StringView[?]("LeftArm", "RightArm", "mixamorig:LeftArm", "mixamorig:RightArm", "left_smile", "right_smile", "eyeBlinkLeft", "eyeBlinkRight",
+			"mouthUpLeft 2", "mouthUpRight 2", "Ear_L1", "Ear_R1", "hand.l", "hand.r", "lShldr", "rShldr", "Bip001 L Hand", "Bip001 R Hand",
+			"Cleft", "Cleft", "Upright", "Upright", "Lower Roll", "Lower Roll", "viseme_RR", "viseme_RR", "", "");
+		for (int n = 0; n < names.Count; n += 2)
+		{
+			let there = Rig.MirrorName(names[n], .. scope .()), here = Rig.MirrorName(names[n + 1], .. scope .());
+			Check(there == names[n + 1] && here == names[n], scope $"{names[n]} is {names[n + 1]} on the other side ('{there}', '{here}')");
+		}
+	}
+
 	// ---- files and what is drawn ----
 
 	/// What a Skinned Mesh Renderer draws now.
@@ -224,6 +304,63 @@ static class BlendShapeTest
 		skinned.model = model;
 		scene.Update();
 		return skinned;
+	}
+
+	/// A file that leaves out how its shapes turn the surface: it is worked out.
+	static void Unlit(StringView folder)
+	{
+		let ball = Ball();
+		defer delete ball;
+		let spin = ball.AddShape("Spin");
+		let turn = Quaternion.AngleAxis(50, Vector3(1, 2, 3).Normalized);
+		for (int v < ball.positions.Count)
+			ball.SetMove(spin, v, turn * ball.positions[v] - ball.positions[v]);
+		// In two materials, which share normals where they meet.
+		for (int f < ball.faces.Count / 2)
+			ball.faces[f].material = 1;
+		let given = scope $"{folder}/lit.glb", made = scope $"{folder}/unlit.glb";
+		GlbWriter.Write(given, ball, StringView[?]("Skin", "Lips"));
+		let bytes = scope List<uint8>();
+		File.ReadAll(given, bytes).IgnoreError();
+		let text = StringView((char8*)bytes.Ptr, bytes.Count);
+		for (int at = 0; (at = text.IndexOf("\"NORMAL\":", at)) > 0; at++)
+		{
+			// A shape's come last in its braces, the model's own do not.
+			var end = at + 9;
+			while (text[end].IsDigit)
+				end++;
+			if (text[end] == '}')
+				bytes[at + 1] = (uint8)'_';
+		}
+		File.WriteAll(made, bytes).IgnoreError();
+		void Turns(SkinnedModel model, int shape, List<Vector3> turns)
+		{
+			for (int v < model.Positions.Count)
+				turns.Add(.Zero);
+			for (int i < model.BlendShapes[shape].vertices.Count)
+				turns[model.BlendShapes[shape].vertices[i]] = model.BlendShapes[shape].normals[i];
+		}
+		let lit = SkinnedModel.Load(given), unlit = SkinnedModel.Load(made);
+		Check(lit != null && unlit != null && unlit.Parts.Count == 2 && unlit.BlendShapes.Count == 4, "a file without its shapes' shading loads");
+		if (lit == null || unlit == null)
+			return;
+		for (int s < 4)
+		{
+			let wanted = Turns(lit, s, .. scope .()), worked = Turns(unlit, s, .. scope .());
+			float all = 0, off = 0, seam = 0;
+			for (int v < wanted.Count)
+			{
+				all += wanted[v].Length;
+				off += (wanted[v] - worked[v]).Length;
+				for (int w < v)
+				{
+					if (unlit.Positions[v] == unlit.Positions[w] && unlit.Normals[v] == unlit.Normals[w])
+						seam = Math.Max(seam, (worked[v] - worked[w]).Length);
+				}
+			}
+			// Where a shape bends, normals are a matter of taste: ours go by corners, the modeller's by area.
+			Check(off <= all * (s == spin ? 0.05f : 0.4f) + 0.01f && seam < 0.0001f, scope $"the shading of {ball.shapes[s].name} is worked out ({off} off of {all}, {seam} between parts)");
+		}
 	}
 
 	/// A ball with a third shape that bulges it unevenly, turning its normals.
@@ -704,8 +841,10 @@ static class BlendShapeTest
 			return 1;
 		}
 		Shapes();
+		Copies();
 		Tools();
 		Files(folder);
+		Unlit(folder);
 		Editable(folder);
 		Clips(folder);
 		Export(folder);

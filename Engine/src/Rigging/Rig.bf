@@ -257,6 +257,7 @@ class Rig
 			}
 			parts.Add(part);
 		}
+		SkinnedModel.BlendShape.Shade(shapes, positions, normals, Triangles(.. scope .()));
 		for (int32 i < Native.tn_gltf_image_count(scene))
 		{
 			let image = new RigImage();
@@ -330,38 +331,28 @@ class Rig
 		return other == bones[bone].name ? -1 : FindBone(other);
 	}
 
-	/// A name with its side swapped: Left/Right at the start, _L/_R, .L/.R or " L"/" R" at the end.
+	/// A name with its side swapped, when the side is a word of it: LeftArm, left_arm, eyeBlinkLeft, Ear_L1, hand.r.
 	public static void MirrorName(StringView name, String output)
 	{
-		if (name.StartsWith("Left"))
-			output.AppendF("Right{}", name.Substring(4));
-		else if (name.StartsWith("Right"))
-			output.AppendF("Left{}", name.Substring(5));
-		else
+		StringView[?] sides = .("Left", "Right", "left", "right", "LEFT", "RIGHT", "L", "R", "l", "r");
+		for (int k < sides.Count)
 		{
-			output.Append(name);
-			StringView[3] lefts = .("_L", ".L", " L");
-			StringView[3] rights = .("_R", ".R", " R");
-			for (int k < 3)
+			let side = sides[k];
+			for (int at = 0; at + side.Length <= name.Length; at++)
 			{
-				let pair = (lefts[k], rights[k]);
-				let at = name.IndexOf(pair.0);
-				let atOther = name.IndexOf(pair.1);
-				// A side mark ends the name, or comes before a number or another part (Ear_L1, Hand_L_End).
-				if (at >= 0 && (at + 2 == name.Length || !name[at + 2].IsLetter))
-				{
-					output.Clear();
-					output.AppendF("{}{}{}", name.Substring(0, at), pair.1, name.Substring(at + 2));
-					return;
-				}
-				if (atOther >= 0 && (atOther + 2 == name.Length || !name[atOther + 2].IsLetter))
-				{
-					output.Clear();
-					output.AppendF("{}{}{}", name.Substring(0, atOther), pair.0, name.Substring(atOther + 2));
-					return;
-				}
+				if (!name.Substring(at).StartsWith(side))
+					continue;
+				// Words are parted by anything but letters, or by a capital after a small letter.
+				let end = at + side.Length;
+				let starts = at == 0 || !name[at - 1].IsLetter || (side[0].IsUpper && name[at - 1].IsLower);
+				let ends = end == name.Length || !name[end].IsLetter || (side[side.Length - 1].IsLower && name[end].IsUpper) || (at == 0 && side.Length > 1);
+				if (!starts || !ends)
+					continue;
+				output.AppendF("{}{}{}", name.Substring(0, at), sides[k ^ 1], name.Substring(end));
+				return;
 			}
 		}
+		output.Append(name);
 	}
 
 	/// Adds a bone (weights for it start at nothing). Returns its index.

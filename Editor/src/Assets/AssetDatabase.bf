@@ -51,9 +51,8 @@ static class AssetDatabase
 		return true;
 	}
 
-	/// The kinds of file that travel with the file they are named after ("crate.glb.import", "crate.glb.bonemap",
-	/// "crate.glb.tmeta").
-	public static readonly StringView[?] CompanionSuffixes = .(MetaSuffix, ".import", ".bonemap");
+	/// The kinds of file that travel with the file they are named after ("crate.glb.import", "crate.glb.tmeta").
+	public static readonly StringView[?] CompanionSuffixes = .(MetaSuffix, ".import");
 
 	public static bool IsCompanion(StringView name)
 	{
@@ -74,6 +73,41 @@ static class AssetDatabase
 			if (File.Exists(candidate))
 				outFiles.Add(new String(candidate));
 		}
+	}
+
+	/// Where a model's bone map, put right by hand, is or would be ("hero.bonemap" for "hero.glb"). It is an asset of its
+	/// own that goes where the model goes. False for a file that cannot have one.
+	public static bool BoneMapFor(StringView model, String outPath)
+	{
+		if (!Assets.IsModelPath(model) || model.EndsWith(".tmesh", .OrdinalIgnoreCase))
+			return false;
+		BoneMap.PathFor(model, outPath);
+		return true;
+	}
+
+	/// After a model has moved (full paths): its bone map goes along. One that another model of the same name still uses
+	/// (hero.fbx beside hero.glb) is copied, and one already at the new place stays and is used.
+	static void MoveBoneMap(StringView from, StringView to, List<(String from, String to)> outMoves)
+	{
+		let map = scope String();
+		let target = scope String();
+		if (!BoneMapFor(from, map) || !BoneMapFor(to, target) || !File.Exists(map))
+			return;
+		if (File.Exists(target))
+		{
+			Log.Warning(scope $"{to} uses the bone map that was already there; {map} was left where it is.");
+			return;
+		}
+		let folder = Path.GetDirectoryPath(map, .. scope .());
+		bool shared = false;
+		for (let entry in Directory.EnumerateFiles(folder))
+		{
+			let other = scope String();
+			shared |= BoneMapFor(scope $"{folder}/{entry.GetFileName(.. scope .())}", other) && other.Equals(map, .OrdinalIgnoreCase);
+		}
+		let ok = shared ? (File.Copy(map, target) case .Ok) : (Move(map, target, outMoves) case .Ok);
+		if (!ok)
+			Log.Error(scope $"Could not take the bone map {map} along to {target}. Move it there by hand, or the model's bones are matched by name.");
 	}
 
 	public static void MetaPath(StringView full, String outPath) => outPath.AppendF("{}{}", full, MetaSuffix);
@@ -428,6 +462,8 @@ static class AssetDatabase
 		}
 		if (fixReferences && moves.Count > 0)
 		{
+			for (let move in moves)
+				MoveBoneMap(scope $"{root}/{move.from}", scope $"{root}/{move.to}", outMoves);
 			let pairs = scope List<(StringView from, StringView to)>();
 			for (let move in moves)
 				pairs.Add((move.from, move.to));
@@ -506,6 +542,7 @@ static class AssetDatabase
 			if (isFolder)
 				outMoves.Add((new String(fromRelative), new String(toRelative)));
 		}
+		MoveBoneMap(fromFull, toFull, outMoves);
 		return .Ok;
 	}
 

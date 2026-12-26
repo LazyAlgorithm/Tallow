@@ -1744,14 +1744,7 @@ static class MeshOps
 		DeleteFaces(mesh, inPlane);
 		let copy = scope EditMesh();
 		copy.CopyFrom(mesh);
-		var scale = Vector3.One;
-		if (axis == 0)
-			scale.x = -1;
-		else if (axis == 1)
-			scale.y = -1;
-		else
-			scale.z = -1;
-		mesh.Append(copy, Matrix4.Scale(scale));
+		mesh.Append(copy, Across(axis));
 		// Snap points near the plane onto it so the halves meet exactly.
 		for (var p in ref mesh.positions)
 		{
@@ -1767,6 +1760,9 @@ static class MeshOps
 		}
 		mesh.Weld(weld);
 	}
+
+	/// Takes things to the other side of the origin along an axis (0 x, 1 y, 2 z).
+	public static Matrix4 Across(int axis) => .Scale(.(axis == 0 ? -1 : 1, axis == 1 ? -1 : 1, axis == 2 ? -1 : 1));
 
 	public static float Component(Vector3 v, int axis) => axis == 0 ? v.x : (axis == 1 ? v.y : v.z);
 

@@ -55,7 +55,32 @@ extension EditMesh
 		return shapes.Count - 1;
 	}
 
-	/// Renames a blend shape, keeping names apart and fit for the settings and files that list them.
+	/// Adds a copy of a blend shape, at no weight, and returns its number. With an axis (0 x, 1 y, 2 z) the copy is
+	/// mirrored: it does on one side of the model's origin what the shape does on the other. The sides need not match
+	/// exactly, as each vertex moves with the surface opposite it.
+	public int CopyShape(int s, int mirrorAxis = -1)
+	{
+		let edited = shape;
+		EditShape(-1);
+		let name = scope String(shapes[s].name);
+		if (mirrorAxis >= 0)
+		{
+			name.Clear();
+			Rig.MirrorName(shapes[s].name, name);
+			if (name == shapes[s].name)
+				name.Append(" Mirrored");
+		}
+		let made = AddShape(name);
+		if (mirrorAxis >= 0)
+			Follow(this, MeshOps.Across(mirrorAxis), s, made, 1);
+		else
+			shapes[made].moves..Clear().AddRange(shapes[s].moves);
+		EditShape(edited);
+		return made;
+	}
+
+	/// Renames a blend shape, keeping names apart (one that is taken gets the next number: "Smile 2") and fit for the
+	/// settings and files that list them.
 	public void NameShape(int s, StringView name)
 	{
 		let clean = scope String();
@@ -64,9 +89,16 @@ extension EditMesh
 		clean.Trim();
 		if (clean.IsEmpty)
 			clean.Set("Shape");
-		let wanted = scope String(clean);
-		for (int n = 2; FindShape(clean) >= 0 && FindShape(clean) != s; n++)
-			clean..Clear().AppendF("{} {}", wanted, n);
+		let stem = scope String(clean);
+		int number = 1;
+		let space = clean.LastIndexOf(' ');
+		if (space > 0 && (int.Parse(clean.Substring(space + 1)) case .Ok(let last)) && last > 0)
+		{
+			stem.RemoveToEnd(space);
+			number = last;
+		}
+		while (FindShape(clean) >= 0 && FindShape(clean) != s)
+			clean..Clear().AppendF("{} {}", stem, ++number);
 		shapes[s].name.Set(clean);
 	}
 
@@ -194,45 +226,49 @@ extension EditMesh
 		Clean();
 	}
 
-	/// Gives this mesh the blend shapes of one it was made from: each vertex moves as the nearest point of the other's
-	/// surface does. toOther takes this mesh's space to the other's.
-	/// shortcut: looks at every triangle for every vertex, use a tree if booleans on dense models with shapes get slow.
+	/// Gives this mesh the blend shapes of one it was made from (neither with one being edited). toOther takes this mesh's
+	/// space to the other's.
 	public void CopyShapes(EditMesh other, Matrix4 toOther)
 	{
-		if (other.shapes.IsEmpty || other.faces.IsEmpty)
-			return;
-		let back = toOther.Inverse;
 		let first = shapes.Count;
 		for (let theirs in other.shapes)
 			shapes[AddShape(theirs.name)].weight = theirs.weight;
-		let corners = scope List<int32>();
-		let triangles = scope List<int32>();
-		for (let face in other.faces)
+		Follow(other, toOther, 0, first, other.shapes.Count);
+	}
+
+	/// Has `count` blend shapes, from number `to`, move each vertex as those of a mesh (this one or another) from number
+	/// `from` move the nearest point of its surface.
+	void Follow(EditMesh other, Matrix4 toOther, int from, int to, int count)
+	{
+		if (count == 0)
+			return;
+		let surface = scope MeshRayTree();
+		surface.Build(other, false);
+		// Where each vertex's faces lie from it: of surfaces that touch (lips, eyelids), it goes with the one on its side.
+		let sides = scope List<Vector3>();
+		for (int v < positions.Count)
+			sides.Add(.Zero);
+		for (let face in faces)
 		{
-			corners.Clear();
-			other.Triangulate(face, corners);
-			for (let corner in corners)
-				triangles.Add(face.verts[corner]);
+			let center = FaceCenter(face);
+			for (let v in face.verts)
+				sides[v] += center - positions[v];
 		}
+		let back = toOther.Inverse;
 		for (int v < positions.Count)
 		{
-			let point = toOther.TransformPoint(Basis(v));
-			var nearest = float.MaxValue;
-			int32[3] on = default;
-			var at = Vector3.Zero;
-			for (int i = 0; i + 2 < triangles.Count; i += 3)
+			let on = surface.Nearest(toOther.TransformPoint(positions[v]), toOther.TransformDirection(sides[v]), let place);
+			if (on < 0)
+				return;
+			let face = other.faces[on];
+			MeshOps.Place(other, face, place, let corners, let weights);
+			for (int s < count)
 			{
-				let place = MeshOps.ClosestOnTriangle(point, other.Basis(triangles[i]), other.Basis(triangles[i + 1]), other.Basis(triangles[i + 2]));
-				let distance = (place - point).LengthSquared;
-				if (distance >= nearest)
-					continue;
-				nearest = distance;
-				at = place;
-				on = .(triangles[i], triangles[i + 1], triangles[i + 2]);
+				var move = Vector3.Zero;
+				for (int k < 3)
+					move += other.Move(from + s, face.verts[corners[k]]) * weights[k];
+				SetMove(to + s, v, back.TransformDirection(move));
 			}
-			MeshOps.Barycentric(at, other.Basis(on[0]), other.Basis(on[1]), other.Basis(on[2]), let a, let b, let c);
-			for (int s < other.shapes.Count)
-				SetMove(first + s, v, back.TransformDirection(other.Move(s, on[0]) * a + other.Move(s, on[1]) * b + other.Move(s, on[2]) * c));
 		}
 	}
 

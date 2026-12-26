@@ -1080,6 +1080,8 @@ class Program
 			else if (args[i] == "--physics2d")
 				PhysicsBackends.Override2D(args[i + 1]);
 		}
+		if (args.Contains("--asset-test"))
+			return AssetDatabaseTest.Run();
 		// --write-script-templates <folder>: writes a C# script from every template there, without a window.
 		for (int i < args.Count - 1)
 		{

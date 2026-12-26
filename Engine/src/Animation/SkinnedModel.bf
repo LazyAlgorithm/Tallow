@@ -43,8 +43,10 @@ class SkinnedModel
 		public List<int32> vertices = new .() ~ delete _;
 		public List<Vector3> positions = new .() ~ delete _;
 		public List<Vector3> normals = new .() ~ delete _;
+		/// The primitives (their first vertex, and how many) the file does not say its turning of the surface for.
+		List<(int32 first, int32 count)> mUnlit = new .() ~ delete _;
 
-		/// Lists a file's blend shapes, with no vertices yet (Read adds them, a primitive at a time).
+		/// Lists a file's blend shapes, with no vertices yet (Read adds them, a primitive at a time; Shade comes last).
 		public static void List(void* scene, List<BlendShape> shapes)
 		{
 			for (int32 s < Native.tn_gltf_shape_count(scene))
@@ -66,19 +68,131 @@ class SkinnedModel
 			{
 				let target = prim.targets[t];
 				let shape = shapes[target.shape];
+				if (prim.normals != null && !Any(target.normals, prim.vertexCount) && Any(target.positions, prim.vertexCount))
+					shape.mUnlit.Add(((int32)first, (int32)prim.vertexCount));
 				for (uint32 v < prim.vertexCount)
 				{
 					let position = At(target.positions, v, world);
 					// Next to the vertex's normal, which was made one long after it was moved.
 					let length = At(prim.normals, v, normalWorld).Length;
 					let normal = length > 0 ? At(target.normals, v, normalWorld) / length : Vector3.Zero;
-					if (position.LengthSquared < 1.0e-14f && normal.LengthSquared < 1.0e-8f)
-						continue;
-					shape.vertices.Add((int32)(first + v));
-					shape.positions.Add(position);
-					shape.normals.Add(normal);
+					shape.Add((int32)(first + v), position, normal);
 				}
 			}
+		}
+
+		void Add(int32 vertex, Vector3 position, Vector3 normal)
+		{
+			if (position.LengthSquared < 1.0e-14f && normal.LengthSquared < 1.0e-8f)
+				return;
+			vertices.Add(vertex);
+			positions.Add(position);
+			normals.Add(normal);
+		}
+
+		/// Whether a list of vectors holds more than rounding.
+		static bool Any(float* list, uint32 count)
+		{
+			for (uint32 i < (list != null ? count * 3 : 0))
+			{
+				if (Math.Abs(list[i]) > 1.0e-5f)
+					return true;
+			}
+			return false;
+		}
+
+		/// Works out how blend shapes turn the surface where the file does not say (Blender 5.0 and older wrote nothing but
+		/// zeros into .fbx): each normal turns as the triangles around it do. Takes the vertices and triangles of the
+		/// whole model, whose parts share normals where they meet.
+		public static void Shade(List<BlendShape> shapes, List<Vector3> places, List<Vector3> facing, List<uint32> triangles)
+		{
+			bool any = false;
+			for (let shape in shapes)
+				any |= !shape.mUnlit.IsEmpty;
+			if (!any)
+				return;
+			// A vertex split in two, for its material or texture coordinates, still has one normal.
+			let groups = scope Dictionary<Corner, int32>();
+			let groupOf = scope List<int32>();
+			for (int v < places.Count)
+			{
+				let corner = Corner(places[v], facing[v]);
+				if (!groups.TryGetValue(corner, var group))
+					groups[corner] = group = (int32)groups.Count;
+				groupOf.Add(group);
+			}
+			let still = scope List<Vector3>(), bent = scope List<Vector3>();
+			let moves = scope List<Vector3>(), turns = scope List<Vector3>();
+			for (int g < groups.Count)
+				still.Add(.Zero);
+			void Spread(int triangle, bool moved, float sign, List<Vector3> into)
+			{
+				Vector3[3] at = ?;
+				for (int k < 3)
+				{
+					let v = (int)triangles[triangle + k];
+					at[k] = moved ? places[v] + moves[v] : places[v];
+				}
+				let normal = Vector3.Cross(at[1] - at[0], at[2] - at[0]).Normalized;
+				for (int k < 3)
+				{
+					// By its angle at the corner, so that it does not matter how a face is cut into triangles.
+					let one = (at[(k + 1) % 3] - at[k]).Normalized, other = (at[(k + 2) % 3] - at[k]).Normalized;
+					into[groupOf[(int)triangles[triangle + k]]] += normal * (sign * Math.Acos(Math.Clamp(Vector3.Dot(one, other), -1, 1)));
+				}
+			}
+			for (int i = 0; i + 2 < triangles.Count; i += 3)
+				Spread(i, false, 1, still);
+			for (let shape in shapes)
+			{
+				if (shape.mUnlit.IsEmpty)
+					continue;
+				moves.Clear();
+				turns.Clear();
+				for (int v < places.Count)
+				{
+					moves.Add(.Zero);
+					turns.Add(.Zero);
+				}
+				for (int i < shape.vertices.Count)
+				{
+					moves[shape.vertices[i]] = shape.positions[i];
+					turns[shape.vertices[i]] = shape.normals[i];
+				}
+				bent..Clear().AddRange(still);
+				for (int i = 0; i + 2 < triangles.Count; i += 3)
+				{
+					if (moves[(int)triangles[i]] == .Zero && moves[(int)triangles[i + 1]] == .Zero && moves[(int)triangles[i + 2]] == .Zero)
+						continue;
+					Spread(i, false, -1, bent);
+					Spread(i, true, 1, bent);
+				}
+				for (let part in shape.mUnlit)
+				{
+					for (int v = part.first; v < part.first + part.count; v++)
+						turns[v] = IKSolver.FromTo(still[groupOf[v]].Normalized, bent[groupOf[v]].Normalized) * facing[v] - facing[v];
+				}
+				shape.vertices.Clear();
+				shape.positions.Clear();
+				shape.normals.Clear();
+				for (int32 v < (int32)places.Count)
+					shape.Add(v, moves[v], turns[v]);
+			}
+		}
+
+		/// Where a vertex is and which way it faces.
+		struct Corner : IHashable
+		{
+			Vector3 mPosition, mNormal;
+
+			public this(Vector3 position, Vector3 normal)
+			{
+				mPosition = position;
+				mNormal = normal;
+			}
+
+			public int GetHashCode() => HashCode.Mix(HashCode.Generate(mPosition), HashCode.Generate(mNormal));
+			public static bool operator ==(Corner a, Corner b) => a.mPosition == b.mPosition && a.mNormal == b.mNormal;
 		}
 	}
 
@@ -359,10 +473,7 @@ class SkinnedModel
 	{
 		if (Path.IsEmpty)
 			return false;
-		let dot = Path.LastIndexOf('.');
-		let slash = Path.LastIndexOf('/');
-		into.Append(dot > slash ? Path.Substring(0, dot) : Path);
-		into.Append(BoneMap.Extension);
+		BoneMap.PathFor(Path, into);
 		return true;
 	}
 
@@ -917,6 +1028,7 @@ class SkinnedModel
 				continue;
 			model.AddPrimitive(prim, model.PartFor(prim, imageNames, ref anyTexture), jointCount);
 		}
+		BlendShape.Shade(model.BlendShapes, model.Positions, model.Normals, model.Indices);
 		model.HasOwnMaterials = model.Parts.Count > 1 || anyTexture;
 		if (model.Positions.IsEmpty && !model.AnimationOnly)
 		{

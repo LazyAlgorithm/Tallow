@@ -4,6 +4,15 @@ Notable changes to Tallow.
 
 ## Unreleased
 
+### Blend shapes and bone maps
+
+- The modeller duplicates a blend shape, and makes a mirrored copy of one for the other side of the model.
+- A blend shape whose file does not say how it turns the surface (`.fbx` from Blender 5.0 and older) is lit properly:
+  the turning is worked out from the model.
+- Fixed: renaming or moving a model lost its bone map. It now goes along, also when the model is moved outside the
+  editor, and is exported and imported with the model in packages.
+- Mirrored names are found in more styles (`mixamorig:LeftArm`, `hand_l`, `eyeBlinkLeft`), for bones too.
+
 ### Added: the 2D suite
 
 Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).

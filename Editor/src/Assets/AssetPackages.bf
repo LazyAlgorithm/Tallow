@@ -124,6 +124,10 @@ static class AssetPackages
 			item.isScript = IsScript(path);
 			outItems.Add(item);
 			queue.Add(new String(path));
+			// A model takes its bone map, put right by hand, with it.
+			let map = scope String();
+			if (AssetDatabase.BoneMapFor(path, map))
+				Add(map, scope $"the bone map of {path}");
 			// A C# script compiles into the assembly its folder's nearest .tasmdef defines: that goes too.
 			if (path.EndsWith(".cs"))
 			{
@@ -344,7 +348,7 @@ static class AssetPackages
 
 	// ---------------------------------------------------------------- writing and reading
 
-	/// Writes a .tpackage of these files (relative paths), each with its side files (.tmeta, .import, .bonemap).
+	/// Writes a .tpackage of these files (relative paths), each with its side files (.tmeta, .import).
 	public static Result<void> Export(StringView outFile, Manifest manifest, Span<StringView> paths, String error)
 	{
 		let root = Assets.ProjectPath;
@@ -620,6 +624,27 @@ static class AssetPackages
 				continue;
 			if (owners.TryGetValueAlt(owner, let item) && item.entry.path != entry.path)
 				item.companions.Add(entry);
+		}
+		// A bone map goes beside its model, under the model's name there.
+		for (let model in outItems)
+		{
+			let map = scope String();
+			let place = scope String();
+			if (!AssetDatabase.BoneMapFor(model.entry.path, map) || !AssetDatabase.BoneMapFor(model.target, place))
+				continue;
+			if (!owners.TryGetValueAlt(map, let item) || item.target == place)
+				continue;
+			item.target.Set(place);
+			let data = scope List<uint8>();
+			let exists = File.ReadAll(scope $"{root}/{place}", data) case .Ok;
+			if (!exists)
+				item.state = .New;
+			else if (data.Count == item.entry.size && PackFile.Crc32(data) == item.entry.crc)
+				item.state = .Same;
+			else
+				item.state = AssetDatabase.GetId(place, .. scope .()) == item.entry.id ? .Changed : .Conflict;
+			// One made in this project is replaced only if chosen.
+			item.include = item.state == .New || item.state == .Changed;
 		}
 		// A text file that names other files of the package was written with those names changed to where they went,
 		// so it differs from the package's copy without having been changed: compared as importing would write it.
