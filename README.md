@@ -78,8 +78,8 @@ python3 tools/package_engine.py --platform linux --folder dist/Tallow-Linux
 ## 2D
 
 Sprites, tilemaps, 2D lights, frame and skeletal animation, their editors and C# APIs work in the same scenes as 3D.
-2D physics runs on Linux x86_64 only. See the [2D guide](docs/2d-suite/guide.md) for platform support and limits, and
-the [changelog](CHANGELOG.md).
+2D physics runs on every platform, with Rapier2D on desktops only. See the [2D guide](docs/2d-suite/guide.md) for
+platform support and limits, and the [changelog](CHANGELOG.md).
 
 ## Layout
 

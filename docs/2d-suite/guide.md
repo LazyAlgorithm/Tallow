@@ -4,8 +4,7 @@
 can mix both, on one object or on several. World XY with +Y up is the 2D plane; an orthographic camera looking along
 +Z shows it.
 
-Platform coverage differs: **2D physics runs on Linux x86_64 only**. Read the [support matrix](#support-matrix) before
-choosing a target.
+Platform coverage differs. Read the [support matrix](#support-matrix) before choosing a target.
 
 ## Starting a 2D scene
 

@@ -173,8 +173,8 @@ runs the Linux gates, scenes, resave, export and mixed-dimension checks;
 
 Profiler markers `Physics2D.Step`, `Animators2D` and `Sprites.Gather` and
 counters `2D Bodies`, `Sprites`, `Sprite Batches` and `Sprite Vertices` are in
-`Engine/src/Core/ProfilerModules.bf`. Without a 2D provider (anything but Linux
-x86_64) `Scene` warns once per Play and skips 2D ownership sync and joint
+`Engine/src/Core/ProfilerModules.bf`. Without a linked 2D provider
+`Scene` warns once per Play and skips 2D ownership sync and joint
 creation. `PhysicsRigidContacts.Publish` dispatches 3D contact events by body
 pair, so job-thread arrival order does not reach scripts. After changing the C#
 engine API, refresh `Managed/Tallow.BindingGen/csharp-api-manifest.tsv` and the
