@@ -81,12 +81,16 @@ struct SkinnedMeshRenderer : ComponentHandle<SkinnedMeshRendererData>
 	/// Set by an Animator whose controller uses layers or blend trees: it poses the bone objects from the model's
 	/// clips itself, so the renderer leaves them alone.
 	public ref bool posedByAnimator => ref Rig.posedByAnimator;
+	/// Set each frame by an Animator playing one of the model's clips: its speed, on top of this renderer's.
+	public ref float animatorSpeed => ref Rig.animatorSpeed;
 
 	public Transform Bone(StringView name) => Rig.Bone(name);
 	public int BoneCount => Rig.BoneCount;
 	public Transform BoneAt(int joint) => Rig.BoneAt(joint);
 	public bool PoseBones(StringView clipName, float time) => Rig.PoseBones(clipName, time);
 	public StringView CurrentClip => Rig.CurrentClip;
+	/// True once a clip that does not loop has reached its end.
+	public bool IsFinished => Rig.IsFinished;
 	public SkinnedModel Model => Rig.Model;
 	public int PartCount => Rig.PartCount;
 	public StringView PartName(int index) => Rig.PartName(index);
@@ -184,6 +188,8 @@ class SkinnedRig
 	public SkinnedMeshRendererData data = .();
 	/// Set by an Animator whose controller uses layers or blend trees (see SkinnedMeshRenderer.posedByAnimator).
 	public bool posedByAnimator;
+	/// For the next frame only (see SkinnedMeshRenderer.animatorSpeed).
+	public float animatorSpeed = 1;
 
 	GameObject mGameObject;
 	World mEcsWorld;
@@ -423,6 +429,7 @@ class SkinnedRig
 	}
 
 	public StringView CurrentClip => mCurrent != null ? (StringView)mCurrent.name : "";
+	public bool IsFinished => mCurrent != null && !loop && mTime >= mCurrent.duration;
 	public SkinnedModel Model => mModel;
 
 	/// Made: load the model.
@@ -881,7 +888,8 @@ class SkinnedRig
 				ResolvePartMaterials(renderer);
 			ResolvePartLooks();
 		}
-		let step = Time.DeltaTime * speed;
+		let step = Time.DeltaTime * speed * animatorSpeed;
+		animatorSpeed = 1;
 		mTime += step;
 		mPreviousTime += step;
 		mFade += Time.DeltaTime;

@@ -22,15 +22,18 @@ struct AnimatorData
 }
 
 /// Plays animation clips on the bones (child objects) below this object, blending smoothly when the clip changes.
-/// A bone is any descendant GameObject; clips refer to bones by name.
+/// A bone is any descendant GameObject; clips refer to bones by name. The clips of a rigged model (Skinned Mesh
+/// Renderer) on this object or a child of it play by name as well.
 ///
 /// A handle (ComponentHandle): its settings are AnimatorData's fields; the bones, clips playing and controller state
-/// are its AnimatorState. Animators start (Bind, then the default clip) and move on after the scripts' Update each
-/// frame while the scene plays (Animator.FrameAll, the Frame.Animators step), as Start and OnLocalUpdate did.
+/// are its AnimatorState. Animators start (Bind, then the default clip) when first used, or after the scripts' Update
+/// in their first frame, and move on there each frame while the scene plays (Animator.FrameAll, the Frame.Animators
+/// step), as OnLocalUpdate did.
 [Component, HandleFields]
 struct Animator : ComponentHandle<AnimatorData>
 {
-	/// What the animator keeps between frames, made the first time it is asked for.
+	/// What the animator keeps between frames, made the first time it is asked for. While the scene plays that starts
+	/// the animator too, so what a script's Start asks of it is not lost.
 	public AnimatorState Runtime
 	{
 		get
@@ -38,6 +41,11 @@ struct Animator : ComponentHandle<AnimatorData>
 			CheckValid();
 			let state = ComponentState<AnimatorState>.Make(mGameObject.Scene.World, mGameObject.Entity);
 			state.[Friend]mGameObject = mGameObject;
+			if (!state.[Friend]mStarted && mGameObject.Scene.IsPlaying)
+			{
+				state.[Friend]mStarted = true;
+				state.Start();
+			}
 			return state;
 		}
 	}
@@ -81,15 +89,8 @@ struct Animator : ComponentHandle<AnimatorData>
 			return;
 		for (let animator in scene.Components<Animator>(.. scope .()))
 		{
-			if (!animator.GameObject.ActiveInHierarchy)
-				continue;
-			let state = animator.Runtime;
-			if (!state.[Friend]mStarted)
-			{
-				state.[Friend]mStarted = true;
-				state.Start();
-			}
-			state.Frame();
+			if (animator.GameObject.ActiveInHierarchy)
+				animator.Runtime.Frame();
 		}
 	}
 
@@ -171,13 +172,22 @@ class AnimatorState
 		return 1;
 	}
 
-	AnimationClip FindClip(StringView nameOrPath)
+	/// One of the .tanim clips in Clips (or loaded for a controller's state), by name.
+	AnimationClip OwnClip(StringView name)
 	{
 		for (let clip in mClips)
 		{
-			if (clip.name == nameOrPath)
+			if (clip.name == name)
 				return clip;
 		}
+		return null;
+	}
+
+	AnimationClip FindClip(StringView nameOrPath)
+	{
+		let own = OwnClip(nameOrPath);
+		if (own != null)
+			return own;
 		if (nameOrPath.EndsWith(".tanim"))
 		{
 			let clip = AnimationClip.Load(nameOrPath);
@@ -254,7 +264,10 @@ class AnimatorState
 		{
 			SyncLayers();
 			if (index >= 0 && index < mLayers.Count)
+			{
 				mLayers[index].weight = Mathf.Clamp01(value);
+				mLayers[index].weightSet = true;
+			}
 		}
 	}
 
@@ -623,7 +636,7 @@ class AnimatorState
 		if (mSkinned)
 			mSkinned.posedByAnimator = mSkinned.exposeBones;
 		// Only the machine that decides (the server, or the owner) moves between states; the others follow it.
-		let decides = NetworkSync.IsMine(mGameObject);
+		let decides = NetworkSync.DrivesAnimator(mGameObject);
 		for (int32 l < (int32)mLayers.Count)
 			AdvanceLayer(l, decides);
 		BlendLayers();
@@ -765,7 +778,7 @@ class AnimatorState
 		else if (mSkinned && mSkinned.HasClip(state.clip))
 		{
 			mSkinned.loop = state.loop;
-			mSkinned.Play(state.clip, fade);
+			PlayOnModel(state.clip, fade);
 		}
 		NetworkSync.AnimatorChanged(Handle, 1, index, fade);
 	}
@@ -790,7 +803,7 @@ class AnimatorState
 		if (mController.states.Count == 0)
 			return;
 		// The machine in charge of the object decides; the others are told which state was entered.
-		let decides = NetworkSync.IsMine(mGameObject);
+		let decides = NetworkSync.DrivesAnimator(mGameObject);
 		if (mState < 0)
 		{
 			if (!decides)
@@ -920,14 +933,16 @@ class AnimatorState
 	float mFade;
 	float mFadeDuration;
 
-	public StringView CurrentClip => mCurrent != null ? (StringView)mCurrent.name : "";
+	/// The clip showing: a .tanim one, else the rigged model's.
+	public StringView CurrentClip => mCurrent != null ? (StringView)mCurrent.name : (mSkinned ? mSkinned.CurrentClip : "");
 	/// True once a non-looping clip has reached its end.
-	public bool IsFinished => mCurrent != null && !mCurrent.loop && mTime >= mCurrent.duration;
+	public bool IsFinished => mCurrent != null ? !mCurrent.loop && mTime >= mCurrent.duration : mSkinned && mSkinned.IsFinished;
 
 	public void Start()
 	{
 		Bind();
-		if (mController == null)
+		// A rigged model whose renderer names the clip to start with keeps that one.
+		if (mController == null && (OwnClip(defaultClip) != null || !mSkinned || mSkinned.clip.IsEmpty))
 			Play(defaultClip, 0);
 	}
 
@@ -946,7 +961,6 @@ class AnimatorState
 		}
 		mBones.Clear();
 		ClearAndDeleteItems!(mTrackMaps);
-		Collect(Transform);
 		mMask = null;
 		mMaskRevision = -1;
 		mMaskBones = -1;
@@ -960,6 +974,10 @@ class AnimatorState
 					break;
 			}
 		}
+		// A model that has not had a frame yet makes its bone objects now.
+		if (mSkinned)
+			mSkinned.Refresh();
+		Collect(Transform);
 		mController = AnimatorController.Load(controller);
 		mControllerRevision = -1;
 		mParameters.Clear();
@@ -982,17 +1000,11 @@ class AnimatorState
 		}
 	}
 
-	public bool HasClip(StringView name)
-	{
-		for (let clip in mClips)
-		{
-			if (clip.name == name)
-				return true;
-		}
-		return false;
-	}
+	/// Whether there is a clip of that name: a .tanim one in Clips, or one of the rigged model's.
+	public bool HasClip(StringView name) => OwnClip(name) != null || (mSkinned && mSkinned.HasClip(name));
 
 	/// Switches to a clip, cross-fading from the current pose over fadeSeconds. Does nothing if it is already playing.
+	/// A .tanim clip comes before one of the rigged model's of the same name; between the two kinds there is no fade.
 	public void Play(StringView name, float fadeSeconds = 0.15f)
 	{
 		// With a controller, the name is a state's.
@@ -1004,15 +1016,26 @@ class AnimatorState
 		}
 		if (mCurrent != null && mCurrent.name == name)
 			return;
-		for (let clip in mClips)
+		let own = OwnClip(name);
+		// In multiplayer a clip started by the server, or by the player who controls this object, plays everywhere.
+		bool tell = own != null;
+		if (own != null)
+			StartClip(own, fadeSeconds);
+		else if (mSkinned && mSkinned.HasClip(name))
 		{
-			if (clip.name != name)
-				continue;
-			StartClip(clip, fadeSeconds);
-			// In multiplayer a clip started by the server, or by the player who controls this object, plays everywhere.
-			NetworkSync.AnimationPlayed(Handle, name, fadeSeconds);
-			return;
+			// The renderer tells the others of its clip itself; their Animators must let go of a .tanim one too.
+			tell = mCurrent != null;
+			PlayOnModel(name, fadeSeconds);
 		}
+		if (tell)
+			NetworkSync.AnimationPlayed(Handle, name, fadeSeconds);
+	}
+
+	/// Plays one of the rigged model's clips, which shows once no .tanim clip poses the bones over it.
+	void PlayOnModel(StringView name, float fadeSeconds)
+	{
+		mCurrent = mPrevious = null;
+		mSkinned.Play(name, fadeSeconds);
 	}
 
 	void StartClip(AnimationClip clip, float fadeSeconds)
@@ -1089,6 +1112,8 @@ class AnimatorState
 		}
 		if (mController != null)
 			UpdateController();
+		else if (mCurrent == null && mSkinned)
+			mSkinned.animatorSpeed = speed;
 		if (mCurrent == null)
 			return;
 		let step = Time.DeltaTime * speed * ((mController != null && mState >= 0 && mState < mController.states.Count) ? mController.states[mState].speed : 1);

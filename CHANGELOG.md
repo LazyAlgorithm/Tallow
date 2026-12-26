@@ -28,6 +28,9 @@ Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).
 - Builds without a 2D physics provider warn once per Play.
 - **Looking around with the mouse is slower in networked games** (half as fast at 60 frames a second), because each
   movement used to be counted more than once. Raise `InputActions.LookSensitivity` if a game was tuned to the old speed.
+- In a network session, clips, controller states, materials and sounds of objects a script makes while playing stay on
+  the machine that made them, as switches, lights and particles already did. To share a character's animation, put its
+  model in the player's prefab, or play the clips on every machine.
 
 ### Fixed
 
@@ -38,6 +41,13 @@ Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).
 - A game with 3D physics could freeze at random, usually for a few hundredths of a second but sometimes for one or two
   seconds, when one of Jolt's threads was slow to wake.
 - C# `CharacterController.Teleport` did nothing before the character's first physics step.
+- An `Animator` without a controller did not find the clips inside a rigged model: `Play` and `HasClip` now do, and
+  `Speed`, `CurrentClip`, `IsFinished` and Default Clip work with them.
+- What a script asked of an `Animator` in `Start` was lost, and `.tanim` clips did not move a model made while playing.
+- An Animator Controller stayed in the pose of a `.tanim` state after moving on to one of the model's own clips.
+- In a network session, a change of clip, state, material or sound on an object only one machine had could land on a
+  different object on another machine.
+- Players who joined late did not get an Animator Controller's state and parameters, and layer weights were not shared.
 - `--game --project` ignored the project's `escapeQuits = 0`.
 - Possible crashes when tools and tests exit.
 - Web builds: 32-bit compile errors and a stale C# binding manifest.

@@ -476,7 +476,7 @@ static class NetworkSync
 	static void AnimationPlayed(Animator animator, SkinnedMeshRenderer skinned, GameObject object, StringView clip, float fade)
 	{
 		let network = Active(object.Scene);
-		if (network == null || sApplying)
+		if (network == null || sApplying || !Everywhere(network, object))
 			return;
 		if (!network.IsServer)
 		{
@@ -492,18 +492,50 @@ static class NetworkSync
 			network.SendToServer(MsgAnimation, payload);
 	}
 
-	/// Called when an Animator with a controller has a parameter set (kind 0) or enters a state (kind 1). The same
-	/// rule as clips: from the server, or from the player who owns the object, everyone follows.
-	public static void AnimatorChanged(Animator animator, int32 kind, int32 index, float value)
+	/// Whether this machine moves an object's Animator between its controller's states: the one in charge of the object
+	/// does, and nobody else could for an object only this machine has.
+	public static bool DrivesAnimator(GameObject object) => IsMine(object) || !Everywhere(Active(object.Scene), object);
+
+	static void WriteAnimator(NetWriter payload, Animator animator, int32 kind, int32 index, float value)
 	{
-		let network = Active(animator.Scene);
-		if (network == null || sApplying || !IsMine(animator.GameObject))
-			return;
-		let payload = scope NetWriter();
+		payload.Clear();
 		WriteTransform(payload, animator.Transform);
 		payload.Write((uint8)kind);
 		payload.Write((int16)index);
 		payload.Write(value);
+	}
+
+	/// Tells a player who has just joined where a controller is: its parameters, and each layer's weight and state.
+	static void SendAnimator(NetworkManager network, int32 clientId, Animator animator)
+	{
+		let payload = scope NetWriter();
+		for (int32 i < (int32)animator.Controller.parameters.Count)
+		{
+			WriteAnimator(payload, animator, 0, i, animator.GetParameter(i));
+			network.SendToClient(clientId, MsgAnimator, payload);
+		}
+		for (int32 layer < animator.LayerCount)
+		{
+			WriteAnimator(payload, animator, 2, layer, animator.GetLayerWeight(layer));
+			network.SendToClient(clientId, MsgAnimator, payload);
+			let state = animator.StateIndexOn(layer);
+			if (state < 0)
+				continue;
+			WriteAnimator(payload, animator, 1, state, 0);
+			network.SendToClient(clientId, MsgAnimator, payload);
+		}
+	}
+
+	/// Called when an Animator with a controller has a parameter set (kind 0), enters a state (kind 1) or has a
+	/// layer's weight set (kind 2). The same rule as clips: from the server, or from the player who owns the object,
+	/// everyone follows.
+	public static void AnimatorChanged(Animator animator, int32 kind, int32 index, float value)
+	{
+		let network = Active(animator.Scene);
+		if (network == null || sApplying || !IsMine(animator.GameObject) || !Everywhere(network, animator.GameObject))
+			return;
+		let payload = scope NetWriter();
+		WriteAnimator(payload, animator, kind, index, value);
 		if (network.IsServer)
 			network.SendToAll(MsgAnimator, payload);
 		else
@@ -516,7 +548,7 @@ static class NetworkSync
 	public static void MaterialChanged(MeshRenderer renderer, int32 kind, StringView name, Vector4 value)
 	{
 		let network = Active(renderer.Scene);
-		if (network == null || sApplying || !IsMine(renderer.GameObject) || name.Length > 200)
+		if (network == null || sApplying || !IsMine(renderer.GameObject) || !Everywhere(network, renderer.GameObject) || name.Length > 200)
 			return;
 		let payload = scope NetWriter();
 		// An object has one Mesh Renderer: the object says which.
@@ -583,7 +615,7 @@ static class NetworkSync
 		let kind = (int32)reader.Read<uint8>();
 		let index = (int32)reader.Read<int16>();
 		let value = reader.Read<float>();
-		if (!reader.Ok || !animator || !value.IsFinite || kind > 1)
+		if (!reader.Ok || !animator || !value.IsFinite || kind > 2)
 			return;
 		if (network.IsServer)
 		{
@@ -592,10 +624,7 @@ static class NetworkSync
 				return;
 			// Passed on to the other players as it is applied here.
 			let payload = scope NetWriter();
-			WriteTransform(payload, animator.Transform);
-			payload.Write((uint8)kind);
-			payload.Write((int16)index);
-			payload.Write(value);
+			WriteAnimator(payload, animator, kind, index, value);
 			network.SendToAll(MsgAnimator, payload);
 		}
 		let wasApplying = sApplying;
@@ -647,7 +676,7 @@ static class NetworkSync
 	public static void AudioPlayed(AudioSource source, int32 action, StringView clip, float volume)
 	{
 		let network = Active(source.Scene);
-		if (network == null || sApplying)
+		if (network == null || sApplying || !Everywhere(network, source.GameObject))
 			return;
 		if (!network.IsServer)
 		{
@@ -1711,6 +1740,13 @@ static class NetworkSync
 		}
 		for (let animator in network.Scene.Components<Animator>(.. scope .()))
 		{
+			if (!Everywhere(network, animator.GameObject))
+				continue;
+			if (animator.Controller != null)
+			{
+				SendAnimator(network, clientId, animator);
+				continue;
+			}
 			if (animator.CurrentClip.IsEmpty)
 				continue;
 			payload.Clear();
@@ -1719,7 +1755,7 @@ static class NetworkSync
 		}
 		for (let skinned in network.Scene.Components<SkinnedMeshRenderer>(.. scope .()))
 		{
-			if (skinned.CurrentClip.IsEmpty)
+			if (skinned.CurrentClip.IsEmpty || !Everywhere(network, skinned.GameObject))
 				continue;
 			payload.Clear();
 			WriteAnimation(payload, default, skinned, skinned.CurrentClip, 0);

@@ -507,6 +507,8 @@ class Application
 		}
 		if (HasArg("--look-test"))
 			return LocalControlsTest.Run();
+		if (HasArg("--animator-test"))
+			return AnimatorTest.Run();
 		if (HasArg("--render2d-test"))
 			return SpriteRendererTest.Run();
 		if (HasArg("--sprite-asset-test"))

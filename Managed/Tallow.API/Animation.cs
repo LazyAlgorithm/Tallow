@@ -4,8 +4,9 @@ using System.Text;
 namespace Tallow;
 
 /// <summary>
-/// An object's Animator: plays its clips on the bones below it, blending when the clip changes, or runs its
-/// Animator Controller (set parameters, and the transitions pick the clip). A value handle like Rigidbody: get one
+/// An object's Animator: plays its clips on the bones below it, or a rigged model's own clips, blending when the clip
+/// changes, or runs its Animator Controller (set parameters, and the transitions pick the clip). It can be used from
+/// Start on. A value handle like Rigidbody: get one
 /// with GetComponent&lt;Animator&gt;() or GetComponentInChildren&lt;Animator&gt;(); on an object without an
 /// Animator it does nothing and reads zero.
 /// </summary>
@@ -15,7 +16,8 @@ public readonly partial record struct Animator(GameObject GameObject) : ICompone
     /// <summary>Whether the object still has an Animator.</summary>
     public bool IsValid => CSharpAnimation.HasAnimator(GameObject.SceneId, GameObject.Id);
 
-    /// <summary>Plays a clip by name, fading from the one playing.</summary>
+    /// <summary>Plays a clip by name, fading from the one playing: a .tanim file in Clips, or a clip of the rigged
+    /// model on this object or a child of it (in the model's file or its Clip Library). With a controller, a state.</summary>
     public void Play(string clip, float fadeSeconds = 0.15f) =>
         CSharpAnimation.Play(GameObject.SceneId, GameObject.Id, clip, fadeSeconds);
 
@@ -23,7 +25,7 @@ public readonly partial record struct Animator(GameObject GameObject) : ICompone
     public void CrossFade(string state, float fadeSeconds = 0.15f) =>
         CSharpAnimation.CrossFade(GameObject.SceneId, GameObject.Id, state, fadeSeconds);
 
-    /// <summary>Whether the model has a clip of that name.</summary>
+    /// <summary>Whether Play can find a clip of that name, in Clips or in the model.</summary>
     public bool HasClip(string clip) => CSharpAnimation.HasClip(GameObject.SceneId, GameObject.Id, clip);
 
     /// <summary>The clip playing ("" without an Animator).</summary>
