@@ -110,7 +110,6 @@ public readonly partial record struct CharacterController(GameObject GameObject)
     public bool SetBox(Vector3 size, float edgeRadius = 0.1f, Vector3 center = default) =>
         Physics.SetCharacterShape(GameObject.SceneId, GameObject.Id, true, 0, 0, size, edgeRadius, center);
 
-    /// <summary>Reset the native character pose and velocity, e.g. on respawn.</summary>
     /// <summary>
     /// Moves the character as a swimmer this tick: no gravity, velocity in any direction; jumpSpeed (above 0) lifts it
     /// out of the water at the surface. Use instead of Move while it is in water.
@@ -121,8 +120,9 @@ public readonly partial record struct CharacterController(GameObject GameObject)
             throw new InvalidOperationException($"{GameObject} has no CharacterController.");
     }
 
-    /// <summary>Puts it at position at once, with velocity, without sweeping through what is in between. False with
-    /// no character.</summary>
+    /// <summary>Puts it at position at once, with velocity, without sweeping through what is in between: for respawns.
+    /// Before <see cref="HasCharacter"/> it starts out there, at rest. False with no CharacterController, or for
+    /// numbers that are not finite.</summary>
     public bool Teleport(Vector3 position, Vector3 velocity = default) =>
         Physics.TeleportCharacter(GameObject.SceneId, GameObject.Id, position, velocity);
 

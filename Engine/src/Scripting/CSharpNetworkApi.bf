@@ -300,6 +300,17 @@ static class CSharpNetwork
 		return identity.IsValid ? (int32)identity.NetId : 0;
 	}
 
+	/// Where the object is drawn this frame (NetworkIdentity.VisualPosition); zero when it has no Network Identity.
+	[CSharpExpose]
+	public static Vector3 VisualPosition(uint64 session, uint64 entity)
+	{
+		let obj = CSharpRuntime.PhysicsObject(session, entity);
+		if (obj == null)
+			return .Zero;
+		let identity = obj.GetComponent<NetworkIdentity>();
+		return identity.IsValid ? identity.VisualPosition : .Zero;
+	}
+
 	/// The object spawned as a client's player (0: the host's own); 0 when it has none.
 	[CSharpExpose]
 	public static uint64 PlayerObject(uint64 session, int32 clientId)

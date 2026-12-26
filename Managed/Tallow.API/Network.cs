@@ -244,6 +244,14 @@ public static class Network
     }
 }
 
+public readonly partial record struct NetworkIdentity
+{
+    /// <summary>Where the object is drawn this frame: between its ticks, with corrections from the server eased in.
+    /// A camera or anything else you place on a networked object every frame should follow this instead of
+    /// <c>Transform.Position</c>, which only moves on ticks.</summary>
+    public Vector3 VisualPosition => CSharpNetwork.VisualPosition(GameObject.SceneId, GameObject.Id);
+}
+
 public readonly partial record struct Scene
 {
     /// <summary>

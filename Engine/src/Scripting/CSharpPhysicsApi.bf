@@ -371,10 +371,8 @@ static class Physics
 		let obj = LiveObject(session, entity);
 		if (obj == null || !obj.HasComponent<CharacterController>())
 			return false;
-		let controller = obj.GetComponent<CharacterController>();
-		if (!controller.HasCharacter)
-			return false;
-		controller.Teleport(position, velocity);
+		// Before the first physics step it moves the object alone, and the character is made there.
+		obj.GetComponent<CharacterController>().Teleport(position, velocity);
 		return true;
 	}
 

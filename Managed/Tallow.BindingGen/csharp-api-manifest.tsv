@@ -357,6 +357,7 @@ method	Tallow.CSharpNetwork	Spawn	ulong	session:ulong	prefab:string	position:Sys
 method	Tallow.CSharpNetwork	StartSession	bool	session:ulong	mode:int	address:string	port:int	transport:int	playerPrefab:string	hostMigration:bool	autoReplicate:bool
 method	Tallow.CSharpNetwork	StopSession	bool	session:ulong
 method	Tallow.CSharpNetwork	TakeHostChange	int	session:ulong	buffer:System.Span<byte>
+method	Tallow.CSharpNetwork	VisualPosition	System.Numerics.Vector3	session:ulong	entity:ulong
 method	Tallow.CSharpPhysicsQueries	CastAll	int	session:ulong	kind:int	point1:System.Numerics.Vector3	point2:System.Numerics.Vector3	radius:float	size:System.Numerics.Vector3	orientation:System.Numerics.Vector4	direction:System.Numerics.Vector3	maxDistance:float	layerMask:uint	ignoreBody:uint	buffer:System.Span<byte>
 method	Tallow.CSharpPhysicsQueries	CastBatch	int	session:ulong	kind:int	queries:System.Span<float>	layerMask:uint	ignoreBody:uint	buffer:System.Span<byte>
 method	Tallow.CSharpPhysicsQueries	OverlapContacts	int	session:ulong	shape:int	point1:System.Numerics.Vector3	point2:System.Numerics.Vector3	radius:float	size:System.Numerics.Vector3	orientation:System.Numerics.Vector4	layerMask:uint	ignoreBody:uint	buffer:System.Span<byte>

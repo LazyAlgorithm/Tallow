@@ -105,6 +105,7 @@ static class EditorMain
 			let app = scope EditorApp();
 			return app.Run(args);
 		}
+		GameWindow.EscapeQuits = project.EscapeQuits;
 		let app = scope PlayerApp();
 		app.GameName.Set(project.Name);
 		app.StartScene.Set(project.StartScene);
