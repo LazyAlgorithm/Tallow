@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -29,8 +30,7 @@ internal static class ExportUtil
     /// does not answer over IPv6 within two seconds, the .NET commands started from here do without it.</summary>
     public static void AvoidDeadIPv6()
     {
-        const string setting = "DOTNET_SYSTEM_NET_DISABLEIPV6";
-        if (Environment.GetEnvironmentVariable(setting) != null)
+        if (Environment.GetEnvironmentVariable(NoIPv6) != null)
             return;
         try
         {
@@ -42,9 +42,37 @@ internal static class ExportUtil
         {
             return; // no IPv6 here, or refused: .NET finds that out at once too
         }
-        Environment.SetEnvironmentVariable(setting, "1");
+        Environment.SetEnvironmentVariable(NoIPv6, "1");
         // A build server started earlier would go on using it.
         Environment.SetEnvironmentVariable("DOTNET_CLI_USE_MSBUILD_SERVER", "0");
+    }
+
+    const string NoIPv6 = "DOTNET_SYSTEM_NET_DISABLEIPV6";
+
+    /// <summary>For this program's own downloads. It must leave dead IPv6 addresses out itself: .NET has read the setting
+    /// before <see cref="AvoidDeadIPv6"/> makes it.</summary>
+    public static HttpClient Http(TimeSpan timeout)
+    {
+        AvoidDeadIPv6();
+        var handler = new SocketsHttpHandler();
+        if (Environment.GetEnvironmentVariable(NoIPv6) == "1")
+            handler.ConnectCallback = async (context, cancel) =>
+            {
+                var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                try
+                {
+                    // By address: given the name, .NET tries IPv6 here all the same, as the setting was made while it runs.
+                    IPAddress[] addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, AddressFamily.InterNetwork, cancel);
+                    await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, cancel);
+                    return new NetworkStream(socket, true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            };
+        return new HttpClient(handler) { Timeout = timeout };
     }
 
     /// <summary>A program's output, both streams (standard error after standard output).</summary>

@@ -96,7 +96,7 @@ internal static class DotNetRuntime
         string majorMinor = string.Join('.', version.Split('-')[0].Split('.').Take(2));
         string index = $"https://builds.dotnet.microsoft.com/dotnet/release-metadata/{majorMinor}/releases.json";
         string archiveName = $"dotnet-runtime-{rid}.{(rid.StartsWith("win", StringComparison.Ordinal) ? "zip" : "tar.gz")}";
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        using var http = ExportUtil.Http(TimeSpan.FromMinutes(10));
         string url, expected;
         try
         {

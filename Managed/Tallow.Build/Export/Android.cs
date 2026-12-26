@@ -356,7 +356,7 @@ internal static class Android
         {
             Console.WriteLine($"Downloading Android's NDK r30 ({size / (1024 * 1024)} MB, once) into {target}...");
             string partial = zip + ".part";
-            using (var http = new HttpClient { Timeout = TimeSpan.FromHours(2) })
+            using (var http = ExportUtil.Http(TimeSpan.FromHours(2)))
             using (var response = http.GetAsync("https://dl.google.com/android/repository/" + archive, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
             {
                 if (!response.IsSuccessStatusCode)

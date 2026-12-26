@@ -100,7 +100,7 @@ internal static class Platforms
             if (!File.Exists(zip))
             {
                 Console.WriteLine($"Downloading the {module.Title} platform for Tallow {version.Value.Version}...");
-                using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+                using var http = ExportUtil.Http(TimeSpan.FromMinutes(30));
                 using var response = http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
                 if (!response.IsSuccessStatusCode)
                     throw new ExportException($"The {module.Title} platform for Tallow {version.Value.Version} could not be downloaded ({(int)response.StatusCode}, {url}).");
