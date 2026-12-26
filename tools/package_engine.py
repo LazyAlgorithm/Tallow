@@ -176,11 +176,6 @@ def main():
         if windows:
             for dll in launcher.parent.glob('*.dll'):
                 shutil.copy2(dll, stage / dll.name)
-        # Any machine exports Linux (Vulkan, OpenGL), Windows (Vulkan), macOS (Metal) and web (WebGL 2) games.
-        keep = {'spirv', 'glsl', 'webgl', 'metal'}
-        for backend in (stage / 'Engine/assets/shaders').iterdir():
-            if backend.is_dir() and backend.name not in keep:
-                shutil.rmtree(backend)
         prerequisites = ('the .NET SDK (Tallow installs it on first start); NativeAOT exports also need the Visual Studio C++ Build Tools.' if windows
                          else 'the .NET SDK (Tallow installs it on first start).' if macos
                          else 'the .NET SDK (Tallow installs it on first start); NativeAOT exports also need clang (or gcc) and zlib development files.')

@@ -781,6 +781,19 @@ jobs:
           name: Tallow-packages
           path: out/*.zip
 
+      - name: Install the Tallow .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: tallow/global.json
+
+      # The finished download makes a game for every system (iOS needs a Mac).
+      - name: Check the exports
+        timeout-minutes: 30
+        shell: bash tallow/.github/scripts/step.sh {0}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libgl1 libx11-6 > /dev/null
+          JAVA_HOME="$JAVA_HOME_21_X64" tallow/.github/scripts/check-exports.sh out/Tallow-Linux.zip out/Tallow-Platform-Android.zip
+
       - name: Release
         if: env.PUBLISH == 'true'
         env:

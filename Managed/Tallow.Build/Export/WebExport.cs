@@ -120,8 +120,12 @@ internal static class WebExport
 
     public static string NativesFolder(string engine) => Path.Combine(engine, "build", "native-web-dotnet");
 
-    static string? Beef()
+    /// <summary>The Beef compiler, in an engine source checkout. An engine package (no native/) uses the web player it
+    /// carries, made with Tallow's own build of Beef, whichever Beef is installed.</summary>
+    static string? Beef(string engine)
     {
+        if (!Directory.Exists(Path.Combine(engine, "native")))
+            return null;
         string name = Environment.GetEnvironmentVariable("BEEFBUILD") is { Length: > 0 } chosen ? chosen : "BeefBuild";
         return File.Exists(name) ? Path.GetFullPath(name) : ExportUtil.Which(name);
     }
@@ -133,7 +137,7 @@ internal static class WebExport
     {
         string pattern = ThreadsEnabled() ? "Beef*RT32_wasm_pthread_dotnet.a" : "Beef*RT32_wasm_dotnet.a";
         string folder = Path.Combine(engine, "build", "web-player");
-        string? beef = Beef();
+        string? beef = Beef(engine);
         string? source = null;
         if (beef != null)
         {
@@ -189,7 +193,7 @@ internal static class WebExport
     {
         string work = Path.Combine(engine, "build", "web-player");
         string library = Path.Combine(work, $"libTallowPlayer_{config}.a");
-        string? beef = Beef();
+        string? beef = Beef(engine);
         if (beef == null || !Directory.Exists(Path.Combine(engine, "Player", "src")))
             return File.Exists(library) ? library : throw new ExportException($"The web player ({library}) is missing. Engine packages carry it; " +
                 "in an engine source checkout run Tallow.Build web-setup with the Beef compiler on PATH.");
@@ -210,8 +214,10 @@ internal static class WebExport
         if (ExportUtil.Run(beef, new[] { $"-workspace={work}", $"-config={config}", "-platform=wasm32", "-verbosity=minimal" }).ExitCode != 0)
             throw new ExportException("The web player's Beef build failed.");
         // For wasm32 Beef links a page as well, whatever the target type; that page's link line names exactly the
-        // objects of this build (older objects of renamed types can linger in the folders).
-        string line = ExportUtil.ReadText(Path.Combine(output, "TallowPlayer.html.build.txt"));
+        // objects of this build (older objects of renamed types can linger in the folders). Beef leaves the page's
+        // ".html" out when the folder's path has a dot in it.
+        string? page = Directory.EnumerateFiles(output, "TallowPlayer*.build.txt").MaxBy(File.GetLastWriteTimeUtc);
+        string line = page == null ? "" : ExportUtil.ReadText(page);
         var objects = Regex.Matches(line, @"""([^""]+\.o)""|(\S+\.o)\b")
             .Select(match => match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value)
             .Distinct().Where(File.Exists).ToList();
@@ -412,7 +418,7 @@ internal static class WebExport
             if (Directory.Exists(Path.Combine(engine, "native")) && Args(args, "--engine-pieces"))
             {
                 BuildNatives(engine, environment);
-                if (Beef() != null)
+                if (Beef(engine) != null)
                 {
                     // The player's half of the C# bindings (Engine/src/Scripting/CSharpBindings.Generated.bf) must
                     // match Tallow.API's, or the page stops at its first engine call: generate both first, as the

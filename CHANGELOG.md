@@ -72,7 +72,11 @@ Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).
   with no session as in one.
 - A game with 3D physics could freeze at random, usually for a few hundredths of a second but sometimes for one or two
   seconds, when one of Jolt's threads was slow to wake.
-- Exports stood still for about ten minutes on networks whose IPv6 addresses lead nowhere.
+- Exports stood still for ten minutes or longer, and could then fail, on networks whose IPv6 addresses lead nowhere.
+- Web exports crashed when the engine's folder had a dot in its path, as the ones Tallow Manager makes do, and the Beef
+  compiler was installed. A downloaded engine now always uses the web player it comes with.
+- Android and iOS games could not be made with a downloaded engine: it came without Android's shaders, and releases came
+  without the iOS player.
 - C# `CharacterController.Teleport` did nothing before the character's first physics step.
 - An `Animator` without a controller did not find the clips inside a rigged model: `Play` and `HasClip` now do, and
   `Speed`, `CurrentClip`, `IsFinished` and Default Clip work with them.
