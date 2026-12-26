@@ -479,6 +479,56 @@ public readonly partial record struct SkinnedMeshRenderer
             throw ActionText.Missing(GameObject, "Skinned Mesh Renderer");
     }
 
+    /// <summary>How many blend shapes (morph targets) the model has.</summary>
+    public int BlendShapeCount => Math.Max(CSharpComponentActions.SkinnedShapeCount(GameObject.SceneId, GameObject.Id), 0);
+
+    /// <summary>A blend shape's name, 0 to BlendShapeCount - 1.</summary>
+    public string BlendShapeName(int index)
+    {
+        SkinnedMeshRenderer self = this;
+        return ActionText.Read(buffer => CSharpComponentActions.SkinnedShapeName(self.GameObject.SceneId, self.GameObject.Id, index, buffer))
+            ?? throw new ArgumentOutOfRangeException(nameof(index));
+    }
+
+    /// <summary>A blend shape's index by its name, or -1 when the model has none of that name.</summary>
+    public int BlendShapeIndex(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        int index = CSharpComponentActions.SkinnedShapeIndex(GameObject.SceneId, GameObject.Id, name);
+        return index >= -1 ? index : throw ActionText.Missing(GameObject, "Skinned Mesh Renderer");
+    }
+
+    /// <summary>The weight a blend shape has now, 0 (as modelled) to 1 (fully there), whether set or animated.</summary>
+    public float GetBlendShapeWeight(int index)
+    {
+        float weight = CSharpComponentActions.SkinnedShapeWeight(GameObject.SceneId, GameObject.Id, index);
+        return !float.IsNaN(weight) ? weight : throw new ArgumentOutOfRangeException(nameof(index), $"{GameObject} has no blend shape {index}.");
+    }
+
+    /// <summary>The weight a blend shape has now, by its name.</summary>
+    public float GetBlendShapeWeight(string name) => GetBlendShapeWeight(ShapeNamed(name));
+
+    /// <summary>
+    /// Sets a blend shape's weight, 0 (as modelled) to 1 (fully there), on this machine only: in multiplayer, share
+    /// the value with a [Sync] field and set it on each machine. While a clip or an Animator moves the shape, that wins.
+    /// </summary>
+    public void SetBlendShapeWeight(int index, float weight)
+    {
+        if (!float.IsFinite(weight))
+            throw new ArgumentOutOfRangeException(nameof(weight));
+        if (!CSharpComponentActions.SkinnedSetShapeWeight(GameObject.SceneId, GameObject.Id, index, weight))
+            throw new ArgumentOutOfRangeException(nameof(index), $"{GameObject} has no blend shape {index}.");
+    }
+
+    /// <summary>Sets a blend shape's weight by its name.</summary>
+    public void SetBlendShapeWeight(string name, float weight) => SetBlendShapeWeight(ShapeNamed(name), weight);
+
+    private int ShapeNamed(string name)
+    {
+        int index = BlendShapeIndex(name);
+        return index >= 0 ? index : throw new ArgumentException($"{GameObject}'s model has no blend shape \"{name}\".", nameof(name));
+    }
+
     /// <summary>The object of a bone (when the renderer exposes its bones as objects), or null.</summary>
     public GameObject? BoneAt(int joint)
     {

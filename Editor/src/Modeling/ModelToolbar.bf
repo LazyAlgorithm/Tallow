@@ -272,6 +272,14 @@ extension EditorApp
 			mModelEditing = false;
 		ModelTip("Leave edit mode", ModelShortcutText(ShortcutEditMode), "Back to moving whole objects.");
 		ModelBarGap();
+		if (mesh.shape >= 0)
+		{
+			let shape = mesh.shapes[mesh.shape].name;
+			if (ModelBarButton("##shape", scope $"\u{f040}  {shape}", "", true, !busy))
+				EditModelShape(model, -1);
+			ModelTip("Editing a blend shape", "", scope $"What you move now moves in {shape} alone. Click to go back to the model itself.");
+			ModelBarGap();
+		}
 		if (mModelPainting)
 		{
 			ModelBarText(mModelPaintTexture ? "Painting the texture" : "Painting vertex colours");

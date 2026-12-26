@@ -24,10 +24,71 @@ class SkinnedModel
 		public float duration;
 		public int32 frames;
 		public float[] data ~ delete _; // frames * joints * 10
+		/// The blend shapes' weights: frames * BlendShapes, null when the clip moves none.
+		public float[] shapes ~ delete _;
+		/// Which blend shapes it moves. A file lists the weights of all a mesh's shapes whenever it animates one, so
+		/// those that stay at their usual weight all through are left to whatever else sets them.
+		public bool[] movesShape ~ delete _;
+
+		public bool MovesShape(int shape) => movesShape != null && movesShape[shape];
 	}
+
+	/// A blend shape (a morph target): how far it moves each vertex it touches at a weight of 1, in the file's own
+	/// space as the vertex lists are. Same-named shapes of a file's meshes (a jaw's and its teeth's) are one.
+	public class BlendShape
+	{
+		public String name = new .() ~ delete _;
+		/// Its weight until something sets it: the file's, nearly always 0.
+		public float weight;
+		public List<int32> vertices = new .() ~ delete _;
+		public List<Vector3> positions = new .() ~ delete _;
+		public List<Vector3> normals = new .() ~ delete _;
+
+		/// Lists a file's blend shapes, with no vertices yet (Read adds them, a primitive at a time).
+		public static void List(void* scene, List<BlendShape> shapes)
+		{
+			for (int32 s < Native.tn_gltf_shape_count(scene))
+			{
+				let source = Native.tn_gltf_get_shape(scene, s);
+				let shape = new BlendShape();
+				shape.name.Append(source.name);
+				shape.weight = source.weight;
+				shapes.Add(shape);
+			}
+		}
+
+		/// Adds what a file's blend shapes do to a primitive's vertices, which are numbered from `first`. world, and
+		/// normalWorld for normals, took them from the file's space to the list's.
+		public static void Read(Native.GltfPrim* prim, uint32 first, Matrix4 world, Matrix4 normalWorld, List<BlendShape> shapes)
+		{
+			Vector3 At(float* list, uint32 v, Matrix4 matrix) => list != null ? matrix.TransformDirection(.(list[v * 3], list[v * 3 + 1], list[v * 3 + 2])) : .Zero;
+			for (int32 t < prim.targetCount)
+			{
+				let target = prim.targets[t];
+				let shape = shapes[target.shape];
+				for (uint32 v < prim.vertexCount)
+				{
+					let position = At(target.positions, v, world);
+					// Next to the vertex's normal, which was made one long after it was moved.
+					let length = At(prim.normals, v, normalWorld).Length;
+					let normal = length > 0 ? At(target.normals, v, normalWorld) / length : Vector3.Zero;
+					if (position.LengthSquared < 1.0e-14f && normal.LengthSquared < 1.0e-8f)
+						continue;
+					shape.vertices.Add((int32)(first + v));
+					shape.positions.Add(position);
+					shape.normals.Add(normal);
+				}
+			}
+		}
+	}
+
+	/// Nothing to draw in the file, only animations for other models (ImportClips): Load leaves it out, LoadLibrary
+	/// does not.
+	public bool AnimationOnly;
 
 	public List<Joint> Joints = new .() ~ { for (let j in _) delete j.name; delete _; };
 	public List<Clip> Clips = new .() ~ DeleteContainerAndItems!(_);
+	public List<BlendShape> BlendShapes = new .() ~ DeleteContainerAndItems!(_);
 	/// The clip libraries whose clips ImportClips has added already.
 	HashSet<String> mClipLibraries = new .() ~ DeleteContainerAndItems!(_);
 	List<ImportedClip> mImported = new .() ~ DeleteContainerAndItems!(_);
@@ -76,22 +137,100 @@ class SkinnedModel
 			sRetired.Add(pair.value);
 		}
 		SkinnedMeshRenderer.ModelChanged(path);
+		let users = scope List<SkinnedModel>();
+		for (let model in sCache.Values)
+		{
+			if (model.mClipLibraries.ContainsAlt(path))
+				users.Add(model);
+		}
+		for (let model in users)
+			model.TakeAgain(path);
+	}
+
+	/// Takes the clips of a library whose file has changed again, into the same clips where it still has them: they may
+	/// be playing.
+	void TakeAgain(StringView libraryPath)
+	{
+		let library = LoadLibrary(libraryPath);
+		if (library == null)
+			return;
+		for (let imported in mImported)
+		{
+			let clip = imported.library.Path == libraryPath ? library.FindClip(imported.clip.name) : null;
+			if (clip == null)
+				continue;
+			imported.library = library;
+			imported.from = clip;
+			imported.clip.duration = clip.duration;
+			imported.clip.frames = clip.frames;
+		}
+		for (let taken in mClipLibraries)
+		{
+			if (taken != libraryPath)
+				continue;
+			@taken.Remove();
+			delete taken;
+			break;
+		}
+		ImportClips(library, libraryPath);
 	}
 
 	/// A joint's pose in a clip at a time (seconds), in the model's own right-handed space, as the clip's frames give it.
 	public void SampleJoint(Clip clip, float time, bool loop, int joint, out Vector3 position, out Quaternion rotation, out Vector3 scale)
 	{
 		let jointCount = Joints.Count;
-		let t = loop ? (clip.duration > 0 ? time % clip.duration : 0) : Math.Min(time, clip.duration);
-		let exact = t * 30.0f;
-		let f0 = Math.Clamp((int)exact, 0, clip.frames - 1);
-		let f1 = Math.Min(f0 + 1, clip.frames - 1);
-		let blend = exact - f0;
+		FramesAt(clip, time, loop, let f0, let f1, let blend);
 		let a = clip.data.Ptr + (f0 * jointCount + joint) * 10;
 		let b = clip.data.Ptr + (f1 * jointCount + joint) * 10;
 		position = Vector3.Lerp(.(a[0], a[1], a[2]), .(b[0], b[1], b[2]), blend);
 		rotation = Quaternion.Slerp(.(a[3], a[4], a[5], a[6]), .(b[3], b[4], b[5], b[6]), blend);
 		scale = Vector3.Lerp(.(a[7], a[8], a[9]), .(b[7], b[8], b[9]), blend);
+	}
+
+	/// The two frames a time lies between, and how far from the first to the second.
+	[Inline]
+	static void FramesAt(Clip clip, float time, bool loop, out int f0, out int f1, out float blend)
+	{
+		let t = loop ? (clip.duration > 0 ? time % clip.duration : 0) : Math.Min(time, clip.duration);
+		let exact = t * 30.0f;
+		f0 = Math.Clamp((int)exact, 0, clip.frames - 1);
+		f1 = Math.Min(f0 + 1, clip.frames - 1);
+		blend = exact - f0;
+	}
+
+	/// A blend shape's weight in a clip at a time (seconds), or `otherwise` when the clip does not move it.
+	public float SampleShape(Clip clip, float time, bool loop, int shape, float otherwise)
+	{
+		if (clip == null || !clip.MovesShape(shape))
+			return otherwise;
+		FramesAt(clip, time, loop, let f0, let f1, let blend);
+		return Math.Lerp(clip.shapes[f0 * BlendShapes.Count + shape], clip.shapes[f1 * BlendShapes.Count + shape], blend);
+	}
+
+	/// A blend shape's number by its name, or -1.
+	public int FindBlendShape(StringView name)
+	{
+		for (int i < BlendShapes.Count)
+		{
+			if (BlendShapes[i].name == name)
+				return i;
+		}
+		return -1;
+	}
+
+	/// Works out which blend shapes a clip moves, once its weights are filled in.
+	public void FindMovedShapes(Clip clip)
+	{
+		let count = BlendShapes.Count;
+		DeleteAndNullify!(clip.movesShape);
+		if (clip.shapes == null || count == 0)
+			return;
+		clip.movesShape = new bool[count];
+		for (int i < clip.frames * count)
+		{
+			if (Math.Abs(clip.shapes[i] - BlendShapes[i % count].weight) > 0.0001f)
+				clip.movesShape[i % count] = true;
+		}
 	}
 
 	/// A joint's number by its name, or -1.
@@ -493,10 +632,11 @@ class SkinnedModel
 					if (source < 0)
 						continue;
 					let rest = mSource.Joints[source].restPosition;
+					let unit = mSource.ParentScale(source, mSourceRest);
 					for (int f < from.frames)
 					{
 						let a = from.data.Ptr + (f * sourceCount + source) * 10;
-						if ((Vector3(a[0], a[1], a[2]) - rest).Length > 0.0001f)
+						if ((Vector3(a[0], a[1], a[2]) - rest).Length * unit > 0.0001f)
 						{
 							moves[j] = true;
 							break;
@@ -520,6 +660,28 @@ class SkinnedModel
 					MakeSameSkeletonFrame(frame, moves, output);
 				}
 			}
+			MakeShapes(from, into);
+		}
+
+		/// Blend shapes follow the library's of the same name, whatever the skeletons.
+		void MakeShapes(Clip from, Clip into)
+		{
+			DeleteAndNullify!(into.shapes);
+			let count = mTarget.BlendShapes.Count;
+			let sourceCount = mSource.BlendShapes.Count;
+			if (from.shapes != null && count > 0)
+			{
+				into.shapes = new float[from.frames * count];
+				for (int s < count)
+				{
+					let shape = mTarget.BlendShapes[s];
+					let source = mSource.FindBlendShape(shape.name);
+					let moved = source >= 0 && from.MovesShape(source);
+					for (int f < from.frames)
+						into.shapes[f * count + s] = moved ? from.shapes[f * sourceCount + source] : shape.weight;
+				}
+			}
+			mTarget.FindMovedShapes(into);
 		}
 
 		void MakeSameSkeletonFrame(float* frame, bool[] moves, float* output)
@@ -535,10 +697,11 @@ class SkinnedModel
 					let a = frame + source * 10;
 					let sourceRest = mSource.Joints[source];
 					rotation = (joint.restRotation * sourceRest.restRotation.Conjugate * Quaternion(a[3], a[4], a[5], a[6])).Normalized;
+					// Both are measured in what their parents make of a unit, which files disagree on (metres, centimetres).
 					if (moves[j])
-						position = joint.restPosition + (Vector3(a[0], a[1], a[2]) - sourceRest.restPosition) * scale;
+						position = joint.restPosition + (Vector3(a[0], a[1], a[2]) - sourceRest.restPosition) * scale * mSource.ParentScale(source, mSourceRest) / mTarget.ParentScale(j, mTargetRest);
 				}
-				Write(output + j * 10, position, rotation, joint.restScale);
+				WritePose(output + j * 10, position, rotation, joint.restScale);
 			}
 		}
 
@@ -566,23 +729,25 @@ class SkinnedModel
 				pose[j].rotation = (parent.rotation * rotation).Normalized;
 				pose[j].position = parent.position + parent.rotation * (parent.scale * position);
 				pose[j].scale = parent.scale * joint.restScale;
-				Write(output + j * 10, position, rotation, joint.restScale);
+				WritePose(output + j * 10, position, rotation, joint.restScale);
 			}
 		}
 
-		static void Write(float* b, Vector3 position, Quaternion rotation, Vector3 scale)
-		{
-			b[0] = position.x;
-			b[1] = position.y;
-			b[2] = position.z;
-			b[3] = rotation.x;
-			b[4] = rotation.y;
-			b[5] = rotation.z;
-			b[6] = rotation.w;
-			b[7] = scale.x;
-			b[8] = scale.y;
-			b[9] = scale.z;
-		}
+	}
+
+	/// A joint's pose as a clip's frame has it: ten numbers.
+	public static void WritePose(float* b, Vector3 position, Quaternion rotation, Vector3 scale)
+	{
+		b[0] = position.x;
+		b[1] = position.y;
+		b[2] = position.z;
+		b[3] = rotation.x;
+		b[4] = rotation.y;
+		b[5] = rotation.z;
+		b[6] = rotation.w;
+		b[7] = scale.x;
+		b[8] = scale.y;
+		b[9] = scale.z;
 	}
 
 	/// The joints in an order where each comes after its parent.
@@ -618,6 +783,14 @@ class SkinnedModel
 		}
 		world.Decompose(out pose.position, out pose.rotation, out pose.scale);
 		return pose;
+	}
+
+	/// How long a joint's unit is in the model's space, given every joint's pose there.
+	float ParentScale(int joint, GlobalPose[] pose)
+	{
+		let parent = Joints[joint].parent;
+		let scale = parent >= 0 ? pose[parent].scale : RootPose(joint).scale;
+		return Math.Max(scale.x, 1.0e-8f);
 	}
 
 	/// Every joint's pose in the model's space (glTF's right-handed axes, before the Z flip on drawing) at a frame of a
@@ -667,8 +840,15 @@ class SkinnedModel
 	/// True when the model is loaded already (Load returns it at once).
 	public static bool IsLoaded(StringView path) => sCache.ContainsKeyAlt(path);
 
-	/// Loads (and caches) a rigged model. Returns null when the file has no skeleton.
+	/// Loads (and caches) a rigged model, or one with blend shapes. Returns null when the file has neither.
 	public static SkinnedModel Load(StringView path)
+	{
+		let model = LoadLibrary(path);
+		return (model != null && !model.AnimationOnly) ? model : null;
+	}
+
+	/// Loads (and caches) a file to take animations from: a model, or one with animations and nothing to draw.
+	public static SkinnedModel LoadLibrary(StringView path)
 	{
 		if (sCache.TryGetValueAlt(path, let cached))
 			return cached;
@@ -704,14 +884,23 @@ class SkinnedModel
 		if (scene == null)
 			return null;
 		defer Native.tn_gltf_free(scene);
-		let jointCount = Native.tn_gltf_joint_count(scene);
-		if (jointCount == 0)
+		var jointCount = Native.tn_gltf_joint_count(scene);
+		let rigged = jointCount > 0;
+		if (!rigged && Native.tn_gltf_shape_count(scene) == 0)
 			return null;
 
 		let model = new SkinnedModel();
 		model.Path.Set(path);
-		model.ReadJoints(scene, jointCount);
-		model.ReadClips(scene, jointCount);
+		if (rigged)
+			model.ReadJoints(scene, jointCount);
+		else
+		{
+			// A model with blend shapes and no skeleton hangs on one joint that never moves.
+			model.Joints.Add(.() { name = new .("Root"), parent = -1, restRotation = .Identity, restScale = .One, inverseBind = .Identity, parentWorld = .Identity });
+			jointCount = 1;
+		}
+		BlendShape.List(scene, model.BlendShapes);
+		model.ReadClips(scene, rigged ? jointCount : 0);
 		let imageNames = scope List<String>();
 		defer
 		{
@@ -720,15 +909,16 @@ class SkinnedModel
 		}
 		ReadImages(scene, path, images, imageNames);
 		bool anyTexture = false;
+		model.AnimationOnly = Native.tn_gltf_animations_only(scene) != 0;
 		for (uint32 p < Native.tn_gltf_prim_count(scene))
 		{
 			let prim = Native.tn_gltf_get_prim(scene, p);
-			if (prim.joints == null)
+			if (rigged && prim.joints == null)
 				continue;
 			model.AddPrimitive(prim, model.PartFor(prim, imageNames, ref anyTexture), jointCount);
 		}
 		model.HasOwnMaterials = model.Parts.Count > 1 || anyTexture;
-		if (model.Positions.Count == 0)
+		if (model.Positions.IsEmpty && !model.AnimationOnly)
 		{
 			delete model;
 			return null;
@@ -758,7 +948,8 @@ class SkinnedModel
 		}
 	}
 
-	/// Each clip: 30 frames a second, ten numbers a joint a frame (position, rotation, scale).
+	/// Each clip: 30 frames a second, ten numbers a joint a frame (position, rotation, scale). jointCount is the
+	/// file's: 0 for a model without a skeleton, whose one joint stays where it is.
 	void ReadClips(void* scene, int32 jointCount)
 	{
 		for (int32 a < Native.tn_gltf_anim_count(scene))
@@ -768,9 +959,20 @@ class SkinnedModel
 			clip.name.Append(&source.name);
 			clip.duration = source.duration;
 			clip.frames = source.frames;
-			let count = source.frames * jointCount * 10;
-			clip.data = new float[count];
-			Internal.MemCpy(clip.data.Ptr, source.data, count * sizeof(float));
+			clip.data = new float[source.frames * Joints.Count * 10];
+			if (jointCount > 0)
+				Internal.MemCpy(clip.data.Ptr, source.data, clip.data.Count * sizeof(float));
+			else
+			{
+				for (int f < clip.frames)
+					clip.data[f * 10 + 6] = clip.data[f * 10 + 7] = clip.data[f * 10 + 8] = clip.data[f * 10 + 9] = 1;
+			}
+			if (source.shapes != null)
+			{
+				clip.shapes = new float[clip.frames * BlendShapes.Count];
+				Internal.MemCpy(clip.shapes.Ptr, source.shapes, clip.shapes.Count * sizeof(float));
+				FindMovedShapes(clip);
+			}
 			Clips.Add(clip);
 		}
 	}
@@ -856,15 +1058,26 @@ class SkinnedModel
 		return material;
 	}
 
-	/// A primitive's vertices (with up to four joints each, their weights adding to one) and triangles.
+	/// A primitive's vertices (with up to four joints each, their weights adding to one), triangles and blend shapes.
+	/// One without a skeleton is put where its node is, and hangs on the first joint.
 	void AddPrimitive(Native.GltfPrim* prim, Part part, int32 jointCount)
 	{
 		let baseVertex = (uint32)Positions.Count;
 		let baseColor = Color(prim.baseColor[0], prim.baseColor[1], prim.baseColor[2], prim.baseColor[3]);
+		let still = prim.joints == null;
+		var world = Matrix4.Identity;
+		if (still)
+		{
+			for (int i < 16)
+				world.m[i] = prim.world[i];
+		}
+		let normalWorld = still ? world.Inverse.Transposed : Matrix4.Identity;
 		for (uint32 v < prim.vertexCount)
 		{
-			Positions.Add(.(prim.positions[v * 3], prim.positions[v * 3 + 1], prim.positions[v * 3 + 2]));
-			Normals.Add(prim.normals != null ? Vector3(prim.normals[v * 3], prim.normals[v * 3 + 1], prim.normals[v * 3 + 2]) : Vector3.Up);
+			let position = Vector3(prim.positions[v * 3], prim.positions[v * 3 + 1], prim.positions[v * 3 + 2]);
+			let normal = prim.normals != null ? Vector3(prim.normals[v * 3], prim.normals[v * 3 + 1], prim.normals[v * 3 + 2]) : Vector3.Up;
+			Positions.Add(still ? world.TransformPoint(position) : position);
+			Normals.Add(still ? normalWorld.TransformDirection(normal).Normalized : normal);
 			var color = baseColor;
 			if (prim.colors != null)
 			{
@@ -877,13 +1090,14 @@ class SkinnedModel
 			UVs.Add(prim.uvs != null ? Vector2(prim.uvs[v * 2], prim.uvs[v * 2 + 1]) : default);
 			float total = 0;
 			for (int k < 4)
-				total += prim.weights[v * 4 + (uint32)k];
+				total += still ? 0 : prim.weights[v * 4 + (uint32)k];
 			for (int k < 4)
 			{
-				JointIndices.Add((uint16)Math.Min((int32)prim.joints[v * 4 + (uint32)k], jointCount - 1));
+				JointIndices.Add(still ? 0 : (uint16)Math.Min((int32)prim.joints[v * 4 + (uint32)k], jointCount - 1));
 				Weights.Add(total > 0 ? prim.weights[v * 4 + (uint32)k] / total : (k == 0 ? 1.0f : 0.0f));
 			}
 		}
+		BlendShape.Read(prim, baseVertex, world, normalWorld, BlendShapes);
 		// Mirroring Z on output turns triangles inside out, so swap two corners.
 		for (uint32 i = 0; i + 2 < prim.indexCount; i += 3)
 		{

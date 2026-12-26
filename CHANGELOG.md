@@ -22,10 +22,27 @@ Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).
 - Profiler markers and counters for 2D.
 - `--input-script` input replay and `--window-size`.
 
+### Added: blend shapes and animation files
+
+- Blend shapes (morph targets, shape keys) from `.glb`, `.gltf` and `.fbx` models, on the CPU and with GPU skinning.
+  Sliders on the Skinned Mesh Renderer, and from C# `SetBlendShapeWeight`, `GetBlendShapeWeight`, `BlendShapeCount`,
+  `BlendShapeName` and `BlendShapeIndex`.
+- The Animation window and `.tanim` clips key blend shapes by name. Animator Controllers fade, layer and blend them.
+- The 3D modeller makes blend shapes: **Edit > Blend shapes** in the Model window. Every modelling tool keeps them
+  fitting the model, and exporting, rigging and `.tmesh` files keep them.
+- **Export Animations** saves animations without their model to a `.glb`. **Add Animations**, or dropping the file on a
+  character in the Scene view, gives them to another one, retargeted between humanoids. Animation files from elsewhere
+  work too, such as Mixamo's "without skin".
+
 ### Changed
 
 - 3D contact callbacks of different body pairs in one tick now arrive in body order, not solver thread order.
 - Builds without a 2D physics provider warn once per Play.
+- **Make Editable Model** on a rigged character takes it in its rest pose and removes the Skinned Mesh Renderer. Before,
+  it took the pose of the moment, and the character's own file went on being drawn.
+- Rigging a character made from an editable model again takes the model as it is now, not the file written the first
+  time.
+- The first clip made for an object in the Animation window becomes its Animator's Default Clip.
 - **Looking around with the mouse is slower in networked games** (half as fast at 60 frames a second), because each
   movement used to be counted more than once. Raise `InputActions.LookSensitivity` if a game was tuned to the old speed.
 - In a network session, clips, controller states, materials and sounds of objects a script makes while playing stay on
@@ -49,11 +66,22 @@ Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).
   different object on another machine.
 - Players who joined late did not get an Animator Controller's state and parameters, and layer weights were not shared.
 - `--game --project` ignored the project's `escapeQuits = 0`.
+- `.fbx` models: a rig with no animations collapsed, and short bones of Blender's files were lost.
+- A rigged model in the open scene went on showing its old file after the file was imported again.
+- The whole editor window went blank when picking vertices of a dense model in the 3D modeller (from about 13,000).
+- Colours painted in the 3D modeller came out too pale in exported `.glb` files.
+- A rigged character made from an editable model stood still after its scene was loaded.
+- **Record** in the Animation window could key bones that had not been touched, and copying one of the model's clips into
+  the open one put its last key past the clip's end.
+- An Animator asked for one of the model's clips after a `.tanim` clip could start in the middle of it.
+- A Clip Library file that appeared after its character was loaded was not picked up.
 - Possible crashes when tools and tests exit.
 - Web builds: 32-bit compile errors and a stale C# binding manifest.
 
 ### Known limits
 
+- Weights set with `SetBlendShapeWeight` are not shared in a network session; clips are. C# `EditMesh` cannot make blend
+  shapes.
 - No networked 2D bodies. Rapier2D is not available on the web, Android or iOS.
 - Windows is checked under Wine only; macOS and iOS are not checked.
   See the [support matrix](docs/2d-suite/guide.md#support-matrix).

@@ -374,7 +374,7 @@ static class Assets
 				return null;
 			let mesh = new Mesh();
 			mesh.Name.Set(path);
-			edit.Build(mesh, .One, only);
+			edit.Build(mesh, .One, only, false, edit.Weights(.. scope .()));
 			return mesh;
 		}
 		let scene = Native.tn_gltf_load(full.CStr());

@@ -209,6 +209,7 @@ jobs:
           done
           ./Tallow --look-test
           ./Tallow --animator-test
+          ./Tallow --blendshape-test
 
       - name: Keep the zip
         uses: actions/upload-artifact@v4

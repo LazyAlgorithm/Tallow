@@ -100,34 +100,20 @@ extension EditorApp
 
 	// ---- starting and stopping ----
 
-	/// The model file an object shows: a Mesh Renderer's .glb/.gltf, a rigged model's file, or (for an editable model)
-	/// one written for it now. Empty when there is none.
+	/// The model file an object shows: for an editable model one written for it now, a rigged model's file, or a Mesh
+	/// Renderer's .glb/.gltf. Empty when there is none.
 	void RigSourceFor(GameObject target, String output)
 	{
 		let model = target.GetComponent<ModelMesh>();
 		let renderer = target.GetComponent<MeshRenderer>();
 		let skinned = target.GetComponent<SkinnedMeshRenderer>();
-		if (skinned && !skinned.model.IsEmpty)
-			output.Set(skinned.model);
-		else if (model.IsValid)
+		if (model.IsValid)
 		{
-			// An editable model is written out as a .glb to rig.
-			let name = scope String(target.Name);
-			for (var c in ref name.RawChars)
-			{
-				if (!c.IsLetterOrDigit && c != '_' && c != '-')
-					c = '_';
-			}
-			output.Set(scope $"Models/{name}.glb");
-			let names = scope List<StringView>();
-			names.Add((renderer && !renderer.material.IsEmpty) ? renderer.material : "Material");
-			for (let slot in model.materials.Split(';'))
-				names.Add(slot);
-			let full = Assets.ResolvePath(output, .. scope .());
-			Directory.CreateDirectory(Path.GetDirectoryPath(full, .. scope .())).IgnoreError();
-			if (!GlbWriter.Write(full, model.Edit, names))
+			if (!WriteModelToRig(model, output))
 				output.Clear();
 		}
+		else if (skinned && !skinned.model.IsEmpty)
+			output.Set(skinned.model);
 		else if (renderer && (Assets.IsModelPath(renderer.mesh) && !renderer.mesh.EndsWith(".tmesh", .OrdinalIgnoreCase)))
 			output.Set(renderer.mesh);
 	}
@@ -956,10 +942,10 @@ extension EditorApp
 	{
 		let skinned = target.GetComponent<SkinnedMeshRenderer>();
 		let renderer = target.GetComponent<MeshRenderer>();
-		if (skinned && !skinned.model.IsEmpty)
-			output.Set(skinned.model);
-		else if (target.GetComponent<ModelMesh>().IsValid)
+		if (target.GetComponent<ModelMesh>().IsValid)
 			output.Set("its editable model (written as a .glb)");
+		else if (skinned && !skinned.model.IsEmpty)
+			output.Set(skinned.model);
 		else if (renderer && (Assets.IsModelPath(renderer.mesh) && !renderer.mesh.EndsWith(".tmesh", .OrdinalIgnoreCase)))
 			output.Set(renderer.mesh);
 	}
@@ -1381,6 +1367,9 @@ extension EditorApp
 			target.AddComponent<Animator>();
 		skinned.model.Set(mRiggedPath);
 		skinned.clip.Clear();
+		let model = target.GetComponent<ModelMesh>();
+		if (model.IsValid)
+			GiveModelMaterials(model, skinned);
 		// Its bones as objects under it, in the Hierarchy and Inspector, ready to pose, key and drive with IK.
 		skinned.exposeBones = true;
 		SkinnedModel.Forget(mRiggedPath);

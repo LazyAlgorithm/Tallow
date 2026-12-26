@@ -1344,6 +1344,7 @@ void glTF2Exporter::ExportMeshes() {
                 if (bExportTargetNames) {
                     m->targetNames.emplace_back(pAnimMesh->mName.data);
                 }
+                m->weights.push_back(pAnimMesh->mWeight); // Tallow
                 // position
                 if (pAnimMesh->HasPositions()) {
                     // NOTE: in gltf it is the diff stored
@@ -1717,6 +1718,64 @@ void glTF2Exporter::ExportAnimations() {
                 ExtractScaleSampler(*mAsset, name, bufferRef, nodeChannel, ticksPerSecond, scaleSampler);
                 AddSampler(animRef, animNode, scaleSampler, AnimationPath_SCALE);
             }
+        }
+
+        // Tallow: morph target weights, which Assimp leaves out.
+        for (unsigned int channelIndex = 0; channelIndex < anim->mNumMorphMeshChannels; ++channelIndex) {
+            const aiMeshMorphAnim *morph = anim->mMorphMeshChannels[channelIndex];
+            // The FBX importer calls a channel "<node>*<geometry>".
+            const std::string channelName = morph->mName.C_Str();
+            Ref<Node> animNode = mAsset->nodes.Get(channelName.substr(0, channelName.rfind('*')).c_str());
+            if (!animNode || animNode->meshes.empty() || morph->mNumKeys == 0) {
+                continue;
+            }
+            const std::vector<float> &still = animNode->meshes[0]->weights;
+            const size_t numTargets = still.size();
+            if (numTargets == 0) {
+                continue;
+            }
+            const unsigned int numKeys = morph->mNumKeys;
+            std::vector<ai_real> times(numKeys);
+            std::vector<ai_real> weights(numKeys * numTargets);
+            for (unsigned int k = 0; k < numKeys; ++k) {
+                times[k] = static_cast<ai_real>(morph->mKeys[k].mTime / ticksPerSecond);
+            }
+            for (size_t t = 0; t < numTargets; ++t) {
+                // glTF gives every target a weight at every time. A key here has only those keyed at its time: the others
+                // are part of the way between their own keys either side.
+                std::vector<unsigned int> own;
+                for (unsigned int k = 0; k < numKeys; ++k) {
+                    const aiMeshMorphKey &key = morph->mKeys[k];
+                    for (unsigned int v = 0; v < key.mNumValuesAndWeights; ++v) {
+                        if (key.mValues[v] == t) {
+                            weights[k * numTargets + t] = static_cast<ai_real>(key.mWeights[v]);
+                            own.push_back(k);
+                            break;
+                        }
+                    }
+                }
+                size_t next = 0;
+                for (unsigned int k = 0; k < numKeys; ++k) {
+                    ai_real &weight = weights[k * numTargets + t];
+                    if (next < own.size() && own[next] == k) {
+                        ++next;
+                    } else if (own.empty()) {
+                        weight = still[t];
+                    } else if (next == 0 || next == own.size()) {
+                        weight = weights[own[next == 0 ? 0 : next - 1] * numTargets + t];
+                    } else {
+                        const unsigned int a = own[next - 1], b = own[next];
+                        const ai_real part = times[b] > times[a] ? (times[k] - times[a]) / (times[b] - times[a]) : 0;
+                        weight = weights[a * numTargets + t] * (1 - part) + weights[b * numTargets + t] * part;
+                    }
+                }
+            }
+            std::string name = mAsset->FindUniqueID(nameAnim + "_weights_" + ai_to_string(channelIndex), "animation");
+            Animation::Sampler sampler;
+            sampler.input = GetSamplerInputRef(*mAsset, name, bufferRef, times);
+            sampler.output = ExportData(*mAsset, name, bufferRef, weights.size(), &weights[0], AttribType::SCALAR, AttribType::SCALAR, ComponentType_FLOAT);
+            sampler.interpolation = Interpolation_LINEAR;
+            AddSampler(animRef, animNode, sampler, AnimationPath_WEIGHTS);
         }
     } // End: for-loop mNumAnimations
 }

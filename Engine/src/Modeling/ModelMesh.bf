@@ -60,7 +60,7 @@ struct ModelMesh : ComponentHandle<ModelMeshData>
 	public MeshShapes.Settings BlockoutSettings { get => Runtime.BlockoutSettings; set => Runtime.BlockoutSettings = value; }
 	public void Save() => Runtime.Save();
 	public void Set(EditMesh mesh) => Runtime.Set(mesh);
-	public void Preview() => Runtime.Preview();
+	public void Preview(bool posed = false) => Runtime.Preview(posed);
 	public void Rebuild() => Runtime.Rebuild();
 	public bool Export(StringView path) => Runtime.Export(path);
 	public bool Previewing => Runtime.Previewing;
@@ -254,47 +254,32 @@ class ModelMeshState
 	public void Set(EditMesh mesh)
 	{
 		Edit.CopyFrom(mesh);
+		Edit.EditShape(-1);
 		Save();
 	}
 
 	/// Draws the edited faces as they are now without saving them: for while a handle is being dragged. Save at
-	/// the end. Faces hidden in the editor are left out.
-	public void Preview()
+	/// the end. Faces hidden in the editor are left out. posed: with the blend shapes at their weights, as it is drawn
+	/// once saved.
+	public void Preview(bool posed = false)
 	{
-		let edit = Edit;
-		if (mPreview == null)
-			mPreview = new Mesh();
-		let slots = edit.MaterialCount;
-		edit.Build(mPreview, UVScale, -1, true);
-		mPreview.Upload();
-		while (mPreviewSlots.Count > (slots > 1 ? slots : 0))
-			delete mPreviewSlots.PopBack();
-		if (slots > 1)
-		{
-			while (mPreviewSlots.Count < slots)
-				mPreviewSlots.Add(new Mesh());
-			for (int32 s < (int32)slots)
-			{
-				edit.Build(mPreviewSlots[s], UVScale, s, true);
-				mPreviewSlots[s].Upload();
-			}
-		}
-		Release();
-		MakeParts(slots > 1 ? mPreviewSlots : null);
-		Attach();
+		let weights = scope List<float>();
+		if (posed)
+			Edit.Weights(weights);
+		ShowInstead(Edit, weights);
 	}
 
 	/// Whether a preview (Preview or ShowInstead) is drawn instead of the saved model.
 	public bool Previewing => mPreview != null;
 
 	/// Draws another mesh in place of the model, without changing the model or its text: a building's cut-away
-	/// while it is worked on. Saving the model, or EndShowInstead, draws the model again.
-	public void ShowInstead(EditMesh other)
+	/// while it is worked on. Saving the model, or EndShowInstead, draws the model again. weights: as Build's.
+	public void ShowInstead(EditMesh other, Span<float> weights = default)
 	{
 		if (mPreview == null)
 			mPreview = new Mesh();
 		let slots = other.MaterialCount;
-		other.Build(mPreview, UVScale, -1, true);
+		other.Build(mPreview, UVScale, -1, true, weights);
 		mPreview.Upload();
 		while (mPreviewSlots.Count > (slots > 1 ? slots : 0))
 			delete mPreviewSlots.PopBack();
@@ -304,7 +289,7 @@ class ModelMeshState
 				mPreviewSlots.Add(new Mesh());
 			for (int32 s < (int32)slots)
 			{
-				other.Build(mPreviewSlots[s], UVScale, s, true);
+				other.Build(mPreviewSlots[s], UVScale, s, true, weights);
 				mPreviewSlots[s].Upload();
 			}
 		}
@@ -342,7 +327,8 @@ class ModelMeshState
 				mShared = new Shared();
 				mShared.key = new String(key);
 				mShared.mesh = new Mesh();
-				edit.Build(mShared.mesh, mBuiltScale);
+				let weights = edit.Weights(.. scope .());
+				edit.Build(mShared.mesh, mBuiltScale, -1, false, weights);
 				mShared.mesh.Upload();
 				let slots = edit.MaterialCount;
 				if (slots > 1)
@@ -350,7 +336,7 @@ class ModelMeshState
 					for (int32 s < (int32)slots)
 					{
 						let part = new Mesh();
-						edit.Build(part, mBuiltScale, s);
+						edit.Build(part, mBuiltScale, s, false, weights);
 						part.Upload();
 						mShared.slots.Add(part);
 					}
@@ -405,8 +391,16 @@ class ModelMeshState
 			mAttachPending = true;
 			return;
 		}
-		renderer.RuntimeMesh = DrawnMesh;
-		renderer.RuntimeParts = mParts.Count > 0 ? mParts : null;
+		// With a Skinned Mesh Renderer the object shows what that plays, made from this model; the model itself only while
+		// it is being edited.
+		let skinned = GetComponent<SkinnedMeshRenderer>();
+		if (mPreview == null && skinned && skinned.Rig.Model != null)
+			skinned.Rig.Attach();
+		else
+		{
+			renderer.RuntimeMesh = DrawnMesh;
+			renderer.RuntimeParts = mParts.Count > 0 ? mParts : null;
+		}
 		GetComponent<Collider>()?.Refresh();
 	}
 

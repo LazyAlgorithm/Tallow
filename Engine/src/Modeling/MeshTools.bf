@@ -55,7 +55,7 @@ extension MeshOps
 				continue;
 			let original = scope EditFace();
 			original.CopyFrom(face);
-			let center = mesh.AddVertex(mesh.FaceCenter(original));
+			let center = mesh.AddCenter(original);
 			var uv = Vector2.Zero;
 			for (let c in original.uvs)
 				uv = uv + c;
@@ -194,7 +194,7 @@ extension MeshOps
 				if (d > 0.2f)
 					stretch = Math.Max(stretch, 1 / d);
 			}
-			copies[pair.key] = mesh.AddVertex(mesh.positions[pair.key] - normal * (thickness * stretch));
+			copies[pair.key] = mesh.AddVertex(mesh.positions[pair.key] - normal * (thickness * stretch), (pair.key, 1));
 		}
 		// The border: edges of the faces used by only one of them.
 		let border = scope Dictionary<uint64, int>();
@@ -352,8 +352,7 @@ extension MeshOps
 			if (counts[v] > 1)
 				mesh.positions[v] = sums[v] / counts[v];
 		}
-		mesh.Renumber(remap);
-		mesh.Clean();
+		mesh.Join(remap);
 		return gone;
 	}
 
@@ -544,7 +543,7 @@ extension MeshOps
 		for (let point in through)
 		{
 			Sample(mesh, face, point, let uv, let color);
-			made.Add(mesh.AddVertex(point));
+			made.Add(mesh.AddVertex(point, face));
 			uvs.Add(uv);
 			colors.Add(color);
 		}

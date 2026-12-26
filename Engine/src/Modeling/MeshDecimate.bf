@@ -161,8 +161,7 @@ extension MeshOps
 			if (made == 0)
 				break;
 			collapsed += made;
-			mesh.Renumber(remap);
-			mesh.Clean();
+			mesh.Join(remap);
 		}
 		return collapsed;
 	}

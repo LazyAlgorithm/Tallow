@@ -59,6 +59,7 @@ extension EditorApp
 			ImGui.EndPopup();
 		}
 		DrawMapWarningPopup();
+		DrawExportAnimations();
 	}
 
 	void HandleShortcuts()

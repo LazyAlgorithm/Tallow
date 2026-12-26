@@ -1258,17 +1258,7 @@ unsigned int FBXConverter::ConvertMeshSingleMaterial(const MeshGeometry &mesh, c
                 aiAnimMesh *animMesh = aiCreateAnimMesh(out_mesh, true, !curNormals.empty());
                 const auto &curVertices = shapeGeometry->GetVertices();
                 const auto &curIndices = shapeGeometry->GetIndices();
-                //losing channel name if using shapeGeometry->Name()
-                // if blendShapeChannel Name is empty or doesn't have a ".", add geoMetryName;
-                auto aniName = FixAnimMeshName(blendShapeChannel->Name());
-                auto geoMetryName = FixAnimMeshName(shapeGeometry->Name());
-                if (aniName.empty()) {
-                    aniName = geoMetryName;
-                }
-                else if (aniName.find('.') == aniName.npos) {
-                    aniName += "." + geoMetryName;
-                }
-                animMesh->mName.Set(aniName);
+                animMesh->mName.Set(BlendShapeName(*blendShapeChannel, *shapeGeometry));
                 for (size_t j = 0; j < curIndices.size(); j++) {
                     const unsigned int curIndex = curIndices.at(j);
                     aiVector3D vertex = curVertices.at(j);
@@ -1284,7 +1274,7 @@ unsigned int FBXConverter::ConvertMeshSingleMaterial(const MeshGeometry &mesh, c
                         }
                     }
                 }
-                animMesh->mWeight = shapeGeometries.size() > 1 ? blendShapeChannel->DeformPercent() / 100.0f : 1.0f;
+                animMesh->mWeight = blendShapeChannel->DeformPercent() / 100.0f; // Tallow: was 1 for a channel's only shape.
                 animMeshes.push_back(animMesh);
             }
         }
@@ -1496,7 +1486,7 @@ unsigned int FBXConverter::ConvertMeshMultiMaterial(const MeshGeometry &mesh, co
                 aiAnimMesh *animMesh = aiCreateAnimMesh(out_mesh, true, !curNormals.empty());
                 const auto& curVertices = shapeGeometry->GetVertices();
                 const auto& curIndices = shapeGeometry->GetIndices();
-                animMesh->mName.Set(FixAnimMeshName(shapeGeometry->Name()));
+                animMesh->mName.Set(BlendShapeName(*blendShapeChannel, *shapeGeometry));
                 for (size_t j = 0; j < curIndices.size(); j++) {
                     unsigned int curIndex = curIndices.at(j);
                     aiVector3D vertex = curVertices.at(j);
@@ -1515,7 +1505,7 @@ unsigned int FBXConverter::ConvertMeshMultiMaterial(const MeshGeometry &mesh, co
                         }
                     }
                 }
-                animMesh->mWeight = shapeGeometries.size() > 1 ? blendShapeChannel->DeformPercent() / 100.0f : 1.0f;
+                animMesh->mWeight = blendShapeChannel->DeformPercent() / 100.0f; // Tallow: was 1 for a channel's only shape.
                 animMeshes.push_back(animMesh);
             }
         }
@@ -2638,6 +2628,15 @@ std::string FBXConverter::FixAnimMeshName(const std::string &name) {
     return name.length() ? name : "AnimMesh";
 }
 
+// Tallow: a shape is called what its channel is, as other tools show it; a channel's in-between shapes add their own name.
+std::string FBXConverter::BlendShapeName(const BlendShapeChannel &channel, const ShapeGeometry &shape) {
+    const std::string name = FixAnimMeshName(channel.Name());
+    if (channel.Name().empty()) {
+        return FixAnimMeshName(shape.Name());
+    }
+    return channel.GetShapeGeometries().size() > 1 ? name + "." + FixAnimMeshName(shape.Name()) : name;
+}
+
 void FBXConverter::ConvertAnimationStack(const AnimationStack &st) {
     const AnimationLayerList &layers = st.Layers();
     if (layers.empty()) {
@@ -2804,11 +2803,21 @@ void FBXConverter::ProcessMorphAnimDatas(std::map<std::string, morphAnimData *> 
         if (bs) {
             auto channelIt = std::find(bs->BlendShapeChannels().begin(), bs->BlendShapeChannels().end(), bsc);
             if (channelIt != bs->BlendShapeChannels().end()) {
-                auto channelIndex = static_cast<unsigned int>(std::distance(bs->BlendShapeChannels().begin(), channelIt));
                 std::vector<const Connection *> bsConnections = doc.GetConnectionsBySourceSequenced(bs->ID(), "Geometry");
                 for (const Connection *bsConnection : bsConnections) {
                     auto geo = dynamic_cast<const Geometry *>(bsConnection->DestinationObject());
                     if (geo) {
+                        // Tallow: the number of the shape's aiAnimMesh, counted as the mesh conversion adds them.
+                        unsigned int channelIndex = 0;
+                        bool found = false;
+                        for (const BlendShape *blendShape : geo->GetBlendShapes()) {
+                            for (const BlendShapeChannel *channel : blendShape->BlendShapeChannels()) {
+                                found = found || channel == bsc;
+                                if (!found) {
+                                    channelIndex += static_cast<unsigned int>(channel->GetShapeGeometries().size());
+                                }
+                            }
+                        }
                         std::vector<const Connection *> geoConnections = doc.GetConnectionsBySourceSequenced(geo->ID(), "Model");
                         for (const Connection *geoConnection : geoConnections) {
                             auto model = dynamic_cast<const Model *>(geoConnection->DestinationObject());

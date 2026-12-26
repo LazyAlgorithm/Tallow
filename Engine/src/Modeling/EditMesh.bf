@@ -129,6 +129,12 @@ class EditMesh
 	public HashSet<uint64> hardEdges = new .() ~ delete _;
 	/// Vertices whose texture coordinates stay where they are when unwrapping (pinned in the UV editor).
 	public HashSet<int32> pins = new .() ~ delete _;
+	/// Blend shapes (EditShapes.bf): what the model can be turned into, each by a weight.
+	public List<EditShape> shapes = new .() ~ DeleteContainerAndItems!(_);
+	/// The blend shape being edited (EditShape), or -1 for the model itself. Not saved.
+	public int32 shape { get; private set; } = -1;
+	/// While a shape is being edited, where the model itself has each vertex.
+	List<Vector3> mBasis = new .() ~ delete _;
 
 	public const int32 FormatVersion = 1;
 
@@ -138,12 +144,6 @@ class EditMesh
 	{
 		a = (int32)(uint32)(key >> 32);
 		b = (int32)(uint32)(key & 0xFFFFFFFF);
-	}
-
-	public int32 AddVertex(Vector3 position)
-	{
-		positions.Add(position);
-		return (int32)positions.Count - 1;
 	}
 
 	/// Adds a face through the vertices given, clockwise from the front, with zero texture coordinates and white.
@@ -163,6 +163,9 @@ class EditMesh
 		seams.Clear();
 		hardEdges.Clear();
 		pins.Clear();
+		ClearAndDeleteItems!(shapes);
+		shape = -1;
+		mBasis.Clear();
 	}
 
 	public void CopyFrom(EditMesh from)
@@ -181,6 +184,16 @@ class EditMesh
 			hardEdges.Add(key);
 		for (let v in from.pins)
 			pins.Add(v);
+		for (let other in from.shapes)
+		{
+			let copy = new EditShape();
+			copy.name.Set(other.name);
+			copy.weight = other.weight;
+			copy.moves.AddRange(other.moves);
+			shapes.Add(copy);
+		}
+		shape = from.shape;
+		mBasis.AddRange(from.mBasis);
 	}
 
 	public EditMesh Clone()
@@ -190,12 +203,24 @@ class EditMesh
 		return copy;
 	}
 
-	/// Adds every face of another mesh, its vertices moved by a matrix (faces turned when it mirrors).
+	/// Adds every face of another mesh, its vertices moved by a matrix (faces turned when it mirrors). Its blend shapes
+	/// join this mesh's of the same name.
 	public void Append(EditMesh other, Matrix4 transform)
 	{
 		let baseVertex = (int32)positions.Count;
 		for (let p in other.positions)
-			positions.Add(transform.TransformPoint(p));
+			AddVertex(transform.TransformPoint(other.Basis(@p.Index)));
+		for (int o < other.shapes.Count)
+		{
+			var s = FindShape(other.shapes[o].name);
+			if (s < 0)
+			{
+				s = AddShape(other.shapes[o].name);
+				shapes[s].weight = other.shapes[o].weight;
+			}
+			for (int v < other.positions.Count)
+				SetMove(s, baseVertex + v, transform.TransformDirection(other.Move(o, v)));
+		}
 		let mirrored = Vector3.Dot(Vector3.Cross(transform.TransformDirection(.Right), transform.TransformDirection(.Up)), transform.TransformDirection(.Forward)) < 0;
 		for (let face in other.faces)
 		{
@@ -435,16 +460,20 @@ class EditMesh
 				used[v] = true;
 		}
 		let remap = scope int32[positions.Count];
-		let kept = scope List<Vector3>();
+		int32 kept = 0;
 		for (int i < positions.Count)
-		{
-			remap[i] = used[i] ? (int32)kept.Count : -1;
-			if (used[i])
-				kept.Add(positions[i]);
-		}
-		if (kept.Count == positions.Count)
+			remap[i] = used[i] ? kept++ : -1;
+		if (kept == positions.Count)
 			return;
-		positions.Set(kept);
+		PerVertex(scope (list) =>
+			{
+				for (int i < list.Count)
+				{
+					if (remap[i] >= 0)
+						list[remap[i]] = list[i];
+				}
+				list.Count = kept;
+			});
 		Renumber(remap);
 	}
 
@@ -541,10 +570,7 @@ class EditMesh
 			grid[key].Add(i);
 		}
 		if (merged > 0)
-		{
-			Renumber(remap);
-			Clean();
-		}
+			Join(remap);
 		return merged;
 	}
 
@@ -755,9 +781,17 @@ class EditMesh
 		return .(uv.x / size.x + face.uvOffset.x, uv.y / size.y + face.uvOffset.y);
 	}
 
-	/// Works out the texture coordinates of every Auto face (scale: the object's, so repeats stay a metre).
+	/// Works out the texture coordinates of every Auto face (scale: the object's, so repeats stay a metre). A blend
+	/// shape being edited stretches the texture the model has, so they come from the model itself.
 	public void UpdateAutoUVs(Vector3 scale)
 	{
+		let edited = positions;
+		if (shape >= 0)
+			positions = mBasis;
+		defer
+		{
+			positions = edited;
+		}
 		for (let face in faces)
 		{
 			if (face.uvMode != .Auto)
@@ -773,11 +807,23 @@ class EditMesh
 	/// Fills a Mesh to draw: every face's triangles, with its corners' coordinates and colours, flat normals for
 	/// flat faces and shared ones among smooth faces. material: only faces in that slot (-1 for all). Auto faces'
 	/// coordinates are worked out first, for an object of the scale given. skipHidden leaves hidden faces out.
-	public void Build(Mesh mesh, Vector3 scale, int32 material = -1, bool skipHidden = false)
+	/// weights: how much of each blend shape to put in (see Weights); with none, the vertices are where they are being
+	/// edited.
+	public void Build(Mesh mesh, Vector3 scale, int32 material = -1, bool skipHidden = false, Span<float> weights = default)
 	{
 		mesh.Clear();
 		UpdateAutoUVs(scale);
-		let faceNormals = scope Vector3[faces.Count];
+		let own = positions;
+		defer
+		{
+			positions = own;
+		}
+		let posed = scope List<Vector3>();
+		Posed(weights, posed);
+		let shown = posed.IsEmpty ? own : posed;
+		positions = shown;
+		let faceNormals = new Vector3[faces.Count];
+		defer delete faceNormals;
 		for (int f < faces.Count)
 			faceNormals[f] = FaceNormal(faces[f]);
 		// Smooth faces share normals within groups joined by edges that are not hard.
@@ -808,6 +854,8 @@ class EditMesh
 				}
 			}
 		}
+		// However a blend shape bends a face, it is cut into the triangles it has without: they are what a file's shapes move.
+		positions = shape >= 0 ? mBasis : own;
 		let corners = scope List<int32>();
 		for (int f < faces.Count)
 		{
@@ -820,7 +868,7 @@ class EditMesh
 				var normal = faceNormals[f];
 				if (groups != null && groups[f] >= 0 && smoothNormals.TryGetValue(((int64)groups[f] << 32) | face.verts[i], let summed) && summed.LengthSquared > 1.0e-20f)
 					normal = summed.Normalized;
-				mesh.AddVertex(positions[face.verts[i]], normal, face.colors[i], face.uvs[i]);
+				mesh.AddVertex(shown[face.verts[i]], normal, face.colors[i], face.uvs[i]);
 			}
 			corners.Clear();
 			Triangulate(face, corners);
@@ -1019,12 +1067,14 @@ class EditMesh
 	// ---- text ----
 
 	/// Writes the mesh as .tmesh text: "v x y z" lines, then "f" lines (material, smooth, uv mode, scale, offset,
-	/// rotation, then "|" corners as vertex u v rrggbbaa), then "seam a b", "hard a b" and "pin v".
+	/// rotation, then "|" corners as vertex u v rrggbbaa), then "seam a b", "hard a b" and "pin v", then the blend
+	/// shapes (WriteShapes).
 	public void Write(String text)
 	{
 		text.AppendF("tmesh {}\n", FormatVersion);
-		for (let p in positions)
+		for (int v < positions.Count)
 		{
+			let p = Basis(v);
 			text.Append("v ");
 			AppendNumber(text, p.x);
 			text.Append(' ');
@@ -1077,6 +1127,7 @@ class EditMesh
 		pinned.Sort();
 		for (let v in pinned)
 			text.AppendF("pin {}\n", v);
+		WriteShapes(text);
 	}
 
 	static void SortedEdges(HashSet<uint64> edges, List<uint64> into)
@@ -1199,6 +1250,17 @@ class EditMesh
 				(kind == "seam" ? seams : hardEdges).Add(EdgeKey(a, b));
 			case "pin":
 				pins.Add((int32)Number(parts.GetNext().GetValueOrDefault()));
+			case "shape":
+				let weight = Number(parts.GetNext().GetValueOrDefault());
+				// The name is the rest of the line: it may have spaces in it.
+				var name = line.Substring(kind.Length)..TrimStart();
+				let space = name.IndexOf(' ');
+				shapes[AddShape(space > 0 ? name.Substring(space) : "")].weight = weight;
+			case "move":
+				let vertex = (int32)Number(parts.GetNext().GetValueOrDefault());
+				let move = Vector3(Number(parts.GetNext().GetValueOrDefault()), Number(parts.GetNext().GetValueOrDefault()), Number(parts.GetNext().GetValueOrDefault()));
+				if (!shapes.IsEmpty && vertex >= 0 && vertex < shapes.Back.moves.Count)
+					shapes.Back.moves[vertex] = move;
 			default:
 			}
 		}
@@ -1215,6 +1277,12 @@ class EditMesh
 			}
 		}
 		pins.RemoveWhere(scope (v) => v < 0 || v >= positions.Count);
+		// Vertices listed after a shape (nothing writes them so) stay put in it.
+		for (let read in shapes)
+		{
+			while (read.moves.Count < positions.Count)
+				read.moves.Add(.Zero);
+		}
 		if (!header)
 			Clear();
 		return header;

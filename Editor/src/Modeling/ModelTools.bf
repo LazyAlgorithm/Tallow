@@ -178,7 +178,8 @@ extension EditorApp
 				continue;
 			for (let v in mModelDragFrom.Keys)
 			{
-				let p = mesh.positions[v];
+				// Where the model has it: a blend shape being edited may not be the same on both sides, or may close eyelids.
+				let p = mesh.Basis(v);
 				// On the mirror: it stays on it.
 				if (Math.Abs(MeshOps.Component(p, axis)) <= tolerance)
 				{
@@ -189,7 +190,7 @@ extension EditorApp
 				SetComponent(ref mirrored, axis, -MeshOps.Component(p, axis));
 				for (int32 w < (int32)mesh.positions.Count)
 				{
-					if (w != v && !mModelDragFrom.ContainsKey(w) && (mesh.positions[w] - mirrored).LengthSquared <= tolerance * tolerance)
+					if (w != v && !mModelDragFrom.ContainsKey(w) && (mesh.Basis(w) - mirrored).LengthSquared <= tolerance * tolerance)
 					{
 						mModelMirrorOf[w] = (v, axis);
 						break;
@@ -401,12 +402,21 @@ extension EditorApp
 			RefreshModel(model, mesh);
 	}
 
-	/// Draws the model as saved (keeping hidden faces hidden), without a new undo step.
+	/// Saves the model and draws it, without a new undo step.
 	void RefreshModel(ModelMesh model, EditMesh mesh)
 	{
 		model.Save();
-		if (mesh.AnyHidden)
-			model.Preview();
+		ShowModelEdited(model, mesh);
+	}
+
+	/// In edit mode, draws the model as it is being edited: hidden faces stay hidden, blend shapes are left out (but the
+	/// one being edited), and a Skinned Mesh Renderer waits.
+	void ShowModelEdited(ModelMesh model, EditMesh mesh)
+	{
+		if (!mesh.AnyHidden && !(mModelEditing && (!mesh.shapes.IsEmpty || model.GameObject.HasComponent<SkinnedMeshRenderer>())))
+			return;
+		mModelPreviewObject = model.GameObject.Id;
+		model.Preview();
 	}
 
 	// ------------------------------------------------------------------ each frame

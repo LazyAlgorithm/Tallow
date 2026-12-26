@@ -85,7 +85,10 @@ extension EditorApp
 								DropAssetIntoScene(relative, true, u, v);
 						}
 						else if (HasExtension(relative, ".tmat"))
-							ShowMaterialDropTarget(u, v);
+							ShowDropTarget(u, v, false);
+						// A model that shows as a preview already is none: its file is not read again on every frame.
+						else if (mDropPreviewAsset != relative && IsAnimationFile(relative))
+							ShowDropTarget(u, v, true);
 						else
 							ShowDropPreview(relative, u, v);
 					}

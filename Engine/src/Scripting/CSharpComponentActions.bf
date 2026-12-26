@@ -538,6 +538,48 @@ static class CSharpComponentActions
 		return Copy(path, buffer);
 	}
 
+	/// How many blend shapes the model has (-1 without a Skinned Mesh Renderer).
+	[CSharpExpose]
+	public static int32 SkinnedShapeCount(uint64 session, uint64 entity)
+	{
+		let skinned = Get<SkinnedMeshRenderer>(Object(session, entity));
+		return skinned ? (int32)skinned.BlendShapeCount : -1;
+	}
+
+	/// A blend shape's name, UTF-8 into buffer; the full length, -1 for none.
+	[CSharpExpose]
+	public static int32 SkinnedShapeName(uint64 session, uint64 entity, int32 index, Span<uint8> buffer)
+	{
+		let skinned = Get<SkinnedMeshRenderer>(Object(session, entity));
+		return skinned && index >= 0 && index < skinned.BlendShapeCount ? Copy(skinned.BlendShapeName(index), buffer) : -1;
+	}
+
+	/// A blend shape's index by name; -1 for none, -2 without a Skinned Mesh Renderer.
+	[CSharpExpose]
+	public static int32 SkinnedShapeIndex(uint64 session, uint64 entity, StringView name)
+	{
+		let skinned = Get<SkinnedMeshRenderer>(Object(session, entity));
+		return skinned ? (int32)skinned.BlendShapeIndex(name) : -2;
+	}
+
+	/// The weight a blend shape has now; NaN for none.
+	[CSharpExpose]
+	public static float SkinnedShapeWeight(uint64 session, uint64 entity, int32 index)
+	{
+		let skinned = Get<SkinnedMeshRenderer>(Object(session, entity));
+		return skinned && index >= 0 && index < skinned.BlendShapeCount ? skinned.GetBlendShapeWeight(index) : float.NaN;
+	}
+
+	[CSharpExpose]
+	public static bool SkinnedSetShapeWeight(uint64 session, uint64 entity, int32 index, float weight)
+	{
+		let skinned = Get<SkinnedMeshRenderer>(Object(session, entity));
+		if (!skinned || index < 0 || index >= skinned.BlendShapeCount)
+			return false;
+		skinned.SetBlendShapeWeight(index, weight);
+		return true;
+	}
+
 	/// The object of bone joint (when the renderer exposes its bones as objects); 0 when none.
 	[CSharpExpose]
 	public static uint64 SkinnedBone(uint64 session, uint64 entity, int32 joint)

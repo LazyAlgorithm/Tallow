@@ -658,6 +658,15 @@ namespace glTF2 {
         }
 
         obj.AddMember("primitives", primitives, w.mAl);
+        // Tallow: the targets' weights at rest
+        if (m.weights.size() > 0) {
+            Value weights;
+            weights.SetArray();
+            for (float weight : m.weights) {
+                weights.PushBack(weight, w.mAl);
+            }
+            obj.AddMember("weights", weights, w.mAl);
+        }
         // targetNames
         if (m.targetNames.size() > 0) {
             Value extras;

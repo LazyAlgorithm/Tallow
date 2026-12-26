@@ -156,6 +156,11 @@ method	Tallow.CSharpComponentActions	SkinnedPartCount	int	session:ulong	entity:u
 method	Tallow.CSharpComponentActions	SkinnedPartMaterial	bool	session:ulong	entity:ulong	index:int	path:string
 method	Tallow.CSharpComponentActions	SkinnedPartText	int	session:ulong	entity:ulong	which:int	index:int	part:string	buffer:System.Span<byte>
 method	Tallow.CSharpComponentActions	SkinnedRaycastUv	bool	session:ulong	entity:ulong	origin:System.Numerics.Vector3	direction:System.Numerics.Vector3	uv:System.Span<float>
+method	Tallow.CSharpComponentActions	SkinnedSetShapeWeight	bool	session:ulong	entity:ulong	index:int	weight:float
+method	Tallow.CSharpComponentActions	SkinnedShapeCount	int	session:ulong	entity:ulong
+method	Tallow.CSharpComponentActions	SkinnedShapeIndex	int	session:ulong	entity:ulong	name:string
+method	Tallow.CSharpComponentActions	SkinnedShapeName	int	session:ulong	entity:ulong	index:int	buffer:System.Span<byte>
+method	Tallow.CSharpComponentActions	SkinnedShapeWeight	float	session:ulong	entity:ulong	index:int
 method	Tallow.CSharpComponentActions	TrailClear	bool	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	ViewmodelAimBlend	float	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	ViewmodelKick	bool	session:ulong	entity:ulong	amount:float

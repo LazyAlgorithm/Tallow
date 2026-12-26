@@ -29,6 +29,14 @@ extension EditorApp
 		if (ImGui.IsItemHovered())
 			ImGui.SetTooltip("Pose the fingers with sliders and ready-made shapes, and key them.");
 		ImGui.SameLine();
+		let skinned = FindSkinned(animator);
+		ImGui.BeginDisabled(!skinned || mPlay != .Edit);
+		if (ImGui.Button("Export...", .(0, ImGui.GetFrameHeight())))
+			OpenAnimationExport(skinned, mClip);
+		ImGui.EndDisabled();
+		if (ImGui.IsItemHovered(ImGui.HoveredFlags.AllowWhenDisabled))
+			ImGui.SetTooltip(skinned ? "Save this clip to a .glb of its own, which other characters and other tools can use." : "For the clips of a rigged model. Another object plays this one as it is, if its children have the same names.");
+		ImGui.SameLine();
 		let end = ImGui.GetCursorScreenPos().x;
 		if (ImGui.BeginPopup("##rigmenu"))
 		{
@@ -47,6 +55,18 @@ extension EditorApp
 			ImGui.TextDisabled("No Skinned Mesh Renderer on this object or below it.");
 			return;
 		}
+		if (skinned.Model != null && ImGui.BeginMenu("Copy Model Clip Into This Clip", editing && mClip != null))
+		{
+			for (let source in skinned.Model.Clips)
+			{
+				if (ImGui.MenuItem(source.name.CStr()))
+					CopyModelClip(animator, skinned, source);
+			}
+			ImGui.EndMenu();
+		}
+		else if (ImGui.IsItemHovered())
+			ImGui.SetTooltip("A key on every bone and blend shape on every frame of one of the model's clips (retargeted ones too),\nwritten into the open clip so that it can be changed here.");
+		ImGui.Separator();
 		if (!skinned.exposeBones)
 		{
 			if (ImGui.MenuItem("Expose Bones", null, false, editing))
@@ -78,18 +98,6 @@ extension EditorApp
 			ImGui.SetTooltip("Keys the pose IK makes on every frame of the clip into the bones it moves, so the clip plays\nit with no IK components needed.");
 		if (!humanoid && !quadruped)
 			ImGui.TextDisabled("The IK rig needs a humanoid skeleton (see Bone Map in the Inspector), or four named\npaws (FrontPaw_L, BackPaw_R...).");
-		ImGui.Separator();
-		if (skinned.Model != null && ImGui.BeginMenu("Copy Model Clip Into This Clip", editing && mClip != null))
-		{
-			for (let source in skinned.Model.Clips)
-			{
-				if (ImGui.MenuItem(source.name.CStr()))
-					CopyModelClip(animator, skinned, source);
-			}
-			ImGui.EndMenu();
-		}
-		if (ImGui.IsItemHovered())
-			ImGui.SetTooltip("A key on every bone on every frame of one of the model's clips (retargeted ones too),\nwritten into the open clip so that it can be changed here.");
 	}
 
 	/// Finds a child by name, or makes it, at a place and turn.
@@ -298,9 +306,20 @@ extension EditorApp
 		Log.Info(scope $"Baked IK into {frames + 1} frames. Set the IK components' Weight to 0 to see the clip alone.");
 	}
 
-	/// Copy Model Clip Into This Clip: every bone the clip moves keyed on every frame of one of the model's clips.
+	/// Copy Model Clip Into This Clip: every bone and blend shape the clip moves keyed on every frame of one of the
+	/// model's clips.
 	void CopyModelClip(Animator animator, SkinnedMeshRenderer skinned, SkinnedModel.Clip source)
 	{
+		let model = skinned.Model;
+		for (int f < source.frames)
+		{
+			let time = Math.Min(f / 30.0f, source.duration);
+			for (int s < model.BlendShapes.Count)
+			{
+				if (source.MovesShape(s))
+					mClip.AutoKeyShape(model.BlendShapes[s].name, time, model.SampleShape(source, time, false, s, 0), 0, ?);
+			}
+		}
 		let marker = mClipTime;
 		// Bones the clip never moves from their scene pose (helper joints, often) get no keys.
 		let moves = scope bool[skinned.BoneCount];
@@ -322,7 +341,7 @@ extension EditorApp
 		}
 		for (int f < source.frames)
 		{
-			let time = f / 30.0f;
+			let time = Math.Min(f / 30.0f, source.duration);
 			if (!skinned.PoseBones(source.name, time))
 				break;
 			mClipTime = time;

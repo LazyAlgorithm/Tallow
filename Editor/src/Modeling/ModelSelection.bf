@@ -17,8 +17,8 @@ extension EditorApp
 	bool mModelAnyHidden;
 	HashSet<int32> mModelShownVerts = new .() ~ delete _;
 	HashSet<uint64> mModelShownEdges = new .() ~ delete _;
-	/// The object whose faces are hidden, shown again when edit mode ends.
-	uint32 mModelHiddenObject;
+	/// The model drawn as it is being edited (RefreshModel), and as it is again when edit mode ends.
+	uint32 mModelPreviewObject;
 	/// The edited mesh's shown faces for ray tests (what is under the pointer, what can be seen), built again when
 	/// the mesh changes. Picking and drawing call RefreshModelRays first.
 	MeshRayTree mModelRays = new .() ~ delete _;
@@ -51,18 +51,20 @@ extension EditorApp
 	bool ModelVertShown(int32 v) => !mModelAnyHidden || mModelShownVerts.Contains(v);
 	bool ModelEdgeShown(uint64 e) => !mModelAnyHidden || mModelShownEdges.Contains(e);
 
-	/// Shows faces hidden on a model that is no longer being edited.
+	/// Shows a model that is no longer being edited as it is: with its hidden faces, and its blend shapes at their weights.
 	void RevealLeftModel()
 	{
-		if (mModelHiddenObject == 0 || (mModelEditing && mModelObject == mModelHiddenObject))
+		if (mModelPreviewObject == 0 || (mModelEditing && mModelObject == mModelPreviewObject))
 			return;
-		let model = GameObject.ComponentOn<ModelMesh>(mScene.FindById(mModelHiddenObject));
-		mModelHiddenObject = 0;
+		let model = GameObject.ComponentOn<ModelMesh>(mScene.FindById(mModelPreviewObject));
+		mModelPreviewObject = 0;
 		if (!model.IsValid)
 			return;
 		for (let face in model.Edit.faces)
 			face.hidden = false;
+		model.Edit.EditShape(-1);
 		model.Save();
+		UpdateAnimatedModel(model);
 	}
 
 	Ray ModelMouseRay(ImGui.Vec2 mouse) => mSceneCamera.ViewportPointToRay((mouse.x - mSceneOrigin.x) / mSceneSize.x, (mouse.y - mSceneOrigin.y) / mSceneSize.y);
@@ -706,15 +708,14 @@ extension EditorApp
 				face.hidden = true;
 		}
 		ClearModelSelection();
-		mModelHiddenObject = model.GameObject.Id;
-		model.Preview();
+		RefreshModel(model, mesh);
 	}
 
 	void RevealModelFaces(ModelMesh model, EditMesh mesh)
 	{
 		for (let face in mesh.faces)
 			face.hidden = false;
-		model.Save();
+		RefreshModel(model, mesh);
 	}
 
 	// ------------------------------------------------------------------ drawing

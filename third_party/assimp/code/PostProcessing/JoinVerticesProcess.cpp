@@ -221,8 +221,14 @@ int JoinVerticesProcess::ProcessMesh( aiMesh* pMesh, unsigned int meshIndex) {
         Vertex v(pMesh,a);
         // is the vertex already in the map?
         auto it = vertex2Index.find(v);
+        // Tallow: vertices that a morph target parts (closed lips) stay apart.
+        bool parts = false;
+        for (unsigned int animMeshIndex = 0; it != vertex2Index.end() && !parts && animMeshIndex < pMesh->mNumAnimMeshes; animMeshIndex++) {
+            const aiAnimMesh *animMesh = pMesh->mAnimMeshes[animMeshIndex];
+            parts = animMesh->HasPositions() && animMesh->mVertices[a] != animMesh->mVertices[uniqueVertices[it->second]];
+        }
         // if the vertex is not in the map then it is a new vertex add it.
-        if (it == vertex2Index.end()) {
+        if (it == vertex2Index.end() || parts) {
             // this is a new vertex give it a new index
             vertex2Index.emplace(v, newIndex);
             // keep track of its index and increment 1

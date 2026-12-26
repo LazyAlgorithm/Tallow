@@ -265,6 +265,14 @@ void tn_image_mips_free(unsigned char* mips)
 
 // ---- glTF ----
 
+// A morph target of a primitive: how far one of the scene's blend shapes moves each of its vertices at a weight of 1.
+typedef struct tn_gltf_target
+{
+	int32_t shape;    // index into the blend shapes (tn_gltf_get_shape)
+	float* positions; // 3 per vertex, null when it moves none
+	float* normals;   // 3 per vertex, null when the file has none
+} tn_gltf_target;
+
 typedef struct tn_gltf_prim
 {
 	float* positions; // 3 per vertex
@@ -296,7 +304,16 @@ typedef struct tn_gltf_prim
 	float alphaCutoff;
 	int32_t doubleSided;
 	float* uv2s; // Owned, two floats per vertex when TEXCOORD_1 is present.
+	int32_t targetCount;
+	tn_gltf_target* targets;
 } tn_gltf_prim;
+
+// A blend shape: the morph targets of one name, whichever meshes they are in (a jaw's and its teeth's move together).
+typedef struct tn_gltf_shape
+{
+	char* name;
+	float weight;     // what the file gives it before anything animates it
+} tn_gltf_shape;
 
 typedef struct tn_gltf_image
 {
@@ -322,6 +339,7 @@ typedef struct tn_gltf_anim
 	float duration;
 	int32_t frames;  // sampled at 30 per second
 	float* data;     // frames * jointCount * 10 floats, same layout as tn_gltf_joint.rest
+	float* shapes;   // frames * shapeCount blend shape weights, null when it animates none
 } tn_gltf_anim;
 
 typedef struct tn_gltf_scene
@@ -334,6 +352,9 @@ typedef struct tn_gltf_scene
 	int32_t animCount;
 	tn_gltf_image* images;
 	int32_t imageCount;
+	tn_gltf_shape* shapes;
+	int32_t shapeCount;
+	int32_t animationsOnly;
 } tn_gltf_scene;
 
 static void tn_identity(float* m)
@@ -342,13 +363,88 @@ static void tn_identity(float* m)
 	m[0] = m[5] = m[10] = m[15] = 1.0f;
 }
 
-static int tn_find_joint(const cgltf_skin* skin, const cgltf_node* node)
+// The skeleton is the first skin's joints. A file with animations and nothing to draw (Mixamo's "without skin") has no
+// skin to say which nodes those are: there, every node is one.
+static int tn_joint_count(const cgltf_data* data)
 {
-	for (cgltf_size i = 0; i < skin->joints_count; i++)
+	if (data->skins_count > 0) return (int)data->skins[0].joints_count;
+	return data->meshes_count == 0 && data->animations_count > 0 ? (int)data->nodes_count : 0;
+}
+
+static const cgltf_node* tn_joint(const cgltf_data* data, int index)
+{
+	return data->skins_count > 0 ? data->skins[0].joints[index] : &data->nodes[index];
+}
+
+static int tn_find_joint(const cgltf_data* data, const cgltf_node* node)
+{
+	for (int i = 0; i < tn_joint_count(data); i++)
 	{
-		if (skin->joints[i] == node) return (int)i;
+		if (tn_joint(data, i) == node) return i;
 	}
 	return -1;
+}
+
+// The scene's blend shape for a node's morph target, or -1. add: one whose name has not come up yet is added. A target
+// without a name is called after its mesh ("Head 2"). ';' and '=' separate shapes and weights in the renderer's settings.
+static int32_t tn_shape_index(tn_gltf_scene* scene, const cgltf_node* node, cgltf_size target, int add)
+{
+	const cgltf_mesh* mesh = node->mesh;
+	const char* given = target < mesh->target_names_count ? mesh->target_names[target] : NULL;
+	const char* meshName = mesh->name != NULL ? mesh->name : (node->name != NULL ? node->name : "Shape");
+	const int named = given != NULL && given[0] != 0;
+	char* name = (char*)malloc(strlen(named ? given : meshName) + 24);
+	if (named) strcpy(name, given);
+	else sprintf(name, "%s %d", meshName, (int)target + 1);
+	cgltf_decode_string(name);
+	for (char* c = name; *c != 0; c++)
+	{
+		if (*c == ';' || *c == '=' || (unsigned char)*c < ' ') *c = '_';
+	}
+	for (int32_t i = 0; i < scene->shapeCount; i++)
+	{
+		if (strcmp(scene->shapes[i].name, name) != 0) continue;
+		free(name);
+		return i;
+	}
+	if (!add)
+	{
+		free(name);
+		return -1;
+	}
+	scene->shapes = (tn_gltf_shape*)realloc(scene->shapes, sizeof(tn_gltf_shape) * (size_t)(scene->shapeCount + 1));
+	tn_gltf_shape* shape = &scene->shapes[scene->shapeCount];
+	shape->name = name;
+	shape->weight = target < node->weights_count ? node->weights[target] : (target < mesh->weights_count ? mesh->weights[target] : 0.0f);
+	return scene->shapeCount++;
+}
+
+// Samples the weight of one of an animation channel's morph targets at a time.
+static float tn_sample_weight(const cgltf_animation_sampler* sampler, float time, cgltf_size target, cgltf_size targetCount)
+{
+	const cgltf_size count = sampler->input->count;
+	const int cubic = sampler->interpolation == cgltf_interpolation_type_cubic_spline;
+	cgltf_size k = 0;
+	float t0 = 0.0f, t1 = 0.0f, a = 0.0f, b = 0.0f;
+	for (cgltf_size i = 0; i < count; i++)
+	{
+		float t = 0.0f;
+		cgltf_accessor_read_float(sampler->input, i, &t, 1);
+		if (t > time) break;
+		k = i;
+		t0 = t;
+	}
+	// Every key holds a weight for each target; a cubic spline's holds the in-tangents before and out-tangents after.
+	#define TN_WEIGHT_AT(key) ((cubic ? (key) * 3 + 1 : (key)) * targetCount + target)
+	cgltf_accessor_read_float(sampler->output, TN_WEIGHT_AT(k), &a, 1);
+	if (k + 1 >= count || sampler->interpolation == cgltf_interpolation_type_step) return a;
+	cgltf_accessor_read_float(sampler->input, k + 1, &t1, 1);
+	cgltf_accessor_read_float(sampler->output, TN_WEIGHT_AT(k + 1), &b, 1);
+	#undef TN_WEIGHT_AT
+	float f = t1 > t0 ? (time - t0) / (t1 - t0) : 0.0f;
+	if (f < 0.0f) f = 0.0f;
+	if (f > 1.0f) f = 1.0f;
+	return a + (b - a) * f;
 }
 
 // Samples one animation channel at a time into out (3 or 4 floats).
@@ -395,31 +491,67 @@ static void tn_sample_channel(const cgltf_animation_sampler* sampler, float time
 	}
 }
 
+// A node's own transform as translation, rotation and scale: the file may give it as a matrix (every converted FBX does).
+static void tn_node_rest(const cgltf_node* node, float* rest)
+{
+	const float none[10] = { 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };
+	memcpy(rest, none, sizeof(none));
+	if (node->has_translation) memcpy(rest, node->translation, sizeof(float) * 3);
+	if (node->has_rotation) memcpy(rest + 3, node->rotation, sizeof(float) * 4);
+	if (node->has_scale) memcpy(rest + 7, node->scale, sizeof(float) * 3);
+	if (!node->has_matrix) return;
+	const float* m = node->matrix;
+	memcpy(rest, m + 12, sizeof(float) * 3);
+	float r[3][3];   // the axes, each a unit long
+	const int mirrored = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0.0f;
+	for (int a = 0; a < 3; a++)
+	{
+		const float* axis = m + a * 4;
+		const float length = sqrtf(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+		rest[7 + a] = a == 0 && mirrored ? -length : length;
+		for (int i = 0; i < 3; i++) r[a][i] = length > 0.0f ? axis[i] / rest[7 + a] : (a == i ? 1.0f : 0.0f);
+	}
+	// The largest of the four is worked out from the diagonal, and the others from it.
+	const float x = r[0][0], y = r[1][1], z = r[2][2];
+	const float squares[4] = { 1 + x - y - z, 1 - x + y - z, 1 - x - y + z, 1 + x + y + z };
+	int largest = 0;
+	for (int i = 1; i < 4; i++) { if (squares[i] > squares[largest]) largest = i; }
+	const float s = 0.5f / sqrtf(squares[largest]);
+	const float turns[3] = { r[1][2] - r[2][1], r[2][0] - r[0][2], r[0][1] - r[1][0] };
+	for (int i = 0; i < 4; i++)
+	{
+		if (i == largest) rest[3 + i] = squares[i] * s;
+		else if (i == 3 || largest == 3) rest[3 + i] = turns[i == 3 ? largest : i] * s;
+		else rest[3 + i] = (r[i][largest] + r[largest][i]) * s;
+	}
+}
+
 static void tn_load_skin(tn_gltf_scene* scene, const cgltf_data* data)
 {
-	if (data->skins_count == 0) return;
-	const cgltf_skin* skin = &data->skins[0];
-	scene->jointCount = (int32_t)skin->joints_count;
+	scene->jointCount = tn_joint_count(data);
+	if (scene->jointCount == 0) return;
+	const cgltf_accessor* inverseBind = data->skins_count > 0 ? data->skins[0].inverse_bind_matrices : NULL;
 	scene->joints = (tn_gltf_joint*)calloc((size_t)scene->jointCount, sizeof(tn_gltf_joint));
 	for (int j = 0; j < scene->jointCount; j++)
 	{
-		const cgltf_node* node = skin->joints[j];
+		const cgltf_node* node = tn_joint(data, j);
 		tn_gltf_joint* joint = &scene->joints[j];
 		strncpy(joint->name, node->name != NULL ? node->name : "Bone", sizeof(joint->name) - 1);
-		joint->parent = node->parent != NULL ? tn_find_joint(skin, node->parent) : -1;
-		float rest[10] = { 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };
-		if (node->has_translation) memcpy(rest, node->translation, sizeof(float) * 3);
-		if (node->has_rotation) memcpy(rest + 3, node->rotation, sizeof(float) * 4);
-		if (node->has_scale) memcpy(rest + 7, node->scale, sizeof(float) * 3);
-		memcpy(joint->rest, rest, sizeof(rest));
+		joint->parent = node->parent != NULL ? tn_find_joint(data, node->parent) : -1;
+		tn_node_rest(node, joint->rest);
 		tn_identity(joint->inverseBind);
-		if (skin->inverse_bind_matrices != NULL)
-			cgltf_accessor_read_float(skin->inverse_bind_matrices, (cgltf_size)j, joint->inverseBind, 16);
+		if (inverseBind != NULL) cgltf_accessor_read_float(inverseBind, (cgltf_size)j, joint->inverseBind, 16);
 		tn_identity(joint->parentWorld);
 		if (joint->parent < 0 && node->parent != NULL)
 			cgltf_node_transform_world(node->parent, joint->parentWorld);
 	}
+}
 
+// The animations, sampled: every joint's pose, and the blend shapes' weights in those that animate any. A file without
+// a skeleton has them only for its blend shapes.
+static void tn_load_anims(tn_gltf_scene* scene, const cgltf_data* data)
+{
+	if (scene->jointCount == 0 && scene->shapeCount == 0) return;
 	scene->animCount = (int32_t)data->animations_count;
 	scene->anims = (tn_gltf_anim*)calloc(scene->animCount > 0 ? (size_t)scene->animCount : 1, sizeof(tn_gltf_anim));
 	for (int a = 0; a < scene->animCount; a++)
@@ -448,14 +580,51 @@ static void tn_load_skin(tn_gltf_scene* scene, const cgltf_data* data)
 			for (cgltf_size c = 0; c < source->channels_count; c++)
 			{
 				const cgltf_animation_channel* channel = &source->channels[c];
-				int j = channel->target_node != NULL ? tn_find_joint(skin, channel->target_node) : -1;
+				int j = channel->target_node != NULL ? tn_find_joint(data, channel->target_node) : -1;
 				if (j < 0) continue;
 				if (channel->target_path == cgltf_animation_path_type_translation) tn_sample_channel(channel->sampler, time, 3, frame + j * 10);
 				else if (channel->target_path == cgltf_animation_path_type_rotation) tn_sample_channel(channel->sampler, time, 4, frame + j * 10 + 3);
 				else if (channel->target_path == cgltf_animation_path_type_scale) tn_sample_channel(channel->sampler, time, 3, frame + j * 10 + 7);
 			}
 		}
+		for (cgltf_size c = 0; c < source->channels_count; c++)
+		{
+			const cgltf_animation_channel* channel = &source->channels[c];
+			const cgltf_node* node = channel->target_node;
+			if (channel->target_path != cgltf_animation_path_type_weights || node == NULL || node->mesh == NULL || node->mesh->primitives_count == 0) continue;
+			const cgltf_size targets = node->mesh->primitives[0].targets_count;
+			const cgltf_size values = targets * (channel->sampler->interpolation == cgltf_interpolation_type_cubic_spline ? 3 : 1);
+			// A damaged file with fewer weights than its keys need is not read past its end.
+			if (channel->sampler->input->count == 0 || channel->sampler->output->count < channel->sampler->input->count * values) continue;
+			const size_t shapes = (size_t)scene->shapeCount;
+			if (anim->shapes == NULL)
+			{
+				anim->shapes = (float*)malloc(sizeof(float) * shapes * (size_t)anim->frames);
+				for (size_t i = 0; i < shapes * (size_t)anim->frames; i++) anim->shapes[i] = scene->shapes[i % shapes].weight;
+			}
+			for (cgltf_size t = 0; t < targets; t++)
+			{
+				// None when nothing of that mesh is drawn.
+				const int32_t shape = tn_shape_index(scene, node, t, 0);
+				if (shape < 0) continue;
+				for (int f = 0; f < anim->frames; f++)
+				{
+					const float time = (float)f / 30.0f;
+					anim->shapes[(size_t)f * shapes + (size_t)shape] = tn_sample_weight(channel->sampler, time < anim->duration ? time : anim->duration, t, targets);
+				}
+			}
+		}
 	}
+}
+
+// A morph target's vectors, one for each vertex; null when it has none (or, in a damaged file, too few). Exporters often
+// write only the vertices that move (a sparse accessor), which this fills out.
+static float* tn_read_target(const cgltf_accessor* accessor, uint32_t vertexCount)
+{
+	if (accessor == NULL || accessor->type != cgltf_type_vec3 || accessor->count != vertexCount) return NULL;
+	float* out = (float*)calloc((size_t)vertexCount * 3, sizeof(float));
+	cgltf_accessor_unpack_floats(accessor, out, (cgltf_size)vertexCount * 3);
+	return out;
 }
 
 static float* tn_read_floats(const cgltf_accessor* accessor, int components)
@@ -581,14 +750,46 @@ static int32_t tn_image_index(const cgltf_data* data, const cgltf_texture_view* 
 	return (int32_t)(view->texture->image - data->images);
 }
 
+// Whether a file has animations and nothing to draw. One the editor saved has a mesh if its clips move blend shapes, to
+// name them, but all in one place.
+static int32_t tn_animations_only(const cgltf_data* data)
+{
+	for (cgltf_size m = 0; m < data->meshes_count; m++)
+	{
+		for (cgltf_size p = 0; p < data->meshes[m].primitives_count; p++)
+		{
+			const cgltf_accessor* position = cgltf_find_accessor(&data->meshes[m].primitives[p], cgltf_attribute_type_position, 0);
+			if (position == NULL || !position->has_min || !position->has_max || memcmp(position->min, position->max, sizeof(float) * 3) != 0) return 0;
+		}
+	}
+	return data->animations_count > 0;
+}
+
+static cgltf_data* tn_parse(const char* path, cgltf_options* options)
+{
+	memset(options, 0, sizeof(*options));
+	options->file.read = pack_or_file_read;
+	options->file.release = pack_or_file_release;
+	cgltf_data* data = NULL;
+	return cgltf_parse_file(options, path, &data) == cgltf_result_success ? data : NULL;
+}
+
+// The same for a file, from its list of what is in it.
+int32_t tn_gltf_file_animations_only(const char* path)
+{
+	cgltf_options options;
+	cgltf_data* data = tn_parse(path, &options);
+	if (data == NULL) return 0;
+	const int32_t only = tn_animations_only(data);
+	cgltf_free(data);
+	return only;
+}
+
 tn_gltf_scene* tn_gltf_load(const char* path)
 {
 	cgltf_options options;
-	memset(&options, 0, sizeof(options));
-	options.file.read = pack_or_file_read;
-	options.file.release = pack_or_file_release;
-	cgltf_data* data = NULL;
-	if (cgltf_parse_file(&options, path, &data) != cgltf_result_success) return NULL;
+	cgltf_data* data = tn_parse(path, &options);
+	if (data == NULL) return NULL;
 	if (cgltf_load_buffers(&options, data, path) != cgltf_result_success)
 	{
 		cgltf_free(data);
@@ -603,6 +804,7 @@ tn_gltf_scene* tn_gltf_load(const char* path)
 
 	tn_gltf_scene* scene = (tn_gltf_scene*)calloc(1, sizeof(tn_gltf_scene));
 	scene->prims = (tn_gltf_prim*)calloc(total > 0 ? total : 1, sizeof(tn_gltf_prim));
+	scene->animationsOnly = tn_animations_only(data);
 
 	for (cgltf_size n = 0; n < data->nodes_count; n++)
 	{
@@ -668,6 +870,19 @@ tn_gltf_scene* tn_gltf_load(const char* path)
 				for (uint32_t i = 0; i < dst->indexCount; i++) dst->indices[i] = i;
 			}
 
+			dst->targetCount = (int32_t)src->targets_count;
+			dst->targets = (tn_gltf_target*)calloc(src->targets_count > 0 ? src->targets_count : 1, sizeof(tn_gltf_target));
+			for (cgltf_size t = 0; t < src->targets_count; t++)
+			{
+				dst->targets[t].shape = tn_shape_index(scene, node, t, 1);
+				for (cgltf_size a = 0; a < src->targets[t].attributes_count; a++)
+				{
+					const cgltf_attribute* attribute = &src->targets[t].attributes[a];
+					if (attribute->type == cgltf_attribute_type_position && dst->targets[t].positions == NULL) dst->targets[t].positions = tn_read_target(attribute->data, dst->vertexCount);
+					else if (attribute->type == cgltf_attribute_type_normal && dst->targets[t].normals == NULL) dst->targets[t].normals = tn_read_target(attribute->data, dst->vertexCount);
+				}
+			}
+
 			dst->baseColor[0] = dst->baseColor[1] = dst->baseColor[2] = dst->baseColor[3] = 1.0f;
 			dst->metallic = 0.0f;
 			dst->roughness = 1.0f;
@@ -729,6 +944,7 @@ tn_gltf_scene* tn_gltf_load(const char* path)
 	}
 
 	tn_load_skin(scene, data);
+	tn_load_anims(scene, data);
 	tn_load_images(scene, data, &options, path);
 	cgltf_free(data);
 	return scene;
@@ -781,6 +997,9 @@ int32_t tn_gltf_joint_count(const tn_gltf_scene* scene) { return scene != NULL ?
 const tn_gltf_joint* tn_gltf_get_joint(const tn_gltf_scene* scene, int32_t index) { return &scene->joints[index]; }
 int32_t tn_gltf_anim_count(const tn_gltf_scene* scene) { return scene != NULL ? scene->animCount : 0; }
 const tn_gltf_anim* tn_gltf_get_anim(const tn_gltf_scene* scene, int32_t index) { return &scene->anims[index]; }
+int32_t tn_gltf_shape_count(const tn_gltf_scene* scene) { return scene != NULL ? scene->shapeCount : 0; }
+const tn_gltf_shape* tn_gltf_get_shape(const tn_gltf_scene* scene, int32_t index) { return &scene->shapes[index]; }
+int32_t tn_gltf_animations_only(const tn_gltf_scene* scene) { return scene->animationsOnly; }
 
 uint32_t tn_gltf_prim_count(const tn_gltf_scene* scene)
 {
@@ -805,8 +1024,12 @@ void tn_gltf_free(tn_gltf_scene* scene)
 		free(scene->prims[i].indices);
 		free(scene->prims[i].joints);
 		free(scene->prims[i].weights);
+		for (int32_t t = 0; t < scene->prims[i].targetCount; t++) { free(scene->prims[i].targets[t].positions); free(scene->prims[i].targets[t].normals); }
+		free(scene->prims[i].targets);
 	}
-	for (int32_t i = 0; i < scene->animCount; i++) free(scene->anims[i].data);
+	for (int32_t i = 0; i < scene->animCount; i++) { free(scene->anims[i].data); free(scene->anims[i].shapes); }
+	for (int32_t i = 0; i < scene->shapeCount; i++) free(scene->shapes[i].name);
+	free(scene->shapes);
 	for (int32_t i = 0; i < scene->imageCount; i++) { stbi_image_free(scene->images[i].pixels); free(scene->images[i].file); }
 	free(scene->images);
 	free(scene->anims);

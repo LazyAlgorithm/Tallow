@@ -889,18 +889,27 @@ static void RenderImGuiDrawData(ImDrawData* drawData, uint16_t viewId, bgfx::Fra
 		const uint32_t numVertices = (uint32_t)drawList->VtxBuffer.size();
 		const uint32_t numIndices = (uint32_t)drawList->IdxBuffer.size();
 		if (numVertices == 0 || numIndices == 0) continue;
-		if (bgfx::getAvailTransientVertexBuffer(numVertices, s_imguiLayout) < numVertices
-			|| bgfx::getAvailTransientIndexBuffer(numIndices, sizeof(ImDrawIdx) == 4) < numIndices)
-		{
-			break;
-		}
-
+		const uint32_t vertexBytes = numVertices * sizeof(ImDrawVert), indexBytes = numIndices * sizeof(ImDrawIdx);
+		// A window that draws more than is left of the frame's shared buffers (a dense model's vertices in the modeller)
+		// gets buffers of its own, freed once the frame is drawn.
+		const bool own = bgfx::getAvailTransientVertexBuffer(numVertices, s_imguiLayout) < numVertices
+			|| bgfx::getAvailTransientIndexBuffer(numIndices, sizeof(ImDrawIdx) == 4) < numIndices;
 		bgfx::TransientVertexBuffer tvb;
 		bgfx::TransientIndexBuffer tib;
-		bgfx::allocTransientVertexBuffer(&tvb, numVertices, s_imguiLayout);
-		bgfx::allocTransientIndexBuffer(&tib, numIndices, sizeof(ImDrawIdx) == 4);
-		bx::memCopy(tvb.data, drawList->VtxBuffer.begin(), numVertices * sizeof(ImDrawVert));
-		bx::memCopy(tib.data, drawList->IdxBuffer.begin(), numIndices * sizeof(ImDrawIdx));
+		bgfx::VertexBufferHandle ownVertices = BGFX_INVALID_HANDLE;
+		bgfx::IndexBufferHandle ownIndices = BGFX_INVALID_HANDLE;
+		if (own)
+		{
+			ownVertices = bgfx::createVertexBuffer(bgfx::copy(drawList->VtxBuffer.begin(), vertexBytes), s_imguiLayout);
+			ownIndices = bgfx::createIndexBuffer(bgfx::copy(drawList->IdxBuffer.begin(), indexBytes), sizeof(ImDrawIdx) == 4 ? BGFX_BUFFER_INDEX32 : BGFX_BUFFER_NONE);
+		}
+		else
+		{
+			bgfx::allocTransientVertexBuffer(&tvb, numVertices, s_imguiLayout);
+			bgfx::allocTransientIndexBuffer(&tib, numIndices, sizeof(ImDrawIdx) == 4);
+			bx::memCopy(tvb.data, drawList->VtxBuffer.begin(), vertexBytes);
+			bx::memCopy(tib.data, drawList->IdxBuffer.begin(), indexBytes);
+		}
 
 		for (const ImDrawCmd& cmd : drawList->CmdBuffer)
 		{
@@ -928,9 +937,22 @@ static void RenderImGuiDrawData(ImDrawData* drawData, uint16_t viewId, bgfx::Fra
 			bgfx::setScissor((uint16_t)clipX0, (uint16_t)clipY0, (uint16_t)(clipX1 - clipX0), (uint16_t)(clipY1 - clipY0));
 			bgfx::setState(state);
 			bgfx::setTexture(0, s_texUniform, texture);
-			bgfx::setVertexBuffer(0, &tvb, cmd.VtxOffset, numVertices - cmd.VtxOffset);
-			bgfx::setIndexBuffer(&tib, cmd.IdxOffset, cmd.ElemCount);
+			if (own)
+			{
+				bgfx::setVertexBuffer(0, ownVertices, cmd.VtxOffset, numVertices - cmd.VtxOffset);
+				bgfx::setIndexBuffer(ownIndices, cmd.IdxOffset, cmd.ElemCount);
+			}
+			else
+			{
+				bgfx::setVertexBuffer(0, &tvb, cmd.VtxOffset, numVertices - cmd.VtxOffset);
+				bgfx::setIndexBuffer(&tib, cmd.IdxOffset, cmd.ElemCount);
+			}
 			bgfx::submit(viewId, s_imguiProgram);
+		}
+		if (own)
+		{
+			bgfx::destroy(ownVertices);
+			bgfx::destroy(ownIndices);
 		}
 	}
 }

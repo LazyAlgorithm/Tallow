@@ -71,7 +71,9 @@ int main(int argc, char** argv)
 	importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
 	importer.SetPropertyInteger(AI_CONFIG_PP_LBW_MAX_WEIGHTS, 4);
 	importer.SetPropertyFloat(AI_CONFIG_GLOBAL_SCALE_FACTOR_KEY, scale);
-	unsigned flags = aiProcess_Triangulate | aiProcess_JoinIdenticalVertices | aiProcess_GenSmoothNormals |
+	// The exporter joins identical vertices. Joined here as well, it would first take them apart again, all but those of the
+	// blend shapes, which then no longer fit.
+	unsigned flags = aiProcess_Triangulate | aiProcess_GenSmoothNormals |
 		aiProcess_LimitBoneWeights | aiProcess_SortByPType | aiProcess_ValidateDataStructure | aiProcess_EmbedTextures |
 		aiProcess_GlobalScale;
 	const aiScene* read = importer.ReadFile(source, flags);
@@ -125,7 +127,13 @@ int main(int argc, char** argv)
 	}
 
 	Assimp::Exporter exporter;
-	aiReturn result = exporter.Export(scene, "glb2", output);
+	Assimp::ExportProperties properties;
+	properties.SetPropertyBool("GLTF2_TARGETNAMES_EXP", true);
+	properties.SetPropertyBool("GLTF2_TARGET_NORMAL_EXP", true);
+	// A move under a centimetre is one: Blender's FBX skeletons count in hundredths under an object 100 times the size, and
+	// by default every bone in line with the one before it was put on top of that one.
+	properties.SetPropertyFloat(AI_CONFIG_CHECK_IDENTITY_MATRIX_EPSILON, 0.0f);
+	aiReturn result = exporter.Export(scene, "glb2", output, 0u, &properties);
 	delete scene;
 	if (result != aiReturn_SUCCESS)
 	{

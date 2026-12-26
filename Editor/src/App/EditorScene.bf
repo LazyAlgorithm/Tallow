@@ -198,6 +198,9 @@ extension EditorApp
 		mStatus.Clear();
 		// A pose the 2D Rigging tab is showing is not part of the game.
 		ClearSkeleton2DScenePose();
+		// Nor is a model as it is being edited.
+		mModelEditing = false;
+		RevealLeftModel();
 		// Side files (sculpted terrain) must be on disk, because stopping reloads the scene.
 		for (let component in mScene.Components)
 			component.OnBeforeSave();

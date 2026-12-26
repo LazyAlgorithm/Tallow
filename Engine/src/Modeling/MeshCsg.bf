@@ -295,9 +295,19 @@ static class MeshCsg
 	}
 
 	/// Combines two meshes, each placed by its own matrix (object to world). The result is in the space `toResult`
-	/// maps world into (usually the first object's world-to-local), as a new mesh the caller owns.
+	/// maps world into (usually the first object's world-to-local), as a new mesh the caller owns. It keeps the first
+	/// mesh's blend shapes.
 	public static EditMesh Combine(EditMesh a, Matrix4 aToWorld, EditMesh b, Matrix4 bToWorld, Op op, Matrix4 toResult)
 	{
+		// A blend shape being edited stands aside: it is the models themselves that are cut.
+		let shapeOfA = a.shape, shapeOfB = b.shape;
+		a.EditShape(-1);
+		b.EditShape(-1);
+		defer
+		{
+			a.EditShape(shapeOfA);
+			b.EditShape(shapeOfB);
+		}
 		let context = scope Context();
 		let pa = scope List<CsgPolygon>();
 		let pb = scope List<CsgPolygon>();
@@ -336,7 +346,9 @@ static class MeshCsg
 			na.Invert();
 		let result = scope List<CsgPolygon>();
 		na.AllPolygons(result);
-		return ToMesh(result, toResult);
+		let made = ToMesh(result, toResult);
+		made.CopyShapes(a, aToWorld.Inverse * toResult.Inverse);
+		return made;
 	}
 
 	static EditMesh ToMesh(List<CsgPolygon> polygons, Matrix4 transform)

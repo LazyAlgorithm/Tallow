@@ -48,11 +48,12 @@ internal static class Models
         return File.Exists(mac) ? mac : null;
     }
 
-    /// <summary>As the editor writes it (ModelImport.SourceStamp): .NET ticks of the file's time, and its size.</summary>
+    /// <summary>As the editor writes it (ModelImport.SourceStamp): .NET ticks of the file's time, its size, and which
+    /// converter made it.</summary>
     static string SourceStamp(string source)
     {
         var info = new FileInfo(source);
-        return $"{info.LastWriteTimeUtc.Ticks}|{info.Length}\n";
+        return $"{info.LastWriteTimeUtc.Ticks}|{info.Length}|2\n";
     }
 
     static string ReadOrEmpty(string path) => File.Exists(path) ? ExportUtil.ReadText(path) : "";

@@ -131,6 +131,22 @@ static class Native
 	[CLink] public static extern void tn_image_free(uint8* pixels);
 	[CLink] public static extern bool tn_image_write_png(char8* path, uint8* pixels, int32 width, int32 height);
 
+	/// How far one of the file's blend shapes moves each of a primitive's vertices.
+	[CRepr]
+	public struct GltfTarget
+	{
+		public int32 shape;
+		public float* positions;
+		public float* normals;
+	}
+
+	[CRepr]
+	public struct GltfShape
+	{
+		public char8* name;
+		public float weight;
+	}
+
 	[CRepr]
 	public struct GltfPrim
 	{
@@ -163,6 +179,8 @@ static class Native
 		public float alphaCutoff;
 		public int32 doubleSided;
 		public float* uv2s;
+		public int32 targetCount;
+		public GltfTarget* targets;
 	}
 
 	[CRepr]
@@ -182,12 +200,17 @@ static class Native
 		public float duration;
 		public int32 frames;
 		public float* data;
+		public float* shapes;
 	}
 
 	[CLink] public static extern int32 tn_gltf_joint_count(void* scene);
 	[CLink] public static extern GltfJoint* tn_gltf_get_joint(void* scene, int32 index);
 	[CLink] public static extern int32 tn_gltf_anim_count(void* scene);
 	[CLink] public static extern GltfAnim* tn_gltf_get_anim(void* scene, int32 index);
+	[CLink] public static extern int32 tn_gltf_shape_count(void* scene);
+	[CLink] public static extern GltfShape* tn_gltf_get_shape(void* scene, int32 index);
+	[CLink] public static extern int32 tn_gltf_animations_only(void* scene);
+	[CLink] public static extern int32 tn_gltf_file_animations_only(char8* path);
 
 	[CLink] public static extern void* tn_gltf_load(char8* path);
 	[CLink] public static extern uint32 tn_gltf_prim_count(void* scene);

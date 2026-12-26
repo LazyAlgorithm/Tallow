@@ -409,14 +409,29 @@ class AnimatorState
 		return Math.Max(length, 0.0001f);
 	}
 
-	/// One bone's pose in a clip at a time (seconds), as the bone's own local pose. False when the clip does not move
-	/// that bone.
+	/// One bone's pose in a clip at a time (seconds), as the bone's own local pose, or a blend shape's weight. False
+	/// when the clip does not move it.
 	bool SampleMotion(StringView clipName, AnimationClip clip, float time, bool loop, int boneIndex, out Vector3 position, out Quaternion rotation, out Vector3 scale)
 	{
+		Rest(boneIndex, out position, out rotation, out scale);
+		if (boneIndex >= mBones.Count)
+		{
+			let shape = boneIndex - mBones.Count;
+			if (clip != null)
+			{
+				let track = TrackOf(clip, boneIndex);
+				if (track == null)
+					return false;
+				track.Sample(loop ? (clip.duration > 0 ? time % clip.duration : 0) : Math.Min(time, clip.duration), out position, out rotation, out scale);
+				return true;
+			}
+			let modelClip = mRig.Model.FindClip(clipName);
+			if (modelClip == null || !modelClip.MovesShape(shape))
+				return false;
+			position.x = mRig.Model.SampleShape(modelClip, time, loop, shape, 0);
+			return true;
+		}
 		let bone = mBones[boneIndex];
-		position = bone.restPosition;
-		rotation = bone.restRotation;
-		scale = bone.restScale;
 		if (clip != null)
 		{
 			let track = TrackOf(clip, boneIndex);
@@ -463,7 +478,7 @@ class AnimatorState
 		let length = LayeredLength(stateIndex);
 		// Every clip of a blend tree at the same point of its own length, so that feet stay in step.
 		let phase = atStart ? 0 : (state.loop ? (time / length) % 1.0f : Math.Min(time / length, 1.0f));
-		for (int b < mBones.Count)
+		for (int b < PosedCount)
 		{
 			positions[b] = .Zero;
 			rotations[b] = .(0, 0, 0, 0);
@@ -478,7 +493,7 @@ class AnimatorState
 			let clipName = state.blend != null ? (StringView)state.blend.motions[m].clip : (StringView)state.clip;
 			let clipTime = phase * MotionLength(clipName);
 			let clip = FindClip(clipName);
-			for (int b < mBones.Count)
+			for (int b < PosedCount)
 			{
 				Vector3 p, k;
 				Quaternion q;
@@ -494,17 +509,16 @@ class AnimatorState
 				track[b] += weight;
 			}
 		}
-		for (int b < mBones.Count)
+		for (int b < PosedCount)
 		{
 			if (track[b] <= 0)
 				continue;
 			// Clips that do not move a bone leave the rest of the weight to its rest pose.
-			let rest = mBones[b];
+			Rest(b, let restPosition, var q, let restScale);
 			let missing = Math.Max(1 - track[b], 0);
-			positions[b] = (positions[b] + rest.restPosition * missing) / Math.Max(track[b] + missing, 0.0001f);
-			scales[b] = (scales[b] + rest.restScale * missing) / Math.Max(track[b] + missing, 0.0001f);
+			positions[b] = (positions[b] + restPosition * missing) / Math.Max(track[b] + missing, 0.0001f);
+			scales[b] = (scales[b] + restScale * missing) / Math.Max(track[b] + missing, 0.0001f);
 			var r = rotations[b];
-			var q = rest.restRotation;
 			if (r.x * q.x + r.y * q.y + r.z * q.z + r.w * q.w < 0)
 				q = .(-q.x, -q.y, -q.z, -q.w);
 			rotations[b] = Quaternion(r.x + q.x * missing, r.y + q.y * missing, r.z + q.z * missing, r.w + q.w * missing).Normalized;
@@ -513,16 +527,14 @@ class AnimatorState
 
 	/// How much of each bone a layer's mask lets it move (0 to 1): by the layer's avatar mask asset, or all of them
 	/// when it has none. A weight in between blends the layer in on that bone, which gives a mask a soft edge along
-	/// the spine.
+	/// the spine. Blend shapes are no part of the body, so a mask lets them all through.
 	void MaskFor(AnimatorController.Layer layer, float[] weights)
 	{
 		let mask = layer.maskAsset.IsEmpty ? null : AvatarMask.Load(layer.maskAsset);
+		for (int b < PosedCount)
+			weights[b] = 1;
 		if (mask == null)
-		{
-			for (int b < mBones.Count)
-				weights[b] = 1;
 			return;
-		}
 		if (mMask != mask || mMaskRevision != mask.Revision || mMaskBones != mBones.Count)
 			ResolveMask(mask);
 		for (int b < mBones.Count)
@@ -572,7 +584,7 @@ class AnimatorState
 
 	void EnsurePoseArrays()
 	{
-		let count = mBones.Count;
+		let count = PosedCount;
 		if (mPosePosition != null && mPosePosition.Count == count)
 			return;
 		delete mPosePosition;
@@ -609,14 +621,14 @@ class AnimatorState
 			return;
 		let toward = Mathf.SmoothStep(0, 1, run.fade / Math.Max(run.fadeDuration, 0.0001f));
 		SampleLayeredState(run.previous, run.previousTime, false, mZeroPosition, mZeroRotation, mZeroScale, mZeroTrack);
-		for (int b < mBones.Count)
+		for (int b < PosedCount)
 		{
 			if (mZeroTrack[b] <= 0)
 				continue;
-			let rest = mBones[b];
-			let toP = mTrack[b] > 0 ? mLayerPosition[b] : rest.restPosition;
-			let toR = mTrack[b] > 0 ? mLayerRotation[b] : rest.restRotation;
-			let toS = mTrack[b] > 0 ? mLayerScale[b] : rest.restScale;
+			Rest(b, let restPosition, let restRotation, let restScale);
+			let toP = mTrack[b] > 0 ? mLayerPosition[b] : restPosition;
+			let toR = mTrack[b] > 0 ? mLayerRotation[b] : restRotation;
+			let toS = mTrack[b] > 0 ? mLayerScale[b] : restScale;
 			mLayerPosition[b] = Vector3.Lerp(mZeroPosition[b], toP, toward);
 			mLayerRotation[b] = Quaternion.Slerp(mZeroRotation[b], toR, toward);
 			mLayerScale[b] = Vector3.Lerp(mZeroScale[b], toS, toward);
@@ -632,6 +644,7 @@ class AnimatorState
 		SyncLayers();
 		if (mBones.Count == 0)
 			Collect(Transform);
+		mRig = mSkinned ? mSkinned.Rig : null;
 		EnsurePoseArrays();
 		if (mSkinned)
 			mSkinned.posedByAnimator = mSkinned.exposeBones;
@@ -704,12 +717,8 @@ class AnimatorState
 	/// and only on the bones its mask lets through.
 	void BlendLayers()
 	{
-		for (int b < mBones.Count)
-		{
-			mPosePosition[b] = mBones[b].restPosition;
-			mPoseRotation[b] = mBones[b].restRotation;
-			mPoseScale[b] = mBones[b].restScale;
-		}
+		for (int b < PosedCount)
+			Rest(b, out mPosePosition[b], out mPoseRotation[b], out mPoseScale[b]);
 		for (int32 l < (int32)mLayers.Count)
 		{
 			let run = mLayers[l];
@@ -724,7 +733,7 @@ class AnimatorState
 			let additive = l > 0 && layer.blending == .Additive;
 			if (additive)
 				SampleLayeredState(run.state, 0, true, mZeroPosition, mZeroRotation, mZeroScale, mZeroTrack);
-			for (int b < mBones.Count)
+			for (int b < PosedCount)
 			{
 				if (mMaskWeight[b] <= 0 || mTrack[b] <= 0)
 					continue;
@@ -762,6 +771,8 @@ class AnimatorState
 			Pose(b, mPosePosition[b], mPoseRotation[b], mPoseScale[b]);
 		}
 		PosedChanged();
+		for (int s < ShapeCount)
+			mRig.AnimateBlendShape(s, mPosePosition[mBones.Count + s].x, 1);
 	}
 
 	bool Holds(AnimatorController.Condition condition) =>
@@ -846,10 +857,34 @@ class AnimatorState
 	List<AnimationClip> mClips = new .() ~ delete _;
 	List<Bone> mBones = new .() ~ delete _;
 
-	/// Which track of a clip moves each bone, so a frame does not look every bone's name up among the clip's tracks.
+	/// The rigged model's rig, for its blend shapes; got afresh each time the Animator poses something.
+	SkinnedRig mRig;
+	int ShapeCount => mRig != null ? mRig.BlendShapeCount : 0;
+	/// What the pose lists hold: every bone, then every blend shape of the rigged model (its weight as the position's x).
+	int PosedCount => mBones.Count + ShapeCount;
+
+	/// The pose something has when no clip moves it: a bone's rest, a blend shape's weight as it is set.
+	void Rest(int c, out Vector3 position, out Quaternion rotation, out Vector3 scale)
+	{
+		if (c >= mBones.Count)
+		{
+			position = .(mRig.BlendShapeSetWeight(c - mBones.Count), 0, 0);
+			rotation = .Identity;
+			scale = .One;
+			return;
+		}
+		let bone = mBones[c];
+		position = bone.restPosition;
+		rotation = bone.restRotation;
+		scale = bone.restScale;
+	}
+
+	/// Which track of a clip moves each bone and blend shape, so a frame does not look every name up among the clip's
+	/// tracks.
 	class TrackMap
 	{
 		public AnimationClip clip;
+		public SkinnedModel model;
 		public int32 revision;
 		public AnimationClip.Track[] tracks ~ delete _;
 	}
@@ -859,7 +894,7 @@ class AnimatorState
 	bool[] mPosed ~ delete _;
 	bool[] mTold ~ delete _;
 
-	/// The track of a clip that moves a bone, or null.
+	/// The track of a clip that moves a bone (or, numbered after the bones, a blend shape), or null.
 	AnimationClip.Track TrackOf(AnimationClip clip, int b)
 	{
 		TrackMap map = null;
@@ -878,17 +913,23 @@ class AnimatorState
 			map.revision = -1;
 			mTrackMaps.Add(map);
 		}
-		let name = mBones[b].transform.GameObject.Name;
-		if (map.revision != clip.TrackRevision || map.tracks == null || map.tracks.Count != mBones.Count)
+		let model = mRig?.Model;
+		if (map.revision != clip.TrackRevision || map.tracks == null || map.tracks.Count != PosedCount || map.model != model)
 		{
-			// The clip gained or lost tracks, or the bones changed: looked up again.
+			// The clip gained or lost tracks, or the bones or the model changed: looked up again.
 			delete map.tracks;
-			map.tracks = new .[mBones.Count];
+			map.tracks = new .[PosedCount];
 			map.revision = clip.TrackRevision;
+			map.model = model;
 			for (int i < mBones.Count)
 				map.tracks[i] = clip.FindTrack(mBones[i].transform.GameObject.Name);
+			for (int s < ShapeCount)
+				map.tracks[mBones.Count + s] = clip.FindShape(model.BlendShapes[s].name);
 		}
 		let track = map.tracks[b];
+		if (b >= mBones.Count)
+			return track;
+		let name = mBones[b].transform.GameObject.Name;
 		// A bone renamed since: looked up by its new name.
 		if (track != null && track.bone != name)
 			map.tracks[b] = clip.FindTrack(name);
@@ -964,16 +1005,7 @@ class AnimatorState
 		mMask = null;
 		mMaskRevision = -1;
 		mMaskBones = -1;
-		mSkinned = GetComponent<SkinnedMeshRenderer>();
-		if (!mSkinned)
-		{
-			for (let child in Transform.Children)
-			{
-				mSkinned = child.GameObject.GetComponent<SkinnedMeshRenderer>();
-				if (mSkinned)
-					break;
-			}
-		}
+		FindSkinned();
 		// A model that has not had a frame yet makes its bone objects now.
 		if (mSkinned)
 			mSkinned.Refresh();
@@ -983,6 +1015,33 @@ class AnimatorState
 		mParameters.Clear();
 		mState = -1;
 		SyncController();
+	}
+
+	/// The rigged model it plays: on this object, else on a child.
+	void FindSkinned()
+	{
+		mSkinned = GetComponent<SkinnedMeshRenderer>();
+		if (mSkinned)
+			return;
+		for (let child in Transform.Children)
+		{
+			mSkinned = child.GameObject.GetComponent<SkinnedMeshRenderer>();
+			if (mSkinned)
+				break;
+		}
+	}
+
+	/// Collects the bones for the editor's previews, as play would find them: at the start of the rigged model's own
+	/// clip, which has been going on meanwhile.
+	void CollectOnce()
+	{
+		if (!mSkinned)
+			FindSkinned();
+		if (mBones.Count > 0)
+			return;
+		if (mSkinned && !Scene.IsPlaying)
+			mSkinned.Rig.StartClipAgain();
+		Collect(Transform);
 	}
 
 	void Collect(Transform parent, int32 parentIndex = -1)
@@ -1034,8 +1093,38 @@ class AnimatorState
 	/// Plays one of the rigged model's clips, which shows once no .tanim clip poses the bones over it.
 	void PlayOnModel(StringView name, float fadeSeconds)
 	{
+		// One that went on under a .tanim clip starts again.
+		if (mCurrent != null && mSkinned.CurrentClip == name)
+			mSkinned.Rig.[Friend]mTime = 0;
 		mCurrent = mPrevious = null;
 		mSkinned.Play(name, fadeSeconds);
+		mRig = mSkinned.Rig;
+		for (int s < ShapeCount)
+			mRig.AnimateBlendShape(s, 0, 0);
+	}
+
+	/// Gives the rigged model a .tanim clip's blend shapes at a time, fading from another clip's.
+	void PoseShapes(AnimationClip clip, float time, AnimationClip from, float fromTime, float weight)
+	{
+		for (int s < ShapeCount)
+		{
+			float Sample(AnimationClip source, float at, out bool moves)
+			{
+				let track = source != null ? TrackOf(source, mBones.Count + s) : null;
+				moves = track != null && track.keys.Count > 0;
+				if (!moves)
+					return 0;
+				track.Sample(at, let position, ?, ?);
+				return position.x;
+			}
+			let to = Sample(clip, time, let moves);
+			let before = Sample(from, fromTime, let moved);
+			// One that only one of the two moves fades in from (or out to) what the shape has without them.
+			if (moves && moved)
+				mRig.AnimateBlendShape(s, Math.Lerp(before, to, weight), 1);
+			else
+				mRig.AnimateBlendShape(s, moves ? to : before, moves ? (from != null ? weight : 1) : (moved ? 1 - weight : 0));
+		}
 	}
 
 	void StartClip(AnimationClip clip, float fadeSeconds)
@@ -1056,8 +1145,8 @@ class AnimatorState
 	/// Poses the object from a clip at a time, without playing. The Animation window uses it to scrub.
 	public void SampleClip(AnimationClip clip, float time)
 	{
-		if (mBones.Count == 0)
-			Collect(Transform);
+		CollectOnce();
+		mRig = mSkinned ? mSkinned.Rig : null;
 		for (int b < mBones.Count)
 		{
 			let bone = mBones[b];
@@ -1071,6 +1160,7 @@ class AnimatorState
 			Pose(b, bone.restPosition + position, (bone.restRotation * rotation).Normalized, .(bone.restScale.x * scale.x, bone.restScale.y * scale.y, bone.restScale.z * scale.z));
 		}
 		PosedChanged();
+		PoseShapes(clip, time, null, 0, 1);
 	}
 
 	/// The pose a child had before any animation moved it, which keys are measured from.
@@ -1079,8 +1169,7 @@ class AnimatorState
 		position = .Zero;
 		rotation = .Identity;
 		scale = .(1, 1, 1);
-		if (mBones.Count == 0)
-			Collect(Transform);
+		CollectOnce();
 		for (let bone in mBones)
 		{
 			if (bone.transform == child)
@@ -1124,6 +1213,7 @@ class AnimatorState
 		let weight = blending ? Mathf.SmoothStep(0, 1, mFade / mFadeDuration) : 1.0f;
 		let time = Wrap(mCurrent, mTime);
 		let previousTime = blending ? Wrap(mPrevious, mPreviousTime) : 0;
+		mRig = mSkinned ? mSkinned.Rig : null;
 
 		for (int b < mBones.Count)
 		{
@@ -1155,5 +1245,6 @@ class AnimatorState
 			Pose(b, bone.restPosition + position, (bone.restRotation * rotation).Normalized, track != null ? Vector3(bone.restScale.x * scale.x, bone.restScale.y * scale.y, bone.restScale.z * scale.z) : bone.transform.LocalScale);
 		}
 		PosedChanged();
+		PoseShapes(mCurrent, time, blending ? mPrevious : null, previousTime, weight);
 	}
 }

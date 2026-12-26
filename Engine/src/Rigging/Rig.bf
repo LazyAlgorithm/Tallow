@@ -125,6 +125,7 @@ class Rig
 	public List<RigPart> parts = new .() ~ DeleteContainerAndItems!(_);
 	public List<RigMaterial> materials = new .() ~ DeleteContainerAndItems!(_);
 	public List<RigImage> images = new .() ~ DeleteContainerAndItems!(_);
+	public List<SkinnedModel.BlendShape> shapes = new .() ~ DeleteContainerAndItems!(_);
 	public bool hasUV2;
 	/// The model's size: the box round its vertices.
 	public Bounds bounds;
@@ -184,7 +185,9 @@ class Rig
 		ClearAndDeleteItems!(parts);
 		ClearAndDeleteItems!(materials);
 		ClearAndDeleteItems!(images);
+		ClearAndDeleteItems!(shapes);
 		hasUV2 = false;
+		SkinnedModel.BlendShape.List(scene, shapes);
 		let materialIds = scope List<int32>();
 		for (uint32 p < Native.tn_gltf_prim_count(scene))
 		{
@@ -216,6 +219,8 @@ class Rig
 					colors.Add(0xFFFFFFFF);
 			}
 			hasUV2 |= prim.uv2s != null;
+			let flip = Matrix4.Scale(.(1, 1, -1));
+			SkinnedModel.BlendShape.Read(prim, first, flip * world, flip * normalMatrix, shapes);
 			var material = materialIds.IndexOf(prim.material);
 			if (material < 0)
 			{

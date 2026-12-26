@@ -14,7 +14,8 @@ namespace Tallow.Editor;
 ///   Click or drag the ruler to move the marker; scroll to zoom, middle-drag to pan. Drag a diamond to retime it
 ///   (it snaps to frames), right-click or press Delete to remove it.
 ///   With Record or Auto Key on, moving, turning or scaling a child in the Scene view or Inspector writes a key at
-///   the marker; Auto Key stays on between sessions.
+///   the marker, and so does moving a blend shape's slider in the Inspector; Auto Key stays on between sessions.
+///   A blend shape has one row, with its weight (BlendShapeTools.bf).
 /// Keys are stored as offsets from the pose the object has in the scene, so one clip suits any character whose
 /// children have the same names.
 extension EditorApp
@@ -110,7 +111,17 @@ extension EditorApp
 		{
 			let rest = scope AnimationClip();
 			animator.SampleClip(rest, 0);
+			HoldModelClip(animator, false);
 		}
+	}
+
+	/// While a clip is previewed the rigged model's own waits: only what this one does shows, and Record keys only what is
+	/// moved by hand.
+	static void HoldModelClip(Animator animator, bool hold)
+	{
+		let skinned = FindSkinned(animator);
+		if (skinned)
+			skinned.posedByAnimator = hold;
 	}
 
 	static void Descendants(Transform parent, List<Transform> output)
@@ -148,6 +159,10 @@ extension EditorApp
 		OpenAnimationClip(path);
 		if (mPlay == .Edit && !animator.clips.Contains(relative))
 		{
+			// The first clip there is becomes the one it starts with, so that pressing Play shows it.
+			let skinned = FindSkinned(animator);
+			if (animator.clips.IsEmpty && (!skinned || skinned.Rig.Model == null || skinned.Rig.Model.Clips.IsEmpty))
+				animator.defaultClip.Set(name);
 			if (!animator.clips.IsEmpty)
 				animator.clips.Append(';');
 			animator.clips.Append(relative);
@@ -415,6 +430,8 @@ extension EditorApp
 		Descendants(animator.Transform, children);
 		RecordMovedChildren(animator, clip, children, editing);
 		PoseAtMarker(animator, clip, editing);
+		if (editing)
+			HoldModelClip(animator, mClipPreview);
 		let removeTrack = DrawTrackRows(view, animator, clip, children, editing);
 		DrawMarkerHead(view, clip, recording);
 		DragSelectedKey(view, clip, editing);
@@ -475,12 +492,15 @@ extension EditorApp
 		let text = scope String();
 		text.AppendF("To begin animating {}, create an Animation Clip.", animator.GameObject.Name);
 		if (AnimationMessage(text.CStr(), "Create"))
+		{
 			CreateClipFor(animator);
+			return;
+		}
 		let avail = ImGui.GetContentRegionAvail();
 		let pos = ImGui.GetCursorScreenPos();
 		ImGui.SetCursorScreenPos(.(pos.x + Math.Max((avail.x - 240) * 0.5f, 8), pos.y + 6));
 		ImGui.SetNextItemWidth(240);
-		if (mClip == null && ImGui.BeginCombo("##openclip", "or open a clip..."))
+		if (ImGui.BeginCombo("##openclip", "or open a clip..."))
 		{
 			RefreshClipChoices();
 			for (let choice in mAnimClipChoices)
@@ -606,7 +626,7 @@ extension EditorApp
 		if (ImGui.IsItemHovered())
 			ImGui.SetTooltip("Show the clip's pose on the object. Off puts the object back in its scene pose.");
 		ImGui.SameLine();
-		if (AnimIconButton("##record", 0, mClipRecord, "Record: moving, turning or scaling a child writes a key at the time marker."))
+		if (AnimIconButton("##record", 0, mClipRecord, "Record: moving, turning or scaling a child, or moving a blend shape's slider in the\nInspector, writes a key at the time marker."))
 		{
 			mClipRecord = !mClipRecord;
 			mClipPreviewOff = false;
@@ -907,7 +927,14 @@ extension EditorApp
 		for (int t < clip.tracks.Count)
 		{
 			ImGui.PushID((int32)t + 500);
-			if (DrawTrackRow(view, clip, t, children, editing, ref y, ref row))
+			if (clip.tracks[t].isShape)
+			{
+				if (DrawShapeRow(view, animator, clip, t, editing, y, row))
+					removeTrack = t;
+				y += view.rowHeight;
+				row++;
+			}
+			else if (DrawTrackRow(view, clip, t, children, editing, ref y, ref row))
 				removeTrack = t;
 			ImGui.PopID();
 		}
@@ -1031,7 +1058,7 @@ extension EditorApp
 		ImGui.EndDisabled();
 		if (ImGui.BeginPopup("addproperty"))
 		{
-			bool any = false;
+			bool any = DrawAddShapes(animator, clip);
 			for (let child in children)
 			{
 				if (clip.FindTrack(child.GameObject.Name) != null)
@@ -1044,7 +1071,7 @@ extension EditorApp
 				}
 			}
 			if (!any)
-				ImGui.TextDisabled(children.Count == 0 ? "This object has no children to animate.\nClips move the objects beneath the Animator." : "Every child is already animated.");
+				ImGui.TextDisabled(children.Count == 0 ? "This object has no children or blend shapes to animate.\nClips move the objects beneath the Animator." : "Every child is already animated.");
 			ImGui.EndPopup();
 		}
 		ImGui.SetCursorScreenPos(.(origin.x, y + view.rowHeight + 18));
@@ -1215,7 +1242,8 @@ extension EditorApp
 		mClipDirty = true;
 	}
 
-	/// Add Key: the selected child, or every child the clip already moves when the Animator itself is selected.
+	/// Add Key: the selected child, or every child and blend shape the clip already moves when the Animator itself is
+	/// selected.
 	void KeySelectedChild(Animator animator)
 	{
 		let selected = Selected;
@@ -1231,5 +1259,6 @@ extension EditorApp
 			if (mClip.FindTrack(child.GameObject.Name) != null)
 				KeyChild(animator, child);
 		}
+		KeyMovedShapes(animator);
 	}
 }

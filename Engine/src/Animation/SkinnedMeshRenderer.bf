@@ -45,7 +45,10 @@ struct SkinnedMeshRendererData
 	/// Each part's colour, multiplying its material's, "Coat=0.5 0.1 0.1;Hair=0.2 0.15 0.1" (red, green, blue from 0
 	/// to 1): one model dressed in many colours.
 	public SharedString partColors = default;
-
+	/// The model's blend shapes' weights, "Smile=0.5;Blink=1", for those not at the weight its file gives them (the
+	/// Inspector shows a slider for each). SetBlendShapeWeight changes one while the game runs.
+	[HideInInspector]
+	public SharedString blendShapes = default;
 
 	public this() { }
 }
@@ -103,6 +106,17 @@ struct SkinnedMeshRenderer : ComponentHandle<SkinnedMeshRendererData>
 	public void StopLayer(float fadeSeconds = 0.15f) => Rig.StopLayer(fadeSeconds);
 	public StringView CurrentLayerClip => Rig.CurrentLayerClip;
 	public bool SkinnedOnGpu => Rig.SkinnedOnGpu;
+	/// How many blend shapes (morph targets) the model has.
+	public int BlendShapeCount => Rig.BlendShapeCount;
+	public StringView BlendShapeName(int shape) => Rig.BlendShapeName(shape);
+	/// A blend shape's number by its name, or -1.
+	public int BlendShapeIndex(StringView name) => Rig.BlendShapeIndex(name);
+	/// The weight a blend shape has now (0 as modelled, 1 fully there), whether set or animated.
+	public float GetBlendShapeWeight(int shape) => Rig.GetBlendShapeWeight(shape);
+	public float GetBlendShapeWeight(StringView name) => Rig.GetBlendShapeWeight(Rig.BlendShapeIndex(name));
+	/// Sets a blend shape's weight, on this machine only. A clip or an Animator that moves the shape wins while it plays.
+	public void SetBlendShapeWeight(int shape, float weight) => Rig.SetBlendShapeWeight(shape, weight);
+	public void SetBlendShapeWeight(StringView name, float weight) => Rig.SetBlendShapeWeight(Rig.BlendShapeIndex(name), weight);
 	/// Loads what the settings now name (a changed model, clip or clip library) at once, rather than on the next frame.
 	public void Refresh()
 	{
@@ -197,8 +211,9 @@ class SkinnedRig
 
 	public ~this()
 	{
-		// Frees the GPU skinning buffers and arrays (GpuSkinning.bf).
+		// Frees the GPU skinning buffers and arrays (GpuSkinning.bf), and the blend shapes' (BlendShapes.bf).
 		ReleaseGpuSkinning();
+		ReleaseBlendShapes();
 	}
 
 	public GameObject GameObject => mGameObject;
@@ -212,8 +227,11 @@ class SkinnedRig
 	{
 		let before = data;
 		data = settings;
-		if (before.model != data.model || before.clip != data.clip || before.clipLibrary != data.clipLibrary)
+		// Also when ModelChanged forgot what was loaded: the file is another one now (converted or exported again).
+		if (before.model != data.model || before.clip != data.clip || before.clipLibrary != data.clipLibrary || (mLoadedPath.IsEmpty && !data.model.IsEmpty))
 			Reload();
+		if (before.blendShapes != data.blendShapes)
+			ReadBlendShapes();
 		if (mBonesFor != exposeBones)
 			SyncBones();
 	}
@@ -298,6 +316,23 @@ class SkinnedRig
 			bone.LocalScale = scale;
 		}
 		return true;
+	}
+
+	/// Where a joint is now as a clip has it (its position, rotation and scale, ten numbers): its bone object's pose, or
+	/// its rest.
+	public void BonePose(int joint, float* output)
+	{
+		let rest = mModel.Joints[joint];
+		var position = rest.restPosition, scale = rest.restScale;
+		var rotation = rest.restRotation;
+		let bone = BoneAt(joint);
+		if (bone != null && !bone.GameObject.IsDestroyed)
+		{
+			position = Mirror(bone.LocalPosition);
+			rotation = Mirror(bone.LocalRotation);
+			scale = bone.LocalScale;
+		}
+		SkinnedModel.WritePose(output, position, rotation, scale);
 	}
 
 	// The model's space is right-handed and Tallow's is not: a pose crosses over by mirroring Z.
@@ -439,9 +474,26 @@ class SkinnedRig
 		Reload();
 	}
 
+	/// Has the Mesh Renderer draw this model, rather than what it drew before. An editable model under it is drawn itself
+	/// while it is being edited, and calls this after.
+	public void Attach()
+	{
+		mAttachPending = false;
+		if (ComponentState<ModelMeshState>.Get(mEcsWorld, mEntity)?.Previewing == true)
+			return;
+		var renderer = Renderer;
+		if (!renderer)
+			renderer = GameObject.AddComponent<MeshRenderer>();
+		renderer.RuntimeMesh = mMesh;
+		renderer.RuntimeParts = mParts.Count > 0 ? mParts : null;
+	}
+
 	/// The component is going: nothing may draw or bend this rig's mesh any more.
 	void Detach()
 	{
+		// An editable model under it is drawn itself again.
+		if (let under = ComponentState<ModelMeshState>.Get(mEcsWorld, mEntity))
+			under.[Friend]mAttachPending = true;
 		sAll.Remove(this);
 		if (mCpuQueued)
 		{
@@ -573,13 +625,19 @@ class SkinnedRig
 		}
 	}
 
-	/// Has every rig of a model load it again (SkinnedModel.Forget).
+	/// Has every rig of a model load it again (SkinnedModel.Forget), and those with it as a clip library look for it
+	/// again: it may not have been there before.
 	public static void ModelChanged(StringView path)
 	{
 		for (let renderer in sAll)
 		{
 			if (renderer.model == path)
 				renderer.mLoadedPath.Clear();
+			if (renderer.clipLibrary.View.Contains(path))
+			{
+				renderer.mLoadedLibrary.Clear();
+				renderer.data.clipLibrary = default;
+			}
 		}
 	}
 
@@ -608,7 +666,7 @@ class SkinnedRig
 		mLayerMaskJoints = -1;
 		if (mModel == null)
 		{
-			Log.Warning(scope $"'{model}' has no skeleton (or could not be read). Use a Mesh Renderer for unrigged models.");
+			Log.Warning(scope $"'{model}' has no skeleton or blend shapes (or could not be read). Use a Mesh Renderer for unrigged models.");
 			return;
 		}
 		delete mWorld;
@@ -650,6 +708,7 @@ class SkinnedRig
 		mResolvedLooks.Set("\n\n\n");
 		mAttachPending = true;
 		mSkinnedOnce = false;
+		MakeBlendShapes();
 		SyncBones();
 		ImportLibraries();
 		if (!clip.IsEmpty)
@@ -667,9 +726,9 @@ class SkinnedRig
 			path.Trim();
 			if (path.IsEmpty)
 				continue;
-			let library = SkinnedModel.Load(path);
+			let library = SkinnedModel.LoadLibrary(path);
 			if (library == null)
-				Log.Warning(scope $"Clip library '{path}' has no skeleton (or could not be read).");
+				Log.Warning(scope $"Clip library '{path}' has no animations for a skeleton or blend shapes (or could not be read).");
 			else
 				mModel.ImportClips(library, path);
 		}
@@ -693,6 +752,30 @@ class SkinnedRig
 		mFadeDuration = mPrevious != null ? fadeSeconds : 0;
 		// In multiplayer a clip started by the server, or by the player who controls this object, plays everywhere.
 		NetworkSync.AnimationPlayed(mGameObject.GetComponent<SkinnedMeshRenderer>(), name, fadeSeconds);
+	}
+
+	/// Nothing that plays counts (AtRest).
+	bool mAtRest;
+
+	/// The mesh in the model's rest pose, with its blend shapes as they are set, whatever plays: what an editable copy of
+	/// it is made from. The next frame bends it as it was.
+	public Mesh AtRest()
+	{
+		mAtRest = true;
+		for (int i < mDone.Count)
+			mDone[i] = false;
+		for (int i < mModel.Joints.Count)
+			ComputeJoint(i, 1);
+		SkinOnCpu();
+		mAtRest = false;
+		return mMesh;
+	}
+
+	/// Goes back to the start of the clip that is playing, and poses the bones as it has them there.
+	public void StartClipAgain()
+	{
+		mTime = 0;
+		Frame();
 	}
 
 	/// Plays a clip on some bones only, over the main clip: `bones` names them, separated by ';', and each takes
@@ -841,7 +924,7 @@ class SkinnedRig
 		var position = joint.restPosition;
 		var rotation = joint.restRotation;
 		var scale = joint.restScale;
-		if (mCurrent != null)
+		if (mCurrent != null && !mAtRest)
 		{
 			SamplePose(mCurrent, mTime, index, out position, out rotation, out scale);
 			if (weight < 1.0f && mPrevious != null)
@@ -873,14 +956,7 @@ class SkinnedRig
 		if (mModel == null || mMesh == null)
 			return;
 		if (mAttachPending)
-		{
-			mAttachPending = false;
-			var renderer = Renderer;
-			if (!renderer)
-				renderer = GameObject.AddComponent<MeshRenderer>();
-			renderer.RuntimeMesh = mMesh;
-			renderer.RuntimeParts = mParts.Count > 0 ? mParts : null;
-		}
+			Attach();
 		if (mParts.Count > 0)
 		{
 			let renderer = Renderer;
@@ -953,10 +1029,11 @@ class SkinnedRig
 	void SkinVertices()
 	{
 		// On the graphics card when it can (tallowengine.com/docs/gpu-skinning); on the CPU, with the other models, at the end of the
-		// frame otherwise.
-		if (SkinOnGpu())
+		// frame otherwise. One with blend shapes waits for that too: what sets their weights comes later in the frame.
+		let now = Scene == null || !Scene.Updating;
+		if ((now || mShapeSet == null) && SkinOnGpu())
 			return;
-		if (Scene == null || !Scene.Updating)
+		if (now)
 		{
 			SkinOnCpu();
 			UseCpuSkin();
@@ -973,6 +1050,14 @@ class SkinnedRig
 	/// the vertices to the graphics card. Scene.Update calls it once animation, scripts and IK are done.
 	public static void FinishCpuSkinning()
 	{
+		for (int i = sCpuQueue.Count - 1; i >= 0; i--)
+		{
+			let rig = sCpuQueue[i];
+			if (rig.mShapeSet == null || !rig.SkinOnGpu())
+				continue;
+			rig.mCpuQueued = false;
+			sCpuQueue.RemoveAtFast(i);
+		}
 		if (sCpuQueue.IsEmpty)
 			return;
 		Jobs.For(sCpuQueue.Count, scope (index) => sCpuQueue[index].SkinOnCpu());
@@ -1004,7 +1089,10 @@ class SkinnedRig
 		let origin = Transform.InverseTransformPoint(ray.origin);
 		let direction = Transform.InverseTransformPoint(ray.origin + ray.direction) - origin;
 		let local = Ray(origin, direction);
-		let positions = scope Vector3[mModel.Positions.Count];
+		ShapeVertices();
+		let rest = mShapedPositions != null ? mShapedPositions.Ptr : mModel.Positions.Ptr;
+		let positions = new Vector3[mModel.Positions.Count];
+		defer delete positions;
 		for (int i < positions.Count)
 		{
 			Vector3 point = .Zero;
@@ -1012,7 +1100,7 @@ class SkinnedRig
 			{
 				let weight = mModel.Weights[i * 4 + j];
 				if (weight > 0)
-					point += mSkin[mModel.JointIndices[i * 4 + j]].TransformPoint(mModel.Positions[i]) * weight;
+					point += mSkin[mModel.JointIndices[i * 4 + j]].TransformPoint(rest[i]) * weight;
 			}
 			positions[i] = .(point.x, point.y, -point.z);
 		}
@@ -1034,8 +1122,9 @@ class SkinnedRig
 	[Optimize]
 	void SkinOnCpu()
 	{
-		let positions = mModel.Positions.Ptr;
-		let normals = mModel.Normals.Ptr;
+		ShapeVertices();
+		let positions = mShapedPositions != null ? mShapedPositions.Ptr : mModel.Positions.Ptr;
+		let normals = mShapedNormals != null ? mShapedNormals.Ptr : mModel.Normals.Ptr;
 		let joints = mModel.JointIndices.Ptr;
 		let weights = mModel.Weights.Ptr;
 		let matrices = mSkin.Ptr;

@@ -527,6 +527,11 @@ extension EditorApp
 		}
 		else
 		{
+			if (IsAnimationFile(relative))
+			{
+				GiveAnimations(Selected, relative);
+				return null;
+			}
 			let name = scope String();
 			Path.GetFileNameWithoutExtension(relative, name);
 			mSelectedId = parent != null ? parent.GameObject.Id : 0;

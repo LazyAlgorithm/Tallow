@@ -96,7 +96,9 @@ static class ModelImport
 		let stream = scope FileStream();
 		if (stream.Open(full, .Read, .ReadWrite) case .Ok)
 			size = stream.Length;
-		outStamp.AppendF("{}|{}\n", Modified(full).Ticks, size);
+		// The last number counts up when the converter makes something else of the same file (2: blend shapes, short
+		// bones), so that files converted before are converted again.
+		outStamp.AppendF("{}|{}|2\n", Modified(full).Ticks, size);
 	}
 
 	/// True when the converted copy was made from the file and settings as they are now.

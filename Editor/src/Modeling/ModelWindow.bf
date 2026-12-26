@@ -551,6 +551,15 @@ extension EditorApp
 		DrawUVEditor();
 	}
 
+	/// What Make Editable Model does to an object, for its button.
+	static String MakeEditableHint(GameObject target, String hint)
+	{
+		hint.Set("Turns its mesh into faces the model tools can change. The object keeps its place, material and collider.");
+		if (target.HasComponent<SkinnedMeshRenderer>())
+			hint.Append("\n\nThis one is rigged: it becomes a still model in its rest pose. Its bones, animations and blend shapes stay in its file, so rig it again afterwards.");
+		return hint;
+	}
+
 	/// What a tab shows when the selected object is not a model.
 	void DrawModelNeedsModel(GameObject selected)
 	{
@@ -560,7 +569,7 @@ extension EditorApp
 			ModelNote(scope $"{selected.Name} has an ordinary mesh. Turn it into a model to change it here.");
 			if (ModelBigButton("Make Editable Model"))
 				ConvertToModel(selected);
-			ModelHint("Turns its mesh into faces the model tools can change. The object keeps its place, material and collider.");
+			ModelHint(MakeEditableHint(selected, .. scope .()));
 			return;
 		}
 		ModelNote("Select a model in the Scene view, or draw a new shape.");
@@ -672,7 +681,7 @@ extension EditorApp
 		{
 			if (ImGui.Button("Make Editable Model", .(-1, 0)))
 				ConvertToModel(selected);
-			ModelHint("Turns this object's mesh into faces the model tools can change.");
+			ModelHint(MakeEditableHint(selected, .. scope .()));
 		}
 		else
 			ModelNote("Nothing to edit: draw a shape, or select one.");
@@ -765,6 +774,7 @@ extension EditorApp
 			if (ModelBigButton(scope $"Edit This Model ({FirstKey(ModelShortcutText(ShortcutEditMode))})###startedit" .CStr()))
 				StartModelEditing(selected);
 			ModelNote("In edit mode, clicks in the Scene view pick the model's faces, edges and corners, and the tools here pull, cut and bevel them. The same key (or Done) leaves it.");
+			DrawModelShapes(model, mesh);
 			return;
 		}
 		if (mModelPainting)
@@ -805,6 +815,7 @@ extension EditorApp
 		}
 		ModelTip("Leave edit mode", ModelShortcutText(ShortcutEditMode), "Back to moving whole objects.");
 		ImGui.Spacing();
+		DrawModelShapes(model, mesh);
 
 		if (!mModelAllTools)
 		{

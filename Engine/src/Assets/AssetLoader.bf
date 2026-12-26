@@ -295,7 +295,7 @@ static class AssetLoader
 				job.mesh = null;
 			case .SkinnedModel:
 				if (job.model == null)
-					Log.Warning(scope $"'{job.path}' has no skeleton (or could not be read).");
+					Log.Warning(scope $"'{job.path}' has no skeleton or blend shapes (or could not be read).");
 				SkinnedModel.Adopt(job.path, job.model, job.images);
 				job.model = null;
 			case .Texture:

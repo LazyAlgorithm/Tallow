@@ -648,6 +648,11 @@ extension EditorApp
 		Color color;
 		char8* tag;
 		FileBadgeOf(entry.name, out color, out tag);
+		if (AssetPreviews.IsAnimations(entry.path))
+		{
+			FileBadgeOf(".tanim", out color, out tag);
+			tag = "CLIPS";
+		}
 		// A sheet of paper with a coloured band.
 		let left = min.x + size * 0.18f;
 		let rightEdge = max.x - size * 0.18f;
@@ -1205,21 +1210,20 @@ extension EditorApp
 	/// Whether dragging an asset over the Scene view shows it there before it is dropped: prefabs, models and map pieces.
 	static bool PreviewsInScene(StringView relative) => MapPieces.IsPiece(relative) || HasExtension(relative, ".tprefab") || IsModelFile(relative);
 
-	/// While a material is dragged over the Scene view: the object under the pointer is boxed (mDropMaterialTarget,
-	/// drawn by the gizmos), and named by the pointer, so it is clear what the material would go on.
-	void ShowMaterialDropTarget(float u, float v)
+	/// While a material (or a file of animations) is dragged over the Scene view: the object under the pointer is boxed
+	/// (mDropMaterialTarget, drawn by the gizmos), and named by the pointer, so it is clear what the drop would go on.
+	void ShowDropTarget(float u, float v, bool animations)
 	{
 		let target = PickObject(u, v);
-		var renderer = default(MeshRenderer);
-		if (target != null)
-			renderer = target.GetComponent<MeshRenderer>();
-		mDropMaterialTarget = renderer ? target.Id : 0;
+		let takes = target != null && (animations ? target.HasComponent<SkinnedMeshRenderer>() : target.HasComponent<MeshRenderer>());
+		mDropMaterialTarget = takes ? target.Id : 0;
 		var label = scope String();
-		if (renderer)
-			label.AppendF("Material for {}", target.Name);
+		if (takes)
+			label.AppendF("{} for {}", animations ? "Animations" : "Material", target.Name);
 		else
-			label.Append("Drop on an object that draws a mesh");
-		ImGui.DrawText(.(ImGui.GetMousePos().x + 16, ImGui.GetMousePos().y + 12), .(1, 0.85f, 0.4f, 0.95f), label.CStr());
+			label.Append(animations ? "Drop on a rigged model" : "Drop on an object that draws a mesh");
+		// Above the pointer: the name of what is dragged is below it.
+		ImGui.DrawText(.(ImGui.GetMousePos().x + 16, ImGui.GetMousePos().y - 24), .(1, 0.85f, 0.4f, 0.95f), label.CStr());
 	}
 
 	/// Gives an object the material dragged from Project onto it: the Mesh Renderer's Material, which model pieces use
@@ -1332,6 +1336,11 @@ extension EditorApp
 				DropMaterialOn(target, relative);
 			else
 				Log.Info("Drop a material onto an object with a Mesh Renderer.");
+			return;
+		}
+		if (IsAnimationFile(relative))
+		{
+			GiveAnimations(useViewportPoint ? PickObject(u, v) : Selected, relative);
 			return;
 		}
 		if (relative.EndsWith(".tscene"))

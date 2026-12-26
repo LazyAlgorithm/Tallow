@@ -123,14 +123,31 @@ static class MeshOps
 	/// nearest one).
 	public static void Sample(EditMesh mesh, EditFace face, Vector3 point, out Vector2 uv, out Color color)
 	{
-		let corners = scope List<int32>();
-		mesh.Triangulate(face, corners);
-		uv = face.uvs.IsEmpty ? .Zero : face.uvs[0];
-		color = face.colors.IsEmpty ? .White : face.colors[0];
-		float best = float.MaxValue;
-		for (int i = 0; i + 2 < corners.Count; i += 3)
+		if (face.Count == 0)
 		{
-			let ia = corners[i], ib = corners[i + 1], ic = corners[i + 2];
+			uv = .Zero;
+			color = .White;
+			return;
+		}
+		Place(mesh, face, point, let corners, let weights);
+		let u = weights[0], v = weights[1], w = weights[2];
+		uv = face.uvs[corners[0]] * u + face.uvs[corners[1]] * v + face.uvs[corners[2]] * w;
+		let ca = face.colors[corners[0]], cb = face.colors[corners[1]], cc = face.colors[corners[2]];
+		color = .(ca.r * u + cb.r * v + cc.r * w, ca.g * u + cb.g * v + cc.g * w, ca.b * u + cb.b * v + cc.b * w, ca.a * u + cb.a * v + cc.a * w);
+	}
+
+	/// The triangle of a face that a point is in, or the nearest one: three of the face's corners, and how much of each
+	/// makes up the point.
+	public static void Place(EditMesh mesh, EditFace face, Vector3 point, out int32[3] corners, out float[3] weights)
+	{
+		corners = default;
+		weights = .(1, 0, 0);
+		let triangles = scope List<int32>();
+		mesh.Triangulate(face, triangles);
+		float best = float.MaxValue;
+		for (int i = 0; i + 2 < triangles.Count; i += 3)
+		{
+			let ia = triangles[i], ib = triangles[i + 1], ic = triangles[i + 2];
 			let a = mesh.positions[face.verts[ia]], b = mesh.positions[face.verts[ib]], c = mesh.positions[face.verts[ic]];
 			Barycentric(point, a, b, c, let u, let v, let w);
 			// How far outside the triangle the point is (0 inside).
@@ -138,9 +155,8 @@ static class MeshOps
 			if (outside < best)
 			{
 				best = outside;
-				uv = face.uvs[ia] * u + face.uvs[ib] * v + face.uvs[ic] * w;
-				let ca = face.colors[ia], cb = face.colors[ib], cc = face.colors[ic];
-				color = .(ca.r * u + cb.r * v + cc.r * w, ca.g * u + cb.g * v + cc.g * w, ca.b * u + cb.b * v + cc.b * w, ca.a * u + cb.a * v + cc.a * w);
+				corners = .(ia, ib, ic);
+				weights = .(u, v, w);
 			}
 		}
 	}
@@ -214,7 +230,7 @@ static class MeshOps
 			{
 				if (copies.TryAdd(v, ?, let value))
 				{
-					*value = mesh.AddVertex(mesh.positions[v]);
+					*value = mesh.AddVertex(mesh.positions[v], (v, 1));
 					normals[v] = .Zero;
 				}
 				normals[v] = normals[v] + normal;
@@ -276,7 +292,7 @@ static class MeshOps
 		{
 			if (copies.TryGetValue(v, let existing))
 				return existing;
-			let made = mesh.AddVertex(mesh.positions[v] + offset);
+			let made = mesh.AddVertex(mesh.positions[v] + offset, (v, 1));
 			copies[v] = made;
 			return made;
 		}
@@ -401,7 +417,7 @@ static class MeshOps
 				reach = amount / Math.Max(cosine, 0.2f);
 			}
 			let point = p + direction * reach;
-			inner[i] = mesh.AddVertex(point);
+			inner[i] = mesh.AddVertex(point, face);
 			Sample(mesh, face, point, out innerUV[i], out innerColor[i]);
 		}
 		for (int i < n)
@@ -468,14 +484,18 @@ static class MeshOps
 			let dir = along / Math.Max(length, 1.0e-8f);
 			let sine = Vector3.Cross(dir, fromEdgeDir).Length;
 			let distance = Math.Min(width / Math.Max(sine, 0.1f), length * 0.45f);
+			let t = distance / Math.Max(length, 1.0e-8f);
 			if (slides.TryGetValue(key, let existing))
 			{
 				// Two faces asking for different distances: keep the further, so both bevels fit.
 				if ((mesh.positions[existing] - p).Length < distance)
+				{
 					mesh.positions[existing] = p + dir * distance;
+					mesh.MakeFrom(existing, (v, 1 - t), (other, t));
+				}
 				return existing;
 			}
-			let made = mesh.AddVertex(p + dir * distance);
+			let made = mesh.AddVertex(p + dir * distance, (v, 1 - t), (other, t));
 			slides[key] = made;
 			return made;
 		}
@@ -514,7 +534,7 @@ static class MeshOps
 						direction = direction.Normalized;
 						reach = width / Math.Max(Vector3.Dot(direction, in1), 0.2f);
 					}
-					points.Add(mesh.AddVertex(p + direction * reach));
+					points.Add(mesh.AddVertex(p + direction * reach, face));
 				}
 				else if (prevBevelled)
 					points.Add(SlidePoint(v, next, (mesh.positions[prev] - p).Normalized));
@@ -705,7 +725,7 @@ static class MeshOps
 			for (let v in patch.verts)
 				centroid = centroid + mesh.positions[v];
 			centroid = centroid / patch.Count;
-			var corner = centroid;
+			var corner = patch.verts[0];
 			var nearest = float.MaxValue;
 			for (let v in touched)
 			{
@@ -713,10 +733,14 @@ static class MeshOps
 				if (d < nearest)
 				{
 					nearest = d;
-					corner = mesh.positions[v];
+					corner = v;
 				}
 			}
-			let middle = mesh.AddVertex(centroid + (corner - centroid) * 0.5f);
+			let from = scope List<(int32 vertex, float weight)>();
+			for (let v in patch.verts)
+				from.Add((v, 0.5f / patch.Count));
+			from.Add((corner, 0.5f));
+			let middle = mesh.AddVertex((centroid + mesh.positions[corner]) * 0.5f, params (Span<(int32 vertex, float weight)>)from);
 			let ring = scope List<int32>();
 			ring.AddRange(patch.verts);
 			mesh.faces.PopBack();
@@ -760,7 +784,7 @@ static class MeshOps
 		for (int k = 1; k < segments; k++)
 		{
 			let t = (float)k / segments;
-			into.Add(mesh.AddVertex(p0 * ((1 - t) * (1 - t)) + corner * (2 * t * (1 - t)) + p2 * (t * t)));
+			into.Add(mesh.AddVertex(p0 * ((1 - t) * (1 - t)) + corner * (2 * t * (1 - t)) + p2 * (t * t), (from, 1 - t), (to, t)));
 		}
 		into.Add(to);
 		let forward = new List<int32>();
@@ -820,7 +844,7 @@ static class MeshOps
 			if (normal.LengthSquared > 1.0e-12f && Math.Abs(denominator) > 1.0e-9f)
 				t = Math.Clamp(Vector3.Dot(centroid - p, normal) / denominator, 0.01f, 0.45f);
 		}
-		let made = mesh.AddVertex(p + along * t);
+		let made = mesh.AddVertex(p + along * t, (v, 1 - t), (other, t));
 		slides[key] = made;
 		return made;
 	}
@@ -910,7 +934,7 @@ static class MeshOps
 	public static int32 SplitEdge(EditMesh mesh, int32 a, int32 b, float t)
 	{
 		let point = Vector3.Lerp(mesh.positions[a], mesh.positions[b], t);
-		let made = mesh.AddVertex(point);
+		let made = mesh.AddVertex(point, (a, 1 - t), (b, t));
 		for (let face in mesh.faces)
 		{
 			let n = face.Count;
@@ -1135,9 +1159,8 @@ static class MeshOps
 			remap[i] = i;
 		for (let v in verts)
 			remap[v] = keep;
-		mesh.Renumber(remap);
-		mesh.Clean();
-		// Clean renumbers: find the kept vertex again by its place.
+		mesh.Join(remap);
+		// Joining renumbers: find the kept vertex again by its place.
 		for (int32 i < (int32)mesh.positions.Count)
 		{
 			if ((mesh.positions[i] - (at ?? center)).LengthSquared < 1.0e-12f)
@@ -1175,10 +1198,7 @@ static class MeshOps
 			}
 		}
 		if (merged > 0)
-		{
-			mesh.Renumber(remap);
-			mesh.Clean();
-		}
+			mesh.Join(remap);
 		return merged;
 	}
 
@@ -1538,7 +1558,7 @@ static class MeshOps
 					continue;
 				if (!copies.TryGetValue(v, let copy))
 				{
-					let made = mesh.AddVertex(mesh.positions[v]);
+					let made = mesh.AddVertex(mesh.positions[v], (v, 1));
 					copies[v] = made;
 					v = made;
 				}
@@ -1560,7 +1580,7 @@ static class MeshOps
 			{
 				if (!copies.TryGetValue(v, let existing))
 				{
-					let made = mesh.AddVertex(mesh.positions[v]);
+					let made = mesh.AddVertex(mesh.positions[v], (v, 1));
 					copies[v] = made;
 					v = made;
 				}
@@ -1582,8 +1602,7 @@ static class MeshOps
 		let selected = scope HashSet<int32>();
 		for (let f in faces)
 			selected.Add(f);
-		let originalPositions = scope List<Vector3>();
-		originalPositions.AddRange(mesh.positions);
+		let originals = mesh.positions.Count;
 		// Middle of each edge of a selected face, made once.
 		let middles = scope Dictionary<uint64, int32>();
 		// Every edge of the selected faces as they were: splitting adds corners to faces as it goes.
@@ -1608,11 +1627,11 @@ static class MeshOps
 			middleVerts.Add(v);
 		// SplitEdge put each middle into every face along the edge. Now fan each selected face from its centre.
 		let centers = scope Dictionary<int32, int32>();
-		// For smoothing: the face points either side of each original edge (by its middle vertex).
-		let facePointsOfMiddle = scope Dictionary<int32, List<Vector3>>();
+		// For smoothing: the face points either side of each original edge (by its middle vertex), and round each vertex.
+		let facePoints = scope Dictionary<int32, List<int32>>();
 		defer
 		{
-			for (let list in facePointsOfMiddle.Values)
+			for (let list in facePoints.Values)
 				delete list;
 		}
 		let originalFaceCount = mesh.faces.Count;
@@ -1621,7 +1640,7 @@ static class MeshOps
 			let face = mesh.faces[f];
 			let center = mesh.FaceCenter(face);
 			Sample(mesh, face, center, let centerUV, let centerColor);
-			let c = mesh.AddVertex(center);
+			let c = mesh.AddCenter(face);
 			centers[f] = c;
 			// Corners alternate: original vertex, middle, original, middle...
 			let n = face.Count;
@@ -1629,13 +1648,11 @@ static class MeshOps
 			for (int i < n)
 			{
 				let v = face.verts[i];
+				if (facePoints.TryAdd(v, ?, let value))
+					*value = new List<int32>();
+				facePoints[v].Add(c);
 				if (middleVerts.Contains(v))
-				{
-					if (facePointsOfMiddle.TryAdd(v, ?, let value))
-						*value = new List<Vector3>();
-					facePointsOfMiddle[v].Add(center);
 					continue;
-				}
 				let prev = (i + n - 1) % n, next = (i + 1) % n;
 				let quad = new EditFace();
 				quad.CopySettings(face);
@@ -1658,62 +1675,57 @@ static class MeshOps
 		if (!smooth)
 			return;
 		// Catmull-Clark: edge points average the edge's ends and the two face points; original vertices move to
-		// (F + 2R + (n - 3)P) / n where every face round them was subdivided.
-		let edgePoints = scope Dictionary<int32, Vector3>();
+		// (F + 2R + (n - 3)P) / n where every face round them was subdivided. Blend shapes are smoothed in the same way.
+		let middlesOf = scope Dictionary<int32, List<int32>>();
+		defer
+		{
+			for (let list in middlesOf.Values)
+				delete list;
+		}
 		for (let pair in middles)
 		{
 			EditMesh.EdgeEnds(pair.key, let a, let b);
-			if (facePointsOfMiddle.TryGetValue(pair.value, let list) && list.Count == 2)
-				edgePoints[pair.value] = (originalPositions[a] + originalPositions[b] + list[0] + list[1]) * 0.25f;
+			for (let v in int32[2](a, b))
+			{
+				if (middlesOf.TryAdd(v, ?, let value))
+					*value = new List<int32>();
+				middlesOf[v].Add(pair.value);
+			}
 		}
-		let faceSums = scope Dictionary<int32, (Vector3 sum, int count)>();
-		let edgeSums = scope Dictionary<int32, (Vector3 sum, int count)>();
+		// Faces not subdivided keep their original corners; those vertices stay put.
 		let blocked = scope HashSet<int32>();
 		for (int32 f < (int32)originalFaceCount)
 		{
-			// Faces not subdivided keep their original corners; those vertices stay put.
 			if (centers.ContainsKey(f))
 				continue;
 			for (let v in mesh.faces[f].verts)
 				blocked.Add(v);
 		}
-		// Each new quad holds one original vertex (corner 1), its face point (corner 3).
-		for (int32 g < (int32)mesh.faces.Count)
-		{
-			let face = mesh.faces[g];
-			if (face.Count != 4 || !middleVerts.Contains(face.verts[0]) || !middleVerts.Contains(face.verts[2]))
-				continue;
-			let v = face.verts[1];
-			if (v >= originalPositions.Count)
-				continue;
-			if (faceSums.TryAdd(v, ?, let value))
-				*value = (.Zero, 0);
-			faceSums[v] = (faceSums[v].sum + mesh.positions[face.verts[3]], faceSums[v].count + 1);
-		}
-		for (let pair in middles)
-		{
-			EditMesh.EdgeEnds(pair.key, let a, let b);
-			let midpoint = (originalPositions[a] + originalPositions[b]) * 0.5f;
-			for (let v in int32[2](a, b))
+		mesh.PerVertex(scope (list) =>
 			{
-				if (edgeSums.TryAdd(v, ?, let value))
-					*value = (.Zero, 0);
-				edgeSums[v] = (edgeSums[v].sum + midpoint, edgeSums[v].count + 1);
-			}
-		}
-		for (let pair in faceSums)
-		{
-			let v = pair.key;
-			if (blocked.Contains(v) || pair.value.count < 3 || !edgeSums.ContainsKey(v))
-				continue;
-			let edges = edgeSums[v];
-			if (edges.count != pair.value.count)
-				continue;
-			let n = (float)pair.value.count;
-			mesh.positions[v] = (pair.value.sum / n + edges.sum / n * 2 + originalPositions[v] * (n - 3)) / n;
-		}
-		for (let pair in edgePoints)
-			mesh.positions[pair.key] = pair.value;
+				let old = scope List<Vector3>();
+				old.AddRange(list);
+				Vector3 Middle(List<int32> of)
+				{
+					var sum = Vector3.Zero;
+					for (let v in of)
+						sum += old[v];
+					return sum / of.Count;
+				}
+				for (let pair in middles)
+				{
+					if (facePoints.TryGetValue(pair.value, let points) && points.Count == 2)
+						list[pair.value] = (old[pair.value] + Middle(points)) * 0.5f;
+				}
+				for (int32 v < (int32)originals)
+				{
+					if (!facePoints.TryGetValue(v, let points) || blocked.Contains(v) || points.Count < 3 || points.Count != middlesOf[v].Count)
+						continue;
+					let edges = middlesOf[v];
+					let n = (float)points.Count;
+					list[v] = (Middle(points) + Middle(edges) * 2 + old[v] * (n - 3)) / n;
+				}
+			});
 	}
 
 	/// Adds a mirror copy across the plane through the origin square to an axis (0 x, 1 y, 2 z), joined to the
@@ -1778,8 +1790,11 @@ static class MeshOps
 	/// nothing moves in the world.
 	public static void MoveOrigin(EditMesh mesh, Vector3 newOrigin)
 	{
+		let edited = mesh.shape;
+		mesh.EditShape(-1);
 		for (var p in ref mesh.positions)
 			p = p - newOrigin;
+		mesh.EditShape(edited);
 	}
 
 	/// The average of the vertices the faces use (Blender's Origin to Geometry).

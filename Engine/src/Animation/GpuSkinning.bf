@@ -108,14 +108,31 @@ extension SkinnedRig
 	{
 		let count = mModel.Positions.Count;
 		let joints = mModel.Joints.Count;
+		PrepareJointBounds();
+		mGpuSource = GpuSkinning.ReadBuffer((uint32)(count * 4));
+		UploadSource(0, count);
+		mGpuBones = GpuSkinning.ReadBuffer((uint32)(joints * 3));
+		mBoneRows = new Vector4[joints * 3];
+	}
+
+	/// Sends the shader the vertices from one up to another, with their blend shapes in them.
+	[Optimize]
+	void UploadSource(int first, int end)
+	{
+		let count = end - first;
+		if (count <= 0)
+			return;
+		let positions = mShapedPositions != null ? mShapedPositions.Ptr : mModel.Positions.Ptr;
+		let normals = mShapedNormals != null ? mShapedNormals.Ptr : mModel.Normals.Ptr;
 		Vector4[] data = new .[count * 4];
 		defer delete data;
-		for (int v < count)
+		for (int i < count)
 		{
-			let p = mModel.Positions[v];
-			let n = mModel.Normals[v];
-			data[v * 4] = .(p.x, p.y, p.z, 1);
-			data[v * 4 + 1] = .(n.x, n.y, n.z, 0);
+			let v = first + i;
+			let p = positions[v];
+			let n = normals[v];
+			data[i * 4] = .(p.x, p.y, p.z, 1);
+			data[i * 4 + 1] = .(n.x, n.y, n.z, 0);
 			float[4] indices = default, weights = default;
 			for (int k < 4)
 			{
@@ -124,17 +141,13 @@ extension SkinnedRig
 				indices[k] = joint;
 				weights[k] = weight;
 			}
-			data[v * 4 + 2] = .(indices[0], indices[1], indices[2], indices[3]);
-			data[v * 4 + 3] = .(weights[0], weights[1], weights[2], weights[3]);
+			data[i * 4 + 2] = .(indices[0], indices[1], indices[2], indices[3]);
+			data[i * 4 + 3] = .(weights[0], weights[1], weights[2], weights[3]);
 		}
-		PrepareJointBounds();
-		mGpuSource = GpuSkinning.ReadBuffer((uint32)(count * 4));
-		bgfx.update_dynamic_vertex_buffer(mGpuSource, 0, bgfx.copy(data.Ptr, (uint32)(data.Count * sizeof(Vector4))));
-		mGpuBones = GpuSkinning.ReadBuffer((uint32)(joints * 3));
-		mBoneRows = new Vector4[joints * 3];
+		bgfx.update_dynamic_vertex_buffer(mGpuSource, (uint32)(first * 4), bgfx.copy(data.Ptr, (uint32)(data.Count * sizeof(Vector4))));
 	}
 
-	/// Each joint's box round the vertices it moves, at rest.
+	/// Each joint's box round the vertices it moves, at rest and wherever blend shapes (weights of 0 to 1) take them.
 	void PrepareJointBounds()
 	{
 		let joints = mModel.Joints.Count;
@@ -142,12 +155,30 @@ extension SkinnedRig
 		mJointBounds = new Bounds[joints];
 		for (int j < joints)
 			mJointBounds[j] = .Empty;
+		// The furthest each vertex goes, either way along each axis, if every shape that takes it there is fully on.
+		let low = new Vector3[mModel.Positions.Count];
+		defer delete low;
+		let high = new Vector3[mModel.Positions.Count];
+		defer delete high;
+		mModel.Positions.CopyTo(low);
+		mModel.Positions.CopyTo(high);
+		for (let shape in mModel.BlendShapes)
+		{
+			for (int i < shape.vertices.Count)
+			{
+				let v = shape.vertices[i];
+				low[v] += Vector3.Min(.Zero, shape.positions[i]);
+				high[v] += Vector3.Max(.Zero, shape.positions[i]);
+			}
+		}
 		for (int v < mModel.Positions.Count)
 		{
 			for (int k < 4)
 			{
-				if (mModel.Weights[v * 4 + k] > 0)
-					mJointBounds[mModel.JointIndices[v * 4 + k]].Encapsulate(mModel.Positions[v]);
+				if (mModel.Weights[v * 4 + k] <= 0)
+					continue;
+				mJointBounds[mModel.JointIndices[v * 4 + k]].Encapsulate(low[v]);
+				mJointBounds[mModel.JointIndices[v * 4 + k]].Encapsulate(high[v]);
 			}
 		}
 	}
@@ -179,8 +210,12 @@ extension SkinnedRig
 			mGpuSkinned = false;
 			return false;
 		}
+		ShapeVertices();
 		if (!mGpuSource.Valid)
 			PrepareGpuSkinning();
+		else if (mShapesMoved)
+			UploadSource(mShapedFirst, mShapedEnd);
+		mShapesMoved = false;
 		let joints = mModel.Joints.Count;
 		for (int j < joints)
 		{

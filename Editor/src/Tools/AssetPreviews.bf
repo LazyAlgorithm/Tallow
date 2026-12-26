@@ -22,6 +22,8 @@ static class AssetPreviews
 		public bgfx.TextureHandle texture = .() { idx = uint16.MaxValue };
 		public DateTime stamp;
 		public bool failed;
+		/// It has only animations: no picture.
+		public bool animations;
 	}
 
 	static Dictionary<String, Entry> sEntries = new .() ~ delete _;
@@ -62,6 +64,9 @@ static class AssetPreviews
 		Queue(fullPath);
 		return false;
 	}
+
+	/// Whether a model file turned out to have animations and nothing to draw.
+	public static bool IsAnimations(StringView fullPath) => sEntries.TryGetValueAlt(fullPath, let entry) && entry.animations;
 
 	static void Queue(StringView fullPath)
 	{
@@ -244,7 +249,8 @@ static class AssetPreviews
 		}
 		entry.stamp = Stamp(path);
 		ClearScene();
-		entry.failed = (!MapPieces.IsPiece(path) && !File.Exists(path)) || !Build(path);
+		entry.animations = EditorApp.IsAnimationFile(Assets.MakeRelative(path, .. scope .()));
+		entry.failed = entry.animations || (!MapPieces.IsPiece(path) && !File.Exists(path)) || !Build(path);
 		if (entry.failed)
 			return;
 		Frame();

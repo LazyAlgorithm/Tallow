@@ -5,7 +5,7 @@ using System.IO;
 namespace Tallow;
 
 /// Writes a rig as a rigged binary glTF (.glb), the model as its file had it (parts, materials, pictures, texture
-/// coordinates and vertex colours) with a skeleton and each vertex's four strongest bones. Skinned Mesh Renderers
+/// coordinates, vertex colours and blend shapes) with a skeleton and each vertex's four strongest bones. Skinned Mesh Renderers
 /// play animations on it, and other tools (Blender, Mixamo) read it.
 ///
 /// The joints have no turn of their own in the rest pose, only where they are (the top bones turn the skeleton to face
@@ -15,17 +15,6 @@ static class RigExport
 {
 	[CLink] static extern uint8* tn_image_encode_png(uint8* pixels, int32 width, int32 height, int32* size);
 	[CLink] static extern void tn_image_free_png(uint8* bytes);
-
-	static void Escape(StringView text, String output)
-	{
-		for (let c in text.RawChars)
-		{
-			if (c == '"' || c == '\\')
-				output.Append('\\');
-			if (c >= ' ')
-				output.Append(c);
-		}
-	}
 
 	/// Writes the rigged file. False (with why) when there is nothing to write or it could not be written.
 	public static bool Write(Rig rig, StringView path, String problem)
@@ -37,36 +26,7 @@ static class RigExport
 		}
 		rig.SortBones();
 		let boneCount = rig.bones.Count;
-		let bin = scope List<uint8>();
-		let accessors = scope String();
-		let views = scope String();
-		int accessorCount = 0, viewCount = 0;
-
-		int View(Span<uint8> bytes, int target)
-		{
-			while (bin.Count % 4 != 0)
-				bin.Add(0);
-			let offset = bin.Count;
-			bin.AddRange(bytes);
-			if (viewCount > 0)
-				views.Append(',');
-			views.AppendF("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{}", offset, bytes.Length);
-			if (target != 0)
-				views.AppendF(",\"target\":{}", target);
-			views.Append('}');
-			return viewCount++;
-		}
-		int Accessor(Span<uint8> bytes, int count, StringView type, int componentType, int target, Vector3? min = null, Vector3? max = null)
-		{
-			let view = View(bytes, target);
-			if (accessorCount > 0)
-				accessors.Append(',');
-			accessors.AppendF("{{\"bufferView\":{},\"componentType\":{},\"count\":{},\"type\":\"{}\"", view, componentType, count, type);
-			if (min.HasValue)
-				accessors.AppendF(",\"min\":[{},{},{}],\"max\":[{},{},{}]", min.Value.x, min.Value.y, min.Value.z, max.Value.x, max.Value.y, max.Value.z);
-			accessors.Append('}');
-			return accessorCount++;
-		}
+		let file = scope GlbFile();
 
 		// Each vertex's four strongest bones, adding up to 1. On the heap: a dense model's buffers are more than a
 		// thread's stack holds (Windows' main thread has 1 MB).
@@ -114,6 +74,13 @@ static class RigExport
 
 		// One primitive a part, with the vertices it uses.
 		let primitives = scope String();
+		let shapeNames = scope List<StringView>();
+		let shapeWeights = scope List<float>();
+		for (let shape in rig.shapes)
+		{
+			shapeNames.Add(shape.name);
+			shapeWeights.Add(shape.weight);
+		}
 		for (let part in rig.parts)
 		{
 			let remap = scope Dictionary<uint32, uint32>();
@@ -148,14 +115,11 @@ static class RigExport
 			defer delete partJoints;
 			let partWeights = new float[n * 4];
 			defer delete partWeights;
-			var min = Vector3(float.MaxValue), max = Vector3(-float.MaxValue);
 			for (int i < n)
 			{
 				let v = used[i];
 				// The engine's space has glTF's Z turned round.
 				let p = Vector3(rig.positions[(int)v].x, rig.positions[(int)v].y, -rig.positions[(int)v].z);
-				min = Vector3.Min(min, p);
-				max = Vector3.Max(max, p);
 				positions[i * 3] = p.x;
 				positions[i * 3 + 1] = p.y;
 				positions[i * 3 + 2] = p.z;
@@ -177,19 +141,37 @@ static class RigExport
 					partWeights[i * 4 + s] = jointWeights[(int)v * 4 + s];
 				}
 			}
-			let position = Accessor(.((uint8*)positions.Ptr, positions.Count * 4), n, "VEC3", 5126, 34962, min, max);
-			let normal = Accessor(.((uint8*)normals.Ptr, normals.Count * 4), n, "VEC3", 5126, 34962);
-			let uv = Accessor(.((uint8*)uvs.Ptr, uvs.Count * 4), n, "VEC2", 5126, 34962);
-			let color = Accessor(.((uint8*)colors.Ptr, colors.Count * 4), n, "VEC4", 5126, 34962);
-			let joint = Accessor(.((uint8*)partJoints.Ptr, partJoints.Count * 2), n, "VEC4", 5123, 34962);
-			let weight = Accessor(.((uint8*)partWeights.Ptr, partWeights.Count * 4), n, "VEC4", 5126, 34962);
-			let index = Accessor(.((uint8*)indices.Ptr, indices.Count * 4), indices.Count, "SCALAR", 5125, 34963);
-			if (!primitives.IsEmpty)
-				primitives.Append(',');
-			primitives.AppendF("{{\"attributes\":{{\"POSITION\":{},\"NORMAL\":{},\"TEXCOORD_0\":{},\"COLOR_0\":{},\"JOINTS_0\":{},\"WEIGHTS_0\":{}", position, normal, uv, color, joint, weight);
+			let position = file.Bounded(positions, "VEC3", GlbFile.Vertices);
+			let normal = file.Floats(normals, "VEC3", GlbFile.Vertices);
+			let uv = file.Floats(uvs, "VEC2", GlbFile.Vertices);
+			let color = file.Floats(colors, "VEC4", GlbFile.Vertices);
+			let joint = file.Shorts(partJoints, "VEC4", GlbFile.Vertices);
+			let weight = file.Floats(partWeights, "VEC4", GlbFile.Vertices);
+			let index = file.Triangles(indices);
+			primitives.AppendF("{}{{\"attributes\":{{\"POSITION\":{},\"NORMAL\":{},\"TEXCOORD_0\":{},\"COLOR_0\":{},\"JOINTS_0\":{},\"WEIGHTS_0\":{}", primitives.IsEmpty ? "" : ",", position, normal, uv, color, joint, weight);
 			if (rig.hasUV2)
-				primitives.AppendF(",\"TEXCOORD_1\":{}", Accessor(.((uint8*)uv2s.Ptr, uv2s.Count * 4), n, "VEC2", 5126, 34962));
-			primitives.AppendF("}},\"indices\":{},\"material\":{}}}", index, part.material);
+				primitives.AppendF(",\"TEXCOORD_1\":{}", file.Floats(uv2s, "VEC2", GlbFile.Vertices));
+			primitives.AppendF("}},\"indices\":{},\"material\":{}", index, part.material);
+			let targets = scope String();
+			let moves = new Vector3[n], turns = new Vector3[n];
+			defer delete moves;
+			defer delete turns;
+			for (let shape in rig.shapes)
+			{
+				moves.SetAll(.Zero);
+				turns.SetAll(.Zero);
+				for (int i < shape.vertices.Count)
+				{
+					if (!remap.TryGetValue((uint32)shape.vertices[i], let local))
+						continue;
+					moves[(int)local] += Vector3(shape.positions[i].x, shape.positions[i].y, -shape.positions[i].z);
+					turns[(int)local] += Vector3(shape.normals[i].x, shape.normals[i].y, -shape.normals[i].z);
+				}
+				file.Target(moves, turns, targets);
+			}
+			if (!targets.IsEmpty)
+				primitives.AppendF(",\"targets\":[{}]", targets);
+			primitives.Append('}');
 		}
 
 		// The pictures, as PNGs inside the file.
@@ -209,7 +191,7 @@ static class RigExport
 			}
 			if (png != null)
 			{
-				let view = View(.(png, size), 0);
+				let view = file.View(.(png, size));
 				tn_image_free_png(png);
 				imagesJson.AppendF("{{\"bufferView\":{},\"mimeType\":\"image/png\"}}", view);
 			}
@@ -218,7 +200,7 @@ static class RigExport
 				// A picture that could not be read stays a 1x1 white one, so the materials' numbering holds.
 				uint8[4] white = .(255, 255, 255, 255);
 				let one = tn_image_encode_png(&white, 1, 1, &size);
-				let view = View(.(one, size), 0);
+				let view = file.View(.(one, size));
 				tn_image_free_png(one);
 				imagesJson.AppendF("{{\"bufferView\":{},\"mimeType\":\"image/png\"}}", view);
 			}
@@ -230,7 +212,7 @@ static class RigExport
 			let material = rig.materials[m];
 			if (m > 0)
 				materialsJson.Append(',');
-			let name = Escape(material.name, .. scope .());
+			let name = GlbFile.Escape(material.name, .. scope .());
 			materialsJson.AppendF("{{\"name\":\"{}\",\"pbrMetallicRoughness\":{{\"baseColorFactor\":[{},{},{},{}],\"metallicFactor\":{},\"roughnessFactor\":{}", name,
 				material.baseColor[0], material.baseColor[1], material.baseColor[2], material.baseColor[3], material.metallic, material.roughness);
 			bool Valid(int32 image) => image >= 0 && image < rig.images.Count;
@@ -261,7 +243,7 @@ static class RigExport
 		let inverseBind = scope float[boneCount * 16];
 		let nodes = scope String();
 		let modelName = Path.GetFileNameWithoutExtension(rig.source, .. scope .());
-		nodes.AppendF("{{\"name\":\"{}\",\"mesh\":0,\"skin\":0}}", Escape(modelName, .. scope .()));
+		nodes.AppendF("{{\"name\":\"{}\",\"mesh\":0,\"skin\":0}}", GlbFile.Escape(modelName, .. scope .()));
 		let roots = scope String("0");
 		let jointList = scope String();
 		// Every rigged model's skeleton faces the same way, so that a clip made on one means the same on another (clips
@@ -282,7 +264,7 @@ static class RigExport
 				let parent = rig.bones[bone.parent].head;
 				local = Unturn(head - Vector3(parent.x, parent.y, -parent.z));
 			}
-			nodes.AppendF(",{{\"name\":\"{}\",\"translation\":[{},{},{}]", Escape(bone.name, .. scope .()), local.x, local.y, local.z);
+			nodes.AppendF(",{{\"name\":\"{}\",\"translation\":[{},{},{}]", GlbFile.Escape(bone.name, .. scope .()), local.x, local.y, local.z);
 			if (bone.parent < 0 && Math.Abs(yaw) > 1e-6f)
 				nodes.AppendF(",\"rotation\":[0,{},0,{}]", Math.Sin(yaw * 0.5f), Math.Cos(yaw * 0.5f));
 			let children = scope String();
@@ -303,7 +285,7 @@ static class RigExport
 			for (int i < 16)
 				inverseBind[b * 16 + i] = m[i];
 		}
-		let bind = Accessor(.((uint8*)inverseBind.Ptr, inverseBind.Count * 4), boneCount, "MAT4", 5126, 0);
+		let bind = file.Floats(inverseBind, "MAT4");
 		var skeletonRoot = 1;
 		for (int b < boneCount)
 		{
@@ -314,40 +296,19 @@ static class RigExport
 			}
 		}
 
-		while (bin.Count % 4 != 0)
-			bin.Add(0);
 		let json = scope String();
-		json.AppendF("{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"Tallow rigger\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[{}]}}],\"nodes\":[{}],", roots, nodes);
+		json.AppendF("\"scene\":0,\"scenes\":[{{\"nodes\":[{}]}}],\"nodes\":[{}],", roots, nodes);
 		json.AppendF("\"skins\":[{{\"inverseBindMatrices\":{},\"skeleton\":{},\"joints\":[{}]}}],", bind, skeletonRoot, jointList);
-		json.AppendF("\"meshes\":[{{\"name\":\"{}\",\"primitives\":[{}]}}],\"materials\":[{}],", Escape(modelName, .. scope .()), primitives, materialsJson);
+		json.AppendF("\"meshes\":[{{\"name\":\"{}\",\"primitives\":[{}]", GlbFile.Escape(modelName, .. scope .()), primitives);
+		GlbFile.Shapes(shapeNames, shapeWeights, json);
+		json.AppendF("}}],\"materials\":[{}]", materialsJson);
 		if (!imagesJson.IsEmpty)
-			json.AppendF("\"images\":[{}],\"textures\":[{}],", imagesJson, texturesJson);
-		json.AppendF("\"buffers\":[{{\"byteLength\":{}}}],\"bufferViews\":[{}],\"accessors\":[{}]}}", bin.Count, views, accessors);
-		while (json.Length % 4 != 0)
-			json.Append(' ');
-
-		let file = scope List<uint8>();
-		void U32(uint32 value)
-		{
-			file.Add((uint8)value);
-			file.Add((uint8)(value >> 8));
-			file.Add((uint8)(value >> 16));
-			file.Add((uint8)(value >> 24));
-		}
-		U32(0x46546C67); // "glTF"
-		U32(2);
-		U32((uint32)(12UL + 8 + (uint64)json.Length + 8 + (uint64)bin.Count));
-		U32((uint32)json.Length);
-		U32(0x4E4F534A); // "JSON"
-		file.AddRange(.((uint8*)json.Ptr, json.Length));
-		U32((uint32)bin.Count);
-		U32(0x004E4942); // "BIN"
-		file.AddRange(bin);
+			json.AppendF(",\"images\":[{}],\"textures\":[{}]", imagesJson, texturesJson);
 		let full = Assets.ResolvePath(path, .. scope .());
 		let folder = Path.GetDirectoryPath(full, .. scope .());
 		if (!folder.IsEmpty)
 			Directory.CreateDirectory(folder).IgnoreError();
-		if (File.WriteAll(full, file) case .Err)
+		if (!file.Save(full, json))
 		{
 			problem.AppendF("{} could not be written.", path);
 			return false;

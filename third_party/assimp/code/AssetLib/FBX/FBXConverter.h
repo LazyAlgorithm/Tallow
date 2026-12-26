@@ -301,6 +301,7 @@ private:
     // UNLESS RenameNode() is called for a particular node name.
     std::string FixNodeName(const std::string& name);
     std::string FixAnimMeshName(const std::string& name);
+    std::string BlendShapeName(const BlendShapeChannel& channel, const ShapeGeometry& shape);
 
     typedef std::map<const AnimationCurveNode*, const AnimationLayer*> LayerMap;
 

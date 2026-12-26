@@ -1045,6 +1045,7 @@ extension EditorApp
 		ImGui.TextDisabled(scope String()..AppendF("{} bones, {} clips, {} vertices bent on the {}", skinned.Model.Joints.Count, skinned.Model.Clips.Count, skinned.Model.Positions.Count, skinned.SkinnedOnGpu ? "GPU" : "CPU").CStr());
 		DrawBoneMapLine(skinned);
 		DrawSkinnedParts(skinned);
+		DrawBlendShapes(skinned);
 		for (let animation in skinned.Model.Clips)
 		{
 			// Clips from a Clip Library are marked, since they are fitted to this model rather than made for it.
@@ -1056,6 +1057,7 @@ extension EditorApp
 				MarkDirty();
 			}
 		}
+		DrawAnimationFileButtons(skinned);
 	}
 
 	/// Display only successfully compiled [Component] C# classes.

@@ -142,6 +142,7 @@ extension EditorApp
 	/// in progress belong to a mesh that is gone: dropping them stops stale indices being read.
 	void ResetModelAfterUndo()
 	{
+		UpdateAnimatedModels();
 		if (!mModelEditing)
 			return;
 		mModelTool = .None;
@@ -152,6 +153,7 @@ extension EditorApp
 		mModelPaintStroke = false;
 		mModelDraw = .Off;
 		ClearModelSelection();
+		RestoreModelShape();
 	}
 
 	void ClearModelSelection()
@@ -173,6 +175,8 @@ extension EditorApp
 		mModelHover = -1;
 		mModelActive = -1;
 		ClearModelSelection();
+		let model = target.GetComponent<ModelMesh>();
+		ShowModelEdited(model, model.Edit);
 	}
 
 	/// Drops selected elements that no longer exist (after an undo, say).
@@ -221,6 +225,8 @@ extension EditorApp
 	void CommitModel(ModelMesh model)
 	{
 		RefreshModel(model, model.Edit);
+		if (!mModelEditing)
+			UpdateAnimatedModel(model);
 		MarkDirty();
 	}
 
@@ -274,6 +280,8 @@ extension EditorApp
 			return false;
 		}
 		let mesh = model.Edit;
+		mModelBlendShape = mesh.shape;
+		mModelBlendShapeName.Set(mesh.shape >= 0 ? mesh.shapes[mesh.shape].name : "");
 		ValidateModelSelection(mesh);
 		UpdateModelShown(mesh);
 		let world = model.Transform.LocalToWorld;
@@ -942,7 +950,7 @@ extension EditorApp
 			MeshOps.DeleteFaces(part, others);
 			MeshOps.DeleteFaces(mesh, faces);
 			mModelFaces.Clear();
-			model.Save();
+			RefreshModel(model, mesh);
 			let original = model.GameObject;
 			let made = CreateModelObject(scope $"{original.Name} Part" , part, original.Transform.Position);
 			made.Transform.Rotation = original.Transform.Rotation;
@@ -1246,8 +1254,13 @@ extension EditorApp
 		let renderer = target.GetComponent<MeshRenderer>();
 		if (!renderer || renderer.ActiveMesh == null)
 			return;
-		let mesh = EditMesh.FromMesh(renderer.ActiveMesh);
+		let skinned = target.GetComponent<SkinnedMeshRenderer>();
+		let rigged = skinned && skinned.Rig.Model != null;
+		let mesh = EditMesh.FromMesh(rigged ? skinned.Rig.AtRest() : renderer.ActiveMesh);
 		defer delete mesh;
+		// It would go on drawing the file, not what is changed here.
+		if (rigged)
+			target.RemoveComponent<SkinnedMeshRenderer>();
 		mesh.MergeFlatNeighbours();
 		renderer.mesh.Clear();
 		renderer.flatShading = false;
@@ -1408,6 +1421,15 @@ extension EditorApp
 		Log.Info(scope $"Levels of detail for {owner.Name}: {full} triangles, then {report}.");
 	}
 
+	/// What a model's material slots are called in a file: their .tmat files.
+	static void ModelMaterialNames(ModelMesh model, List<StringView> names)
+	{
+		let renderer = model.GameObject.GetComponent<MeshRenderer>();
+		names.Add((renderer && !renderer.material.IsEmpty) ? renderer.material : "Material");
+		for (var name in model.materials.Split(';'))
+			names.Add(name..Trim());
+	}
+
 	void ExportModel(ModelMesh model)
 	{
 		let full = Assets.ResolvePath(mModelExportPath, .. scope .());
@@ -1420,12 +1442,7 @@ extension EditorApp
 			ok = model.Export(mModelExportPath);
 		else
 		{
-			let names = scope List<StringView>();
-			let renderer = model.GameObject.GetComponent<MeshRenderer>();
-			names.Add((renderer && !renderer.material.IsEmpty) ? renderer.material : "Material");
-			for (let name in model.materials.Split(';'))
-				names.Add(name);
-			ok = GlbWriter.Write(full, model.Edit, names);
+			ok = GlbWriter.Write(full, model.Edit, ModelMaterialNames(model, .. scope .()));
 		}
 		if (ok)
 		{
