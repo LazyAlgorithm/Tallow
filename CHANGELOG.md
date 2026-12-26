@@ -35,6 +35,8 @@ Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).
   `[Sync]` text can have 60,000 bytes, and a longer one is reported in the log.
 - The mouse and controller turned a networked player further at low frame rates, and the built-in character twice as far
   with no session as in one.
+- A game with 3D physics could freeze at random, usually for a few hundredths of a second but sometimes for one or two
+  seconds, when one of Jolt's threads was slow to wake.
 - C# `CharacterController.Teleport` did nothing before the character's first physics step.
 - `--game --project` ignored the project's `escapeQuits = 0`.
 - Possible crashes when tools and tests exit.

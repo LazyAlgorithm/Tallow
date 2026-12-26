@@ -111,6 +111,19 @@ foreach(_tallow_jolt_source IN LISTS _tallow_jolt_sources)
 			file(WRITE ${_tallow_dispatch_header} "${_tallow_dispatch_text}")
 		endif()
 	endif()
+	# Jolt 5.6 can't queue a job while one worker is a whole queue (1024 jobs) behind. It then wakes every worker, but
+	# those with nothing to do took each wake-up again before the slow one got there: a physics step could hang for
+	# seconds. shortcut: only works around the old queue; drop with the first Jolt after 5.7.0, whose queue never fills.
+	if(_tallow_jolt_source MATCHES "/JobSystemThreadPool\\.cpp$")
+		file(READ ${_tallow_jolt_source} _tallow_pool_text)
+		if(NOT _tallow_pool_text MATCHES "// Tallow:")
+			string(REPLACE "mSemaphore.Acquire();" "mSemaphore.Acquire();\n\t\t// Tallow: with the queue full, a worker that has nothing to do leaves the wake-ups to those behind.\n\t\tif (head == mTail && mTail - GetHead() >= cQueueLength)\n\t\t\tstd::this_thread::sleep_for(std::chrono::microseconds(100));" _tallow_pool_patched "${_tallow_pool_text}")
+			if(_tallow_pool_patched STREQUAL _tallow_pool_text)
+				message(FATAL_ERROR "Jolt's thread pool changed: check whether its job queue still needs this patch.")
+			endif()
+			file(WRITE ${_tallow_jolt_source} "${_tallow_pool_patched}")
+		endif()
+	endif()
 endforeach()
 
 # Recast/Detour v1.6.0, vendored at 6dc1667f580357e8a2154c28b7867bea7e8ad3a7.
