@@ -288,6 +288,8 @@ internal static class WebExport
                     <!-- Every file is served as it is: GitHub Pages and itch.io do not serve the precompressed copies. -->
                     <CompressionEnabled>false</CompressionEnabled>
                     <InvariantGlobalization>true</InvariantGlobalization>
+                    <!-- Only .NET's own build packages are here (see NativeAot). -->
+                    <NuGetAudit>false</NuGetAudit>
                   </PropertyGroup>
                   <ItemGroup>
                     <ProjectReference Include="{X(managedRuntime)}" />
@@ -397,6 +399,7 @@ internal static class WebExport
                     if (host == null)
                         throw new ExportException("Installing a private .NET for web builds did not work.");
                 }
+                ExportUtil.AvoidDeadIPv6();
                 Console.WriteLine($"Installing .NET's wasm-tools workload into {host} (about 1 GB, once)...");
                 int installed = ExportUtil.Run(Exe(Path.Combine(host, "dotnet")), new[] { "workload", "install", "wasm-tools" }, false, null,
                     new Dictionary<string, string> { ["DOTNET_ROOT"] = host, ["DOTNET_NOLOGO"] = "1" }).ExitCode;

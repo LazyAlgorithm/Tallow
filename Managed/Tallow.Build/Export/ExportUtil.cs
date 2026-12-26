@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -22,6 +23,29 @@ internal static class ExportUtil
 
     /// <summary>An environment value for <see cref="Run"/> that removes the variable.</summary>
     public const string Unset = "\u0000unset";
+
+    /// <summary>Some networks give a computer IPv6 addresses that lead nowhere. A browser turns to IPv4 at once, but .NET waits
+    /// two minutes for each address, longer than NuGet waits for an answer: exports stood still for ten minutes. If nuget.org
+    /// does not answer over IPv6 within two seconds, the .NET commands started from here do without it.</summary>
+    public static void AvoidDeadIPv6()
+    {
+        const string setting = "DOTNET_SYSTEM_NET_DISABLEIPV6";
+        if (Environment.GetEnvironmentVariable(setting) != null)
+            return;
+        try
+        {
+            using var socket = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp);
+            if (socket.ConnectAsync("api.nuget.org", 443).Wait(2000))
+                return;
+        }
+        catch (Exception)
+        {
+            return; // no IPv6 here, or refused: .NET finds that out at once too
+        }
+        Environment.SetEnvironmentVariable(setting, "1");
+        // A build server started earlier would go on using it.
+        Environment.SetEnvironmentVariable("DOTNET_CLI_USE_MSBUILD_SERVER", "0");
+    }
 
     /// <summary>A program's output, both streams (standard error after standard output).</summary>
     public sealed record Result(int ExitCode, string Output, string Error)

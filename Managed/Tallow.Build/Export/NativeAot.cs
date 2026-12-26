@@ -269,6 +269,8 @@ internal static class NativeAot
                 <!-- Every warning of the trim/AOT analysis is shown, one by one, so the build's report can list them. -->
                 <TrimmerSingleWarn>false</TrimmerSingleWarn>
                 <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
+                <!-- Only .NET's own build packages are here; the game's were checked when it was compiled. Checking needs the internet. -->
+                <NuGetAudit>false</NuGetAudit>
                 <!-- No IlcInstructionSet: the library runs on every x64 CPU the JIT export runs on, with the same float maths. -->
               </PropertyGroup>
               <ItemGroup>

@@ -215,7 +215,9 @@ internal static class Exporter
     {
         try
         {
-            Export(Parse(args));
+            Options options = Parse(args);
+            ExportUtil.AvoidDeadIPv6();
+            Export(options);
             return 0;
         }
         catch (ExportException exception)
