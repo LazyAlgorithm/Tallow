@@ -557,6 +557,8 @@ jobs:
           # The release must ship Rapier: stop if only the stand-in archive is there.
           test "$(stat -f %z build/native/rapier/librapier3d_ffi.a)" -gt 100000
           test "$(stat -f %z third_party/rapier2d/prebuilt/macos-x86_64/librapier2d_ffi.a)" -gt 100000
+          # ar takes the index out of an archive as a file nobody may read, which stops the next step.
+          chmod -R u+rw build/native
 
       - name: Keep the native libraries
         if: steps.native-cache.outputs.cache-hit != 'true'
@@ -604,9 +606,9 @@ jobs:
 
       # The iOS platform module (Tallow-Platform-iOS.zip, added in the editor's Platforms window on a Mac): the player
       # for iPhones and iPads and for the iOS Simulator on Intel and Apple silicon Macs (tools/ios/build_player.sh).
-      # A problem here never holds up the release.
+      # A problem here never holds up a release, but fails the build of dev, or nobody would hear of it.
       - name: iOS platform module
-        continue-on-error: true
+        continue-on-error: ${{ github.ref == 'refs/heads/main' }}
         run: |
           export BEEFBUILD="$HOME/beef/IDE/dist/BeefBuild" BEEF_SOURCE="$HOME/beef"
           cd tallow
@@ -629,8 +631,8 @@ jobs:
   android:
     runs-on: ubuntu-22.04
     timeout-minutes: 120
-    # A problem in the Android module never holds up the desktop release.
-    continue-on-error: true
+    # A problem in the Android module never holds up the desktop release, but fails the build of dev.
+    continue-on-error: ${{ github.ref == 'refs/heads/main' }}
     defaults:
       run:
         shell: bash tallow/.github/scripts/step.sh {0}

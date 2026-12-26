@@ -25,6 +25,11 @@ beef_source="${BEEF_SOURCE:-}"
 work="$root/build/ios"
 mkdir -p "$work"
 python3 "$root/tools/patch_textedit.py" > /dev/null
+# On a Mac BeefBuild runs llvm/bin/llvm-ar in its own folder, which one built from source does not have.
+if [ -n "${BEEFBUILD:-}" ]; then
+	ar="$(dirname "$BEEFBUILD")/llvm/bin/llvm-ar"
+	[ -x "$ar" ] || { mkdir -p "$(dirname "$ar")" && ln -sf "$(command -v llvm-ar)" "$ar"; }
+fi
 
 for target in "${sdks[@]}"; do
 	case "$target" in
