@@ -1290,8 +1290,9 @@ public static unsafe class NativeEntrypoints
                     }
                     else
                     {
+                        string shown = DebugText(value);
                         text.Append(field.Name).Append('\t').Append(FriendlyTypeName(field.FieldType))
-                            .Append('\t').Append(SingleLine(DebugText(value))).Append('\n');
+                            .Append('\t').Append(SingleLine(shown.Length > 200 ? shown[..200] + "..." : shown)).Append('\n');
                     }
                 }
             }
@@ -1614,12 +1615,9 @@ public static unsafe class NativeEntrypoints
         }
     }
 
-    private static string SingleLine(string text)
-    {
-        if (text.Length > 200)
-            text = text[..200] + "...";
-        return text.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Replace('\0', ' ');
-    }
+    /// <summary>Text for one "name\tvalue" line. Never shortened: saves, [Sync], copies and UI bindings use it.</summary>
+    private static string SingleLine(string text) =>
+        text.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Replace('\0', ' ');
 
     private static string FriendlyTypeName(Type type)
     {

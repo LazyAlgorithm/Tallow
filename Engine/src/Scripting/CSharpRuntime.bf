@@ -139,7 +139,9 @@ static class CSharpRuntime
 			output.Append(StringView(&small, needed));
 			return true;
 		}
-		let large = scope char8[needed + 1];
+		// On the heap: a script's text can be larger than the stack.
+		let large = new char8[needed + 1];
+		defer delete large;
 		let again = tn_csharp_read_fields(instance, mode, large.Ptr, (int32)large.Count);
 		if (again < 0 || again > needed)
 			return false;
@@ -1010,7 +1012,7 @@ static class CSharpRuntime
 	{
 		if (!Ready || instance <= 0 || values.IsEmpty)
 			return true;
-		let text = scope String(values);
+		let text = scope String()..Append(values); // not String(values), which would put it all on the stack
 		if (tn_csharp_apply_fields(instance, text.CStr()) > 0)
 			return true;
 		Log.Warning(scope $"C# Inspector field initialization failed: {StringView(tn_csharp_error())}");

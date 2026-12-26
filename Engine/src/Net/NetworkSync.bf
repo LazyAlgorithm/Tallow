@@ -1203,13 +1203,16 @@ static class NetworkSync
 		return Span<uint8>((uint8*)text.Ptr, text.Length);
 	}
 
+	/// The longest text a [Sync] field can send, in bytes.
+	const int MaxFieldBytes = 60000;
+
 	static void WriteField(NetWriter payload, NetworkIdentity identity, int index, Slot slot)
 	{
 		let bytes = Bytes(slot);
 		NetworkManager.WriteNetId(payload, identity.NetId);
 		payload.WriteVarUInt((uint32)index);
-		payload.WriteVarUInt((uint32)Math.Min(bytes.Length, 60000));
-		payload.Data.AddRange(Span<uint8>(bytes.Ptr, Math.Min(bytes.Length, 60000)));
+		payload.WriteVarUInt((uint32)Math.Min(bytes.Length, MaxFieldBytes));
+		payload.Data.AddRange(Span<uint8>(bytes.Ptr, Math.Min(bytes.Length, MaxFieldBytes)));
 	}
 
 	/// The synchronized ECS type layout precedes field messages, which use compact numeric indices.
@@ -1317,6 +1320,8 @@ static class NetworkSync
 				let bytes = Bytes(slot);
 				if (slot.last.Count == bytes.Length && (bytes.Length == 0 || Internal.MemCmp(slot.last.Ptr, bytes.Ptr, bytes.Length) == 0))
 					continue;
+				if (bytes.Length > MaxFieldBytes && slot.last.Count <= MaxFieldBytes)
+					Log.Warning(scope $"A [Sync] text on '{identity.GameObject.Name}' has {bytes.Length} bytes; clients get the first {MaxFieldBytes}. Send long text in pieces.");
 				slot.last.Clear();
 				slot.last.AddRange(bytes);
 				payload.Clear();
@@ -1359,7 +1364,7 @@ static class NetworkSync
 		let netId = NetworkManager.ReadNetId(ref reader);
 		let index = (int)reader.ReadVarUInt();
 		let length = (int)reader.ReadVarUInt();
-		if (!reader.Ok || length > 60000)
+		if (!reader.Ok || length > MaxFieldBytes)
 			return;
 		uint8[] data = scope .[Math.Max(length, 1)];
 		for (int i < length)

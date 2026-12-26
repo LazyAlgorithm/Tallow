@@ -509,7 +509,7 @@ class CSharpBehaviour : Component
 			if (tab <= 0)
 				continue;
 			let name = line.Substring(0, tab);
-			String value = scope String(line.Substring(tab + 1));
+			String value = scope String()..Append(line.Substring(tab + 1)); // may be larger than the stack
 			if (!io.Key(name))
 				continue;
 			io.Value(ref value);
