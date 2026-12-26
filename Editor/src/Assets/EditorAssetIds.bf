@@ -165,6 +165,11 @@ extension EditorApp
 			mRiggedPath, mBoneMapModel, mPaletteEditPath, mBrowsePath, mSelectedAsset);
 		for (let path in open)
 			RemapInPlace(path, moves);
+		if (mRig != null)
+		{
+			RemapInPlace(mRig.source, moves);
+			RemapInPlace(mRig.rigged, moves);
+		}
 		for (let document in mScripts)
 			RemapInPlace(document.path, moves);
 		// The Package Manager's records of what each package put in.

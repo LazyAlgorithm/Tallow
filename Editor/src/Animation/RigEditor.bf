@@ -118,7 +118,7 @@ extension EditorApp
 			output.Set(renderer.mesh);
 	}
 
-	/// Starts rigging an object's model: its rig file if it has one, else a new humanoid rig with the markers guessed.
+	/// Starts rigging an object's model: its rig if it has one, else a new humanoid rig with the markers guessed.
 	void StartRig(GameObject target)
 	{
 		StopRig();
@@ -130,36 +130,57 @@ extension EditorApp
 			RigMessage("Pick an object showing a model (.glb or .gltf), or an editable model.", true);
 			return;
 		}
-		// A rigged copy made here: rig its still model again.
-		var stillModel = scope String(source);
-		if (stillModel.EndsWith("_Rigged.glb"))
-		{
-			let original = scope $"{stillModel.Substring(0, stillModel.Length - 11)}.glb";
-			if (File.Exists(Assets.ResolvePath(original, .. scope .())))
-				stillModel.Set(original);
-		}
 		mRigPath.Clear();
 		mRiggedPath.Clear();
-		Rig.PathsFor(stillModel, mRigPath, mRiggedPath);
 		let problems = scope String();
-		if (File.Exists(Assets.ResolvePath(mRigPath, .. scope .())))
+		let rigs = AssetDatabase.FindRigs(source, .. scope List<String>());
+		defer { ClearAndDeleteItems!(rigs); }
+		for (let path in rigs)
 		{
-			mRig = Rig.Load(mRigPath, problems);
-			if (mRig != null && !problems.IsEmpty)
-				RigMessage(scope $"{mRigPath}: {problems}" , true);
+			mRig = Rig.Load(path, problems..Clear());
+			if (mRig == null)
+				continue;
+			mRigPath.Set(path);
+			if (!problems.IsEmpty)
+				RigMessage(scope $"{path}: {problems}" , true);
+			break;
 		}
 		if (mRig == null)
 		{
+			// A rigged copy made here, whose rig is gone: rig its still model again.
+			let stillModel = scope String(source);
+			if (stillModel.EndsWith("_Rigged.glb"))
+			{
+				let original = scope $"{stillModel.Substring(0, stillModel.Length - 11)}.glb";
+				if (File.Exists(Assets.ResolvePath(original, .. scope .())))
+					stillModel.Set(original);
+			}
+			let unread = scope String(problems);
 			mRig = new Rig();
-			if (!mRig.LoadSource(stillModel, problems))
+			if (!mRig.LoadSource(stillModel, problems..Clear()))
 			{
 				RigMessage(problems, true);
 				DeleteAndNullify!(mRig);
 				return;
 			}
+			// A rig that has the name already is another model's, or could not be read: it is not written over.
+			Rig.PathsFor(stillModel, mRigPath, scope .());
+			let stem = scope String(mRigPath)..RemoveFromEnd(Rig.Extension.Length);
+			for (int n = 2; File.Exists(Assets.ResolvePath(mRigPath, .. scope .())); n++)
+				mRigPath..Clear().AppendF("{} {}{}", stem, n, Rig.Extension);
+			if (!rigs.IsEmpty)
+			{
+				unread.Trim();
+				problems.AppendF("{} could not be opened and is left as it was: {} This is a new rig.", rigs[0], unread);
+				RigMessage(problems, true);
+			}
 			mRig.template = RigTemplates.GuessTemplate(mRig);
 			RigTemplates.GuessMarkers(mRig);
 		}
+		if (mRig.rigged.IsEmpty)
+			Rig.PathsFor(mRigPath, scope .(), mRiggedPath);
+		else
+			mRiggedPath.Set(mRig.rigged);
 		mRigObject = target.Id;
 		RenderView.HiddenObjects.Add(mRigObject);
 		mRig.Triangles(mRigTriangles);
@@ -182,7 +203,7 @@ extension EditorApp
 		mFocusRig = true;
 		RigFrontView();
 		if (problems.IsEmpty)
-			RigMessage(scope $"Rigging {stillModel} ({mRig.VertexCount} vertices).");
+			RigMessage(scope $"Rigging {mRig.source} ({mRig.VertexCount} vertices).");
 	}
 
 	/// Stops rigging: the rig is saved, and the object is drawn as before.
@@ -1346,6 +1367,7 @@ extension EditorApp
 			RigMessage(problem, true);
 			return false;
 		}
+		mRig.rigged.Set(mRiggedPath);
 		mRig.Save(mRigPath);
 		SkinnedModel.Forget(mRiggedPath);
 		Assets.Forget(mRiggedPath);

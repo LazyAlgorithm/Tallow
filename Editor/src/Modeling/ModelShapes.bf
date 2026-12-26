@@ -182,9 +182,16 @@ extension EditorApp
 	/// project (AssetDatabase.FindReferences) if that bites.
 	bool MayRewrite(GameObject owner, StringView path)
 	{
-		let rigged = scope String();
-		Rig.PathsFor(path, scope .(), rigged);
-		return !ReadModelFile(path, .. scope .()).IsEmpty && !CopyPlays(owner, path) && !CopyPlays(owner, rigged);
+		if (ReadModelFile(path, .. scope .()).IsEmpty || CopyPlays(owner, path) || CopyPlays(owner, Rig.PathsFor(path, scope .(), .. scope .())))
+			return false;
+		let rigs = AssetDatabase.FindRigs(path, .. scope List<String>());
+		defer { ClearAndDeleteItems!(rigs); }
+		for (let rig in rigs)
+		{
+			if (CopyPlays(owner, Rig.ModelsOf(rig, scope .(), .. scope .())))
+				return false;
+		}
+		return true;
 	}
 
 	/// The first file named after an object that is free, or that `reuse` says will do.
@@ -208,8 +215,11 @@ extension EditorApp
 		let owner = model.GameObject;
 		let skinned = owner.GetComponent<SkinnedMeshRenderer>();
 		path.Set(skinned ? (StringView)skinned.model : "");
-		if (path.EndsWith("_Rigged.glb"))
-			path..RemoveFromEnd(11).Append(".glb");
+		// What it plays is its rigged copy, and this the still model that was made from.
+		let rigs = AssetDatabase.FindRigs(path, .. scope List<String>());
+		defer { ClearAndDeleteItems!(rigs); }
+		if (!rigs.IsEmpty)
+			Rig.ModelsOf(rigs[0], path..Clear(), scope .());
 		if (!MayRewrite(owner, path))
 			NameModelFile(owner, path, scope (file) => MayRewrite(owner, file));
 		let bytes = scope List<uint8>();

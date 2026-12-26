@@ -377,7 +377,7 @@ jobs:
           python tools/package_engine.py --platform windows --folder ../out/Tallow-Windows
 
       # The packaged engine itself, on this system: both 2D physics engines are linked and work.
-      - name: Check 2D physics
+      - name: Check 2D physics and moved assets
         timeout-minutes: 5
         run: |
           cd out/Tallow-Windows
@@ -385,6 +385,9 @@ jobs:
             ./Tallow.exe --physics2d-test --physics2d-test-provider $provider > ../physics2d.txt 2>&1 || { cat ../physics2d.txt; exit 1; }
             grep -a "D3a RESULT PASS" ../physics2d.txt
           done
+          # Files that move together, on this system's own paths.
+          ./Tallow.exe --asset-test > ../assets.txt 2>&1 || { cat ../assets.txt; exit 1; }
+          grep -a "checks passed" ../assets.txt
 
       # Microsoft Defender SmartScreen and Smart App Control block an unsigned editor. SignPath Foundation
       # (free for open-source projects) signs Tallow.exe in its HSM; the record of the signing request and the
@@ -570,7 +573,7 @@ jobs:
           cd ../out && zip -qry9 Tallow-macOS.zip Tallow-macOS
 
       # The packaged engine itself, on this system: both 2D physics engines are linked and work.
-      - name: Check 2D physics
+      - name: Check 2D physics and moved assets
         timeout-minutes: 5
         run: |
           cd out/Tallow-macOS
@@ -578,6 +581,9 @@ jobs:
             ./Tallow --physics2d-test --physics2d-test-provider $provider > ../physics2d.txt 2>&1 || { cat ../physics2d.txt; exit 1; }
             grep -a "D3a RESULT PASS" ../physics2d.txt
           done
+          # Files that move together, on this system's own paths.
+          ./Tallow --asset-test > ../assets.txt 2>&1 || { cat ../assets.txt; exit 1; }
+          grep -a "checks passed" ../assets.txt
 
       - name: Keep the zip
         uses: actions/upload-artifact@v4

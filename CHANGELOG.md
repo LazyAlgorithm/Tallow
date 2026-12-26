@@ -4,13 +4,19 @@ Notable changes to Tallow.
 
 ## Unreleased
 
-### Blend shapes and bone maps
+### Blend shapes, bone maps and rigs
 
 - The modeller duplicates a blend shape, and makes a mirrored copy of one for the other side of the model.
 - A blend shape whose file does not say how it turns the surface (`.fbx` from Blender 5.0 and older) is lit properly:
   the turning is worked out from the model.
 - Fixed: renaming or moving a model lost its bone map. It now goes along, also when the model is moved outside the
   editor, and is exported and imported with the model in packages.
+- Fixed: renaming or moving a model that had been rigged, or its rigged copy, lost its rig, with the weights painted
+  in it: the Rigging window started a new one. The rig now goes along with its model, and is found by the models named
+  in it, so all three files can be called anything. A model that is not a `.glb` no longer loses its rig either once an
+  object plays the rigged copy.
+- Fixed: the Project window's Rename and Create boxes did not take the keyboard, so that what was typed worked the
+  Scene view's shortcuts. A file renamed without an ending keeps the one it has.
 - Mirrored names are found in more styles (`mixamorig:LeftArm`, `hand_l`, `eyeBlinkLeft`), for bones too.
 
 ### Added: the 2D suite
@@ -92,5 +98,5 @@ Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).
 - Weights set with `SetBlendShapeWeight` are not shared in a network session; clips are. C# `EditMesh` cannot make blend
   shapes.
 - No networked 2D bodies. Rapier2D is not available on the web, Android or iOS.
-- Windows is checked under Wine only; macOS and iOS are not checked.
+- The 2D physics is checked on Windows and macOS for every release. The 2D editors have not been tried there.
   See the [support matrix](docs/2d-suite/guide.md#support-matrix).

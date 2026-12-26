@@ -931,6 +931,8 @@ extension EditorApp
 		{
 			ImGui.Text(mNewItemKind == 0 ? "Folder name" : (mNewItemKind == 1 ? "Script / ECS component type name" : (mNewItemKind == 3 ? "Graph name (becomes the component's class name)" : (mNewItemKind == 6 ? "Behavior tree name" : (mNewItemKind == 7 ? "Animator controller name" : (mNewItemKind == 8 ? "Animation clip name" : (mNewItemKind == 22 ? "2D animation clip name" : (mNewItemKind == 23 ? "2D rig name" : (mNewItemKind == 24 ? "2D motion name" : (mNewItemKind == 9 ? "Material name" : (mNewItemKind == 10 ? "Shader name" : (mNewItemKind == 11 ? "Compute shader name" : (mNewItemKind == 12 ? "Shader graph name" : (mNewItemKind == 16 ? "Shader subgraph name" : (mNewItemKind == 14 ? "Dialogue name" : (mNewItemKind == 15 ? "Sequence name" : "Scene name"))))))))))))))));
 			ImGui.SetNextItemWidth(300);
+			if (ImGui.IsWindowAppearing())
+				ImGui.SetKeyboardFocusHere();
 			let enter = ImGui.InputText("##newname", mNewItemName, ImGui.InputFlags.EnterReturnsTrue);
 			if (mNewItemKind == 1)
 				ImGui.TextDisabled("Created in the current Project folder; script changes are detected automatically.");
@@ -953,11 +955,16 @@ extension EditorApp
 		if (ImGui.BeginPopupModal("Rename", null, ImGui.WindowFlags.AlwaysAutoResize))
 		{
 			ImGui.SetNextItemWidth(300);
+			if (ImGui.IsWindowAppearing())
+				ImGui.SetKeyboardFocusHere();
 			let enter = ImGui.InputText("##rename", mRenameText, ImGui.InputFlags.EnterReturnsTrue);
 			if (ImGui.Button("Rename", .(120, 0)) || enter)
 			{
 				let folder = scope String();
 				Path.GetDirectoryPath(mRenamePath, folder).IgnoreError();
+				// The whole name is picked to type over, so a file keeps its ending if none is typed.
+				if (!mRenameText.IsEmpty && !mRenameText.Contains('.') && File.Exists(mRenamePath))
+					Path.GetExtension(mRenamePath, mRenameText);
 				let target = scope $"{folder}/{mRenameText}";
 				if (!mRenameText.IsEmpty && !mRenameText.Contains('/') && target != mRenamePath && !File.Exists(target) && !Directory.Exists(target))
 				{

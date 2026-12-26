@@ -109,6 +109,8 @@ class Rig
 
 	/// The still model rigged ("Models/dog.glb").
 	public String source = new .() ~ delete _;
+	/// The rigged copy it last made ("Models/dog_Rigged.glb"). Empty until it has made one.
+	public String rigged = new .() ~ delete _;
 	public RigTemplate template = .Humanoid;
 	public RigSettings settings = .();
 	/// Which way the model faces (its front), across the ground.
@@ -563,6 +565,8 @@ class Rig
 	{
 		output.Append("# Tallow rig (tallowengine.com/docs/rigging)\n");
 		output.AppendF("source \"{}\"\n", source);
+		if (!rigged.IsEmpty)
+			output.AppendF("rigged \"{}\"\n", rigged);
 		output.AppendF("template {}\n", template);
 		output.AppendF("facing {} {} {}\n", facing.x, facing.y, facing.z);
 		output.AppendF("settings fingers {} spine {} neck {} tail {} ears {} jaw {}\n", settings.fingers, settings.spine, settings.neck, settings.tail, settings.ears ? 1 : 0, settings.jaw ? 1 : 0);
@@ -621,6 +625,9 @@ class Rig
 				if (words.Count < 2 || !LoadSource(words[1], problems))
 					return false;
 				sourceRead = true;
+			case "rigged":
+				if (words.Count > 1)
+					rigged.Set(words[1]);
 			case "template":
 				if (words.Count > 1 && Enum.Parse<RigTemplate>(words[1]) case .Ok(let kind))
 					template = kind;
@@ -770,6 +777,29 @@ class Rig
 		if (!rig.Parse(text, problems))
 			DeleteAndNullify!(rig);
 		return rig;
+	}
+
+	/// The still model a `.trig` file is for and the rigged copy it made, without opening the rig. One that does not name a
+	/// copy (older ones never did) made the one called after it, if any.
+	public static void ModelsOf(StringView path, String source, String rigged)
+	{
+		let text = scope String();
+		File.ReadAllText(Assets.ResolvePath(path, .. scope .()), text).IgnoreError();
+		for (let line in text.Split('\n'))
+		{
+			let words = Words(line, .. scope .());
+			if (words.Count < 2)
+				continue;
+			// They come first in the file; the weights can be many lines.
+			if (words[0] == "template")
+				break;
+			if (words[0] == "source")
+				source.Set(words[1]);
+			else if (words[0] == "rigged")
+				rigged.Set(words[1]);
+		}
+		if (rigged.IsEmpty)
+			PathsFor(path, scope .(), rigged);
 	}
 
 	/// Where a model's rig and rigged copy go: Models/dog.glb gives Models/dog.trig and Models/dog_Rigged.glb.

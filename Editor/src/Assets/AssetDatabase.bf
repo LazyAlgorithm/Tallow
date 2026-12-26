@@ -110,6 +110,73 @@ static class AssetDatabase
 			Log.Error(scope $"Could not take the bone map {map} along to {target}. Move it there by hand, or the model's bones are matched by name.");
 	}
 
+	/// After a model has moved (full paths): its rig, if that has its name, is called after it still. (A rig is found by
+	/// the models it names, so one that has to stay behind is not lost.)
+	static void MoveRig(StringView from, StringView to, List<(String from, String to)> outMoves)
+	{
+		let rig = Rig.PathsFor(from, .. scope .(), scope .());
+		let target = Rig.PathsFor(to, .. scope .(), scope .());
+		let model = scope String();
+		if (!Assets.IsModelPath(from) || !File.Exists(rig) || File.Exists(target) || !ToRelative(to, model))
+			return;
+		if (Rig.ModelsOf(rig, .. scope .(), scope .()) == model)
+			Move(rig, target, outMoves).IgnoreError();
+	}
+
+	/// Older rigs do not name the rigged copy they made, and go by their own name: dog.trig made dog_Rigged.glb. Before
+	/// one of the three is called something else, the rig is told. Relative paths; a rig moved outside the editor is at
+	/// `to` already.
+	static void NameRiggedCopy(StringView from, StringView to)
+	{
+		let isRig = from.EndsWith(Rig.Extension, .OrdinalIgnoreCase);
+		if (!isRig && !Assets.IsModelPath(from))
+			return;
+		let root = Assets.ProjectPath;
+		var stem = from.Substring(0, from.LastIndexOf('.'));
+		while (true)
+		{
+			let copy = scope String(stem)..Append("_Rigged.glb");
+			let rig = scope $"{root}/{stem}{Rig.Extension}";
+			if (isRig && !File.Exists(rig))
+				rig.Set(scope $"{root}/{to}");
+			let text = scope String();
+			if ((copy == from || File.Exists(scope $"{root}/{copy}")) && (File.ReadAllText(rig, text) case .Ok) && !text.Contains("\nrigged "))
+			{
+				text.Replace("\ntemplate ", scope $"\nrigged \"{copy}\"\ntemplate ");
+				File.WriteAllText(rig, text).IgnoreError();
+			}
+			if (!stem.EndsWith("_Rigged"))
+				return;
+			stem.RemoveFromEnd("_Rigged".Length);
+		}
+	}
+
+	/// The rigs of a model (relative paths): that made it as their rigged copy, or are for it. The likeliest is first.
+	public static void FindRigs(StringView model, List<String> outRigs)
+	{
+		let files = scope List<String>();
+		defer { ClearAndDeleteItems!(files); }
+		GetReferencingFiles(files);
+		let named = Rig.PathsFor(model, .. scope .(), scope .());
+		let found = scope List<(int rank, String path)>();
+		for (let file in files)
+		{
+			let path = scope String();
+			if (!file.EndsWith(Rig.Extension) || !ToRelative(file, path))
+				continue;
+			let source = scope String(), rigged = scope String(), usual = scope String();
+			Rig.ModelsOf(path, source, rigged);
+			Rig.PathsFor(path, scope .(), usual);
+			// The last is a copy it made before it made one of another name.
+			let rank = rigged == model ? 0 : (source == model ? (path == named ? 1 : 2) : (usual == model ? 3 : -1));
+			if (rank >= 0)
+				found.Add((rank, new String(path)));
+		}
+		found.Sort(scope (a, b) => a.rank <=> b.rank);
+		for (let rig in found)
+			outRigs.Add(rig.path);
+	}
+
 	public static void MetaPath(StringView full, String outPath) => outPath.AppendF("{}{}", full, MetaSuffix);
 
 	public static bool GetId(StringView relative, String outId)
@@ -462,12 +529,18 @@ static class AssetDatabase
 		}
 		if (fixReferences && moves.Count > 0)
 		{
-			for (let move in moves)
-				MoveBoneMap(scope $"{root}/{move.from}", scope $"{root}/{move.to}", outMoves);
 			let pairs = scope List<(StringView from, StringView to)>();
 			for (let move in moves)
+			{
+				NameRiggedCopy(move.from, move.to);
 				pairs.Add((move.from, move.to));
+			}
 			let changed = RewriteReferences(pairs);
+			for (let move in moves)
+			{
+				MoveBoneMap(scope $"{root}/{move.from}", scope $"{root}/{move.to}", outMoves);
+				MoveRig(scope $"{root}/{move.from}", scope $"{root}/{move.to}", outMoves);
+			}
 			for (let move in moves)
 				Log.Info(scope $"{move.from} was moved to {move.to}.");
 			if (changed > 0)
@@ -530,6 +603,8 @@ static class AssetDatabase
 		}
 		SaveCache();
 
+		if (!isFolder)
+			NameRiggedCopy(fromRelative, toRelative);
 		let pairs = scope List<(StringView from, StringView to)>();
 		pairs.Add((fromRelative, toRelative));
 		let changed = RewriteReferences(pairs, isFolder);
@@ -543,6 +618,7 @@ static class AssetDatabase
 				outMoves.Add((new String(fromRelative), new String(toRelative)));
 		}
 		MoveBoneMap(fromFull, toFull, outMoves);
+		MoveRig(fromFull, toFull, outMoves);
 		return .Ok;
 	}
 

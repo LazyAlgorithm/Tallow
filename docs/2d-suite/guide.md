@@ -11,7 +11,7 @@ Platform coverage differs. Read the [support matrix](#support-matrix) before cho
 - **File > New 2D Scene**, or **Create > 2D Scene** in the Project panel. It holds a pixel-perfect orthographic camera
   (320x180 at 100 pixels per metre) and one sprite with a `Rigidbody2D` and a `Collider2D`
   (`Engine/src/Scene/Scene2DTemplate.bf`).
-- There is no 2D *project* template. Create any project (Empty is the smallest) and add a 2D scene.
+- The launcher's **2D game** template makes a new project that opens on that scene.
 
 ## Editors
 
