@@ -1820,6 +1820,125 @@ class Scene
 			return Physics2D.Step(seconds);
 	}
 
+	/// One fixed step of both physics worlds with their shared poses. `replay` runs a past tick again: poses are
+	/// published, but contacts are neither captured nor reported.
+	void SimulatePhysics(bool replay)
+	{
+		using (sPhysicsMarker.Sample())
+		{
+			// 2D callbacks report only for a tick whose capture succeeded; a failed
+			// capture retains the previous transitions, which must not replay.
+			bool contacts2DFresh = false;
+			if (!replay)
+				Water.Simulate(this, Time.FixedDeltaTime);
+			let jointOwnershipError = OwnedJoints2D.Sweep();
+			if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); world step withheld, ownership retained for retry.");
+			// Without a 2D provider there is nothing to own (StartPlay has said so); 3D carries on.
+			let ownershipError = jointOwnershipError == .None && Physics2D != null ?
+				OwnedBodies2D.Synchronize() : PhysicsBodyOwnershipError2D.None;
+			if (ownershipError != .None) Log.Error(scope $"2D physics body synchronization/teardown failed ({ownershipError}); world step withheld, ownership retained for retry.");
+			// Joints resolve after endpoint bodies so a body replaced in this pass is
+			// consumed by a fresh joint in the same pass.
+			let jointCreationError = jointOwnershipError == .None && ownershipError == .None && Physics2D != null ?
+				OwnedJoints2D.CreateMissing() : PhysicsJointOwnershipError2D.None;
+			if (jointCreationError != .None) Log.Error(scope $"2D physics joint creation failed ({jointCreationError}); world step withheld, retried from current authoring.");
+			let planarReady = Physics2D != null && ownershipError == .None && jointOwnershipError == .None && jointCreationError == .None;
+			if (planarReady)
+			{
+				Tilemaps.SynchronizePhysics();
+				ScreenEdges.SynchronizePhysics();
+			}
+			// Resolve shared ownership before either world captures its tick-start
+			// followers. A scene with no mixed objects keeps the legacy 3D path.
+			bool coordinated = false;
+			if (planarReady)
+			{
+				PhysicsPoseCoordinatorError poseError = .None;
+				coordinated = PoseCoordinator.Prepare(out poseError);
+				if (poseError != .None) Log.Error(scope $"Shared physics pose preparation failed ({poseError}).");
+			}
+			if (!coordinated)
+			{
+				Physics.Step(Time.FixedDeltaTime);
+				if (planarReady)
+				{
+					if (!StepPhysics2D(Time.FixedDeltaTime))
+						Log.Error("2D physics fixed step failed.");
+					else if (!replay && !Contacts2D.Capture(Physics2D))
+						Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
+					else contacts2DFresh = true;
+					Bodies2D.Prune();
+				}
+			}
+			else
+			{
+				// Each world integrates exactly once; then one merged Transform
+				// commit writes every shared pose channel.
+				let prepared3D = Physics.[Friend]PrepareStep(Time.FixedDeltaTime);
+				let solved3D = prepared3D && Physics.[Friend]SolvePreparedStep();
+				bool stepped2D = false;
+				if (planarReady)
+				{
+					stepped2D = StepPhysics2D(Time.FixedDeltaTime);
+					if (!stepped2D) Log.Error("2D physics fixed step failed.");
+				}
+				if (solved3D || stepped2D)
+				{
+					let poseError = PoseCoordinator.CommitAndRefresh(solved3D, stepped2D);
+					if (poseError != .None) Log.Error(scope $"Shared physics pose commit failed ({poseError}); authority not transferred.");
+					PoseCoordinator.Acknowledge();
+					// Follower snapshots are read and their caches invalidated
+					// while the solved step still owns the bodies.
+					let followerContactError = solved3D ? PoseCoordinator.RefreshFollowerContacts() : PhysicsPoseCoordinatorError.None;
+					if (followerContactError != .None)
+						Log.Error(scope $"Shared physics follower contact refresh failed ({followerContactError}); peers unawakened, caches recomputed next step.");
+					if (prepared3D) Physics.[Friend]CompleteStepExcept(true, PoseCoordinator.Coordinated3DBodies);
+				}
+				else if (prepared3D)
+					Physics.[Friend]CompleteStep(false);
+				// Solve can only refuse a phase that was not prepared; end
+				// any prepared tick so the next fixed step is not blocked.
+				if (prepared3D && !solved3D) Physics.[Friend]CompleteStep(false);
+				if (stepped2D)
+				{
+					// Contacts follow the final follower refresh, before capture and pruning.
+					if (!Physics2D.PrepareQueries() || !Physics2D.RefreshContacts())
+						Log.Error("2D physics follower contact refresh failed; previous tick retained.");
+					else
+					{
+						// The refreshed narrow phase reveals which bodies a moved
+						// planar follower left; wake those sleepers before capture.
+						let planarContactError = PoseCoordinator.RefreshPlanarFollowerContacts();
+						if (planarContactError != .None)
+							Log.Error(scope $"Shared planar follower contact refresh failed ({planarContactError}); peers unawakened until the next solve.");
+						if (!replay && !Contacts2D.Capture(Physics2D))
+							Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
+						else contacts2DFresh = true;
+					}
+					Bodies2D.Prune();
+				}
+				else if (planarReady) Bodies2D.Prune();
+				// Listener/material policy: every follower refresh is done, so the
+				// 3D dispatch reconciles final geometry with the solve's swept
+				// events. A failed capture stays on the legacy collector.
+				if (solved3D && !replay)
+				{
+					let contactPolicyError = PoseCoordinator.CaptureContacts();
+					if (contactPolicyError != .None)
+						Log.Error(scope $"Shared physics contact reconciliation failed ({contactPolicyError}); solve-time events dispatched.");
+				}
+			}
+			// Replayed steps (NetworkManager.ReplayPhysics) never report: only the real tick does.
+			if (replay)
+				return;
+			Physics.DispatchContacts(this);
+			if (contacts2DFresh)
+				Contacts2D.Dispatch();
+			if (Network != null && Network.DesyncDebugger)
+				Network.[Friend]DesyncNotePhysics();
+		}
+	}
+
 	/// Calls one component method, timed under its type's marker when the Profiler times components. Not on an
 	/// object destroyed earlier in the frame: it reads as gone at once, so its scripts get no more updates (their
 	/// OnDestroy still runs at the frame's end).
@@ -1957,119 +2076,7 @@ class Scene
 			});
 		// A saved velocity loaded before its body existed is given to it (SavedTransform.FixedUpdate did).
 		World.AddStep(mTickPipeline, "Tick.SavedTransforms", .OnUpdate, new () => SavedTransform.TickAll(this));
-		World.AddStep(mTickPipeline, "Tick.Physics", .OnValidate, new () =>
-			{
-				using (sPhysicsMarker.Sample())
-				{
-					// 2D callbacks report only for a tick whose capture succeeded; a failed
-					// capture retains the previous transitions, which must not replay.
-					bool contacts2DFresh = false;
-					Water.Simulate(this, Time.FixedDeltaTime);
-					let jointOwnershipError = OwnedJoints2D.Sweep();
-					if (jointOwnershipError != .None) Log.Error(scope $"2D physics joint synchronization/teardown failed ({jointOwnershipError}); world step withheld, ownership retained for retry.");
-					// Without a 2D provider there is nothing to own (StartPlay has said so); 3D carries on.
-					let ownershipError = jointOwnershipError == .None && Physics2D != null ?
-						OwnedBodies2D.Synchronize() : PhysicsBodyOwnershipError2D.None;
-					if (ownershipError != .None) Log.Error(scope $"2D physics body synchronization/teardown failed ({ownershipError}); world step withheld, ownership retained for retry.");
-					// Joints resolve after endpoint bodies so a body replaced in this pass is
-					// consumed by a fresh joint in the same pass.
-					let jointCreationError = jointOwnershipError == .None && ownershipError == .None && Physics2D != null ?
-						OwnedJoints2D.CreateMissing() : PhysicsJointOwnershipError2D.None;
-					if (jointCreationError != .None) Log.Error(scope $"2D physics joint creation failed ({jointCreationError}); world step withheld, retried from current authoring.");
-					let planarReady = Physics2D != null && ownershipError == .None && jointOwnershipError == .None && jointCreationError == .None;
-					if (planarReady)
-					{
-						Tilemaps.SynchronizePhysics();
-						ScreenEdges.SynchronizePhysics();
-					}
-					// Resolve shared ownership before either world captures its tick-start
-					// followers. A scene with no mixed objects keeps the legacy 3D path.
-					bool coordinated = false;
-					if (planarReady)
-					{
-						PhysicsPoseCoordinatorError poseError = .None;
-						coordinated = PoseCoordinator.Prepare(out poseError);
-						if (poseError != .None) Log.Error(scope $"Shared physics pose preparation failed ({poseError}).");
-					}
-					if (!coordinated)
-					{
-						Physics.Step(Time.FixedDeltaTime);
-						if (planarReady)
-						{
-							if (!StepPhysics2D(Time.FixedDeltaTime))
-								Log.Error("2D physics fixed step failed.");
-							else if (!Contacts2D.Capture(Physics2D))
-								Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
-							else contacts2DFresh = true;
-							Bodies2D.Prune();
-						}
-					}
-					else
-					{
-						// Each world integrates exactly once; then one merged Transform
-						// commit writes every shared pose channel.
-						let prepared3D = Physics.[Friend]PrepareStep(Time.FixedDeltaTime);
-						let solved3D = prepared3D && Physics.[Friend]SolvePreparedStep();
-						bool stepped2D = false;
-						if (planarReady)
-						{
-							stepped2D = StepPhysics2D(Time.FixedDeltaTime);
-							if (!stepped2D) Log.Error("2D physics fixed step failed.");
-						}
-						if (solved3D || stepped2D)
-						{
-							let poseError = PoseCoordinator.CommitAndRefresh(solved3D, stepped2D);
-							if (poseError != .None) Log.Error(scope $"Shared physics pose commit failed ({poseError}); authority not transferred.");
-							PoseCoordinator.Acknowledge();
-							// Follower snapshots are read and their caches invalidated
-							// while the solved step still owns the bodies.
-							let followerContactError = solved3D ? PoseCoordinator.RefreshFollowerContacts() : PhysicsPoseCoordinatorError.None;
-							if (followerContactError != .None)
-								Log.Error(scope $"Shared physics follower contact refresh failed ({followerContactError}); peers unawakened, caches recomputed next step.");
-							if (prepared3D) Physics.[Friend]CompleteStepExcept(true, PoseCoordinator.Coordinated3DBodies);
-						}
-						else if (prepared3D)
-							Physics.[Friend]CompleteStep(false);
-						// Solve can only refuse a phase that was not prepared; end
-						// any prepared tick so the next fixed step is not blocked.
-						if (prepared3D && !solved3D) Physics.[Friend]CompleteStep(false);
-						if (stepped2D)
-						{
-							// Contacts follow the final follower refresh, before capture and pruning.
-							if (!Physics2D.PrepareQueries() || !Physics2D.RefreshContacts())
-								Log.Error("2D physics follower contact refresh failed; previous tick retained.");
-							else
-							{
-								// The refreshed narrow phase reveals which bodies a moved
-								// planar follower left; wake those sleepers before capture.
-								let planarContactError = PoseCoordinator.RefreshPlanarFollowerContacts();
-								if (planarContactError != .None)
-									Log.Error(scope $"Shared planar follower contact refresh failed ({planarContactError}); peers unawakened until the next solve.");
-								if (!Contacts2D.Capture(Physics2D))
-									Log.Error(scope $"2D physics contact capture failed ({Contacts2D.LastError}); previous tick retained.");
-								else contacts2DFresh = true;
-							}
-							Bodies2D.Prune();
-						}
-						else if (planarReady) Bodies2D.Prune();
-						// Listener/material policy: every follower refresh is done, so the
-						// 3D dispatch reconciles final geometry with the solve's swept
-						// events. A failed capture stays on the legacy collector.
-						if (solved3D)
-						{
-							let contactPolicyError = PoseCoordinator.CaptureContacts();
-							if (contactPolicyError != .None)
-								Log.Error(scope $"Shared physics contact reconciliation failed ({contactPolicyError}); solve-time events dispatched.");
-						}
-					}
-					// Replayed steps (NetworkManager.ReplayPhysics) never report: only the real tick does.
-					Physics.DispatchContacts(this);
-					if (contacts2DFresh)
-						Contacts2D.Dispatch();
-					if (Network != null && Network.DesyncDebugger)
-						Network.[Friend]DesyncNotePhysics();
-				}
-			});
+		World.AddStep(mTickPipeline, "Tick.Physics", .OnValidate, new () => SimulatePhysics(false));
 		World.AddStep(mTickPipeline, "Tick.NetworkSend", .PostUpdate, new () =>
 			{
 				using (sPostTickMarker.Sample()) Network?.PostTick();

@@ -20,7 +20,11 @@ extension NetworkSync
 		Enabled,
 		Light,
 		/// A built-in component (handle) switched on or off: the object, then the handle's full name.
-		HandleEnabled
+		HandleEnabled,
+		/// The 2D kinds (NetworkSync2D.bf): a sprite's, skeleton's or light's settings, an animator, a tile.
+		Look,
+		Animator2D,
+		Tile
 	}
 
 	enum EffectKind : uint8
@@ -66,18 +70,29 @@ extension NetworkSync
 	/// The built-in components that are cosmetic in the same way.
 	static bool Cosmetic(HandleComponents.Info info) => info.handleType == typeof(Light) || info.handleType == typeof(AudioSource)
 		|| info.handleType == typeof(Decal) || info.handleType == typeof(AudioReverbZone) || info.handleType == typeof(MeshRenderer)
-		|| info.handleType == typeof(SkinnedMeshRenderer) || info.handleType == typeof(ParticleSystem);
+		|| info.handleType == typeof(SkinnedMeshRenderer) || info.handleType == typeof(ParticleSystem)
+		|| info.handleType == typeof(SpriteRenderer) || info.handleType == typeof(Skeleton2D) || info.handleType == typeof(Light2D)
+		|| info.handleType == typeof(Animator2D);
 
 	/// Sends a state message whose first keyLength bytes name what it is about: the server passes it on and keeps
-	/// the latest for players who join later; a client asks the server.
-	static void SendState(NetworkManager network, NetWriter payload, int keyLength)
+	/// the latest for players who join later; a client asks the server. `except` is the client it came from.
+	static void SendState(NetworkManager network, NetWriter payload, int keyLength, int32 except = 0)
 	{
 		if (!network.IsServer)
 		{
 			network.SendToServer(MsgState, payload);
 			return;
 		}
-		network.SendToAll(MsgState, payload);
+		if (except == 0)
+			network.SendToAll(MsgState, payload);
+		else
+		{
+			for (let client in network.GetClientIds(.. scope .()))
+			{
+				if (client != except)
+					network.SendToClient(client, MsgState, payload);
+			}
+		}
 		let key = scope String();
 		for (int i < Math.Min(keyLength, payload.Data.Count))
 			payload.Data[i].ToString(key, "X2", null);
@@ -245,6 +260,12 @@ extension NetworkSync
 			return;
 		let start = reader.Position;
 		let kind = (StateKind)reader.Read<uint8>();
+		if (kind >= .Look)
+		{
+			if (reader.Ok && kind <= .Tile)
+				OnState2D(network, sender, kind, ref reader, start);
+			return;
+		}
 		GameObject object = null;
 		Component component = null;
 		HandleComponents.Info handle = null;
@@ -313,6 +334,7 @@ extension NetworkSync
 			let light = object.GetComponent<Light>();
 			settings.Apply(light);
 			light.SharedHash = settings.Hash;
+		default:
 		}
 		sApplying = wasApplying;
 	}

@@ -47,16 +47,18 @@ public enum PhysicsActionError2D
     Refused,
 }
 
-/// <summary>What a network session does with a 2D body. Replication, prediction and lockstep of 2D bodies are
-/// not supported.</summary>
+/// <summary>What a network session does with a 2D body. With a <see cref="NetworkIdentity"/> it is shared as a 3D one
+/// is; a dynamic body in the scene is given one when the session starts.</summary>
 public enum PhysicsNetworkSupport2D
 {
     /// <summary>The object has no <see cref="Rigidbody2D"/>.</summary>
     Missing = -1,
     /// <summary>No session is running.</summary>
     NoSession = 0,
-    /// <summary>A session is running and does not replicate this body: each machine simulates its own.</summary>
+    /// <summary>A session is running and this body has no Network Identity: each machine simulates its own.</summary>
     Unsupported,
+    /// <summary>The session shares this body: replicated, predicted and, in lockstep, simulated by everyone.</summary>
+    Shared,
 }
 
 /// <summary>Who drives an object's world pose when physics is attached. A pose policy, not a dimension.</summary>
@@ -144,7 +146,7 @@ public readonly partial record struct Rigidbody2D
     private PhysicsActionError2D Act(int operation, Vector2 value, float angular) =>
         (PhysicsActionError2D)Physics2D.BodyAction(GameObject.SceneId, GameObject.Id, operation, value, angular);
 
-    /// <summary><see cref="PhysicsNetworkSupport2D.Unsupported"/> while a network session runs.</summary>
+    /// <summary>What the running network session does with this body.</summary>
     public PhysicsNetworkSupport2D NetworkSupport =>
         (PhysicsNetworkSupport2D)Physics2D.RigidbodyNetworkSupport(GameObject.SceneId, GameObject.Id);
 

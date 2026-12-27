@@ -291,12 +291,6 @@ extension NetworkManager
 	{
 		if (mMode == .Offline)
 			return;
-		// Said once a session, whenever the first 2D body appears (a loaded scene's or a spawned one's).
-		if (!mReported2D && PhysicsNetwork2D.HasBodies(mScene))
-		{
-			mReported2D = true;
-			Log.Warning(PhysicsNetwork2D.UnsupportedWarning);
-		}
 		if (IsServer)
 		{
 			mTick++;
@@ -340,7 +334,10 @@ extension NetworkManager
 		// snapshots go, so that a light changed every frame (a flicker every machine plays itself, or a game's
 		// own animation) costs one message per snapshot, not one per tick.
 		if ((IsServer || (mConnected && LocalClientId > 0)) && mTick % (uint32)Math.Max(SnapshotInterval, 1) == 0)
+		{
 			NetworkSync.WatchLights(this);
+			NetworkSync.WatchLooks(this);
+		}
 		if (IsServer || (mConnected && LocalClientId > 0))
 			NetworkSync.WatchSchema(this);
 		// Objects this machine does not move itself change once a tick; they are drawn gliding between ticks.
@@ -427,7 +424,7 @@ extension NetworkManager
 	/// A body clients simulate themselves: its exact motion, and whether it rests.
 	static void WritePredictedBody(NetWriter writer, NetworkIdentityState identity)
 	{
-		let body = identity.GetComponent<Rigidbody>();
+		let body = identity.Body;
 		NetPack.WriteBody(writer, body.State, body.IsSleeping);
 	}
 
@@ -451,8 +448,8 @@ extension NetworkManager
 			WritePredictedBody(writer, identity);
 			return;
 		}
-		else if (settings.remoteFormat == .QuantizedBody && identity.GetComponent<Rigidbody>().HasBody)
-			NetPack.WriteMotion(writer, identity.GetComponent<Rigidbody>().State);
+		else if (settings.remoteFormat == .QuantizedBody && identity.Body.HasBody)
+			NetPack.WriteMotion(writer, identity.Body.State);
 		else if (settings.remoteFormat != .Legacy)
 			NetPack.WriteTransform(writer, identity.Transform.Position, identity.Transform.Rotation, settings.remoteFormat == .QuantizedTransform);
 		else
@@ -500,7 +497,7 @@ extension NetworkManager
 			return false;
 		if (mTick - sent.tick < (uint32)Time.TickRate || (row.position - playerAt).LengthSquared > PriorityNearDistance * PriorityNearDistance)
 			return false;
-		return row.identity.GetComponent<Rigidbody>().IsSleeping;
+		return row.identity.Body.IsSleeping;
 	}
 
 	/// How much an object gains for a client in a snapshot it waits (DynamicPriority): 1 + its snapshotPriority,
@@ -564,7 +561,7 @@ extension NetworkManager
 			row.position = identity.Transform.Position;
 			row.netId = identity.NetId;
 			row.changedAt = identity.ChangedAt;
-			row.sleeping = row.settings.dormantWhenSleeping && identity.GetComponent<Rigidbody>().IsSleeping;
+			row.sleeping = row.settings.dormantWhenSleeping && identity.Body.IsSleeping;
 			row.ownLength = row.otherLength = -1;
 			mSnapshotRows.Add(row);
 		}

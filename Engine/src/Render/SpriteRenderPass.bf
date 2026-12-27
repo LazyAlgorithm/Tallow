@@ -247,7 +247,7 @@ static class SpritePass
 				if (!source.valid)
 					continue;
 			}
-			item.world = gameObject.Transform.LocalToWorld;
+			item.world = NetworkIdentity.DrawnWorld(gameObject);
 			item.size = size;
 			item.pivot = SpriteRenderer2D.PivotOffset(data);
 			item.color = data.color;
@@ -390,7 +390,7 @@ static class SpritePass
 			let instance = scene.Tilemaps.Get(gameObject);
 			instance.RebuildDraw();
 			let data = tilemap.Data;
-			let world = gameObject.Transform.LocalToWorld;
+			let world = NetworkIdentity.DrawnWorld(gameObject);
 			let origin = world.TransformPoint(.Zero);
 			SpriteDraw item = default;
 			item.world = world;
@@ -470,7 +470,7 @@ static class SpritePass
 			if (rig == null)
 				continue;
 			let data = skeleton.Data;
-			let world = gameObject.Transform.LocalToWorld;
+			let world = NetworkIdentity.DrawnWorld(gameObject);
 			let origin = world.TransformPoint(.Zero);
 			let metres = 1.0f / rig.pixelsPerUnit;
 			SpriteDraw item = default;

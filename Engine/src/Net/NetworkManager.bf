@@ -822,8 +822,6 @@ class NetworkManager
 		return true;
 	}
 
-	bool mReported2D;
-
 	void Refuse2DLockstep()
 	{
 		if (Lockstep && PhysicsNetwork2D.HasBodies(mScene))
@@ -878,7 +876,6 @@ class NetworkManager
 		if (mMode == .Client)
 			Time.TickScale = 1;
 		mMode = .Offline;
-		mReported2D = false;
 		mConnected = false;
 		mMigrating = false;
 		mHostGone = false;
@@ -910,6 +907,7 @@ class NetworkManager
 		mIdentityStates.Add(identity.Runtime);
 		mByNetId[identity.NetId] = identity;
 		LockstepBind(identity);
+		NetworkSync.NoteLooks(identity.GameObject);
 		if (identity.Runtime.[Friend]mPartsIdLimit == 0)
 			identity.Runtime.[Friend]mPartsIdLimit = Scene.NextId;
 	}

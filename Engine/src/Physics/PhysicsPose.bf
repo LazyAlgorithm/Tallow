@@ -151,7 +151,11 @@ static class PhysicsPoseMath
 			angle = (float)(raw + turn * Math.Floor(((double)angle - raw) / turn + 0.5));
 		}
 		input.rotation = rotation;
-		snapshot = .() { input = input, angle = angle, residual = (rotation * PlanarRotation(angle).Conjugate).Normalized };
+		var residual = (rotation * PlanarRotation(angle).Conjugate).Normalized;
+		// Rounding is not tilt: left in, it would differ between machines that ran the same ticks.
+		if (Math.Abs(residual.x) < 1.0e-6f && Math.Abs(residual.y) < 1.0e-6f && Math.Abs(residual.z) < 1.0e-6f)
+			residual = .Identity;
+		snapshot = .() { input = input, angle = angle, residual = residual };
 		return .None;
 	}
 

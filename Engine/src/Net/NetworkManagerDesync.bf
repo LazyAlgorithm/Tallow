@@ -211,8 +211,8 @@ extension NetworkManager
 		{
 			if (!identity.IsActiveAndEnabled || !DesyncTracked(identity))
 				continue;
-			let body = identity.GetComponent<Rigidbody>();
-			if (!body.IsValid || !body.HasBody)
+			let body = identity.Body;
+			if (!body.HasBody)
 				continue;
 			var state = body.State;
 			DesyncAdd(entries, identity.NetId, system, "position", .Vector3, &state.position, sizeof(Vector3));

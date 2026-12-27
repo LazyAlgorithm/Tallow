@@ -34,7 +34,7 @@ struct Rigidbody2D : ComponentHandle<Rigidbody2DData>
 {
 	public PhysicsAuthoringError2D ValidationError => PhysicsAuthoring2D.Validate(Data);
 	public PhysicsAuthoringError2D SimulationStatus => PhysicsAuthoring2D.Status(GameObject, ValidationError);
-	public PhysicsNetworkSupport2D NetworkSupport => PhysicsNetwork2D.Support(Scene);
+	public PhysicsNetworkSupport2D NetworkSupport => PhysicsNetwork2D.Support(GameObject);
 
 	/// A selected body outlines the descendant colliders its composite is generated
 	/// from; its own collider is drawn by that Collider2D.

@@ -55,11 +55,31 @@ struct Tilemap : ComponentHandle<TilemapData>
 	}
 
 	/// Puts a tile of a tile set (path relative to the project) in a cell. False when the layer, cell or tile does not
-	/// exist. Collision follows on the next physics update.
-	public bool SetTile(int32 layer, int32 x, int32 y, StringView tileSet, uint32 id) => Instance.SetTile(layer, x, y, tileSet, id);
+	/// exist. Collision follows on the next physics update. In a network session the server changes it for everyone; a
+	/// client asks the server, so there the tile changes a moment later.
+	public bool SetTile(int32 layer, int32 x, int32 y, StringView tileSet, uint32 id)
+	{
+		if (NetworkSync.RouteTile(GameObject, layer, x, y, tileSet, id))
+			return true;
+		let instance = Instance;
+		let old = instance.grid.Get(layer, x, y);
+		if (!instance.SetTile(layer, x, y, tileSet, id))
+			return false;
+		if (instance.grid.Get(layer, x, y) != old)
+			NetworkSync.TileChanged(GameObject, layer, x, y, tileSet, id);
+		return true;
+	}
 
 	/// Empties a cell. True when it held a tile.
-	public bool ClearTile(int32 layer, int32 x, int32 y) => Instance.SetCell(layer, x, y, 0);
+	public bool ClearTile(int32 layer, int32 x, int32 y)
+	{
+		if (NetworkSync.RouteTile(GameObject, layer, x, y, "", 0))
+			return GetTile(layer, x, y) != 0;
+		if (!Instance.SetCell(layer, x, y, 0))
+			return false;
+		NetworkSync.TileChanged(GameObject, layer, x, y, "", 0);
+		return true;
+	}
 
 	/// The cell holding a world position (projected on the tilemap's local XY).
 	public void WorldToCell(Vector3 world, out int32 x, out int32 y)

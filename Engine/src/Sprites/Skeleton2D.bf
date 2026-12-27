@@ -24,6 +24,9 @@ struct Skeleton2DData
 	/// The pictures' sampling, or the .import options' own.
 	public SpriteFilter textureFilter = .Inherit;
 
+	// What NetworkSync last saw of these settings.
+	LookSeen mSeen = default;
+
 	public this() { }
 }
 

@@ -33,6 +33,8 @@ class PhysicsBodies2D
 		public uint64 generation;
 	}
 
+	/// How many times game code or the network, not the solver, has put a dynamic body somewhere (see PhysicsWorld.Teleports).
+	public uint32 Teleports;
 	static uint64 sScope;
 	uint64 mNextBinding;
 	Scene mScene;

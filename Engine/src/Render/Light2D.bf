@@ -79,6 +79,9 @@ struct Light2DData
 	[Range(0, 360)]
 	public float innerSpotAngle = 40.0f;
 
+	// What NetworkSync last saw of these settings.
+	LookSeen mSeen = default;
+
 	public this() { }
 }
 

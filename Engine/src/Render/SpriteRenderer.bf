@@ -105,6 +105,9 @@ struct SpriteRendererData
 	[NonSerialized]
 	public bool overridePivot = false;
 
+	// What NetworkSync last saw of these settings.
+	LookSeen mSeen = default;
+
 	public this() { }
 }
 

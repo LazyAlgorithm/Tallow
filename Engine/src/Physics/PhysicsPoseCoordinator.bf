@@ -446,6 +446,7 @@ class PhysicsPoseCoordinator
 					if (mScene.Physics2D.SetPose(entry.body2DId, target))
 					{
 						entry.lastVersion2D = version;
+						if (entry.body2D.Data.bodyType == .Dynamic) mScene.Bodies2D.Teleports++;
 						entry.moved2D = probed;
 					}
 					else
@@ -645,6 +646,13 @@ class PhysicsPoseCoordinator
 		}
 		if (error != .None && LastError == .None) LastError = error;
 		return error;
+	}
+
+	/// The network put this object's planar body and Transform in the same place: not an edit to apply again.
+	public void AcknowledgePlanar(GameObject gameObject)
+	{
+		if (mEntries.TryGetValue(gameObject.Id, let entry))
+			entry.lastVersion2D = gameObject.Transform.Version;
 	}
 
 	/// Acknowledges exactly the pose this coordinator committed, so the next

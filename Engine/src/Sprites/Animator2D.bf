@@ -147,6 +147,10 @@ class Animator2DState
 	/// Passes the fading motions have run, and how many they run per second at speed 1.
 	double mOutPasses, mOutRate;
 	bool mDrivesSkeleton;
+	/// Server: the client that owns this object plays its animations (NetworkSync2D).
+	public bool OwnerPlays;
+	/// Whether it is writing its frames to the Sprite Renderer.
+	public bool DrivesSprite => mHasBase;
 
 	ref Animator2DData Settings
 	{
@@ -307,6 +311,7 @@ class Animator2DState
 			LeaveForFade(fade);
 			Begin(stateName);
 			StartFade(fade);
+			NetworkSync.Animator2DChanged(mGameObject, 2, 0, (float)fade, stateName);
 			Apply();
 			return;
 		}
@@ -318,7 +323,38 @@ class Animator2DState
 			return;
 		}
 		EnterState(index, Math.Max(seconds, 0));
+		TellState(seconds);
 		Apply();
+	}
+
+	/// A state entered by a script or a transition is shared; the first one every machine enters by itself.
+	void TellState(double fade)
+	{
+		if (mDetached == null)
+			NetworkSync.Animator2DChanged(mGameObject, 1, mState, (float)Math.Max(fade, 0));
+	}
+
+	/// What Animator2DChanged sent, on another machine.
+	public void ApplyRemote(int32 kind, int32 index, float value, StringView clip)
+	{
+		if (!EnsureStarted())
+			return;
+		if (kind == 2)
+		{
+			if (mController == null)
+				CrossFade(clip, Math.Clamp(value, 0, 10));
+			return;
+		}
+		if (mController == null)
+			return;
+		SyncController();
+		if (kind == 0 && index >= 0 && index < mParameters.Count)
+			mParameters[index] = value;
+		else if (kind == 1 && index >= 0 && index < mController.states.Count && mController.states[index].layer == 0)
+		{
+			EnterState(index, Math.Clamp(value, 0, 10));
+			Apply();
+		}
 	}
 
 	/// Moves the playing clip to a time (1 is one pass) without firing events.
@@ -339,8 +375,11 @@ class Animator2DState
 	public void SetFloat(StringView name, float value)
 	{
 		let index = Parameter(name);
-		if (index >= 0)
-			mParameters[index] = value;
+		if (index < 0 || mParameters[index] == value)
+			return;
+		mParameters[index] = value;
+		if (mDetached == null)
+			NetworkSync.Animator2DChanged(mGameObject, 0, index, value);
 	}
 
 	public float GetFloat(StringView name)
@@ -455,12 +494,14 @@ class Animator2DState
 				return;
 			EnterState(first, 0);
 		}
+		// Only the machine that decides (the server, or the owner) moves between states; the others follow it.
+		let decides = mDetached != null || NetworkSync.DrivesAnimator(mGameObject);
 		var remaining = seconds;
 		for (int transitions = 0; transitions < MaxTransitionsPerUpdate;)
 		{
 			SelectMotion();
 			let fading = IsInTransition;
-			if (!fading && TakeTransition())
+			if (!fading && decides && TakeTransition())
 			{
 				transitions++;
 				continue;
@@ -475,7 +516,7 @@ class Animator2DState
 			double until = double.MaxValue;
 			if (fading)
 				until = mFadeDuration - mFade;
-			else if (rate > 0)
+			else if (rate > 0 && decides)
 			{
 				for (let transition in mController.transitions)
 				{
@@ -542,6 +583,7 @@ class Animator2DState
 					mParameters[condition.parameter] = 0;
 			}
 			EnterState(transition.to, Math.Max(transition.duration, 0));
+			TellState(transition.duration);
 			return true;
 		}
 		return false;
@@ -779,6 +821,7 @@ class Animator2DState
 			LeaveSkeleton();
 		mOutgoing.Clear();
 		mOutPasses = mOutRate = 0;
+		OwnerPlays = false;
 		mHasBase = mWarnedRenderer = mWarnedSkeleton = mStarted = mTicked = false;
 		mController = null;
 		mControllerPath.Clear();

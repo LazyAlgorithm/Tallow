@@ -28,7 +28,7 @@ static class Physics2D
 		return (int32)obj.GetComponent<Rigidbody2D>().SimulationStatus;
 	}
 
-	/// PhysicsNetworkSupport2D: 0 no session, 1 the running session does not replicate this body.
+	/// PhysicsNetworkSupport2D: 0 no session, 1 not part of the running session (no Network Identity), 2 shared.
 	[CSharpExpose]
 	public static int32 RigidbodyNetworkSupport(uint64 session, uint64 entity)
 	{

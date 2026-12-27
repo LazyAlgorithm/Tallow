@@ -115,6 +115,11 @@ static class NetworkSync
 		// Objects in the scene now are on every machine; ones a machine makes for itself later are its own.
 		network.SceneIdLimit = network.Scene.NextId;
 		network.ForgetStates();
+		for (let object in network.Scene.Objects)
+		{
+			if (object.Transform.Parent == null)
+				NoteLooks(object);
+		}
 		if (!network.AutoReplicate)
 			return;
 		List<GameObject> wanted = scope .();
@@ -123,8 +128,7 @@ static class NetworkSync
 			if (!object.ActiveInHierarchy) continue;
 			if (object.GetComponent<NetworkIdentity>().IsValid)
 				continue;
-			let body = object.GetComponent<Rigidbody>();
-			if ((body.IsValid && !body.isKinematic) || object.HasComponent<CharacterController>()
+			if (NetBody(object).IsDynamic || object.HasComponent<CharacterController>()
 				|| object.HasComponent<NavigationAgent>() || object.GetComponent<AIMovementDriver>() != null || object.HasComponent<BehaviorTreeRunner>()
 				|| object.GetComponent<NetworkBehaviour>() != null || (object.HasComponent<DialogueRunner>() && object.GetComponent<DialogueRunner>().shared) || (object.HasComponent<SequencePlayer>() && object.GetComponent<SequencePlayer>().shared)
 				|| (object.GetComponent<SoftBody>()?.MovesByItself ?? false) || object.HasComponent<Water>())

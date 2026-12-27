@@ -288,12 +288,12 @@ extension NetworkManager
 		List<(NetworkIdentity identity, Vector3 at, float reach, bool reached)> predicted = scope .();
 		for (let identity in mIdentities)
 		{
-			if (!identity.Predicted || !identity.GetComponent<Rigidbody>().HasBody)
+			if (!identity.Predicted || !identity.Body.HasBody)
 				continue;
 			let scale = identity.Transform.LocalScale;
 			let size = Math.Max(scale.x, Math.Max(scale.y, scale.z));
-			let body = identity.GetComponent<Rigidbody>();
-			let speed = body.IsSleeping ? 0 : body.Velocity.Length;
+			let body = identity.Body;
+			let speed = body.IsSleeping ? 0 : body.State.linearVelocity.Length;
 			let reach = size * 0.9f + speed * seconds + 0.25f;
 			predicted.Add((identity, identity.Transform.Position, reach, false));
 		}
@@ -351,7 +351,7 @@ extension NetworkManager
 		{
 			if (p.reached)
 				continue;
-			let body = p.identity.GetComponent<Rigidbody>();
+			let body = p.identity.Body;
 			frozen.Add((p.identity, p.identity.CaptureState(), body.IsSleeping));
 			p.identity.ReplayFrozen = true;
 			body.Sleep();
@@ -490,7 +490,7 @@ extension NetworkManager
 	{
 		for (let body in bodies)
 		{
-			let rigidbody = body.identity.GetComponent<Rigidbody>();
+			let rigidbody = body.identity.Body;
 			if (!body.asleep || !rigidbody.IsSleeping)
 				continue;
 			let transform = body.identity.Transform;
@@ -564,7 +564,7 @@ extension NetworkManager
 		// Put back as they were; one resting before and still resting is left alone (putting it back would wake it).
 		for (let entry in others)
 		{
-			if (entry.asleep && entry.identity.GetComponent<Rigidbody>().IsSleeping)
+			if (entry.asleep && entry.identity.Body.IsSleeping)
 				continue;
 			entry.identity.ApplyBodyState(entry.state, entry.asleep);
 		}
@@ -607,7 +607,10 @@ extension NetworkManager
 		if (!Replaying || !mReplayStepPhysics)
 			return;
 		Water.[Friend]SimulateAt(mScene, Time.FixedDeltaTime, mReplayTick / (double)Time.TickRate);
-		mScene.Physics.Step(Time.FixedDeltaTime);
+		if (PhysicsNetwork2D.HasBodies(mScene))
+			mScene.[Friend]SimulatePhysics(true);
+		else
+			mScene.Physics.Step(Time.FixedDeltaTime);
 		if (DesyncDebugger)
 			DesyncNotePhysics();
 	}
@@ -633,7 +636,7 @@ extension NetworkManager
 	{
 		for (let entry in owned)
 		{
-			if (entry.identity.GetComponent<Rigidbody>().HasBody)
+			if (entry.identity.Body.HasBody)
 				return true;
 		}
 		return false;
@@ -644,7 +647,7 @@ extension NetworkManager
 	{
 		for (let identity in mIdentities)
 		{
-			let body = identity.GetComponent<Rigidbody>();
+			let body = identity.Body;
 			if (identity.ownerId != LocalClientId && !identity.Predicted && !identity.RemoteRun && body.HasBody)
 				others.Add((identity, identity.CaptureState(), body.IsSleeping));
 		}

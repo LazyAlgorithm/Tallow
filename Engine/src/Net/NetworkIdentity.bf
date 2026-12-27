@@ -175,6 +175,8 @@ struct NetworkIdentity : ComponentHandle<NetworkIdentityData>
 	public void HoldKey(uint32 tick) => Runtime.HoldKey(tick);
 	public void PushBodyKey(uint32 tick, BodyState state, bool stationary = false) => Runtime.PushBodyKey(tick, state, stationary);
 	public bool Sample(double tick, float maxAhead, out BodyState state) => Runtime.Sample(tick, maxAhead, out state);
+	/// The physics body the object moves by, 3D or 2D.
+	public NetBody Body => .(GameObject);
 	public BodyState CaptureState() => Runtime.CaptureState();
 	public void ApplyState(BodyState state) => Runtime.ApplyState(state);
 	/// The per-frame easing (what the class's OnFrame did); the scene runs it, so a script need not.
@@ -205,6 +207,26 @@ struct NetworkIdentity : ComponentHandle<NetworkIdentityData>
 			if (gameObject != null && gameObject.ActiveInHierarchy && world.IsEnabled(entity, DataIndex))
 				state.Frame();
 		}
+	}
+
+	/// Where a sprite is drawn: its object's world matrix, eased with the nearest networked object above it (see
+	/// VisualPosition; Mesh Renderers are told their offset instead).
+	public static Matrix4 DrawnWorld(GameObject gameObject)
+	{
+		var world = gameObject.Transform.LocalToWorld;
+		if (gameObject.Scene.Network == null)
+			return world;
+		for (var transform = gameObject.Transform; transform != null; transform = transform.Parent)
+		{
+			if (!transform.GameObject.[Friend]mNetworked)
+				continue;
+			let offset = transform.GameObject.GetComponent<NetworkIdentity>().Runtime.[Friend]mVisualOffset;
+			world.m[12] += offset.x;
+			world.m[13] += offset.y;
+			world.m[14] += offset.z;
+			break;
+		}
+		return world;
 	}
 
 	/// As soon as one is added: the object's Update runs per tick (what OnRegister did), and while playing it joins
@@ -266,9 +288,11 @@ class NetworkIdentityState
 	}
 
 	public const int HistorySize = 128;
+	/// The physics body the object moves by, 3D or 2D.
+	public NetBody Body => .(mGameObject);
 	BodyState mSentFull;
 	bool mSentAsleep;
-	public bool SnapshotSleeping => Chosen.dormantWhenSleeping && GetComponent<Rigidbody>().IsSleeping;
+	public bool SnapshotSleeping => Chosen.dormantWhenSleeping && Body.IsSleeping;
 
 	/// Server: the settings snapshots use, worked out by Choose each snapshot (the identity's own settings when
 	/// automatic is off), and what the engine took the object to be.
@@ -310,7 +334,7 @@ class NetworkIdentityState
 			else
 				into.Append("the host's player: sent to the others first");
 		case .Body:
-			into.Append("a dynamic Rigidbody: body motion");
+			into.Append("a dynamic physics body: body motion");
 			if (Chosen.dormantWhenSleeping)
 				into.Append(", quiet while asleep");
 			else if (network.PredictPhysics && CanPredictPhysics)
@@ -348,13 +372,12 @@ class NetworkIdentityState
 		RemoteSnapshotFormat format;
 		bool dormant, near;
 		int32 priority;
-		let body = GetComponent<Rigidbody>();
 		if (Chosen.ownerId != 0 || (!PrefabName.IsEmpty && PrefabName == network.PlayerPrefab))
 		{
 			ChosenKind = .Player;
 			(format, dormant, near, priority) = (.Legacy, false, false, 1);
 		}
-		else if (body.IsValid && !body.isKinematic)
+		else if (Body.IsDynamic)
 		{
 			ChosenKind = .Body;
 			// Quiet while it sleeps only when clients do not predict it: a predicted body at rest is mentioned now
@@ -502,11 +525,10 @@ class NetworkIdentityState
 	{
 		get
 		{
-			// A replayed tick never steps the 2D world, so an object with a planar body is not predicted.
-			if (physicsPrediction == .Off || ownerId != 0 || GameObject.HasComponent<Rigidbody2D>())
+			if (physicsPrediction == .Off || ownerId != 0)
 				return false;
-			let body = GetComponent<Rigidbody>();
-			if (!body.IsValid || body.isKinematic || !body.HasBody)
+			let body = Body;
+			if (!body.IsDynamic || !body.HasBody)
 				return false;
 			if (physicsPrediction == .On)
 				return true;
@@ -523,7 +545,7 @@ class NetworkIdentityState
 	public void RecordTick(uint32 tick)
 	{
 		History[tick % HistorySize] = CaptureState();
-		HistoryAsleep[tick % HistorySize] = GetComponent<Rigidbody>().IsSleeping;
+		HistoryAsleep[tick % HistorySize] = Body.IsSleeping;
 	}
 
 	/// Client: puts a predicted body back in a state, resting if it was.
@@ -531,7 +553,7 @@ class NetworkIdentityState
 	{
 		ApplyState(state);
 		if (asleep)
-			GetComponent<Rigidbody>().Sleep();
+			Body.Sleep();
 	}
 
 	public bool IsOwner => Scene.Network != null && ownerId == Scene.Network.LocalClientId;
@@ -615,7 +637,7 @@ class NetworkIdentityState
 		if (Chosen.fullPrecision || predictable)
 		{
 			let exact = CaptureState();
-			let asleep = predictable && GetComponent<Rigidbody>().IsSleeping;
+			let asleep = predictable && Body.IsSleeping;
 			if (mSentOnce && asleep == mSentAsleep && (!(includeFullState || predictable) || (exact.linearVelocity - mSentFull.linearVelocity).LengthSquared < 1.0e-12f && (exact.angularVelocity - mSentFull.angularVelocity).LengthSquared < 1.0e-12f && exact.prediction0 == mSentFull.prediction0 && exact.prediction1 == mSentFull.prediction1) && (exact.position - mSentFull.position).LengthSquared < 1.0e-12f && Math.Abs(Quaternion.Dot(exact.rotation, mSentFull.rotation)) > 0.9999999f && exact.prediction0.w == mSentFull.prediction0.w) return;
 			mSentFull = exact;
 			mSentAsleep = asleep;
@@ -769,8 +791,8 @@ class NetworkIdentityState
 
 	public BodyState CaptureState()
 	{
-		let body = GetComponent<Rigidbody>();
-		if (body.IsValid && body.HasBody)
+		let body = Body;
+		if (body.HasBody)
 		{
 			var bodyState = body.State;
 			for (let component in GameObject.Components)
@@ -811,8 +833,8 @@ class NetworkIdentityState
 		}
 		var scripted = state;
 		CSharpRuntime.PredictionState(GameObject, 1, ref scripted);
-		let body = GetComponent<Rigidbody>();
-		if (body.IsValid && body.HasBody)
+		let body = Body;
+		if (body.HasBody)
 			body.SetState(state);
 		else
 		{

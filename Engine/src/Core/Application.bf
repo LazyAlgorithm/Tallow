@@ -61,6 +61,9 @@ namespace Tallow;
 ///                                                      reacts (sky rebuilds, shadows, Only At Night lights)
 ///   --daynight-test                                    print the sun and moon through the day with no window and check
 ///                                                      the sun's path, the scene's sun light and saving (exit 1 on a failure)
+///   --net2d-test                                       play a networked 2D physics scene, a host and two clients,
+///                                                       with prediction and in lockstep on each 2D engine, no window
+///                                                       (--net2d-case 0-3 runs one of the four)
 ///   --daynight-net-test                                play a networked host and clients on loopback with no window and
 ///                                                      check the server-owned Day / Night clock (exit 1 on a failure)
 ///   --quality-test                                     switch each quality preset with no window, print the applied
@@ -680,6 +683,13 @@ class Application
 		// The networked clock check plays a host and clients on loopback with no window (N4a).
 		if (HasArg("--daynight-net-test") && !(this is FullDayTestApp))
 			return DayNightNetTest.Run();
+		if (HasArg("--net2d-test"))
+		{
+			let only = scope String();
+			if (GetArg("--net2d-case", only) && int32.Parse(only) case .Ok(let index))
+				return Net2DTest.Run(index);
+			return Net2DTest.Run();
+		}
 		let streamingTest = scope String();
 		if (GetArg("--streaming-test", streamingTest) && streamingTest == "textures" && !(this is TextureStreamTestApp))
 		{
