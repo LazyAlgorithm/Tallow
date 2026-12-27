@@ -2,14 +2,22 @@
 
 <img src="icon.png" width="96" alt="Tallow icon">
 
-Tallow is a free, open-source 3D game engine and editor for Windows, Linux and macOS (Intel; Apple silicon untested). Games are written in C# 15 on .NET 11;
-the engine and editor are written in [Beef](https://www.beeflang.org). Physics, multiplayer, voxel terrain, a
-modeller, shader graphs, visual scripting and a full editor are built in.
+Tallow is a free, open-source 2D and 3D game engine and editor for Windows, Linux and macOS (Intel; Apple silicon
+untested). Games are written in C# 15 on .NET 11; the engine and editor are written in
+[Beef](https://www.beeflang.org).
+
+- **2D and 3D** in the same project and even the same scene, each with its own physics.
+- **2D:** sprites, tilemaps, 2D lights, frame and skeletal animation, with editors for images, sprites, tilemaps,
+  animation and rigs.
+- **3D:** terrain and voxels, a built-in modeller, rigging, shader graphs, day/night and volumetric clouds.
+- **Multiplayer** with prediction, lockstep and host migration.
+- **Visual scripting** beside C#, and exports for Windows, Linux, macOS, the web, Android and iOS.
 
 - **Download:** [tallowengine.com/downloads](https://tallowengine.com/downloads/) or
   [GitHub Releases](https://github.com/LazyAlgorithm/Tallow/releases). The downloaded engine needs only the .NET SDK,
-  which it installs on first start (or Tallow Manager does): no Beef compiler or Python. It exports Linux, Windows
-  and web games from any of these systems, and macOS games on a Mac.
+  which it installs on first start (or Tallow Manager does): no Beef compiler or Python. It exports Windows, Linux,
+  macOS and web games from any of these systems. Android games also need Android Studio, and iOS games a Mac with
+  Xcode.
 - **Documentation:** [tallowengine.com/docs](https://tallowengine.com/docs/), with step-by-step
   [tutorials](https://tallowengine.com/tutorials/).
 - **API reference:** [tallowengine.com/api](https://tallowengine.com/api/), rebuilt from this repository on every
@@ -77,9 +85,9 @@ python3 tools/package_engine.py --platform linux --folder dist/Tallow-Linux
 
 ## 2D
 
-Sprites, tilemaps, 2D lights, frame and skeletal animation, their editors and C# APIs work in the same scenes as 3D.
-2D physics runs on every platform, with Rapier2D on desktops only. See the [2D guide](docs/2d-suite/guide.md) for
-platform support and limits, and the [changelog](CHANGELOG.md).
+Start from **New 2D Scene**, or add 2D objects to a 3D scene. Two 2D physics engines are included: Stampede2D for every
+platform and Rapier2D for desktops. 2D physics bodies are not shared in multiplayer yet. See the
+[2D guide](docs/2d-suite/guide.md) for platform support and limits, and the [changelog](CHANGELOG.md).
 
 ## Layout
 
