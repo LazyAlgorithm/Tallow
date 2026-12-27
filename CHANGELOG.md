@@ -4,6 +4,16 @@ Notable changes to Tallow.
 
 ## Unreleased
 
+### Roads
+
+- **Road Network** (GameObject > Road Network): draw paths and they become a city's roads. Junctions, corners, crossings,
+  bridges (with pillars) and tunnels are found from where the paths go, and again whenever one is moved.
+- Each junction can have **traffic lights, stop signs, give way signs, a roundabout** or none: click it in the Scene view.
+  Left on Automatic it depends on the roads that meet there. Lights change at the same time on every machine.
+- Lanes, one-way and pavements for each road; street lamps and simple buildings for the whole network. **Shape Terrain**
+  levels the ground, makes banks and cuttings, and digs the tunnels.
+- In C#: `AddRoad`, `SetJunction`, `GetSignal` (what a driver meets ahead), and `GetLots`, places for your own buildings.
+
 ### Curves
 
 - **Curve Path** (GameObject > Curve Path): draw a line of points in the Scene view and it becomes a road, pipe or wall,

@@ -387,6 +387,7 @@ extension VoxelTerrain
 	/// anything was loaded.
 	public bool LoadEdits(Span<uint8> data)
 	{
+		ShapeVersion++;
 		if (data.Length < 16)
 			return false;
 		var reader = NetReader(data.Ptr, data.Length);

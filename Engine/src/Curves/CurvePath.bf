@@ -76,6 +76,7 @@ class CurvePath : Component
 	String mRead = new .() ~ delete _;
 	List<CurveSample> mSamples = new .() ~ delete _;
 	bool mSampled;
+	int32 mVersion;
 	/// Drawn on the first frame rather than while the scene loads, when the object's other components may be missing.
 	bool mToDraw;
 	Mesh mMesh ~ delete _;
@@ -106,6 +107,17 @@ class CurvePath : Component
 		}
 	}
 
+	/// Another number whenever the curve has changed.
+	public int32 Version
+	{
+		get
+		{
+			if (mRead != points)
+				ReadPoints();
+			return mVersion;
+		}
+	}
+
 	public bool IsLoop => closed && Points.Count > 2;
 	/// How long it is, in metres of the object's own space.
 	public float Length => Samples.IsEmpty ? 0 : Samples.Back.distance;
@@ -115,6 +127,7 @@ class CurvePath : Component
 		mRead.Set(points);
 		mPoints.Clear();
 		mSampled = false;
+		mVersion++;
 		for (let part in points.Split(';'))
 		{
 			float[9] v = .(0, 0, 0, 0, 0, 0, 0, 1, 0);
@@ -157,6 +170,7 @@ class CurvePath : Component
 		}
 		mRead.Set(points);
 		mSampled = false;
+		mVersion++;
 		Rebuild();
 	}
 
@@ -287,6 +301,7 @@ class CurvePath : Component
 	public override void OnValidate()
 	{
 		mSampled = false;
+		mVersion++;
 		mToDraw = true;
 	}
 

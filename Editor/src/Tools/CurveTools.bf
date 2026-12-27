@@ -119,7 +119,21 @@ extension EditorApp
 	}
 
 	/// Points put on the ground: a road's stand this much over it, or its top and the ground would flicker through each other.
-	static float CurveLift(CurvePath path) => path.mesh == .Road ? 0.05f : 0;
+	static float CurveLift(CurvePath path) => path.mesh == .Road || RoadNetwork.Of(path.GameObject) != null ? 0.05f : 0;
+
+	/// Where a point of a curve goes under the mouse. A road looks past what its network has made, or it would climb on
+	/// itself, and takes hold of the middle of another road, to meet it.
+	bool CurvePlace(CurvePath path, Ray ray, out Vector3 point, out Vector3 normal)
+	{
+		normal = .Up;
+		let roads = RoadNetwork.Of(path.GameObject);
+		if (roads != null && roads.Pick(ray, path, out point) != null)
+			return true;
+		if (!RaycastScene(ray, out point, out normal, roads?.Holder ?? path.GameObject))
+			return false;
+		point.y += CurveLift(path);
+		return true;
+	}
 
 	/// The Scene view while a curve is selected. True: the curve has the mouse.
 	bool UpdateCurveHandles(GameObject selected, ImGui.Vec2 origin, ImGui.Vec2 size)
@@ -225,14 +239,14 @@ extension EditorApp
 				mCurvePoint = -1;
 			return false;
 		}
-		if (RaycastScene(ray, let point, let normal, path.GameObject))
+		if (CurvePlace(path, ray, let point, let normal))
 		{
 			Gizmos.OnTopLines.Circle(point, normal, 0.4f, .(1, 1, 1, 1));
 			if (!path.Points.IsEmpty)
 				Gizmos.OnTopLines.Line(toWorld.TransformPoint(path.Points.Back.position), point, .(1, 1, 1, 0.5f));
 			if (clicked)
 			{
-				path.Points.Add(.(toLocal.TransformPoint(point + .(0, CurveLift(path), 0))));
+				path.Points.Add(.(toLocal.TransformPoint(point)));
 				path.PointsChanged();
 				mCurvePoint = (int32)path.Points.Count - 1;
 				mCurveDrag = 1;
@@ -261,7 +275,7 @@ extension EditorApp
 			let t = Vector3.Dot(held - ray.origin, facing) / Vector3.Dot(ray.direction, facing);
 			to = .(held.x, ray.GetPoint(t).y, held.z);
 		}
-		else if (mCurveDrag != 1 || !RaycastScene(ray, out to, ?, path.GameObject))
+		else if (mCurveDrag != 1 || !CurvePlace(path, ray, out to, ?))
 		{
 			if (Math.Abs(ray.direction.y) < 1e-5f)
 				return;
@@ -270,8 +284,6 @@ extension EditorApp
 				return;
 			to = ray.GetPoint(t);
 		}
-		else
-			to.y += CurveLift(path);
 		if (mCurveDrag == 1 && SnapActive && mSnapMove > 0 && !ImGui.IsKeyDown(ImGui.Key.LeftShift))
 			to = .(SnapValue(to.x, mSnapMove), to.y, SnapValue(to.z, mSnapMove));
 		let local = toLocal.TransformPoint(to);

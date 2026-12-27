@@ -156,6 +156,7 @@ extension VoxelTerrain
 		for (let chunk in remesh)
 			QueueEdited(chunk);
 		RemeshFar();
+		ShapeVersion++;
 		HasUnsavedEdits = true;
 		// Undo and redo move ground anywhere a stroke did: every plant on this terrain finds its footing again, once
 		// the chunks that were put back have been made again (OnFrame).
@@ -185,6 +186,7 @@ extension VoxelTerrain
 		using (mMonitor.Enter())
 			Swap!(kept.store, mStore);
 		HasUnsavedEdits |= kept.unsaved;
+		ShapeVersion++;
 		// What the files say is already in what was given.
 		mLoadedFolder.Set(editsFolder);
 		mLoadedEdits.Set(editsFile);

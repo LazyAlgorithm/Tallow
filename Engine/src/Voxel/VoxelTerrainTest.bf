@@ -22,6 +22,7 @@ extension VoxelTerrain
 	{
 		sTestFailed = 0;
 		TestPacking();
+		TestPaintRim();
 		FarWithoutGraphics = true;
 		for (let style in VoxelStyle[](.Contoured, .Smooth, .Blocky))
 			TestStreaming(style);
@@ -31,6 +32,20 @@ extension VoxelTerrain
 		FarWithoutGraphics = false;
 		Console.WriteLine(sTestFailed == 0 ? "TERRAIN TEST PASS" : "TERRAIN TEST FAIL");
 		return sTestFailed == 0 ? 0 : 1;
+	}
+
+	/// A surface point exactly on the far rim of a distant piece: its painted layers come from inside the samples there are.
+	static void TestPaintRim()
+	{
+		let terrain = scope VoxelTerrain();
+		let work = scope MeshWork();
+		work.anyPaint = true;
+		for (var value in ref work.padded)
+			value = 0.5f;
+		for (var layer in ref work.paddedPaint)
+			layer = 3;
+		let shares = terrain.PaintAround(work, .(ChunkCells + 1, ChunkCells + 1, ChunkCells + 1), 2, ChunkCells, 1);
+		Check(Math.Abs(shares[3] - 1) < 1e-4f, "paint on the outermost rim of a distant piece");
 	}
 
 	static void TestPacking()

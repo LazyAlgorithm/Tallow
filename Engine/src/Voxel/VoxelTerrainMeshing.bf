@@ -761,7 +761,8 @@ extension VoxelTerrain
 		float[3][4] spline = ?;
 		for (int axis < 3)
 		{
-			low[axis] = (int32)Math.Floor(point[axis]);
+			// A point on the far side of the outermost cell belongs to that cell: there are no samples past the padding.
+			low[axis] = Math.Min((int32)Math.Floor(point[axis]), n);
 			let t = point[axis] - low[axis], u = 1 - t;
 			spline[axis] = .(u * u * u / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (3 * u * u * u - 6 * u * u + 4) / 6, t * t * t / 6);
 		}

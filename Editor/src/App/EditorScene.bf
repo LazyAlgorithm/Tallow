@@ -345,6 +345,22 @@ extension EditorApp
 			framed.EncapsulateBounds(PhysicsAuthoring2D.CompositeBounds(selected));
 		else if (planar)
 			framed.EncapsulateBounds(PhysicsAuthoring2D.WorldBounds(selected, planar.Data));
+		// A curve, or all the roads of a network.
+		void FrameCurve(CurvePath path)
+		{
+			for (let sample in path.Samples)
+				framed.Encapsulate(path.Transform.TransformPoint(sample.position));
+		}
+		if (let path = selected.GetComponent<CurvePath>())
+			FrameCurve(path);
+		if (selected.GetComponent<RoadNetwork>() != null)
+		{
+			for (let child in selected.Transform.Children)
+			{
+				if (let path = child.GameObject.GetComponent<CurvePath>())
+					FrameCurve(path);
+			}
+		}
 		if (framed.IsValid)
 		{
 			center = framed.Center;

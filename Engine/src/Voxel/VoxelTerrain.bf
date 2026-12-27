@@ -364,6 +364,10 @@ class VoxelTerrain : Component
 	String mNamedGeneratorName = new .() ~ delete _;
 	TerrainGenerator mCodeGenerator ~ delete _;
 	int32 mGeneratorVersion;
+	/// Another number whenever the ground's generator has been changed.
+	public int32 GeneratorVersion => mGeneratorVersion;
+	/// Another number whenever code has shaped the ground (Flatten, PathAlong, tunnels), or that was undone.
+	public int32 ShapeVersion;
 	EditRecord mRecording;
 
 	Dictionary<Int3, Chunk> mChunks = new .() ~ delete _;

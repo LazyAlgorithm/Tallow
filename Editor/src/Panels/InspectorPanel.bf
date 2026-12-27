@@ -918,6 +918,8 @@ extension EditorApp
 			DrawTerrainTools(terrain);
 		if (let path = component as CurvePath)
 			DrawCurveTools(path);
+		if (let roads = component as RoadNetwork)
+			DrawRoadTools(roads);
 		if (let boxCollider = component as BoxCollider)
 			DrawBoxColliderTools(boxCollider);
 		if (let vehicle = component as Vehicle)
@@ -1337,7 +1339,7 @@ extension EditorApp
 		if (name.StartsWith("Audio") || name == "DialogueRunner") return "Audio";
 		if (name.StartsWith("Navigation") || name.StartsWith("BehaviorTree")) return "AI";
 		if (name == "ParticleSystem") return "Particles";
-		if (name.StartsWith("Voxel") || name == "SpawnPoint" || name == "CurvePath") return "World";
+		if (name.StartsWith("Voxel") || name == "SpawnPoint" || name == "CurvePath" || name == "Road" || name == "RoadNetwork") return "World";
 		if (name.StartsWith("Network") || name == "CharacterMotor") return "Networking";
 		return "Scripts";
 	}

@@ -536,7 +536,7 @@ extension EditorApp
 			}
 			ImGui.EndMenu();
 		}
-		for (let kind in StringView[?]("Camera", "Decal", "Reflection Probe", "Light Probe Volume", "Particle System", "Destructible Voxel Object", "Voxel Terrain", "Curve Path", "Network Session"))
+		for (let kind in StringView[?]("Camera", "Decal", "Reflection Probe", "Light Probe Volume", "Particle System", "Destructible Voxel Object", "Voxel Terrain", "Curve Path", "Road Network", "Road Network", "Network Session"))
 		{
 			if (ImGui.MenuItem(scope String(kind).CStr()))
 				CreateBuiltin(kind);

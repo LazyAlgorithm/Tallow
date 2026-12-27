@@ -24,7 +24,8 @@ extension VoxelTerrain
 	public class GroundShape
 	{
 		public ShapeKind kind;
-		/// Where it runs, w being half its width there. A Box has one point; a Path of one point is a circle.
+		/// Where it runs, w being half its width there. A Box has one point; a Path of one point is a circle. A point with
+		/// its w below zero starts another line, so that one shape can be a whole network of paths.
 		public List<Vector4> points = new .() ~ delete _;
 		/// Metres over which the ground beside it goes back to what it was (Path and Box).
 		public float blend;
@@ -49,7 +50,7 @@ extension VoxelTerrain
 			return false;
 		for (let p in shape.points)
 		{
-			if (!(Math.Abs(p.x) < 1e6f && Math.Abs(p.y) < 1e6f && Math.Abs(p.z) < 1e6f) || !(p.w > 0 && p.w <= 10000))
+			if (!(Math.Abs(p.x) < 1e6f && Math.Abs(p.y) < 1e6f && Math.Abs(p.z) < 1e6f) || !(p.w != 0 && Math.Abs(p.w) <= 10000))
 				return false;
 		}
 		return true;
@@ -61,11 +62,24 @@ extension VoxelTerrain
 		if (!Valid(shape) || shape.blend > 64 || shape.height > 64 || shape.halfZ > 128)
 			return false;
 		for (let p in shape.points)
-			if (p.w > 128)
+			if (Math.Abs(p.w) > 128)
 				return false;
 		let columns = scope Dictionary<Int3, List<int32>>();
 		defer { for (let list in columns.Values) delete list; }
 		return ColumnsOf(shape, columns, MaxAskedColumns);
+	}
+
+	/// One length of a shape's lines, from point i to the next (or a lone point). False when the line ends there.
+	static bool Segment(GroundShape shape, int32 i, out Vector4 a, out Vector4 b)
+	{
+		b = a = shape.points[i];
+		if (i + 1 < shape.points.Count && shape.points[i + 1].w > 0)
+			b = shape.points[i + 1];
+		else if (i > 0 && a.w > 0)
+			return false;
+		a.w = Math.Abs(a.w);
+		b.w = Math.Abs(b.w);
+		return true;
 	}
 
 	/// How far a shape reaches sideways from its points.
@@ -76,9 +90,10 @@ extension VoxelTerrain
 	bool ColumnsOf(GroundShape shape, Dictionary<Int3, List<int32>> columns, int limit)
 	{
 		let cell = ChunkCells * mVoxelSize;
-		for (int32 i < (int32)Math.Max(shape.points.Count - 1, 1))
+		for (int32 i < (int32)shape.points.Count)
 		{
-			let a = shape.points[i], b = shape.points[Math.Min(i + 1, shape.points.Count - 1)];
+			if (!Segment(shape, i, let a, let b))
+				continue;
 			// Two voxels more, so that a chunk that only shares its edge samples with a changed one is there too.
 			let reach = ReachOf(shape, Math.Max(a.w, b.w)) + mVoxelSize * 8;
 			let near = reach + cell * 0.7072f;
@@ -138,6 +153,7 @@ extension VoxelTerrain
 		let chunks = scope List<Chunk>();
 		let made = scope List<Chunk>();
 		defer { ClearAndDeleteItems!(made); }
+		let fresh = scope HashSet<Chunk>();
 		for (let column in columns.Keys)
 		{
 			if (!snap.Locate(column, let tileId, let place))
@@ -160,6 +176,7 @@ extension VoxelTerrain
 				CatchUp(chunk);
 				chunk.Share();
 				made.Add(chunk);
+				fresh.Add(chunk);
 				chunks.Add(chunk);
 			}
 		}
@@ -180,7 +197,7 @@ extension VoxelTerrain
 				chunk.Share();
 				chunk.edited = true;
 				chunk.shapeChanged = true;
-				if (!made.Contains(chunk))
+				if (!fresh.Contains(chunk))
 					continue;
 				let saved = new SavedChunk(chunk.density, chunk.paint);
 				saved.appliedBrushes = chunk.appliedBrushes;
@@ -194,10 +211,11 @@ extension VoxelTerrain
 			return true;
 		for (let chunk in changed)
 		{
-			if (!made.Contains(chunk))
+			if (!fresh.Contains(chunk))
 				QueueEdited(chunk);
 		}
 		HasUnsavedEdits = true;
+		ShapeVersion++;
 		RemeshFar();
 		var low = Vector3(float.MaxValue), high = Vector3(float.MinValue);
 		float reach = 0;
@@ -205,7 +223,7 @@ extension VoxelTerrain
 		{
 			low = .(Math.Min(low.x, p.x), Math.Min(low.y, p.y), Math.Min(low.z, p.z));
 			high = .(Math.Max(high.x, p.x), Math.Max(high.y, p.y), Math.Max(high.z, p.z));
-			reach = Math.Max(reach, ReachOf(shape, p.w) + shape.height);
+			reach = Math.Max(reach, ReachOf(shape, Math.Abs(p.w)) + shape.height);
 		}
 		Foliage.GroundChanged(this, Transform.TransformPoint((low + high) * 0.5f), (high - low).Length * 0.5f + reach + (maxChunkY - minChunkY + 1) * ChunkCells * mVoxelSize);
 		return true;
@@ -259,7 +277,7 @@ extension VoxelTerrain
 			{
 				// Counted in whole samples, so that the chunks on either side of an edge get the very same place.
 				let wx = (first.x * ChunkCells + x) * size, wz = (first.z * ChunkCells + z) * size;
-				float edge = float.MaxValue, target = 0;
+				float edge = float.MaxValue, target = 0, total = 0, sum = 0;
 				if (shape.kind == .Box)
 				{
 					let p = shape.points[0];
@@ -270,13 +288,23 @@ extension VoxelTerrain
 				}
 				else for (let i in segments)
 				{
-					let a = shape.points[i], b = shape.points[Math.Min(i + 1, shape.points.Count - 1)];
+					Segment(shape, i, let a, let b);
 					let away = Along(wx, wz, a, b, let t) - Mathf.Lerp(a.w, b.w, t);
+					let level = Mathf.Lerp(a.y, b.y, t);
+					// Between two paths the banks run from the one's height to the other's.
+					if (away > 0 && away < shape.blend)
+					{
+						let weight = (shape.blend - away) / away;
+						total += weight * weight;
+						sum += weight * weight * level;
+					}
 					if (away >= edge)
 						continue;
 					edge = away;
-					target = Mathf.Lerp(a.y, b.y, t);
+					target = level;
 				}
+				if (edge > 0 && total > 1e-9f)
+					target = sum / total;
 				float share = 1;
 				if (edge > 0)
 				{
@@ -334,7 +362,7 @@ extension VoxelTerrain
 						float outside = margin;
 						for (let i in segments)
 						{
-							let a = shape.points[i], b = shape.points[Math.Min(i + 1, shape.points.Count - 1)];
+							Segment(shape, i, let a, let b);
 							float away;
 							if (shape.kind == .RoundTunnel)
 							{
@@ -375,45 +403,100 @@ extension VoxelTerrain
 	/// more than tunnelDepth above it (0: never), a tunnel is cut instead of taking the whole hill away.
 	public bool PathAlong(List<Vector4> world, float blend, int32 layer, float tunnelDepth = 0, float tunnelHeight = 5)
 	{
+		let lines = scope List<List<Vector4>>();
+		lines.Add(world);
+		return PathsAlong(lines, blend, layer, tunnelDepth, tunnelHeight);
+	}
+
+	/// The same for many lines at once, which is much faster than one by one, and lets the banks of neighbours meet.
+	public bool PathsAlong(List<List<Vector4>> lines, float blend, int32 layer, float tunnelDepth = 0, float tunnelHeight = 5)
+	{
+		let shapes = scope List<GroundShape>();
+		defer { ClearAndDeleteItems!(shapes); }
 		let line = scope List<Vector4>();
-		LocalLine(world, line);
-		if (line.IsEmpty)
-			return false;
 		let buried = scope List<bool>();
-		for (let p in line)
-			buried.Add(tunnelDepth > 0 && LocalHeight(p.x, p.z) - p.y > tunnelDepth);
-		bool ok = true;
 		// The open lengths first, then the tunnels, each reaching out of the hill at both ends.
 		for (int pass < 2)
 		{
-			for (int start = 0; start < line.Count;)
+			GroundShape shape = null;
+			for (let world in lines)
 			{
-				int end = start;
-				while (end + 1 < line.Count && buried[end + 1] == buried[start])
-					end++;
-				if (buried[start] == (pass == 1))
+				line.Clear();
+				LocalLine(world, line);
+				buried.Clear();
+				for (let p in line)
+					buried.Add(tunnelDepth > 0 && LocalHeight(p.x, p.z) - p.y > tunnelDepth);
+				for (int start = 0; start < line.Count;)
 				{
-					var from = start, to = end;
-					if (pass == 1)
+					int end = start;
+					while (end + 1 < line.Count && buried[end + 1] == buried[start])
+						end++;
+					if (buried[start] == (pass == 1))
 					{
-						for (float gone = 0; from > 0 && gone < line[start].w * 2 + blend; from--)
-							gone += Across(line[from], line[from - 1]);
-						for (float gone = 0; to < line.Count - 1 && gone < line[end].w * 2 + blend; to++)
-							gone += Across(line[to], line[to + 1]);
+						var from = start, to = end;
+						if (pass == 1)
+						{
+							for (float gone = 0; from > 0 && gone < line[start].w * 2 + blend; from--)
+								gone += Across(line[from], line[from - 1]);
+							for (float gone = 0; to < line.Count - 1 && gone < line[end].w * 2 + blend; to++)
+								gone += Across(line[to], line[to + 1]);
+						}
+						else
+						{
+							// Short of a tunnel's mouth, or levelling the path would take away the hill over it.
+							for (float gone = 0; start > 0 && from < to && gone < line[start].w + blend * 0.5f; from++)
+								gone += Across(line[from], line[from + 1]);
+							for (float gone = 0; end < line.Count - 1 && to > from && gone < line[end].w + blend * 0.5f; to--)
+								gone += Across(line[to], line[to - 1]);
+						}
+						let piece = scope List<Vector4>();
+						Straightened(line, from, to, piece);
+						if (shape == null || shape.points.Count + piece.Count > MaxShapePoints)
+						{
+							shape = new GroundShape();
+							shape.kind = pass == 1 ? .Tunnel : .Path;
+							shape.blend = blend;
+							shape.height = tunnelHeight;
+							shape.layer = layer;
+							shapes.Add(shape);
+						}
+						if (!shape.points.IsEmpty)
+							piece[0].w = -piece[0].w;
+						shape.points.AddRange(piece);
 					}
-					let shape = scope GroundShape();
-					shape.kind = pass == 1 ? .Tunnel : .Path;
-					shape.blend = blend;
-					shape.height = tunnelHeight;
-					shape.layer = layer;
-					for (int i = from; i <= to; i++)
-						shape.points.Add(line[i]);
-					ok &= Shape(shape);
+					start = end + 1;
 				}
-				start = end + 1;
 			}
 		}
+		bool ok = !shapes.IsEmpty;
+		for (let shape in shapes)
+			ok &= Shape(shape);
 		return ok;
+	}
+
+	/// Leaves out the points of a line that are on the way from one kept point to the next anyway (within 3 cm).
+	static void Straightened(List<Vector4> line, int from, int to, List<Vector4> output)
+	{
+		int kept = from;
+		output.Add(line[from]);
+		for (int i = from + 1; i <= to; i++)
+		{
+			bool straight = i < to && i - kept < 64;
+			if (straight)
+			{
+				let a = line[kept], b = line[i + 1];
+				for (int n = kept + 1; n <= i && straight; n++)
+				{
+					let p = line[n];
+					let away = Along(p.x, p.z, a, b, let t);
+					straight = away < 0.03f && Math.Abs(Mathf.Lerp(a.y, b.y, t) - p.y) < 0.03f && Math.Abs(Mathf.Lerp(a.w, b.w, t) - p.w) < 0.03f;
+				}
+			}
+			if (straight)
+				continue;
+			output.Add(line[i]);
+			kept = i;
+		}
 	}
 
 	static float Across(Vector4 a, Vector4 b) => Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));

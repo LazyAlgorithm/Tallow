@@ -32,7 +32,7 @@ extension EditorApp
 
 	static readonly StringView[?] BuiltinObjects = .("Create Empty", "Folder", "Cube", "Sphere", "Capsule", "Cylinder", "Cone", "Plane", "Quad",
 		"Directional Light", "Point Light", "Spot Light", "Camera", "Decal", "Reflection Probe", "Light Probe Volume", "Spawn Point", "Audio Source", "Particle System", "Destructible Voxel Object",
-		"Voxel Terrain", "Curve Path", "Network Session", "Water", "Water (Low Poly)", "Ocean", "Ocean (Low Poly)", "Square", "Circle", "Capsule 2D", "Triangle", "Light 2D", "Screen Edges");
+		"Voxel Terrain", "Curve Path", "Road Network", "Network Session", "Water", "Water (Low Poly)", "Ocean", "Ocean (Low Poly)", "Square", "Circle", "Capsule 2D", "Triangle", "Light 2D", "Screen Edges");
 
 	bool SnapActive => mSnap != ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
 
@@ -410,6 +410,12 @@ extension EditorApp
 			mCurveObject = made.Id;
 			mCurvePoint = -1;
 			mCurveDraw = true;
+		case "Road Network":
+			mSelectedId = 0;
+			made = CreateObject("Road Network");
+			made.Transform.Position = .Zero;
+			made.AddComponent<RoadNetwork>();
+			made = NewRoad(made.GetComponent<RoadNetwork>());
 		case "Network Session":
 			mSelectedId = 0;
 			made = CreateObject("Network Session");

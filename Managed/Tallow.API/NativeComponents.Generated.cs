@@ -2134,6 +2134,99 @@ public readonly partial record struct Rigidbody2D(GameObject GameObject) : IComp
 }
 
 /// <summary>
+/// How a Curve Path under a Road Network is built. Without one it is a two lane road with pavements.
+/// </summary>
+[NativeComponent("Tallow.Road")]
+public readonly partial record struct Road(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.Road");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    /// <summary>
+    /// Lanes in all, both ways together.
+    /// </summary>
+    public int Lanes { get => Data.GetInt("lanes"); set => Data.Set("lanes", value); }
+    /// <summary>
+    /// Traffic goes only the way the path was drawn.
+    /// </summary>
+    public bool OneWay { get => Data.GetBool("oneWay"); set => Data.Set("oneWay", value); }
+    /// <summary>
+    /// Metres of pavement on each side. 0: none, as on a motorway or a country road.
+    /// </summary>
+    public float Pavement { get => Data.GetFloat("pavement"); set => Data.Set("pavement", value); }
+}
+
+/// <summary>
+/// Makes roads out of every Curve Path under it. Where paths meet there is a junction, where one passes over another or
+/// high over the ground a bridge, and deep under a hill a tunnel: all worked out from the paths, and again whenever one
+/// changes. Shape Terrain fits the scene's Voxel Terrain to the roads.
+/// </summary>
+[NativeComponent("Tallow.RoadNetwork")]
+public readonly partial record struct RoadNetwork(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.RoadNetwork");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    public float LaneWidth { get => Data.GetFloat("laneWidth"); set => Data.Set("laneWidth", value); }
+    /// <summary>
+    /// How round the corners of junctions are, in metres.
+    /// </summary>
+    public float CornerRadius { get => Data.GetFloat("cornerRadius"); set => Data.Set("cornerRadius", value); }
+    /// <summary>
+    /// Roads that cross with less than this between their heights meet in a junction. With more, one is a bridge.
+    /// </summary>
+    public float JoinHeight { get => Data.GetFloat("joinHeight"); set => Data.Set("joinHeight", value); }
+    /// <summary>
+    /// A road this far above the ground is on a bridge; lower ones lie on raised ground.
+    /// </summary>
+    public float BridgeHeight { get => Data.GetFloat("bridgeHeight"); set => Data.Set("bridgeHeight", value); }
+    /// <summary>
+    /// A road this far below the ground is in a tunnel; higher ones lie in a cutting.
+    /// </summary>
+    public float TunnelDepth { get => Data.GetFloat("tunnelDepth"); set => Data.Set("tunnelDepth", value); }
+    /// <summary>
+    /// From a tunnel's floor to its roof.
+    /// </summary>
+    public float TunnelHeight { get => Data.GetFloat("tunnelHeight"); set => Data.Set("tunnelHeight", value); }
+    /// <summary>
+    /// Traffic keeps to the left.
+    /// </summary>
+    public bool DriveOnLeft { get => Data.GetBool("driveOnLeft"); set => Data.Set("driveOnLeft", value); }
+    /// <summary>
+    /// Who goes first at junctions that have no setting of their own.
+    /// </summary>
+    public JunctionControl JunctionControl { get => Data.GetEnum<JunctionControl>("junctionControl"); set => Data.Set("junctionControl", value); }
+    /// <summary>
+    /// Lamp posts along the pavements (without lights in them).
+    /// </summary>
+    public bool StreetLights { get => Data.GetBool("streetLights"); set => Data.Set("streetLights", value); }
+    /// <summary>
+    /// Plain buildings along every road with a pavement, taller towards the middle.
+    /// </summary>
+    public bool Buildings { get => Data.GetBool("buildings"); set => Data.Set("buildings", value); }
+    /// <summary>
+    /// The most floors a building has.
+    /// </summary>
+    public int MaxFloors { get => Data.GetInt("maxFloors"); set => Data.Set("maxFloors", value); }
+    /// <summary>
+    /// Another number gives other buildings.
+    /// </summary>
+    public int Seed { get => Data.GetInt("seed"); set => Data.Set("seed", value); }
+    public Color AsphaltColor { get => Data.GetColor("asphaltColor"); set => Data.Set("asphaltColor", value); }
+    public Color PaintColor { get => Data.GetColor("paintColor"); set => Data.Set("paintColor", value); }
+    public Color PavementColor { get => Data.GetColor("pavementColor"); set => Data.Set("pavementColor", value); }
+    public Color ConcreteColor { get => Data.GetColor("concreteColor"); set => Data.Set("concreteColor", value); }
+    /// <summary>
+    /// Gives the roads collision.
+    /// </summary>
+    public bool GenerateColliders { get => Data.GetBool("generateColliders"); set => Data.Set("generateColliders", value); }
+    /// <summary>
+    /// Metres over which the ground beside a road goes back to what it was (Shape Terrain).
+    /// </summary>
+    public float GroundBlend { get => Data.GetFloat("groundBlend"); set => Data.Set("groundBlend", value); }
+}
+
+/// <summary>
 /// A rope (tallowengine.com/docs/soft-bodies "Ropes"): from the object in Start Attached To (this object if none) to the one in
 /// End Attached To, or hanging free. Tow or lift with it from code: `Rope.Attach(truck, trailer)`.
 /// It sags, swings, drapes over things and is pushed about by what moves through it, simulated as a chain of short
@@ -3692,6 +3785,35 @@ public enum HandShape
 }
 
 /// <summary>
+/// Who goes first where roads meet.
+/// </summary>
+public enum JunctionControl
+{
+    /// <summary>
+    /// Worked out from the roads: lights where a wide road crosses, stop signs on the side road of a T, else on all.
+    /// </summary>
+    Automatic = 0,
+    /// <summary>
+    /// No signs at all.
+    /// </summary>
+    None = 1,
+    /// <summary>
+    /// The side roads give way.
+    /// </summary>
+    GiveWay = 2,
+    /// <summary>
+    /// Stop signs on the side roads.
+    /// </summary>
+    StopSideRoads = 3,
+    /// <summary>
+    /// Stop signs on every road.
+    /// </summary>
+    StopAllWays = 4,
+    TrafficLights = 5,
+    Roundabout = 6,
+}
+
+/// <summary>
 /// Values of the engine's Source.
 /// </summary>
 public enum LODGroupSource
@@ -4215,6 +4337,8 @@ internal static partial class NativeComponentTypes
         Known[typeof(Ragdoll)] = ("Tallow.Ragdoll", o => new Ragdoll(o));
         Known[typeof(ReflectionProbe)] = ("Tallow.ReflectionProbe", o => new ReflectionProbe(o));
         Known[typeof(Rigidbody2D)] = ("Tallow.Rigidbody2D", o => new Rigidbody2D(o));
+        Known[typeof(Road)] = ("Tallow.Road", o => new Road(o));
+        Known[typeof(RoadNetwork)] = ("Tallow.RoadNetwork", o => new RoadNetwork(o));
         Known[typeof(Rope)] = ("Tallow.Rope", o => new Rope(o));
         Known[typeof(SavedTransform)] = ("Tallow.SavedTransform", o => new SavedTransform(o));
         Known[typeof(SceneLoader)] = ("Tallow.SceneLoader", o => new SceneLoader(o));
