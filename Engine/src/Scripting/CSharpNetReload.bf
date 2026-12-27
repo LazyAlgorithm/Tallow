@@ -11,7 +11,7 @@ namespace Tallow;
 /// Clients reload when the host's message reaches them, a few ticks after the host.
 static class CSharpNetReload
 {
-	/// Engine message id (MsgCustom range; the engine's own use 235 and up).
+	/// Engine message id (MsgCustom range; the engine's own use 234 and up).
 	public const uint8 MsgCode = 235;
 	/// ReloadAssembly's answer when a client keeps a build until the host reloads the same code.
 	public const int32 Waiting = -2;

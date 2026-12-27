@@ -575,7 +575,7 @@ class NetworkManager
 		case MsgDesyncFields: return "desync debugger fields";
 		case 16,17,18,19: return "host migration";
 		case NetCompression.MessageType: return "compressed";
-		case NetworkSync.MsgTerrainBrush: return "terrain";
+		case NetworkSync.MsgTerrainBrush, NetworkSync.MsgTerrainShape: return "terrain";
 		case NetworkSync.MsgVoxelCarve: return "voxel carving";
 		case NetworkSync.MsgCharacterShape: return "character shape";
 		case NetworkSync.MsgAnimation: return "animation";

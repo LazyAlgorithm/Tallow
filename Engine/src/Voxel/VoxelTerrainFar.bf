@@ -278,6 +278,9 @@ extension VoxelTerrain
 			for (var missing in ref work.paddedMissing)
 				missing = true;
 			anySculpted = mStore.Count > 0 || HasUnsavedEdits || mSessionBrushes.Count > 0;
+			work.anyPaint = anySculpted || (snap.generator != null && snap.generator.Paints);
+			if (work.anyPaint)
+				Internal.MemSet(work.paddedPaint.Ptr, UnknownPaint, work.paddedPaint.Count);
 			if (anySculpted)
 			{
 				Sculpted from = default;
@@ -330,7 +333,6 @@ extension VoxelTerrain
 		// The smallest pieces, one chunk across, are drawn at half detail.
 		let step = Math.Max(piece.span, 2);
 		let cells = ChunkCells * piece.span;
-		work.far = true;
 		work.skirtFaces = (1 << 6) - 1;
 		work.size = work.snap.voxelSize;
 		work.masked = work.snap.mode == .Fixed;

@@ -1,0 +1,29 @@
+using System;
+using Tallow;
+
+namespace {NAMESPACE};
+
+/// <summary>
+/// Shapes the terrain it is on. A terrain is flat until the game gives it heights: change Height below to make your own
+/// world. (To dig caves or choose the layers as well, write a TerrainGenerator.)
+/// </summary>
+public class Hills : Script
+{
+    public int Seed = 1337;
+    public float HillHeight = 28;
+
+    public override void Start()
+    {
+        // Copied first: the function runs on worker threads, which must not read the script itself.
+        uint seed = (uint)Seed;
+        float height = HillHeight;
+        GetComponent<VoxelTerrain>().SetHeights((x, z) => Height(x, z, seed) * height);
+    }
+
+    private static float Height(float x, float z, uint seed)
+    {
+        float hills = Noise.Fbm(x * 0.012f, 0, z * 0.012f, seed, 5);
+        float ridge = 1 - MathF.Abs(Noise.Fbm(x * 0.028f, 17, z * 0.028f, seed + 7, 3));
+        return hills + ridge * ridge * 0.35f;
+    }
+}

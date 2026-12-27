@@ -16,13 +16,26 @@ enum VoxelBrush : int32
 	Paint
 }
 
+/// The painted layers of a terrain.
+[Reflect(.All)]
+enum TerrainLayer : int32
+{
+	/// Not painted: the terrain chooses by height and slope.
+	Automatic,
+	Grass,
+	Rock,
+	Sand,
+	Snow,
+	Dirt
+}
+
 /// How a terrain decides where it has ground.
 [Reflect(.All)]
 enum TerrainMode : int32
 {
 	/// Square tiles placed by hand, flat until sculpted (or shaped by the terrain's generator).
 	Fixed,
-	/// Generated around the camera without end, by the terrain's generator.
+	/// Around the camera without end: flat, or shaped by the terrain's generator.
 	Endless
 }
 
@@ -73,7 +86,7 @@ class VoxelTerrain : Component
 	const int32 SampleCount = Samples * Samples * Samples;
 	const int32 FaceCount = Samples * Samples;
 
-	/// Fixed: tiles placed by hand. Endless: generated around the camera for ever.
+	/// Fixed: tiles placed by hand. Endless: ground around the camera for ever. Both are flat until the game shapes them.
 	public TerrainMode mode = .Fixed;
 	/// How many chunks a tile has along each side; every tile of the grid is the same size. The default 8 at voxel
 	/// size 0.5 makes tiles 128 m square. Choose it before sculpting: sculpting is kept per tile.
@@ -84,8 +97,8 @@ class VoxelTerrain : Component
 	/// Fixed mode: load only the tiles near the camera (and near each player, on a server), within View Distance.
 	/// Off: every tile is there all the time.
 	public bool streamTiles = false;
-	/// The class that shapes ground nobody has sculpted, one marked [TerrainGenerator]. Empty: flat ground in Fixed
-	/// mode, the sample noise (seed, terrain height, scale, caves) in Endless mode. Set from the game's code.
+	/// The class that shapes ground nobody has sculpted, one marked [TerrainGenerator]. Empty: flat ground, in Fixed
+	/// and Endless mode alike. Set from the game's code.
 	[HideInInspector]
 	public String generator = new .() ~ delete _;
 	/// Smooth (marching cubes), Contoured (keeps ridges and ledges) or Blocky (cubes).
@@ -117,22 +130,10 @@ class VoxelTerrain : Component
 	/// has the full detail. Smooth and Contoured styles.
 	[Range(0, 32)]
 	public int32 lodDistance = 4;
-	// What the sample noise generator makes of the ground. Generating ground is a game's own business, done from its
-	// code (a [TerrainGenerator] class, SetGenerator, Endless mode), so these are saved but not shown in the editor,
-	// where a terrain is simply its tiles.
-	/// The sample noise's seed: another number makes other ground.
-	[HideInInspector]
-	public int32 seed = 1337;
-	/// Also where the automatic colours put rock and snow: they come in towards this height.
+	/// Where the automatic colours put rock and snow: they come in towards this height.
 	public float terrainHeight = 28.0f;
-	/// How wide the sample noise's hills are: smaller is wider.
-	[HideInInspector]
-	public float terrainScale = 0.012f;
-	/// How much of the sample noise's ground is caves.
-	[HideInInspector]
-	public float caveAmount = 0.35f;
 	/// Below this height the automatic colours put sand.
-	public float seaLevel = 0.0f;
+	public float seaLevel = -4.0f;
 	/// The automatic colour of flat ground.
 	public Color grassColor = .FromBytes(98, 118, 62);
 	/// The automatic colour of slopes and high ground.
@@ -362,7 +363,6 @@ class VoxelTerrain : Component
 	TerrainGenerator mNamedGenerator ~ delete _;
 	String mNamedGeneratorName = new .() ~ delete _;
 	TerrainGenerator mCodeGenerator ~ delete _;
-	NoiseTerrainGenerator mSampleGenerator ~ delete _;
 	int32 mGeneratorVersion;
 	EditRecord mRecording;
 
@@ -542,12 +542,6 @@ class VoxelTerrain : Component
 				Log.Warning(scope $"Terrain generator '{generator}' was not found: is the class marked [TerrainGenerator]?");
 		}
 		TerrainGenerator active = mCodeGenerator ?? mNamedGenerator;
-		if (active == null && mode == .Endless)
-		{
-			if (mSampleGenerator == null)
-				mSampleGenerator = new .();
-			active = mSampleGenerator;
-		}
 		active?.Begin(this);
 
 		let snap = new Snapshot();
@@ -586,9 +580,6 @@ class VoxelTerrain : Component
 			^ (int32)snowColor.ToABGR() * 7 ^ (int32)dirtColor.ToABGR() * 11 ^ (int32)mode * 104729 ^ snap.tileSize * 7919
 			^ (int32)(flatHeight * 100) * 23 ^ mGeneratorVersion * 4001 ^ (int32)generator.GetHashCode() * 13
 			^ (generateColliders ? 1 << 20 : 0);
-		// The sample generator's settings matter only when it is the one in use.
-		if (active == mSampleGenerator && active != null)
-			mSettingsHash ^= seed * 31 ^ (int32)(terrainScale * 100000) * 13 ^ (int32)(caveAmount * 1000) * 17 ^ (int32)(terrainHeight * 10) * 29;
 	}
 
 	/// A selected terrain shows its tiles.

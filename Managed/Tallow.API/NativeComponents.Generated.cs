@@ -640,6 +640,72 @@ public readonly partial record struct ConvexCollider(GameObject GameObject) : IC
 }
 
 /// <summary>
+/// A curve through points placed in the Scene view (or from code): roads, rivers, rails, fences, pipes, a camera's or a
+/// platform's way. It needs no terrain. It can draw a road, pipe or wall along itself with the Mesh Renderer on the same
+/// object, and shape a Voxel Terrain under it into a path, a tunnel, or both.
+/// </summary>
+[NativeComponent("Tallow.CurvePath")]
+public readonly partial record struct CurvePath(GameObject GameObject) : IComponent
+{
+    private NativeComponent Data => new(GameObject, "Tallow.CurvePath");
+    /// <summary>Whether the object still exists and has this component.</summary>
+    public bool IsValid => Data.IsValid;
+    /// <summary>
+    /// Joins the last point to the first.
+    /// </summary>
+    public bool Closed { get => Data.GetBool("closed"); set => Data.Set("closed", value); }
+    /// <summary>
+    /// Keeps it level from side to side, as a road is. Off: it turns as little as possible, for loops and pipes that
+    /// go straight up.
+    /// </summary>
+    public bool Upright { get => Data.GetBool("upright"); set => Data.Set("upright", value); }
+    /// <summary>
+    /// Metres between the places the curve is worked out at: smaller follows tight bends more closely.
+    /// </summary>
+    public float Spacing { get => Data.GetFloat("spacing"); set => Data.Set("spacing", value); }
+    /// <summary>
+    /// What is drawn along it.
+    /// </summary>
+    public CurveMeshShape Mesh { get => Data.GetEnum<CurveMeshShape>("mesh"); set => Data.Set("mesh", value); }
+    /// <summary>
+    /// Metres across. A point's own width multiplies it.
+    /// </summary>
+    public float Width { get => Data.GetFloat("width"); set => Data.Set("width", value); }
+    /// <summary>
+    /// How thick the road or wall is.
+    /// </summary>
+    public float Thickness { get => Data.GetFloat("thickness"); set => Data.Set("thickness", value); }
+    /// <summary>
+    /// Metres of curve one repeat of the texture covers.
+    /// </summary>
+    public float TextureLength { get => Data.GetFloat("textureLength"); set => Data.Set("textureLength", value); }
+    /// <summary>
+    /// Gives what is drawn collision, so that things can stand and drive on it.
+    /// </summary>
+    public bool GenerateCollider { get => Data.GetBool("generateCollider"); set => Data.Set("generateCollider", value); }
+    /// <summary>
+    /// What Shape Terrain does to the ground under it.
+    /// </summary>
+    public CurveGround Ground { get => Data.GetEnum<CurveGround>("ground"); set => Data.Set("ground", value); }
+    /// <summary>
+    /// Metres over which the ground beside a path goes back to what it was.
+    /// </summary>
+    public float PathBlend { get => Data.GetFloat("pathBlend"); set => Data.Set("pathBlend", value); }
+    /// <summary>
+    /// What is painted on the path or in the tunnel. Automatic: nothing.
+    /// </summary>
+    public TerrainLayer GroundLayer { get => Data.GetEnum<TerrainLayer>("groundLayer"); set => Data.Set("groundLayer", value); }
+    /// <summary>
+    /// From a tunnel's floor to its roof.
+    /// </summary>
+    public float TunnelHeight { get => Data.GetFloat("tunnelHeight"); set => Data.Set("tunnelHeight", value); }
+    /// <summary>
+    /// Path And Tunnel: how far above the curve the ground has to be for a tunnel.
+    /// </summary>
+    public float TunnelDepth { get => Data.GetFloat("tunnelDepth"); set => Data.Set("tunnelDepth", value); }
+}
+
+/// <summary>
 /// Projects a picture onto whatever lies inside its box: posters, signs, cracks, stains, scorch marks. The picture
 /// is pressed along the object's forward (blue) axis onto the surfaces in the box, lit like them, and fades out on
 /// surfaces turned away from it. Moving or rotating the object moves the decal; parent it to a moving object to
@@ -3036,7 +3102,7 @@ public readonly partial record struct VoxelTerrain
 {
     private NativeComponent Fields => new(GameObject, "Tallow.VoxelTerrain");
     /// <summary>
-    /// Fixed: tiles placed by hand. Endless: generated around the camera for ever.
+    /// Fixed: tiles placed by hand. Endless: ground around the camera for ever. Both are flat until the game shapes them.
     /// </summary>
     public TerrainMode Mode { get => Fields.GetEnum<TerrainMode>("mode"); set => Fields.Set("mode", value); }
     /// <summary>
@@ -3098,7 +3164,7 @@ public readonly partial record struct VoxelTerrain
     /// </summary>
     public int LodDistance { get => Fields.GetInt("lodDistance"); set => Fields.Set("lodDistance", value); }
     /// <summary>
-    /// Also where the automatic colours put rock and snow: they come in towards this height.
+    /// Where the automatic colours put rock and snow: they come in towards this height.
     /// </summary>
     public float TerrainHeight { get => Fields.GetFloat("terrainHeight"); set => Fields.Set("terrainHeight", value); }
     /// <summary>
@@ -3522,6 +3588,52 @@ public enum CharacterShape
 }
 
 /// <summary>
+/// What a Curve Path does to the ground (Shape Terrain).
+/// </summary>
+public enum CurveGround
+{
+    /// <summary>
+    /// The ground is left alone.
+    /// </summary>
+    None = 0,
+    /// <summary>
+    /// A level path at the curve's height, the ground beside it sloping back over Path Blend.
+    /// </summary>
+    Path = 1,
+    /// <summary>
+    /// A tunnel with a flat floor on the curve.
+    /// </summary>
+    Tunnel = 2,
+    /// <summary>
+    /// A path that becomes a tunnel where the ground is more than Tunnel Depth above it.
+    /// </summary>
+    PathAndTunnel = 3,
+}
+
+/// <summary>
+/// What a Curve Path draws along itself.
+/// </summary>
+public enum CurveMeshShape
+{
+    /// <summary>
+    /// Nothing: the curve is only a line to follow or to place things along.
+    /// </summary>
+    None = 0,
+    /// <summary>
+    /// A flat strip, its top on the curve, as thick as Thickness.
+    /// </summary>
+    Road = 1,
+    /// <summary>
+    /// A round pipe, as wide as Width.
+    /// </summary>
+    Pipe = 2,
+    /// <summary>
+    /// Upright, standing on the curve: Thickness across and Width high.
+    /// </summary>
+    Wall = 3,
+}
+
+/// <summary>
 /// The shape of a Fog Volume.
 /// </summary>
 public enum FogVolumeShape
@@ -3913,7 +4025,7 @@ public enum TerrainMode
     /// </summary>
     Fixed = 0,
     /// <summary>
-    /// Generated around the camera without end, by the terrain's generator.
+    /// Around the camera without end: flat, or shaped by the terrain's generator.
     /// </summary>
     Endless = 1,
 }
@@ -4077,6 +4189,7 @@ internal static partial class NativeComponentTypes
         Known[typeof(CompoundCollider)] = ("Tallow.CompoundCollider", o => new CompoundCollider(o));
         Known[typeof(ComputeEffect)] = ("Tallow.ComputeEffect", o => new ComputeEffect(o));
         Known[typeof(ConvexCollider)] = ("Tallow.ConvexCollider", o => new ConvexCollider(o));
+        Known[typeof(CurvePath)] = ("Tallow.CurvePath", o => new CurvePath(o));
         Known[typeof(Decal)] = ("Tallow.Decal", o => new Decal(o));
         Known[typeof(DialogueRunner)] = ("Tallow.DialogueRunner", o => new DialogueRunner(o));
         Known[typeof(Floater)] = ("Tallow.Floater", o => new Floater(o));

@@ -22,7 +22,7 @@ struct SyncPositionAttribute : Attribute
 /// Makes engine features work in multiplayer without game code: when a network session is running, the calls
 /// below route themselves through the server and reach every machine. With no session they do nothing.
 ///
-///   VoxelTerrain.Brush / ModifySphere, VoxelObject.Carve    applied on every machine in the server's order
+///   VoxelTerrain.Brush / ModifySphere / Shape, VoxelObject.Carve    applied on every machine in the server's order
 ///   CharacterController.SetBox / SetCapsule / ApplyShape     decided by the server, shown everywhere
 ///   SkinnedMeshRenderer.Play, Animator.Play                  a clip started on the server or by an object's owner plays everywhere
 ///   Prefab.Instantiate, Scene.Destroy                        for objects with a Network Identity, on the server
@@ -35,8 +35,9 @@ struct SyncPositionAttribute : Attribute
 /// Players that join later are brought up to date with all of it.
 static class NetworkSync
 {
-	// Message ids the engine keeps for itself; games should use ids below 236.
+	// Message ids the engine keeps for itself; games should use ids below 234.
 	public const uint8 MsgTerrainBrush = 250;
+	public const uint8 MsgTerrainShape = 234;
 	public const uint8 MsgVoxelCarve = 251;
 	public const uint8 MsgCharacterShape = 252;
 	public const uint8 MsgAnimation = 253;
@@ -88,6 +89,7 @@ static class NetworkSync
 			return;
 		sRegistered = true;
 		NetworkManager.RegisterMessage(MsgTerrainBrush, new => OnTerrainBrush);
+		NetworkManager.RegisterMessage(MsgTerrainShape, new => OnTerrainShape);
 		NetworkManager.RegisterMessage(MsgVoxelCarve, new => OnVoxelCarve);
 		NetworkManager.RegisterMessage(MsgCharacterShape, new => OnCharacterShape);
 		NetworkManager.RegisterMessage(MsgAnimation, new => OnAnimation);
@@ -314,6 +316,63 @@ static class NetworkSync
 		}
 		network.SendToServer(MsgTerrainBrush, payload);
 		return true;
+	}
+
+	/// As RouteBrush, for VoxelTerrain.Shape.
+	public static bool RouteShape(VoxelTerrain terrain, VoxelTerrain.GroundShape shape)
+	{
+		let network = Active(terrain.Scene);
+		if (network == null || sApplying)
+			return false;
+		let payload = scope NetWriter();
+		WriteObject(payload, terrain.GameObject);
+		payload.Write((uint8)shape.kind);
+		payload.Write(shape.blend);
+		payload.Write(shape.height);
+		payload.Write(shape.halfZ);
+		payload.Write(shape.yaw);
+		payload.Write(shape.layer);
+		payload.Write((int32)shape.points.Count);
+		for (let p in shape.points)
+			payload.Write(p);
+		if (network.IsServer)
+		{
+			Broadcast(network, MsgTerrainShape, payload, true);
+			return false;
+		}
+		if (!terrain.Reasonable(shape))
+			Log.Warning("Terrain: a client may only shape up to 1024 columns of chunks at once, so the server will not do this. Shape large areas on the server.");
+		network.SendToServer(MsgTerrainShape, payload);
+		return true;
+	}
+
+	static void OnTerrainShape(int32 sender, ref NetReader reader)
+	{
+		let network = Active(Scene.Active);
+		if (network == null)
+			return;
+		let target = ReadObject(ref reader, network);
+		let shape = scope VoxelTerrain.GroundShape();
+		let kind = reader.Read<uint8>();
+		shape.blend = reader.Read<float>();
+		shape.height = reader.Read<float>();
+		shape.halfZ = reader.Read<float>();
+		shape.yaw = reader.Read<float>();
+		shape.layer = reader.Read<int32>();
+		let count = reader.Read<int32>();
+		if (!reader.Ok || kind > (uint8)VoxelTerrain.ShapeKind.RoundTunnel || count < 1 || count > VoxelTerrain.MaxShapePoints)
+			return;
+		shape.kind = (VoxelTerrain.ShapeKind)kind;
+		for (int i < count)
+			shape.points.Add(reader.Read<Vector4>());
+		let terrain = target?.GetComponent<VoxelTerrain>();
+		// On the server this is a client's request: applying it here sends it on to everyone.
+		if (!reader.Ok || terrain == null || (network.IsServer && !terrain.Reasonable(shape)))
+			return;
+		let wasApplying = sApplying;
+		sApplying = !network.IsServer;
+		terrain.Shape(shape);
+		sApplying = wasApplying;
 	}
 
 	static void OnTerrainBrush(int32 sender, ref NetReader reader)

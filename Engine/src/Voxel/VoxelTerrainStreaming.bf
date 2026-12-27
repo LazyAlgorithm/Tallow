@@ -128,8 +128,8 @@ extension VoxelTerrain
 		QueueMissingChunks(viewers, snap);
 		UpdateFar(viewers, snap);
 		DropUnwantedChunks(viewers, snap);
-		if (mLodOn)
-			UpdateLevelsOfDetail(viewers);
+		if (mLodOn || FarOn)
+			UpdateLevelsOfDetail(viewers, snap);
 	}
 
 	/// Makes and queues every chunk in range that is not there yet, nearest first.
@@ -226,7 +226,7 @@ extension VoxelTerrain
 	}
 
 	/// Level of detail by distance, with a little give so that a chunk at a boundary does not flicker between two.
-	void UpdateLevelsOfDetail(List<Vector2> viewers)
+	void UpdateLevelsOfDetail(List<Vector2> viewers, Snapshot snap)
 	{
 		List<Chunk> remesh = scope .();
 		// A worker taking a job reads the LOD and skirt faces together.
@@ -243,14 +243,16 @@ extension VoxelTerrain
 				chunk.lod = wanted;
 			}
 
-			// Set skirts after every chunk has its wanted LOD. Same-detail meshes meet directly, and a
-			// missing neighbour has no LOD gap to cover.
+			// Set skirts after every chunk has its wanted LOD. Same-detail meshes meet directly. A missing
+			// neighbour is distant ground, which has its own detail, or the end of the terrain.
+			let far = FarOn;
 			for (let chunk in mChunks.Values)
 			{
 				int faces = 0;
 				for (int face < 6)
 				{
-					if (mChunks.TryGetValue(chunk.coord + FaceOffset(face), let other) && other.lod != chunk.lod)
+					let beside = chunk.coord + FaceOffset(face);
+					if (mChunks.TryGetValue(beside, let other) ? other.lod != chunk.lod : (far && beside.y == chunk.coord.y && snap.Locate(beside, ?, ?)))
 						faces |= 1 << face;
 				}
 				let lodChanged = chunk.state == .Uploaded && chunk.lod != chunk.builtLod;
@@ -409,11 +411,12 @@ extension VoxelTerrain
 	}
 
 	/// A chunk whose samples changed. Contoured ground places the points of a chunk's outermost cells from samples
-	/// up to two steps inside the chunks around it, so those are built again too and the edges go on meeting.
+	/// up to two steps inside the chunks around it, so those are built again too and the edges go on meeting; painted edges are
+	/// smoothed over as many samples.
 	void QueueEdited(Chunk chunk)
 	{
 		QueueRemesh(chunk);
-		if (mStyle != .Contoured)
+		if (mStyle == .Blocky)
 			return;
 		for (int32 dz = -1; dz <= 1; dz++)
 		{

@@ -169,6 +169,60 @@ static class CSharpTerrain
 		return Vector3.Distance(origin, hit);
 	}
 
+	static VoxelTerrain Of(uint64 session, uint64 entity) => CSharpRuntime.PhysicsObject(session, entity)?.GetComponent<VoxelTerrain>();
+
+	/// The ground's height in the world over a point; NaN where there is none.
+	[CSharpExpose]
+	public static float HeightAt(uint64 session, uint64 entity, Vector3 world)
+	{
+		float height = 0;
+		return Of(session, entity)?.HeightAt(world, out height) == true ? height : float.NaN;
+	}
+
+	/// Which way the ground faces; zero where there is none.
+	[CSharpExpose]
+	public static Vector3 NormalAt(uint64 session, uint64 entity, Vector3 world)
+	{
+		Vector3 normal = default;
+		return Of(session, entity)?.NormalAt(world, out normal) == true ? normal : .Zero;
+	}
+
+	/// A sculpting or painting brush (mode: a VoxelBrush).
+	[CSharpExpose]
+	public static bool Brush(uint64 session, uint64 entity, Vector3 center, float radius, float strength, int32 mode, int32 layer, float height)
+	{
+		let terrain = Of(session, entity);
+		if (terrain == null || !radius.IsFinite || radius <= 0 || !strength.IsFinite || !height.IsFinite || mode < 0 || mode > (int32)VoxelBrush.Paint)
+			return false;
+		terrain.Brush(center, radius, strength, (VoxelBrush)mode, layer, height);
+		return true;
+	}
+
+	/// Levels a circle (halfZ 0) or a turned rectangle at a world height. -1 without a terrain, 0 when the numbers make
+	/// no sense, else 1.
+	[CSharpExpose]
+	public static int32 Flatten(uint64 session, uint64 entity, Vector3 center, float halfWidth, float halfZ, float yaw, float blend, float height, int32 layer)
+	{
+		let terrain = Of(session, entity);
+		return terrain == null ? -1 : (terrain.Flatten(center, halfWidth, halfZ, yaw, blend, height, layer) ? 1 : 0);
+	}
+
+	/// Shapes the ground along a line: x, y, z and half width for each point. kind: 0 path (a tunnel where the ground is more
+	/// than depth above it, 0 never), 1 tunnel, 2 round tunnel. Returns as Flatten.
+	[CSharpExpose]
+	public static int32 ShapeAlong(uint64 session, uint64 entity, int32 kind, Span<float> line, float blend, int32 layer, float depth, float height)
+	{
+		let terrain = Of(session, entity);
+		if (terrain == null)
+			return -1;
+		let points = scope List<Vector4>();
+		for (int i < line.Length / 4)
+			points.Add(.(line[i * 4], line[i * 4 + 1], line[i * 4 + 2], line[i * 4 + 3]));
+		if (points.IsEmpty)
+			return 0;
+		return (kind == 0 ? terrain.PathAlong(points, blend, layer, depth, height) : terrain.TunnelAlong(points, height, kind == 2, layer)) ? 1 : 0;
+	}
+
 	/// The terrain's tiles' ids, separated by ',' (Fixed mode); the whole length.
 	[CSharpExpose]
 	public static int32 TileIds(uint64 session, uint64 entity, Span<uint8> buffer)

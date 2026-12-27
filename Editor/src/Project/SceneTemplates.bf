@@ -285,11 +285,12 @@ static class SceneTemplates
 			AddByName(camera, projectName, script);
 
 		let terrain = scene.CreateGameObject("Terrain");
-		// This sample is an open world to roam and dig in, so it uses generated terrain without end.
+		// An open world to roam and dig in: ground without end, flat here and shaped by the Hills script when it plays.
 		let endless = terrain.AddComponent<VoxelTerrain>();
 		endless.mode = .Endless;
 		// An endless world is seen a long way off: coarser cells keep that affordable.
 		endless.voxelSize = 1;
+		AddByName(terrain, projectName, "Hills");
 
 		let platform = scene.CreateGameObject("Spawn Platform");
 		let platformRenderer = platform.AddComponent<MeshRenderer>();

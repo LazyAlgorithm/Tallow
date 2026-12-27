@@ -4,8 +4,26 @@ Notable changes to Tallow.
 
 ## Unreleased
 
+### Curves
+
+- **Curve Path** (GameObject > Curve Path): draw a line of points in the Scene view and it becomes a road, pipe or wall,
+  with collision. With a Voxel Terrain, **Shape Terrain** levels a path under it, digs a tunnel along it, or both: a path in
+  the open that turns into a tunnel where the ground is high.
+- `Curve` in C# works on its own, with or without a terrain or a scene: the place, direction and right-hand side at any
+  distance, the nearest place, evenly spaced places, and road, pipe, wall or your own outline as a mesh.
+
 ### Voxel terrain
 
+- **Changed: terrain is flat until your game shapes it.** The built-in noise is gone, with `seed`, `terrainScale` and
+  `caveAmount`, so an Endless terrain without a generator is now flat. The open-world sample has a Hills script that shows
+  how to make hills.
+- `terrain.SetHeights` gives the ground its heights from a function or a table. `HeightAt` and `NormalAt` read them, also
+  where nothing is loaded. `Flatten` levels a circle or a turned rectangle and returns its height, for a building.
+  `PathAlong` and `TunnelAlong` follow a curve, and `Brush` has every brush. All are shared in multiplayer except
+  `SetHeights`, which every machine calls itself.
+- The edges between grass, dirt, rock, sand and snow are smooth lines instead of stairs.
+- Fixed: thin cracks where loaded ground meets distant ground.
+- New terrains have sand below -4 m instead of 0, so flat ground starts as grass.
 - The ground is drawn with textures: grass, rock, sand, snow and dirt with bumps, laid on from three sides so cliffs do
   not stretch them, and blended along those bumps. The layer colours still set their colours. **Ground Textures** turns
   them off, and each layer takes a picture and normal map of your own. Flat-shaded and Blocky ground keeps plain colours.

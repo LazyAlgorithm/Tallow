@@ -127,7 +127,7 @@ extension EditorApp
 			Redo();
 		// Only where objects are picked: the Project panel's Delete is for its assets, and the Inspector's must not
 		// take away the object it shows.
-		if (ImGui.IsKeyPressed(ImGui.Key.Delete) && !modelling && (mHierarchyFocused || mSceneFocused))
+		if (ImGui.IsKeyPressed(ImGui.Key.Delete) && !modelling && (mHierarchyFocused || mSceneFocused) && !(mSceneFocused && RemoveCurvePoint(Selected)))
 			DeleteSelected();
 		if (!mFlying)
 			HandleViewKeys(ctrl);

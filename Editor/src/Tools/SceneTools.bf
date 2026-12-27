@@ -32,7 +32,7 @@ extension EditorApp
 
 	static readonly StringView[?] BuiltinObjects = .("Create Empty", "Folder", "Cube", "Sphere", "Capsule", "Cylinder", "Cone", "Plane", "Quad",
 		"Directional Light", "Point Light", "Spot Light", "Camera", "Decal", "Reflection Probe", "Light Probe Volume", "Spawn Point", "Audio Source", "Particle System", "Destructible Voxel Object",
-		"Voxel Terrain", "Network Session", "Water", "Water (Low Poly)", "Ocean", "Ocean (Low Poly)", "Square", "Circle", "Capsule 2D", "Triangle", "Light 2D", "Screen Edges");
+		"Voxel Terrain", "Curve Path", "Network Session", "Water", "Water (Low Poly)", "Ocean", "Ocean (Low Poly)", "Square", "Circle", "Capsule 2D", "Triangle", "Light 2D", "Screen Edges");
 
 	bool SnapActive => mSnap != ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
 
@@ -401,6 +401,15 @@ extension EditorApp
 			let terrain = made.AddComponent<VoxelTerrain>();
 			let area = terrain.AreaSize;
 			made.Transform.Position = .(-area.x * 0.5f, 0, -area.y * 0.5f);
+		case "Curve Path":
+			mSelectedId = 0;
+			// At the origin, so that its points read as places in the world.
+			made = CreateObject("Curve Path");
+			made.Transform.Position = .Zero;
+			made.AddComponent<CurvePath>();
+			mCurveObject = made.Id;
+			mCurvePoint = -1;
+			mCurveDraw = true;
 		case "Network Session":
 			mSelectedId = 0;
 			made = CreateObject("Network Session");

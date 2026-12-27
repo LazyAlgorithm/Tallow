@@ -10826,10 +10826,7 @@ field viewDistance 1
 field minChunkY -1
 field maxChunkY 0
 field lodDistance 4
-field seed 1337
 field terrainHeight 28
-field terrainScale 0.012
-field caveAmount 0.35
 field seaLevel 0
 field grassColor 0.40784314 0.62352943 0.2901961 1
 field rockColor 0.5019608 0.47843137 0.45490196 1

@@ -26,6 +26,8 @@ extension VoxelTerrain
 		for (let style in VoxelStyle[](.Contoured, .Smooth, .Blocky))
 			TestStreaming(style);
 		TestTiles();
+		TestShaping(false);
+		TestShaping(true);
 		FarWithoutGraphics = false;
 		Console.WriteLine(sTestFailed == 0 ? "TERRAIN TEST PASS" : "TERRAIN TEST FAIL");
 		return sTestFailed == 0 ? 0 : 1;
@@ -194,6 +196,21 @@ extension VoxelTerrain
 		}
 		Check(terrain.Holes(90) == 0, scope $"{look}: ground everywhere out to 90 chunks");
 		Check(terrain.SeamMismatches() == 0, scope $"{look}: chunks agree on the samples they share");
+		// Where loaded ground ends, its chunks know to reach over the edge to the distant ground beyond.
+		int bare = 0, edges = 0;
+		for (let chunk in terrain.mChunks.Values)
+		{
+			for (int face < 6)
+			{
+				let beside = chunk.coord + FaceOffset(face);
+				if (beside.y != chunk.coord.y || terrain.mChunks.ContainsKey(beside))
+					continue;
+				edges++;
+				if ((chunk.skirtFaces & (1 << face)) == 0)
+					bare++;
+			}
+		}
+		Check(edges > 0 && bare == 0, scope $"{look}: loaded ground overlaps the distant ground it meets ({edges} edges)");
 		// Distant ground lies where the generator says, closer the nearer it is.
 		float worst = 0;
 		int measured = 0;
@@ -280,6 +297,176 @@ extension VoxelTerrain
 		for (let chunk in terrain.mChunks.Values)
 			own += (chunk.density != null && !Shared(chunk.density)) ? 1 : 0;
 		Console.WriteLine(scope $"     {look}: samples held by {own} of {terrain.ChunkCount} chunks");
+	}
+
+	/// Flattening, paths and tunnels, and reading heights: the same whether the ground was loaded or not.
+	static void TestShaping(bool loaded)
+	{
+		let what = loaded ? "loaded ground" : "ground not loaded";
+		let scene = scope Scene();
+		let terrain = scene.CreateGameObject("Terrain").AddComponent<VoxelTerrain>();
+		terrain.mode = .Endless;
+		terrain.generateColliders = false;
+		terrain.uploadsPerFrame = 64;
+		terrain.farDistance = 0;
+		terrain.minChunkY = -2;
+		terrain.maxChunkY = 3;
+		ViewerPosition = loaded ? .(0, 20, 0) : .(5000, 0, 5000);
+		terrain.OnValidate();
+		float height;
+		Check(terrain.HeightAt(.(3, 0, 4), out height) && Math.Abs(height) < 0.01f, scope $"{what}: an endless terrain is flat to begin with");
+		float Hill(float x, float z) => 10 + Math.Sin(x * 0.05f) * 6 + Math.Cos(z * 0.04f) * 5;
+		terrain.SetGenerator(new (x, y, z) => 10 + Math.Sin(x * 0.05f) * 6 + Math.Cos(z * 0.04f) * 5 - y);
+		Check(terrain.Settle(), scope $"{what}: settles");
+		float worst = 0;
+		for (int i < 50)
+		{
+			let x = i * 1.37f - 30, z = i * 0.91f - 20;
+			terrain.HeightAt(.(x, 0, z), out height);
+			worst = Math.Max(worst, Math.Abs(height - Hill(x, z)));
+		}
+		Check(worst < 0.03f, scope $"{what}: heights are read to {worst * 100:0.0} cm");
+
+		terrain.BeginEditRecord();
+		Check(terrain.Flatten(.(5, 0, 5), 8, 5, 30, 6, 14, 2), scope $"{what}: a rectangle is levelled");
+		let record = terrain.EndEditRecord();
+		defer delete record;
+		worst = 0;
+		let turn = Quaternion.AngleAxis(30, .Up);
+		for (int i < 81)
+		{
+			let p = Vector3(5, 0, 5) + turn * Vector3((i % 9 - 4) * 1.95f, 0, (i / 9 - 4) * 1.2f);
+			terrain.HeightAt(p, out height);
+			worst = Math.Max(worst, Math.Abs(height - 14));
+		}
+		Check(worst < 0.02f, scope $"{what}: level to {worst * 1000:0} mm all over it, turned as an object is");
+		terrain.HeightAt(.(5, 0, 25), out height);
+		Check(Math.Abs(height - Hill(5, 25)) < 0.03f, scope $"{what}: untouched beyond the blend");
+		// No cliffs in the blend: it goes from one height to the other a little at a time.
+		float steepest = 0, before = 14;
+		for (int i < 60)
+		{
+			let p = Vector3(5, 0, 5) + turn * Vector3(8 + i * 0.1f, 0, 0);
+			terrain.HeightAt(p, out height);
+			steepest = Math.Max(steepest, Math.Abs(height - before));
+			before = height;
+		}
+		Check(steepest < 0.45f, scope $"{what}: the ground beside it slopes ({steepest * 10:0.0} m a metre at most)");
+		Vector3 normal;
+		Check(terrain.NormalAt(.(5, 0, 5), out normal) && normal.y > 0.9999f && terrain.NormalAt(.(5 + 90, 0, 60), out normal) && normal.y < 0.999f, scope $"{what}: which way the ground faces");
+		if (record != null)
+		{
+			terrain.ApplyEditRecord(record, true);
+			terrain.HeightAt(.(5, 0, 5), out height);
+			Check(Math.Abs(height - Hill(5, 5)) < 0.03f, scope $"{what}: undone");
+			terrain.ApplyEditRecord(record, false);
+		}
+
+		// Straight through the hills at a height of 2, underground all the way.
+		let line = scope List<Vector4>();
+		for (int i <= 60)
+			line.Add(.(-60 + i * 2, 2, -40, 3));
+		bool Solid(float x, float y, float z)
+		{
+			// Read as kept or loaded: the column of samples, not the highest surface.
+			let values = scope List<float>();
+			for (int i < (terrain.maxChunkY - terrain.minChunkY + 1) * ChunkCells + 1)
+				values.Add(0);
+			terrain.AddColumn(terrain.mSnap, (int32)Math.Round(x * 2), (int32)Math.Round(z * 2), 1, values);
+			return values[(int)Math.Round(y * 2) - terrain.minChunkY * ChunkCells] > 0;
+		}
+		float top;
+		terrain.HeightAt(.(0, 0, -40), out top);
+		Check(terrain.TunnelAlong(line, 5, false, 2), scope $"{what}: a tunnel is dug");
+		terrain.HeightAt(.(0, 0, -40), out height);
+		Check(Math.Abs(height - top) < 0.01f && top > 7.5f, scope $"{what}: the hill over it is untouched ({top:0.0} m)");
+		bool hollow = true, walls = true;
+		for (int x = -50; x <= 50; x += 10)
+		{
+			hollow &= !Solid(x, 2.5f, -40) && !Solid(x, 6, -40) && !Solid(x, 3, -38);
+			walls &= Solid(x, 1.5f, -40) && Solid(x, 3, -36) && Solid(x, 3, -44);
+		}
+		Check(hollow && walls, scope $"{what}: hollow inside, with a floor and walls");
+		line.Clear();
+		for (int i <= 40)
+			line.Add(.(-40 + i * 2, 12 - i * 0.2f, 60 + i, 2));
+		Check(terrain.PathAlong(line, 5, 5), scope $"{what}: a sloping path");
+		worst = 0;
+		for (int i < 80)
+		{
+			terrain.HeightAt(.(-40 + i, 0, 60 + i * 0.5f), out height);
+			worst = Math.Max(worst, Math.Abs(height - (12 - i * 0.1f)));
+		}
+		Check(worst < 0.1f, scope $"{what}: it follows the line to {worst * 100:0} cm");
+		if (loaded)
+		{
+			// What is drawn, not only what is kept: a road laid on the path must not have ground come up through it.
+			terrain.Settle();
+			float over = -9;
+			for (int i = 5; i < 75; i++)
+			{
+				let x = -40 + i + 0.25f, z = 60 + (i + 0.25f) * 0.5f;
+				let cell = ChunkCells * terrain.mVoxelSize;
+				float seen = float.NaN;
+				for (int32 cy = terrain.minChunkY; cy <= terrain.maxChunkY; cy++)
+				{
+					let at = HeightOf(terrain.ChunkMesh(.((int32)Math.Floor(x / cell), cy, (int32)Math.Floor(z / cell))), x, z);
+					if (!at.IsNaN)
+						seen = at;
+				}
+				if (!seen.IsNaN)
+					over = Math.Max(over, seen - (12 - (i + 0.25f) * 0.1f));
+			}
+			Check(over < 0.04f && over > -0.5f, scope $"the ground drawn comes no more than {over * 100:0.0} cm over the line");
+			// The painted edge, where dirt and what is beside it are equal, is a line and not the samples' staircase.
+			float least = 99, most = 0;
+			for (let chunk in terrain.mChunks.Values)
+			{
+				let mesh = terrain.ChunkMesh(chunk.coord);
+				if (mesh == null || chunk.builtLod != 0)
+					continue;
+				for (int i < mesh.Indices.Count)
+				{
+					let a = mesh.Vertices[(int)mesh.Indices[i]], b = mesh.Vertices[(int)mesh.Indices[(i % 3 == 2) ? i - 2 : i + 1]];
+					let da = 0.5f - (a.uv.x + a.uv.y + a.uv2.x + a.uv2.y), db = 0.5f - (b.uv.x + b.uv.y + b.uv2.x + b.uv2.y);
+					if ((da > 0) == (db > 0))
+						continue;
+					let at = Vector3.Lerp(a.position, b.position, da / (da - db));
+					if (at.x < -30 || at.x > 30 || Math.Abs(at.z - 80 - at.x * 0.5f) > 6)
+						continue;
+					let away = Math.Abs(at.z - 80 - at.x * 0.5f) / Math.Sqrt(1.25f);
+					least = Math.Min(least, away);
+					most = Math.Max(most, away);
+				}
+			}
+			Check(most > 0 && most - least < 0.5f, scope $"the edge of its dirt is straight ({least:0.00} to {most:0.00} m from the middle)");
+		}
+		// Through one steep hill: open at both ends, a tunnel in the middle.
+		terrain.Flatten(.(0, 0, 150), 20, 0, 0, 6, 30, 0);
+		line.Clear();
+		for (int i <= 60)
+			line.Add(.(-60 + i * 2, 5, 150, 2.5f));
+		Check(terrain.PathAlong(line, 3, 5, 10, 5), scope $"{what}: a path that tunnels");
+		terrain.HeightAt(.(0, 0, 150), out height);
+		terrain.HeightAt(.(-45, 0, 150), out top);
+		Check(Math.Abs(height - 30) < 0.02f && Math.Abs(top - 5) < 0.02f, scope $"{what}: under the hill, and open beside it");
+		bool through = true;
+		for (int x = -50; x <= 50; x++)
+			through &= !Solid(x, 6, 150) && !Solid(x, 7.5f, 150) && Solid(x, 4.5f, 150);
+		Check(through, scope $"{what}: one can walk from end to end");
+		terrain.Settle();
+		Check(terrain.SeamMismatches() == 0, scope $"{what}: chunks agree on the samples they share");
+		if (!loaded)
+		{
+			// Going there shows what was made from afar, and it is saved.
+			ViewerPosition = .(0, 20, 100);
+			terrain.Settle();
+			terrain.HeightAt(.(5, 0, 5), out height);
+			Check(Math.Abs(height - 14) < 0.02f && terrain.SeamMismatches() == 0, "ground shaped from afar is there on arriving, without seams");
+			List<uint8> data = scope .();
+			Check(terrain.SaveEdits(data) > 0, scope $"and is saved ({data.Count / 1024} KB)");
+		}
+		Check(!terrain.Flatten(.(0, 0, 0), float.NaN, 0, 0, 4, 0, 0) && !terrain.Flatten(.(0, 0, 0), 5, 0, 0, 4, 0, 99), scope $"{what}: nonsense is refused");
 	}
 
 	static void TestTiles()

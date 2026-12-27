@@ -24,12 +24,14 @@ extension VoxelTerrain
 		/// Contoured meshes: the samples at the step being built, with two more on every side (taken from the chunks around,
 		/// the edge of the tiles applied), and the point made for each cell.
 		public float[] padded = new float[PaddedSide * PaddedSide * PaddedSide] ~ delete _;
+		/// The painted layer of each padded sample, UnknownPaint until it is asked for, and whether any may be painted.
+		public uint8[] paddedPaint = new uint8[PaddedSide * PaddedSide * PaddedSide] ~ delete _;
+		public bool anyPaint;
 		public bool[] paddedMissing = new bool[PaddedSide * PaddedSide * PaddedSide] ~ delete _;
 		public int32[] cellVertex = new int32[(ChunkCells + 2) * (ChunkCells + 2) * (ChunkCells + 2)] ~ delete _;
 		/// For each contoured vertex, the chunk faces along which its cell can form a rim edge.
 		public uint8[] vertexFaces = new uint8[SampleCount] ~ delete _;
-		/// The chunk is a piece of distant ground, and the first sample of a coarse mesh (VoxelTerrainFar).
-		public bool far;
+		/// The first sample of a mesh with padding.
 		public Int3 first;
 		public bool masked;
 		public Snapshot snap;
@@ -97,6 +99,10 @@ extension VoxelTerrain
 			return snap.Inside(origin.x + x * size, origin.z + z * size) ? value : Air;
 		}
 	}
+
+	const uint8 UnknownPaint = 255;
+	/// The painted layers and automatic.
+	const int LayerShares = GroundTextures.Layers + 1;
 
 	static Int3 FaceOffset(int face)
 	{
@@ -252,14 +258,12 @@ extension VoxelTerrain
 			BuildFar(chunk, work);
 			return;
 		}
-		work.far = false;
 		if (!chunk.generated)
 			GenerateDensity(chunk, snap);
 		if (!mLodOn)
-		{
 			work.lod = 0;
+		if (!mLodOn && !FarOn)
 			work.skirtFaces = 0;
-		}
 		let step = (int32)1 << Math.Clamp(work.lod, 0, 3);
 		using (mMonitor.Enter())
 		{
@@ -305,7 +309,11 @@ extension VoxelTerrain
 					Contour(work, 1, ChunkCells, false, vertices, indices);
 				}
 				else
+				{
+					// For the paint around each point.
+					FillPadded(chunk, work);
 					BuildSmooth(chunk, work, vertices, indices);
+				}
 			}
 			if (separate && work.collision)
 			{
@@ -400,7 +408,7 @@ extension VoxelTerrain
 							let normal = SafeNormal(Vector3.Lerp(Gradient(work, ax, ay, az), Gradient(work, bx, by, bz), t));
 							let position = origin + local * size;
 							vertexIndex = (int32)vertices.Count;
-							vertices.Add(GroundVertex(position, normal, work.paint != null ? work.paint[t < 0.5f ? SampleIndex(ax, ay, az) : SampleIndex(bx, by, bz)] : 0));
+							vertices.Add(GroundVertex(position, normal, PaintAround(work, local, 1, ChunkCells, Unit), size));
 							edgeCache[cacheIndex] = vertexIndex;
 						}
 						edgeVertex[e] = (uint32)vertexIndex;
@@ -430,10 +438,14 @@ extension VoxelTerrain
 		let side = (int32)PaddedSide;
 		let padded = work.padded;
 		let missing = work.paddedMissing;
+		work.first = .(chunk.coord.x * ChunkCells, chunk.coord.y * ChunkCells, chunk.coord.z * ChunkCells);
+		work.anyPaint = work.paint != null || (work.snap.generator != null && work.snap.generator.Paints);
 		using (mMonitor.Enter())
 		{
 			int16*[27] sources = default;
 			PackedSamples[27] kept = default;
+			uint8*[27] paints = default;
+			PackedSamples[27] keptPaints = default;
 			bool[27] absent = default;
 			for (int32 oz = -1; oz <= 1; oz++)
 			{
@@ -445,13 +457,22 @@ extension VoxelTerrain
 						if (ox == 0 && oy == 0 && oz == 0)
 						{
 							sources[slot] = work.center.Ptr;
+							paints[slot] = work.paint?.Ptr;
 							continue;
 						}
 						let other = Int3(chunk.coord.x + ox, chunk.coord.y + oy, chunk.coord.z + oz);
 						if (mChunks.TryGetValue(other, let live) && live.generated && live.density != null)
+						{
 							sources[slot] = live.density.Ptr;
+							paints[slot] = live.paint?.Ptr;
+						}
 						else if (work.snap.Locate(other, let tileId, let local))
-							kept[slot] = FindSaved(tileId, local)?.density;
+						{
+							let saved = FindSaved(tileId, local);
+							kept[slot] = saved?.density;
+							keptPaints[slot] = saved?.paint;
+						}
+						work.anyPaint |= paints[slot] != null || keptPaints[slot] != null;
 						absent[slot] = sources[slot] == null && kept[slot] == null;
 					}
 				}
@@ -473,11 +494,13 @@ extension VoxelTerrain
 						if (absent[slot])
 						{
 							missing[at] = true;
+							work.paddedPaint[at] = UnknownPaint;
 							continue;
 						}
 						missing[at] = false;
 						let sx = rx - ox * ChunkCells, sy = ry - oy * ChunkCells, sz = rz - oz * ChunkCells;
 						padded[at] = kept[slot] != null ? kept[slot][sx, sy, sz] : sources[slot][SampleIndex(sx, sy, sz)];
+						work.paddedPaint[at] = paints[slot] != null ? paints[slot][SampleIndex(sx, sy, sz)] : (keptPaints[slot] != null ? (uint8)keptPaints[slot][sx, sy, sz] : 0);
 					}
 				}
 			}
@@ -651,13 +674,13 @@ extension VoxelTerrain
 		Internal.MemSet(work.cellVertex.Ptr, 0xFF, work.cellVertex.Count * sizeof(int32));
 		int32 End(int face) => n + (coarse && (work.skirtFaces & face) != 0 ? 1 : 0);
 		let end = Int3(End(MaxXFace), End(MaxYFace), End(MaxZFace));
-		PlaceCellPoints(work, step, n, end, vertices);
+		PlaceCellPoints(work, step, n, end, coarse ? step * work.size : Unit, vertices);
 		JoinCellPoints(work, n, end, vertices, indices);
 	}
 
 	/// A point for every cell the surface passes through (cells -1 to end - 1 along each axis), its vertex index kept
-	/// in work.cellVertex.
-	void PlaceCellPoints(MeshWork work, int32 step, int32 n, Int3 end, List<MeshVertex> vertices)
+	/// in work.cellVertex. cell: a cell in work.padded's units.
+	void PlaceCellPoints(MeshWork work, int32 step, int32 n, Int3 end, float cell, List<MeshVertex> vertices)
 	{
 		let side = n + 1 + Pad * 2;
 		let sideY = side, sideZ = side * side;
@@ -715,36 +738,78 @@ extension VoxelTerrain
 						work.vertexFaces[vertices.Count] = (uint8)faces;
 					}
 					work.cellVertex[(cx + 1) + (cy + 1) * cellSide + (cz + 1) * cellSide * cellSide] = (int32)vertices.Count;
-					let corner = NearestSolidCorner(solid, point);
-					let sample = Int3((int32)(cx + (corner & 1)) * step, (int32)(cy + ((corner >> 1) & 1)) * step, (int32)(cz + ((corner >> 2) & 1)) * step);
-					uint8 layer = 0;
-					if (work.far)
-						layer = FarPaint(work, work.first + sample);
-					else if (work.paint != null)
-						layer = work.paint[SampleIndex(Math.Clamp(sample.x, 0, ChunkCells), Math.Clamp(sample.y, 0, ChunkCells), Math.Clamp(sample.z, 0, ChunkCells))];
-					vertices.Add(GroundVertex(position, normal, layer));
+					vertices.Add(GroundVertex(position, normal, PaintAround(work, Vector3(cx, cy, cz) + point, step, n, cell), step * work.size));
 				}
 			}
 		}
 	}
 
-	/// A cell's solid corner nearest its point, for its paint.
-	static int NearestSolidCorner(int solid, Vector3 point)
+	/// How much of each painted layer (0: automatic) shows at a point of the surface, in cells of a mesh of `n` a side.
+	/// Every sample holds one layer, so an edge between two is a staircase; a smooth average (a cubic B-spline, which
+	/// just fits the padding) of the ground's top samples around the point makes it a line. cell: a cell in work.padded's
+	/// units.
+	float[LayerShares] PaintAround(MeshWork work, Vector3 point, int32 step, int32 n, float cell)
 	{
-		int best = -1;
-		float bestDistance = float.MaxValue;
-		for (int c < 8)
+		float[LayerShares] shares = default;
+		if (!work.anyPaint)
 		{
-			if (((solid >> c) & 1) == 0)
-				continue;
-			let distance = (Vector3(c & 1, (c >> 1) & 1, (c >> 2) & 1) - point).LengthSquared;
-			if (distance < bestDistance)
+			shares[0] = 1;
+			return shares;
+		}
+		let side = n + 1 + Pad * 2;
+		int32[3] low = ?;
+		float[3][4] spline = ?;
+		for (int axis < 3)
+		{
+			low[axis] = (int32)Math.Floor(point[axis]);
+			let t = point[axis] - low[axis], u = 1 - t;
+			spline[axis] = .(u * u * u / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (3 * u * u * u - 6 * u * u + 4) / 6, t * t * t / 6);
+		}
+		float total = 0, nearest = 0;
+		uint8 nearestLayer = 0;
+		for (int32 z < 4)
+		{
+			for (int32 y < 4)
 			{
-				bestDistance = distance;
-				best = c;
+				for (int32 x < 4)
+				{
+					let i = low[0] + x - 1, j = low[1] + y - 1, k = low[2] + z - 1;
+					let at = (i + Pad) + (j + Pad) * side + (k + Pad) * side * side;
+					let depth = work.padded[at] / cell;
+					if (depth <= 0)
+						continue;
+					let weight = spline[0][x] * spline[1][y] * spline[2][z];
+					// Only the top of the ground counts: what is painted is seldom painted all the way down.
+					let share = weight * Mathf.Clamp01(2 - depth);
+					if (share <= 0 && weight <= nearest)
+						continue;
+					var layer = work.paddedPaint[at];
+					if (layer == UnknownPaint)
+					{
+						layer = Math.Min(FarPaint(work, work.first + Int3(i * step, j * step, k * step)), (uint8)GroundTextures.Layers);
+						work.paddedPaint[at] = layer;
+					}
+					shares[Math.Min(layer, (uint8)GroundTextures.Layers)] += share;
+					total += share;
+					if (weight > nearest)
+					{
+						nearest = weight;
+						nearestLayer = Math.Min(layer, (uint8)GroundTextures.Layers);
+					}
+				}
 			}
 		}
-		return best;
+		if (total > 0.0001f)
+		{
+			for (var share in ref shares)
+				share /= total;
+		}
+		else
+		{
+			shares = default;
+			shares[nearestLayer] = 1;
+		}
+		return shares;
 	}
 
 	/// A quad across every grid edge the surface crosses, joining the points of the four cells round it (this chunk

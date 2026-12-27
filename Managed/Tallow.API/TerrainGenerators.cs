@@ -105,6 +105,37 @@ public readonly ref struct TerrainSamples
     public Vector3 Position(int x, int y, int z) => Origin + new Vector3(x, y, z) * Step;
 }
 
+/// <summary>Ground that is one height at each place, from a function (<see cref="VoxelTerrain.SetHeights(Func{float, float, float})"/>).</summary>
+internal sealed class HeightTerrainGenerator(Func<float, float, float> height) : TerrainGenerator
+{
+    public override float Density(float x, float y, float z) => height(x, z) - y;
+
+    public override void Fill(TerrainSamples samples)
+    {
+        int size = samples.Size;
+        for (int z = 0; z < size; z++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector3 at = samples.Position(x, 0, z);
+                float top = height(at.X, at.Z);
+                for (int y = 0; y < size; y++)
+                    samples.Density[samples.Index(x, y, z)] = top - (at.Y + y * samples.Step);
+            }
+        }
+    }
+}
+
+/// <summary>What <see cref="VoxelTerrain.Brush"/> does to the ground.</summary>
+public enum TerrainBrush
+{
+    Raise,
+    Lower,
+    Smooth,
+    Flatten,
+    Paint,
+}
+
 /// <summary>The generators the engine's terrains hold, by handle (the engine calls them from worker threads).</summary>
 internal static class TerrainGenerators
 {
@@ -194,6 +225,122 @@ public readonly partial record struct VoxelTerrain
         int handle = generator == null ? 0 : TerrainGenerators.Add(generator);
         if (!CSharpTerrain.SetGenerator(GameObject.SceneId, GameObject.Id, handle, generator?.Paints ?? false))
             throw ActionText.Missing(GameObject, "Voxel Terrain");
+    }
+
+    /// <summary>
+    /// Shapes the ground from a function giving its height at each place (x and z in metres, in the terrain's own space):
+    /// <code>terrain.SetHeights((x, z) => Noise.Fbm(x * 0.01f, 0, z * 0.01f, seed: 7, octaves: 4) * 30);</code>
+    /// A <see cref="TerrainGenerator"/> does the same and can make caves and paint too. It runs on worker threads, several at
+    /// once, so it must only read what does not change. In multiplayer call it on every machine.
+    /// </summary>
+    public void SetHeights(Func<float, float, float> height)
+    {
+        ArgumentNullException.ThrowIfNull(height);
+        SetGenerator(new HeightTerrainGenerator(height));
+    }
+
+    /// <summary>Shapes the ground from a grid of heights, <c>heights[x, z]</c>, <paramref name="spacing"/> metres apart from the
+    /// terrain's own origin (or <paramref name="corner"/>), smoothly between them. Beyond the grid its edge carries on.</summary>
+    public void SetHeights(float[,] heights, float spacing, Vector2 corner = default)
+    {
+        ArgumentNullException.ThrowIfNull(heights);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(spacing);
+        int width = heights.GetLength(0), depth = heights.GetLength(1);
+        if (width == 0 || depth == 0)
+            throw new ArgumentException("Give at least one height.", nameof(heights));
+        // Worker threads read it: a copy, so the caller may go on changing its own.
+        float[,] kept = (float[,])heights.Clone();
+        SetHeights((x, z) =>
+        {
+            float u = Math.Clamp((x - corner.X) / spacing, 0, width - 1), v = Math.Clamp((z - corner.Y) / spacing, 0, depth - 1);
+            int i = (int)u, j = (int)v;
+            int right = Math.Min(i + 1, width - 1), far = Math.Min(j + 1, depth - 1);
+            float near = kept[i, j] + (kept[right, j] - kept[i, j]) * (u - i);
+            float beyond = kept[i, far] + (kept[right, far] - kept[i, far]) * (u - i);
+            return near + (beyond - near) * (v - j);
+        });
+    }
+
+    /// <summary>The ground's height in the world, straight below (or above) a point: the highest surface there, sculpting and
+    /// all. It needs no colliders and works where the ground is not loaded yet. Null where there is no ground.</summary>
+    public float? HeightAt(Vector3 world)
+    {
+        float height = CSharpTerrain.HeightAt(GameObject.SceneId, GameObject.Id, world);
+        return float.IsNaN(height) ? null : height;
+    }
+
+    /// <summary>Which way the ground faces at a point: <see cref="Vector3.UnitY"/> on level ground, leaning over on a slope (its
+    /// Y says how steep). Null where there is no ground.</summary>
+    public Vector3? NormalAt(Vector3 world)
+    {
+        Vector3 normal = CSharpTerrain.NormalAt(GameObject.SceneId, GameObject.Id, world);
+        return normal == Vector3.Zero ? null : normal;
+    }
+
+    /// <summary>
+    /// Levels a circle of ground, and gives the height it is level at: put the building there. Around it the ground goes back
+    /// to what it was over <paramref name="blend"/> metres. Without a <paramref name="height"/> it is level with the ground at
+    /// the centre. It works where the ground is not loaded yet, and is kept (and saved) as sculpting.
+    /// In multiplayer it happens on every machine: call it on the server only, or on the one client that asks for it.
+    /// </summary>
+    public float Flatten(Vector3 center, float radius, float blend = 4, float? height = null, TerrainLayer layer = TerrainLayer.Automatic) =>
+        Level(center, radius, 0, 0, blend, height, layer);
+
+    /// <summary>The same for a rectangle: <paramref name="size"/> across (X) and along (Z), turned <paramref name="yaw"/> degrees
+    /// as an object is.</summary>
+    public float Flatten(Vector3 center, Vector2 size, float yaw = 0, float blend = 4, float? height = null, TerrainLayer layer = TerrainLayer.Automatic) =>
+        size.Y > 0 ? Level(center, size.X / 2, size.Y / 2, yaw, blend, height, layer)
+            : throw new ArgumentOutOfRangeException(nameof(size), "The size must be more than zero.");
+
+    private float Level(Vector3 center, float halfWidth, float halfLength, float yaw, float blend, float? height, TerrainLayer layer)
+    {
+        float level = height ?? HeightAt(center) ?? center.Y;
+        Check(CSharpTerrain.Flatten(GameObject.SceneId, GameObject.Id, center, halfWidth, halfLength, yaw, blend, level, (int)layer));
+        return level;
+    }
+
+    /// <summary>
+    /// Levels a path along a curve, at the curve's height, and paints it. A point's Width multiplies
+    /// <paramref name="width"/>. With a <paramref name="tunnelDepth"/> it goes through hills instead of cutting them open:
+    /// where the ground is more than that far above the curve it digs a tunnel, <paramref name="tunnelHeight"/> high.
+    /// In multiplayer it happens on every machine: call it on the server only.
+    /// </summary>
+    public void PathAlong(Curve curve, float width, float blend = 4, TerrainLayer layer = TerrainLayer.Dirt, float tunnelDepth = 0, float tunnelHeight = 5) =>
+        Check(CSharpTerrain.ShapeAlong(GameObject.SceneId, GameObject.Id, 0, Line(curve, width), blend, (int)layer, tunnelDepth, tunnelHeight));
+
+    /// <summary>Digs a tunnel along a curve: with a flat floor on the curve and <paramref name="height"/> from floor to roof, or
+    /// (<paramref name="round"/>) a round hole with the curve down its middle. In multiplayer: on the server only.</summary>
+    public void TunnelAlong(Curve curve, float width, float height = 5, bool round = false, TerrainLayer layer = TerrainLayer.Rock) =>
+        Check(CSharpTerrain.ShapeAlong(GameObject.SceneId, GameObject.Id, round ? 2 : 1, Line(curve, width), 0, (int)layer, 0, height));
+
+    private static float[] Line(Curve curve, float width)
+    {
+        ArgumentNullException.ThrowIfNull(curve);
+        if (curve.Count == 0)
+            throw new ArgumentException("The curve has no points.", nameof(curve));
+        ReadOnlySpan<CurveFrame> frames = curve.Frames;
+        var line = new float[frames.Length * 4];
+        for (int i = 0; i < frames.Length; i++)
+            (line[i * 4], line[i * 4 + 1], line[i * 4 + 2], line[i * 4 + 3]) =
+                (frames[i].Position.X, frames[i].Position.Y, frames[i].Position.Z, Math.Max(frames[i].Width * width / 2, 0.1f));
+        return line;
+    }
+
+    private void Check(int result)
+    {
+        if (result < 0)
+            throw ActionText.Missing(GameObject, "Voxel Terrain");
+        if (result == 0)
+            throw new ArgumentException("The size, blend, height and layer have to be ordinary numbers, with a size above zero.");
+    }
+
+    /// <summary>Applies a sculpting or painting brush: strongest in the middle, fading out at <paramref name="radius"/>. Flatten
+    /// goes towards <paramref name="height"/> (a world height). It changes only ground that is loaded. In multiplayer it
+    /// happens on every machine.</summary>
+    public void Brush(Vector3 center, float radius, float strength, TerrainBrush brush, TerrainLayer layer = TerrainLayer.Automatic, float height = 0)
+    {
+        if (!CSharpTerrain.Brush(GameObject.SceneId, GameObject.Id, center, radius, strength, (int)brush, (int)layer, height))
+            throw IsValid ? new ArgumentException("The radius has to be more than zero.", nameof(radius)) : ActionText.Missing(GameObject, "Voxel Terrain");
     }
 
     /// <summary>Bakes a generator into one tile (an id from <see cref="TileIds"/>), as if it had been sculpted that

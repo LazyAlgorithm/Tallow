@@ -170,39 +170,6 @@ abstract class TerrainGenerator
 	}
 }
 
-/// Rolling hills with caves, from noise: the sample generator. An Endless terrain with no generator of its own uses
-/// it, with the terrain's seed, height, scale and cave settings.
-[TerrainGenerator]
-class NoiseTerrainGenerator : TerrainGenerator
-{
-	public uint32 seed = 1337;
-	public float height = 28.0f;
-	public float scale = 0.012f;
-	public float caveAmount = 0.35f;
-
-	public override void Begin(VoxelTerrain terrain)
-	{
-		seed = (uint32)terrain.seed;
-		height = terrain.terrainHeight;
-		scale = terrain.terrainScale;
-		caveAmount = terrain.caveAmount;
-	}
-
-	public override float Density(float x, float y, float z)
-	{
-		let continental = Noise.Fbm(x * scale, 0, z * scale, seed, 5);
-		let ridges = 1.0f - Mathf.Abs(Noise.Fbm(x * scale * 2.3f, 17.0f, z * scale * 2.3f, seed + 7, 3));
-		let ground = continental * height + ridges * ridges * height * 0.35f;
-		var density = ground - y;
-		if (caveAmount > 0 && density > -4.0f)
-		{
-			let cave = Noise.Fbm(x * 0.045f, y * 0.06f, z * 0.045f, seed + 31, 3);
-			density -= Math.Max(0, cave - (0.42f - caveAmount * 0.4f)) * 60.0f;
-		}
-		return density;
-	}
-}
-
 /// A generator made from a function (VoxelTerrain.SetGenerator).
 class FunctionTerrainGenerator : TerrainGenerator
 {

@@ -392,15 +392,15 @@ extension VoxelTerrain
 
 	/// A vertex of the ground: which layers it shows, painted or worked out from its height and slope, as weights in its
 	/// texture coordinates (include/terrain.sh), and their colours blended for whatever draws it without pictures.
-	MeshVertex GroundVertex(Vector3 position, Vector3 normal, uint8 layer)
+	/// painted: each layer's share, and first the share that is automatic. cell: metres between the mesh's vertices.
+	MeshVertex GroundVertex(Vector3 position, Vector3 normal, float[LayerShares] painted, float cell)
 	{
 		float[GroundTextures.Layers] w = default;
-		if (layer != 0)
-			w[Math.Min(layer, (uint8)GroundTextures.Layers) - 1] = 1;
-		else
+		if (painted[0] > 0)
 		{
-			// Edges between layers wander rather than follow a level line or an exact slope.
-			let wander = Noise.Perlin(position.x * 0.13f, position.y * 0.13f, position.z * 0.13f, 77) + Noise.Perlin(position.x * 0.51f, position.y * 0.51f, position.z * 0.51f, 78) * 0.5f;
+			// Edges between layers wander rather than follow a level line or an exact slope: in bends many vertices long,
+			// as any finer come out as sawteeth.
+			let wander = cell < 4 ? Noise.Perlin(position.x * 0.13f, position.y * 0.13f, position.z * 0.13f, 77) * Math.Min(4 - cell, 1) : 0;
 			let up = normal.y + wander * 0.06f;
 			var rest = 1.0f;
 			// Takes a share of what the layers before it left.
@@ -416,6 +416,8 @@ extension VoxelTerrain
 			Take(3, Mathf.SmoothStep(mTerrainHeight * 0.68f, mTerrainHeight * 0.82f, position.y + wander * 2));
 			w[0] = rest;
 		}
+		for (int i < w.Count)
+			w[i] = w[i] * painted[0] + painted[i + 1];
 		Color color = .(0, 0, 0, 1);
 		void Mix(Color layerColor, float share)
 		{
