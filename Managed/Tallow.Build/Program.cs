@@ -1039,8 +1039,9 @@ internal static class Program
                 var handlers = new SortedDictionary<string, (string? None, string? Element, string? Text)>(StringComparer.Ordinal);
                 foreach (IMethodSymbol method in script.GetMembers().OfType<IMethodSymbol>())
                 {
+                    // (The generated table has to be able to name what it returns.)
                     if (method.MethodKind != MethodKind.Ordinary || method.IsStatic || method.IsGenericMethod ||
-                        method.IsAbstract)
+                        method.IsAbstract || !(method.ReturnsVoid || Nameable(method.ReturnType)))
                         continue;
                     string? shape = method.Parameters.Length switch
                     {

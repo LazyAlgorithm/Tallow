@@ -1042,9 +1042,20 @@ class UIDocumentData
 			ImGui.DrawRectFilled(.(frame.min.x + 2, frame.min.y + 2), .(frame.min.x + 2 + fill, frame.max.y - 2), frame.color, Math.Max(frame.radius - 1, 0));
 	}
 
-	/// A text box editing the bound field.
+	/// A text box editing the bound field, in the element's own font, size and colours.
 	void DrawInput(UIElement element, ElementFrame frame, UIDocument binder)
 	{
+		let fontSize = element.Number("font-size", 16) * scale;
+		UIFonts.Push(element.computed.Get("font-family"), fontSize);
+		defer ImGui.PopFont();
+		ImGui.PushStyleVar(ImGui.StyleVar.FramePadding, ImGui.Vec2(6 * scale, Math.Max((element.height * scale - fontSize) * 0.5f, 0)));
+		defer ImGui.PopStyleVar();
+		ImGui.PushStyleColor(ImGui.Col.Text, frame.color);
+		// DrawBox has already drawn a box with a background-color.
+		let ownBox = element.computed.Has("background-color");
+		if (ownBox)
+			ImGui.PushStyleColor(ImGui.Col.FrameBg, .(0, 0, 0, 0));
+		defer ImGui.PopStyleColor(ownBox ? 2 : 1);
 		let bind = element.attributes.Get("bind");
 		let value = scope String();
 		if (binder != null && !bind.IsEmpty)

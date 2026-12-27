@@ -42,6 +42,9 @@ static class Input
 
 	static bool sLockWanted;
 	static bool sLocked;
+	/// Frames until the mouse counts. As a game starts, the pointer being found where it already was looks like a long
+	/// move (on Windows, from the corner), which would point a first-person view at the ground.
+	static int32 sFindingPointer = 3;
 
 	/// Keeps the mouse inside the window and hides the pointer, for games that steer with the mouse (first-person
 	/// views, flying cameras). While it is locked MouseDelta keeps reporting movement however far the mouse travels
@@ -181,7 +184,8 @@ static class Input
 			sButtons = SDL.SDL_GetMouseState(&x, &y);
 			sMousePosition = .(x, y);
 			SDL.SDL_GetRelativeMouseState(&x, &y);
-			sMouseDelta = .(x, y);
+			sMouseDelta = sFindingPointer > 0 ? .(0, 0) : .(x, y);
+			sFindingPointer = Math.Max(sFindingPointer - 1, 0);
 			sWheel = sPendingWheel;
 			sPendingWheel = 0;
 		}
