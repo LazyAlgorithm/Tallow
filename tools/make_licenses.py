@@ -55,7 +55,7 @@ out = ['Third-party software in Tallow', '=' * 31, '',
        'Tallow, and every game built with it, includes the libraries below. Their licences follow in full.', '']
 for name, purpose, _ in libraries:
     out.append(f'  {name:<20} {purpose}')
-out += ['  KEMAR HRTF data      Headphone 3D audio', '']
+out += ['  KEMAR HRTF data      Headphone 3D audio', '  ambientCG            Voxel terrain ground textures (CC0, public domain)', '']
 missing = []
 for name, purpose, path in libraries:
     out += ['', '-' * 78, name, '-' * 78, '']

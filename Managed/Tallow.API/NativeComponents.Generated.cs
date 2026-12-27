@@ -3078,6 +3078,12 @@ public readonly partial record struct VoxelTerrain
     /// </summary>
     public int ViewDistance { get => Fields.GetInt("viewDistance"); set => Fields.Set("viewDistance", value); }
     /// <summary>
+    /// How far, in metres, ground is drawn beyond View Distance (Endless mode, and Fixed mode with Stream Tiles): coarser
+    /// the further off it is, and without collision, so kilometres cost little. The camera's Far Clip has to reach as far.
+    /// 0: nothing beyond View Distance.
+    /// </summary>
+    public float FarDistance { get => Fields.GetFloat("farDistance"); set => Fields.Set("farDistance", value); }
+    /// <summary>
     /// The lowest layer of chunks, counting up from the object (each ChunkCells cells high).
     /// </summary>
     public int MinChunkY { get => Fields.GetInt("minChunkY"); set => Fields.Set("minChunkY", value); }
@@ -3119,6 +3125,59 @@ public readonly partial record struct VoxelTerrain
     /// The colour of ground just dug.
     /// </summary>
     public Color DirtColor { get => Fields.GetColor("dirtColor"); set => Fields.Set("dirtColor", value); }
+    /// <summary>
+    /// Draws the ground with pictures of grass, rock, sand, snow and dirt in the colours above. Off: the plain colours, as
+    /// Flat Shading and Blocky ground always are.
+    /// </summary>
+    public bool GroundTextures { get => Fields.GetBool("groundTextures"); set => Fields.Set("groundTextures", value); }
+    /// <summary>
+    /// How many metres of ground one picture covers.
+    /// </summary>
+    public float TextureSize { get => Fields.GetFloat("textureSize"); set => Fields.Set("textureSize", value); }
+    /// <summary>
+    /// How strong the pictures' bumps are.
+    /// </summary>
+    public float BumpStrength { get => Fields.GetFloat("bumpStrength"); set => Fields.Set("bumpStrength", value); }
+    /// <summary>
+    /// A picture of your own for grass, shown in its own colours. Empty: the built-in one, in Grass Color.
+    /// </summary>
+    public string GrassTexture { get => Fields.GetString("grassTexture"); set => Fields.Set("grassTexture", value); }
+    /// <summary>
+    /// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+    /// </summary>
+    public string GrassNormalMap { get => Fields.GetString("grassNormalMap"); set => Fields.Set("grassNormalMap", value); }
+    /// <summary>
+    /// A picture of your own for rock. Empty: the built-in one, in Rock Color.
+    /// </summary>
+    public string RockTexture { get => Fields.GetString("rockTexture"); set => Fields.Set("rockTexture", value); }
+    /// <summary>
+    /// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+    /// </summary>
+    public string RockNormalMap { get => Fields.GetString("rockNormalMap"); set => Fields.Set("rockNormalMap", value); }
+    /// <summary>
+    /// A picture of your own for sand. Empty: the built-in one, in Sand Color.
+    /// </summary>
+    public string SandTexture { get => Fields.GetString("sandTexture"); set => Fields.Set("sandTexture", value); }
+    /// <summary>
+    /// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+    /// </summary>
+    public string SandNormalMap { get => Fields.GetString("sandNormalMap"); set => Fields.Set("sandNormalMap", value); }
+    /// <summary>
+    /// A picture of your own for snow. Empty: the built-in one, in Snow Color.
+    /// </summary>
+    public string SnowTexture { get => Fields.GetString("snowTexture"); set => Fields.Set("snowTexture", value); }
+    /// <summary>
+    /// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+    /// </summary>
+    public string SnowNormalMap { get => Fields.GetString("snowNormalMap"); set => Fields.Set("snowNormalMap", value); }
+    /// <summary>
+    /// A picture of your own for dirt. Empty: the built-in one, in Dirt Color.
+    /// </summary>
+    public string DirtTexture { get => Fields.GetString("dirtTexture"); set => Fields.Set("dirtTexture", value); }
+    /// <summary>
+    /// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+    /// </summary>
+    public string DirtNormalMap { get => Fields.GetString("dirtNormalMap"); set => Fields.Set("dirtNormalMap", value); }
     /// <summary>
     /// Gives the ground collision, so that things can stand on it.
     /// </summary>
@@ -4003,7 +4062,7 @@ internal static partial class NativeComponentTypes
         [typeof(SoftBody)] = ["Mass", "BendStiffness", "Damping", "Friction", "Bounciness", "GravityScale", "Thickness", "WindDrag", "Iterations", "DentMode", "DentDepth", "SpringBack", "DentSpeed", "DrivenFlex", "DrivenSpring", "DrivenDamping", "Pins", "StiffnessMap"],
         [typeof(UIDocument)] = ["ReferenceHeight", "ReferenceWidth"],
         [typeof(VoxelObject)] = ["Shape", "Mesh", "Resolution", "Size", "BoxSize", "Color", "InteriorColor", "InteriorMaterial", "InteriorTiling", "BreakOffPieces", "MinimumPieceSize", "Anchored", "DebrisPieces", "PaletteEntry", "InteriorPaletteEntry", "PieceLifetime"],
-        [typeof(VoxelTerrain)] = ["Mode", "TileSize", "FlatHeight", "StreamTiles", "Style", "ContourSharpness", "FlatShading", "VoxelSize", "ViewDistance", "MinChunkY", "MaxChunkY", "LodDistance", "TerrainHeight", "SeaLevel", "GrassColor", "RockColor", "SandColor", "SnowColor", "DirtColor", "GenerateColliders", "UploadsPerFrame"],
+        [typeof(VoxelTerrain)] = ["Mode", "TileSize", "FlatHeight", "StreamTiles", "Style", "ContourSharpness", "FlatShading", "VoxelSize", "ViewDistance", "FarDistance", "MinChunkY", "MaxChunkY", "LodDistance", "TerrainHeight", "SeaLevel", "GrassColor", "RockColor", "SandColor", "SnowColor", "DirtColor", "GroundTextures", "TextureSize", "BumpStrength", "GrassTexture", "GrassNormalMap", "RockTexture", "RockNormalMap", "SandTexture", "SandNormalMap", "SnowTexture", "SnowNormalMap", "DirtTexture", "DirtNormalMap", "GenerateColliders", "UploadsPerFrame"],
     };
 
     static partial void AddGenerated()

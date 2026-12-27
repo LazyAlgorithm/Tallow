@@ -61,6 +61,8 @@ namespace Tallow;
 ///                                                      reacts (sky rebuilds, shadows, Only At Night lights)
 ///   --daynight-test                                    print the sun and moon through the day with no window and check
 ///                                                      the sun's path, the scene's sun light and saving (exit 1 on a failure)
+///   --terrain-test                                     check voxel terrain with no window: packed samples, old and new
+///                                                      sculpting files, and distant ground
 ///   --net2d-test                                       play a networked 2D physics scene, a host and two clients,
 ///                                                       with prediction and in lockstep on each 2D engine, no window
 ///                                                       (--net2d-case 0-5 runs one; 4 and 5 are the same in 3D)
@@ -529,6 +531,8 @@ class Application
 			return SpriteEditorTest.Run();
 		if (HasArg("--tileset-test"))
 			return TileSetTest.Run();
+		if (HasArg("--terrain-test"))
+			return VoxelTerrain.RunTest();
 		if (HasArg("--tilemap-test"))
 			return TilemapTest.Run();
 		if (HasArg("--animator2d-test"))

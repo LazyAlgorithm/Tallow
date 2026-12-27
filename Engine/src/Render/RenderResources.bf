@@ -15,6 +15,8 @@ static class RenderResources
 
 	public static bool Ready;
 	public static bgfx.ProgramHandle MeshProgram;
+	/// Voxel terrain with ground textures (GroundTextures, include/terrain.sh).
+	public static bgfx.ProgramHandle TerrainProgram;
 	public static bgfx.ProgramHandle ShadowProgram;
 	public static bgfx.ProgramHandle SkyProgram;
 	/// The physical sky (SkyMode.Physical; PhysicalSky.bf).
@@ -140,6 +142,7 @@ static class RenderResources
 		if (Ready)
 			return;
 		MeshProgram = Gfx.LoadProgram("vs_mesh", "fs_mesh");
+		TerrainProgram = Gfx.LoadProgram("vs_mesh", "fs_terrain");
 		ShadowProgram = Gfx.LoadProgram("vs_shadow", "fs_shadow");
 		SkyProgram = Gfx.LoadProgram("vs_fullscreen", "fs_sky");
 		SkyPhysicalProgram = Gfx.LoadProgram("vs_fullscreen", "fs_sky_physical");
@@ -401,6 +404,8 @@ static class RenderResources
 		bgfx.destroy_uniform(uLightProbe);
 		LightProbes.Release();
 		bgfx.destroy_program(MeshProgram);
+		bgfx.destroy_program(TerrainProgram);
+		GroundTextures.Shutdown();
 		bgfx.destroy_program(ShadowProgram);
 		bgfx.destroy_program(SkyProgram);
 		bgfx.destroy_program(SkyPhysicalProgram);

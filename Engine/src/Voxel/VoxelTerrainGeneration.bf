@@ -46,7 +46,7 @@ extension VoxelTerrain
 			return false;
 		source.Begin(this);
 		let size = Math.Clamp(tileSize, 1, 64);
-		Dictionary<Int3, int8[]> made = scope .();
+		Dictionary<Int3, int16[]> made = scope .();
 		defer
 		{
 			for (let entry in made)
@@ -86,15 +86,16 @@ extension VoxelTerrain
 				QueueEdited(chunk);
 		}
 		TakeSharedEdges(made, painted);
+		RemeshFar();
 		HasUnsavedEdits = true;
 		return true;
 	}
 
 	/// A chunk's samples (and paint, when the generator paints; else null) straight from a generator.
-	int8[] SampleGenerator(TerrainGenerator source, Int3 coord, out uint8[] paint)
+	int16[] SampleGenerator(TerrainGenerator source, Int3 coord, out uint8[] paint)
 	{
 		let step = mVoxelSize;
-		let density = new int8[SampleCount];
+		let density = new int16[SampleCount];
 		paint = source.Paints ? new uint8[SampleCount] : null;
 		let origin = Vector3(coord.x, coord.y, coord.z) * (ChunkCells * step);
 		if (FillChunk(source, origin, step, density, paint))
@@ -119,13 +120,13 @@ extension VoxelTerrain
 
 	/// Puts generated samples in place as sculpting: into the chunk when it is loaded, else into the tile's kept
 	/// edits (a chunk still on its way is made again with them). Call with mMonitor held.
-	void PutGenerated(int32 tileId, Int3 coord, Int3 local, int8[] density, uint8[] paint)
+	void PutGenerated(int32 tileId, Int3 coord, Int3 local, int16[] density, uint8[] paint)
 	{
 		mChunks.TryGetValue(coord, let chunk);
 		if (chunk != null && chunk.generated)
 		{
 			Record(chunk.coord);
-			density.CopyTo(chunk.density);
+			density.CopyTo(chunk.Own());
 			if (paint != null)
 			{
 				if (chunk.paint == null)
@@ -139,21 +140,13 @@ extension VoxelTerrain
 			return;
 		}
 		Record(coord);
-		let saved = new SavedChunk();
-		saved.density = new int8[SampleCount];
-		density.CopyTo(saved.density);
-		if (paint != null)
-		{
-			saved.paint = new uint8[SampleCount];
-			paint.CopyTo(saved.paint);
-		}
-		PutSaved(tileId, local, saved);
+		PutSaved(tileId, local, new SavedChunk(density, paint));
 		if (chunk != null)
 			chunk.stale = true;
 	}
 
 	/// The loaded neighbours of the changed chunks take the samples they share with them.
-	void TakeSharedEdges(Dictionary<Int3, int8[]> made, Dictionary<Int3, uint8[]> painted)
+	void TakeSharedEdges(Dictionary<Int3, int16[]> made, Dictionary<Int3, uint8[]> painted)
 	{
 		for (let chunk in mChunks.Values)
 		{
@@ -177,7 +170,7 @@ extension VoxelTerrain
 						{
 							if (paint != null && chunk.paint == null)
 								chunk.paint = new uint8[SampleCount];
-							CopyShared(chunk.density, chunk.paint, density, paint, dx, dy, dz);
+							CopyShared(chunk.Own(), chunk.paint, density, paint, dx, dy, dz);
 						}
 						touched = true;
 					}
@@ -193,7 +186,7 @@ extension VoxelTerrain
 	}
 
 	/// Copies the samples a chunk shares with its neighbour at (dx, dy, dz) from the neighbour's arrays.
-	static void CopyShared(int8[] density, uint8[] paint, int8[] fromDensity, uint8[] fromPaint, int32 dx, int32 dy, int32 dz)
+	static void CopyShared(int16[] density, uint8[] paint, int16[] fromDensity, uint8[] fromPaint, int32 dx, int32 dy, int32 dz)
 	{
 		void Range(int32 d, out int mine0, out int mine1, out int theirs0)
 		{
@@ -269,7 +262,7 @@ extension VoxelTerrain
 	}
 
 	/// A chunk's samples from a generator's Fill (all at once); false when it does not fill chunks or failed.
-	bool FillChunk(TerrainGenerator source, Vector3 origin, float step, int8[] density, uint8[] paint)
+	bool FillChunk(TerrainGenerator source, Vector3 origin, float step, int16[] density, uint8[] paint)
 	{
 		if (!source.FillsChunks)
 			return false;
@@ -286,25 +279,25 @@ extension VoxelTerrain
 	/// shares with sculpted neighbours from them so the surface meets theirs. Runs on worker threads.
 	void GenerateDensity(Chunk chunk, Snapshot snap)
 	{
-		if (chunk.density == null)
-			chunk.density = new int8[SampleCount];
+		chunk.Own();
 		using (mMonitor.Enter())
 		{
 			// Sculpted chunks come back exactly as they were saved.
 			let saved = FindSaved(chunk.tileId, chunk.local);
 			if (saved != null)
 			{
-				saved.density.CopyTo(chunk.density);
+				saved.density.Unpack(chunk.density);
 				if (saved.paint != null)
 				{
 					if (chunk.paint == null)
 						chunk.paint = new uint8[SampleCount];
-					saved.paint.CopyTo(chunk.paint);
+					saved.paint.Unpack(chunk.paint);
 				}
 				else
 					DeleteAndNullify!(chunk.paint);
 				chunk.edited = true;
 				chunk.appliedBrushes = saved.appliedBrushes;
+				chunk.Share();
 				chunk.generated = true;
 				return;
 			}
@@ -334,6 +327,9 @@ extension VoxelTerrain
 			}
 		}
 		chunk.edited = false;
+		let keptDensity = new int16[mStore.Count > 0 ? SampleCount : 0];
+		let keptPaint = new uint8[keptDensity.Count];
+		defer { delete keptDensity; delete keptPaint; }
 		using (mMonitor.Enter())
 		{
 			for (int32 dz = -1; dz <= 1; dz++)
@@ -345,7 +341,7 @@ extension VoxelTerrain
 						if (dx == 0 && dy == 0 && dz == 0)
 							continue;
 						let other = Int3(chunk.coord.x + dx, chunk.coord.y + dy, chunk.coord.z + dz);
-						int8[] density = null;
+						int16[] density = null;
 						uint8[] paint = null;
 						if (mChunks.TryGetValue(other, let live) && live != chunk)
 						{
@@ -360,8 +356,13 @@ extension VoxelTerrain
 							let saved = FindSaved(tileId, local);
 							if (saved != null)
 							{
-								density = saved.density;
-								paint = saved.paint;
+								saved.density.Unpack(keptDensity);
+								density = keptDensity;
+								if (saved.paint != null)
+								{
+									saved.paint.Unpack(keptPaint);
+									paint = keptPaint;
+								}
 							}
 						}
 						if (density == null)
@@ -373,6 +374,7 @@ extension VoxelTerrain
 				}
 			}
 		}
+		chunk.Share();
 		chunk.generated = true;
 	}
 
@@ -386,6 +388,49 @@ extension VoxelTerrain
 		case 4: return mSnow;
 		default: return mDirt;
 		}
+	}
+
+	/// A vertex of the ground: which layers it shows, painted or worked out from its height and slope, as weights in its
+	/// texture coordinates (include/terrain.sh), and their colours blended for whatever draws it without pictures.
+	MeshVertex GroundVertex(Vector3 position, Vector3 normal, uint8 layer)
+	{
+		float[GroundTextures.Layers] w = default;
+		if (layer != 0)
+			w[Math.Min(layer, (uint8)GroundTextures.Layers) - 1] = 1;
+		else
+		{
+			// Edges between layers wander rather than follow a level line or an exact slope.
+			let wander = Noise.Perlin(position.x * 0.13f, position.y * 0.13f, position.z * 0.13f, 77) + Noise.Perlin(position.x * 0.51f, position.y * 0.51f, position.z * 0.51f, 78) * 0.5f;
+			let up = normal.y + wander * 0.06f;
+			var rest = 1.0f;
+			// Takes a share of what the layers before it left.
+			void Take(int index, float share)
+			{
+				w[index] = rest * share;
+				rest -= w[index];
+			}
+			Take(4, 1 - Mathf.SmoothStep(0.0f, 0.25f, up));
+			Take(1, 1 - Mathf.SmoothStep(0.62f, 0.8f, up));
+			let beach = mSeaLevel + 1.5f * mVoxelSize;
+			Take(2, 1 - Mathf.SmoothStep(beach, beach + 1.5f, position.y + wander));
+			Take(3, Mathf.SmoothStep(mTerrainHeight * 0.68f, mTerrainHeight * 0.82f, position.y + wander * 2));
+			w[0] = rest;
+		}
+		Color color = .(0, 0, 0, 1);
+		void Mix(Color layerColor, float share)
+		{
+			color.r += layerColor.r * share;
+			color.g += layerColor.g * share;
+			color.b += layerColor.b * share;
+		}
+		Mix(mGrass, w[0]);
+		Mix(mRock, w[1]);
+		Mix(mSand, w[2]);
+		Mix(mSnow, w[3]);
+		Mix(mDirt, w[4]);
+		var vertex = MeshVertex(position, normal, color.ToABGR(), .(w[0], w[1]));
+		vertex.uv2 = .(w[2], w[3]);
+		return vertex;
 	}
 
 	Color SurfaceColor(float worldY, float slopeUp)

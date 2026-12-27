@@ -978,7 +978,7 @@ static class DynamicGI
 
 	static bool Eligible(MeshRenderer renderer)
 	{
-		if (!renderer.GameObject.ActiveInHierarchy || !renderer.GameObject.InActiveWorld || renderer.shadowOnly || renderer.color.a < 0.999f || renderer.IsMoving)
+		if (!renderer.GameObject.ActiveInHierarchy || !renderer.GameObject.InActiveWorld || renderer.shadowOnly || renderer.color.a < 0.999f || renderer.Distant || renderer.IsMoving)
 			return false;
 		return true;
 	}

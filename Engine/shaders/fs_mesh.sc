@@ -14,8 +14,10 @@ SAMPLER3D(s_vfog, 10);
 #include "vfog.sh"
 #endif
 
+#ifndef TW_TERRAIN
 SAMPLER2D(s_albedo, 0);
 SAMPLER2D(s_texture1, 2);
+#endif
 SAMPLER2D(s_texture2, 3);
 SAMPLER2D(s_normalMap, 4);
 SAMPLER2D(s_metalRoughMap, 5);
@@ -58,6 +60,9 @@ uniform vec4 u_pbr;           // x normal map strength (0: none), y 1 with a met
 #define texture1 s_texture1
 #define texture2 s_texture2
 #include "shadergraph.sh"
+#ifdef TW_TERRAIN
+#include "terrain.sh"
+#endif
 //@PROPERTIES
 
 void main()
@@ -69,6 +74,8 @@ void main()
 	float time = u_surface.y;
 #ifdef TW_VT
 	vec4 tex = vtSample(uv);
+#elif defined(TW_TERRAIN)
+	vec4 tex = vec4_splat(1.0);
 #else
 	vec4 tex = texture2D(s_albedo, uv);
 #endif
@@ -83,6 +90,7 @@ void main()
 	float occlusion = 1.0;
 	vec3 surfaceNormal = vec3(0.0, 0.0, 1.0);
 	float paletteUnlit = 0.0;
+#ifndef TW_TERRAIN
 	if (u_palette.x > 0.5)
 	{
 		vec4 bytes = paletteBytes(v_color0);
@@ -91,6 +99,7 @@ void main()
 			discard;
 		}
 	}
+#endif
 //@SURFACE
 //@UNDEFINE
 	// The PBR maps, in the glTF layout: roughness in green and metallic in blue of one texture, occlusion in red.
@@ -141,6 +150,11 @@ void main()
 			n = -n;
 		}
 	}
+
+#ifdef TW_TERRAIN
+	vec3 ground = n;
+	tw_ground(v_wpos, ground, vec4(v_texcoord0, v_texcoord1), v_depth, albedo, roughness, occlusion, n);
+#endif
 
 	bool bent = surfaceNormal.x != 0.0 || surfaceNormal.y != 0.0;
 	if (u_pbr.x > 0.0 || bent)

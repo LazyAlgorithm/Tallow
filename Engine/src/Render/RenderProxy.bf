@@ -166,6 +166,13 @@ class RenderProxy
 	[NonSerialized]
 	public bgfx.TextureHandle TextureOverride = .() { idx = uint16.MaxValue };
 
+	/// Ground textures to draw with, for a terrain's chunks (the terrain owns them). Null: an ordinary surface.
+	[NonSerialized]
+	public GroundTextures Ground;
+	/// A terrain's distant ground: too far off, and too much of it, for Dynamic GI to bounce light from.
+	[NonSerialized]
+	public bool Distant;
+
 	Mesh mResolvedMesh;
 	Mesh mRuntimeMesh;
 	SharedString mResolvedPath;

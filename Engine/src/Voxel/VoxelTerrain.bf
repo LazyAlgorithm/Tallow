@@ -72,8 +72,6 @@ class VoxelTerrain : Component
 	public const int32 Samples = ChunkCells + 1;
 	const int32 SampleCount = Samples * Samples * Samples;
 	const int32 FaceCount = Samples * Samples;
-	/// What a sample holds where there is no ground at all: outside the tiles.
-	const int8 Air = -127;
 
 	/// Fixed: tiles placed by hand. Endless: generated around the camera for ever.
 	public TerrainMode mode = .Fixed;
@@ -105,6 +103,11 @@ class VoxelTerrain : Component
 	public float voxelSize = 0.5f;
 	/// Streaming radius in chunks: Endless mode, and Fixed mode with Stream Tiles.
 	public int32 viewDistance = 6;
+	/// How far, in metres, ground is drawn beyond View Distance (Endless mode, and Fixed mode with Stream Tiles): coarser
+	/// the further off it is, and without collision, so kilometres cost little. The camera's Far Clip has to reach as far.
+	/// 0: nothing beyond View Distance.
+	[Range(0, 8000)]
+	public float farDistance = 2000;
 	/// The lowest layer of chunks, counting up from the object (each ChunkCells cells high).
 	public int32 minChunkY = -1;
 	/// The highest layer of chunks.
@@ -131,15 +134,44 @@ class VoxelTerrain : Component
 	/// Below this height the automatic colours put sand.
 	public float seaLevel = 0.0f;
 	/// The automatic colour of flat ground.
-	public Color grassColor = .FromBytes(104, 159, 74);
+	public Color grassColor = .FromBytes(98, 118, 62);
 	/// The automatic colour of slopes and high ground.
-	public Color rockColor = .FromBytes(128, 122, 116);
+	public Color rockColor = .FromBytes(122, 116, 108);
 	/// The automatic colour near sea level.
-	public Color sandColor = .FromBytes(214, 196, 142);
+	public Color sandColor = .FromBytes(198, 178, 136);
 	/// The automatic colour of the highest ground.
 	public Color snowColor = .FromBytes(236, 240, 245);
 	/// The colour of ground just dug.
-	public Color dirtColor = .FromBytes(124, 92, 62);
+	public Color dirtColor = .FromBytes(108, 84, 62);
+	/// Draws the ground with pictures of grass, rock, sand, snow and dirt in the colours above. Off: the plain colours, as
+	/// Flat Shading and Blocky ground always are.
+	public bool groundTextures = true;
+	/// How many metres of ground one picture covers.
+	[Range(0.5f, 20)]
+	public float textureSize = 3;
+	/// How strong the pictures' bumps are.
+	[Range(0, 2)]
+	public float bumpStrength = 1;
+	/// A picture of your own for grass, shown in its own colours. Empty: the built-in one, in Grass Color.
+	public String grassTexture = new .() ~ delete _;
+	/// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+	public String grassNormalMap = new .() ~ delete _;
+	/// A picture of your own for rock. Empty: the built-in one, in Rock Color.
+	public String rockTexture = new .() ~ delete _;
+	/// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+	public String rockNormalMap = new .() ~ delete _;
+	/// A picture of your own for sand. Empty: the built-in one, in Sand Color.
+	public String sandTexture = new .() ~ delete _;
+	/// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+	public String sandNormalMap = new .() ~ delete _;
+	/// A picture of your own for snow. Empty: the built-in one, in Snow Color.
+	public String snowTexture = new .() ~ delete _;
+	/// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+	public String snowNormalMap = new .() ~ delete _;
+	/// A picture of your own for dirt. Empty: the built-in one, in Dirt Color.
+	public String dirtTexture = new .() ~ delete _;
+	/// The normal map (OpenGL) that goes with it. Empty: the built-in one.
+	public String dirtNormalMap = new .() ~ delete _;
 	/// Gives the ground collision, so that things can stand on it.
 	public bool generateColliders = true;
 	/// Finished chunks uploaded to the GPU per frame.
@@ -172,7 +204,13 @@ class VoxelTerrain : Component
 		/// The tile it is part of (-1 in Endless mode) and its place in that tile: how its sculpting is filed.
 		public int32 tileId;
 		public Int3 local;
-		public int8[] density ~ delete _;
+		/// The samples, which may be sSolid or sEmpty: Own() before writing to them.
+		public int16[] density ~ { if (!Shared(_)) delete _; };
+		/// Distant ground (VoxelTerrainFar): how many chunks it is across, with coord counted in its own size. 0: a chunk.
+		public int32 span;
+		public bool wanted;
+		/// Uploaded at least once, so there is something to see (or nothing to show).
+		public bool shown;
 		/// Painted layer per sample (0 = automatic color), allocated on first paint.
 		public uint8[] paint ~ delete _;
 		public bool edited;
@@ -201,13 +239,31 @@ class VoxelTerrain : Component
 		public Mesh mesh ~ delete _;
 		public Mesh collisionMesh ~ delete _;
 		public GameObject gameObject;
-	}
 
-	class SavedChunk
-	{
-		public int8[] density ~ delete _;
-		public uint8[] paint ~ delete _;
-		public int32 appliedBrushes;
+		/// The samples, its own to write to.
+		public int16[] Own()
+		{
+			if (density == null)
+				density = new int16[SampleCount];
+			else if (Shared(density))
+				density = Copy(density);
+			return density;
+		}
+
+		/// Gives up samples of its own that are all ground or all air.
+		public void Share()
+		{
+			let value = density[0];
+			if (Shared(density) || (value != Full && value != Air))
+				return;
+			for (let sample in density)
+			{
+				if (sample != value)
+					return;
+			}
+			delete density;
+			density = value > 0 ? sSolid : sEmpty;
+		}
 	}
 
 	/// What the worker threads read, made on the main thread and never changed afterwards: a new one replaces it.
@@ -274,7 +330,7 @@ class VoxelTerrain : Component
 		public class State
 		{
 			/// Null: not sculpted, so generated again.
-			public int8[] density ~ delete _;
+			public int16[] density ~ delete _;
 			public uint8[] paint ~ delete _;
 		}
 		public Dictionary<Int3, State> before = new .() ~ DeleteDictionaryAndValues!(_);
@@ -334,6 +390,9 @@ class VoxelTerrain : Component
 	bool mLodOn, mColliders;
 	Color mGrass, mRock, mSand, mSnow, mDirt;
 	int32 mSettingsHash;
+	/// What the ground is drawn with, and the pictures it was made from.
+	GroundTextures mGround = new .() ~ delete _;
+	String mGroundFrom = new .("?") ~ delete _;
 	/// What the chunks wanted depended on when they were last worked out (MakeStreamKey), and frames until they are
 	/// worked out again anyway.
 	List<int32> mStreamKey = new .() ~ delete _;
@@ -370,7 +429,7 @@ class VoxelTerrain : Component
 	}
 
 	[Inline]
-	static int8 Quantize(float density, float size) => (int8)Mathf.Clamp(density / size * 24.0f, -127, 127);
+	static int16 Quantize(float density, float size) => (int16)Mathf.Clamp(density / size * Unit, -Full, Full);
 
 	public override void OnRegister()
 	{
@@ -429,11 +488,46 @@ class VoxelTerrain : Component
 			delete chunk;
 		}
 		mChunks.Clear();
+		for (let piece in mFar.Values)
+			delete piece;
+		mFar.Clear();
 		for (let chunk in mGraveyard)
 			delete chunk;
 		mGraveyard.Clear();
 		mFinished.Clear();
 		ClearAndDeleteItems!(mRetired);
+	}
+
+	/// The ground textures chunks draw with now, or null for plain colours.
+	GroundTextures Ground => groundTextures && !mFlat ? mGround : null;
+
+	/// Loads the ground's pictures if they changed, and passes on its colours and scale. Chunks already there follow.
+	void UpdateGround()
+	{
+		StringView[GroundTextures.Layers] pictures = .(grassTexture, rockTexture, sandTexture, snowTexture, dirtTexture);
+		StringView[GroundTextures.Layers] bumps = .(grassNormalMap, rockNormalMap, sandNormalMap, snowNormalMap, dirtNormalMap);
+		let from = scope String();
+		for (int i < GroundTextures.Layers)
+			from.AppendF("{}|{}|", pictures[i], bumps[i]);
+		if (Ground != null && mGroundFrom != from)
+		{
+			mGroundFrom.Set(from);
+			mGround.Load(pictures, bumps);
+		}
+		mGround.Set(.(grassColor, rockColor, sandColor, snowColor, dirtColor), textureSize, bumpStrength);
+		void Follow(Chunk chunk)
+		{
+			MeshRenderer drawn = chunk.gameObject != null ? chunk.gameObject.GetComponent<MeshRenderer>() : default;
+			if (drawn)
+			{
+				drawn.flatShading = mFlat;
+				drawn.Ground = Ground;
+			}
+		}
+		for (let chunk in mChunks.Values)
+			Follow(chunk);
+		for (let piece in mFar.Values)
+			Follow(piece);
 	}
 
 	void CaptureSettings()
@@ -474,17 +568,9 @@ class VoxelTerrain : Component
 		mStyle = style;
 		mSharpness = Mathf.Clamp01(contourSharpness);
 		let flat = flatShading || style == .Blocky;
-		if (flat != mFlat)
-		{
-			// Shading is the renderer's business, not the mesh's: chunks already built just change over.
-			mFlat = flat;
-			for (let chunk in mChunks.Values)
-			{
-				MeshRenderer drawn = chunk.gameObject != null ? chunk.gameObject.GetComponent<MeshRenderer>() : default;
-				if (drawn)
-					drawn.flatShading = flat;
-			}
-		}
+		// Shading is the renderer's business, not the mesh's: chunks already built just change over (UpdateGround).
+		mFlat = flat;
+		UpdateGround();
 		mVoxelSize = snap.voxelSize;
 		mTerrainHeight = terrainHeight;
 		mSeaLevel = seaLevel;

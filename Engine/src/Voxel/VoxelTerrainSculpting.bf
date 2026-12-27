@@ -62,7 +62,7 @@ extension VoxelTerrain
 		}
 		// Smoothing reads the neighbours of each sample, across chunk edges: every chunk reads the ground as it was
 		// before this stroke, so the copies of a shared edge get the same values.
-		Dictionary<Int3, int8[]> before = null;
+		Dictionary<Int3, int16[]> before = null;
 		if (mode == .Smooth)
 		{
 			before = scope:: .();
@@ -109,7 +109,7 @@ extension VoxelTerrain
 	}
 
 	/// A sample of the ground before the stroke, which may be in a neighbouring chunk.
-	static int8 Before(Dictionary<Int3, int8[]> before, Int3 coord, int8[] own, int x, int y, int z)
+	static int16 Before(Dictionary<Int3, int16[]> before, Int3 coord, int16[] own, int x, int y, int z)
 	{
 		if ((uint)x < (uint)Samples && (uint)y < (uint)Samples && (uint)z < (uint)Samples)
 			return before.TryGetValue(coord, let mine) ? mine[SampleIndex(x, y, z)] : own[SampleIndex(x, y, z)];
@@ -151,7 +151,7 @@ extension VoxelTerrain
 	}
 
 	/// Applies one stroke to one chunk; nothing happens if the stroke does not reach it.
-	void ApplyStroke(Chunk chunk, BrushStroke stroke, Dictionary<Int3, int8[]> before)
+	void ApplyStroke(Chunk chunk, BrushStroke stroke, Dictionary<Int3, int16[]> before)
 	{
 		let size = mVoxelSize;
 		let chunkWorld = ChunkCells * size;
@@ -176,7 +176,7 @@ extension VoxelTerrain
 		{
 			if (mode == .Paint && chunk.paint == null)
 				chunk.paint = new uint8[SampleCount];
-			let density = chunk.density;
+			let density = chunk.Own();
 			for (int z = z0; z <= z1; z++)
 			{
 				for (int y = y0; y <= y1; y++)
@@ -191,10 +191,10 @@ extension VoxelTerrain
 						var value = (float)density[index];
 						switch (mode)
 						{
-						case .Raise: value += strength * falloff * 48.0f;
-						case .Lower: value -= strength * falloff * 48.0f;
+						case .Raise: value += strength * falloff * (2 * Unit);
+						case .Lower: value -= strength * falloff * (2 * Unit);
 						case .Flatten:
-							let target = Mathf.Clamp((stroke.flattenLocal - p.y) / size * 24.0f, -127, 127);
+							let target = Mathf.Clamp((stroke.flattenLocal - p.y) / size * Unit, -Full, Full);
 							value = Mathf.Lerp(value, target, Math.Min(1.0f, strength * falloff));
 						case .Smooth:
 							float average;
@@ -221,7 +221,7 @@ extension VoxelTerrain
 						case .Paint:
 							chunk.paint[index] = (uint8)stroke.paintLayer;
 						}
-						density[index] = (int8)Mathf.Clamp(value, -127, 127);
+						density[index] = (int16)Mathf.Clamp(value, -Full, Full);
 						changed = true;
 					}
 				}

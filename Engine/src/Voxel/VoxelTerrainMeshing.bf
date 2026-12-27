@@ -11,25 +11,26 @@ extension VoxelTerrain
 	class MeshWork
 	{
 		public int32[] edgeCache = new int32[SampleCount * 3] ~ delete _;
-		/// The neighbours' samples one step out from each of the six faces, and `farDistance` steps out.
-		public int8[] near = new int8[6 * FaceCount] ~ delete _;
-		public int8[] far = new int8[6 * FaceCount] ~ delete _;
+		/// The neighbours' samples one step out from each of the six faces.
+		public int16[] near = new int16[6 * FaceCount] ~ delete _;
 		/// Per column of the chunk: inside the tiles.
 		public bool[] inside = new bool[FaceCount] ~ delete _;
 		/// The chunk's own samples and paint, copied as the build starts: the main thread may sculpt the chunk while a
 		/// worker meshes it, and a mesh made from half-old, half-new samples has cracks in it.
-		public int8[] center = new int8[SampleCount] ~ delete _;
+		public int16[] center = new int16[SampleCount] ~ delete _;
 		public uint8[] paintCopy = new uint8[SampleCount] ~ delete _;
 		/// paintCopy when the chunk has paint, else null.
 		public uint8[] paint;
-		/// Contoured style: the chunk's samples at the step being built, with two more on every side (taken from the
-		/// chunks around it, the edge of the tiles applied), and the point made for each cell.
-		public int8[] padded = new int8[PaddedSide * PaddedSide * PaddedSide] ~ delete _;
+		/// Contoured meshes: the samples at the step being built, with two more on every side (taken from the chunks around,
+		/// the edge of the tiles applied), and the point made for each cell.
+		public float[] padded = new float[PaddedSide * PaddedSide * PaddedSide] ~ delete _;
 		public bool[] paddedMissing = new bool[PaddedSide * PaddedSide * PaddedSide] ~ delete _;
-		public int32[] cellVertex = new int32[(ChunkCells + 1) * (ChunkCells + 1) * (ChunkCells + 1)] ~ delete _;
+		public int32[] cellVertex = new int32[(ChunkCells + 2) * (ChunkCells + 2) * (ChunkCells + 2)] ~ delete _;
 		/// For each contoured vertex, the chunk faces along which its cell can form a rim edge.
 		public uint8[] vertexFaces = new uint8[SampleCount] ~ delete _;
-		public int32 farDistance = 1;
+		/// The chunk is a piece of distant ground, and the first sample of a coarse mesh (VoxelTerrainFar).
+		public bool far;
+		public Int3 first;
 		public bool masked;
 		public Snapshot snap;
 		public Vector3 origin;
@@ -39,60 +40,54 @@ extension VoxelTerrain
 		public bool collision;
 
 		/// A sample, which may be just outside the chunk on one axis.
-		public int8 Raw(int x, int y, int z)
+		public int16 Raw(int x, int y, int z)
 		{
 			if ((uint)x <= (uint)ChunkCells && (uint)y <= (uint)ChunkCells && (uint)z <= (uint)ChunkCells)
 				return center[SampleIndex(x, y, z)];
-			int face, distance, a, b;
+			int face, a, b;
 			if (x < 0)
 			{
 				face = 0;
-				distance = -x;
 				a = y;
 				b = z;
 			}
 			else if (x > ChunkCells)
 			{
 				face = 1;
-				distance = x - ChunkCells;
 				a = y;
 				b = z;
 			}
 			else if (y < 0)
 			{
 				face = 2;
-				distance = -y;
 				a = x;
 				b = z;
 			}
 			else if (y > ChunkCells)
 			{
 				face = 3;
-				distance = y - ChunkCells;
 				a = x;
 				b = z;
 			}
 			else if (z < 0)
 			{
 				face = 4;
-				distance = -z;
 				a = x;
 				b = y;
 			}
 			else
 			{
 				face = 5;
-				distance = z - ChunkCells;
 				a = x;
 				b = y;
 			}
 			a = Math.Clamp(a, 0, ChunkCells);
 			b = Math.Clamp(b, 0, ChunkCells);
-			return (distance <= 1 ? near : far)[face * FaceCount + a + b * Samples];
+			return near[face * FaceCount + a + b * Samples];
 		}
 
 		/// A sample with the edge of the tiles applied: air outside them.
-		public int8 D(int x, int y, int z)
+		public int16 D(int x, int y, int z)
 		{
 			let value = Raw(x, y, z);
 			if (!masked)
@@ -153,7 +148,7 @@ extension VoxelTerrain
 		}
 	}
 
-	static void CopyLayer(int8[] source, int8[] layer, int face, int distance)
+	static void CopyLayer(int16[] source, int16[] layer, int face, int distance)
 	{
 		let offset = FaceOffset(face);
 		for (int b < Samples)
@@ -167,7 +162,7 @@ extension VoxelTerrain
 		}
 	}
 
-	static void GenerateLayer(MeshWork work, int8[] layer, int face, int distance)
+	static void GenerateLayer(MeshWork work, int16[] layer, int face, int distance)
 	{
 		let snap = work.snap;
 		// A generator that fills in batches (C#) is asked once for the whole layer.
@@ -203,28 +198,32 @@ extension VoxelTerrain
 	}
 
 	/// The samples beyond each face: from the neighbouring chunk, its sculpting on file, or the generator.
-	void FillApron(Chunk chunk, MeshWork work, int32 farDistance)
+	void FillApron(Chunk chunk, MeshWork work)
 	{
-		work.farDistance = farDistance;
 		bool[6] missing = default;
 		using (mMonitor.Enter())
 		{
 			for (int face < 6)
 			{
 				let other = chunk.coord + FaceOffset(face);
-				int8[] source = null;
 				if (mChunks.TryGetValue(other, let live) && live.generated && live.density != null)
-					source = live.density;
-				else if (work.snap.Locate(other, let tileId, let local))
-					source = FindSaved(tileId, local)?.density;
-				if (source == null)
 				{
-					missing[face] = true;
+					CopyLayer(live.density, work.near, face, 1);
 					continue;
 				}
-				CopyLayer(source, work.near, face, 1);
-				if (farDistance > 1)
-					CopyLayer(source, work.far, face, farDistance);
+				let kept = FindSculpted(work.snap, other);
+				missing[face] = !kept.Any;
+				if (!kept.Any)
+					continue;
+				for (int b < Samples)
+				{
+					for (int a < Samples)
+					{
+						BeyondFace(face, 1, a, b, let x, let y, let z);
+						let offset = FaceOffset(face);
+						work.near[face * FaceCount + a + b * Samples] = kept.Get(x - offset.x * ChunkCells, y - offset.y * ChunkCells, z - offset.z * ChunkCells);
+					}
+				}
 			}
 		}
 		for (int face < 6)
@@ -232,8 +231,6 @@ extension VoxelTerrain
 			if (!missing[face])
 				continue;
 			GenerateLayer(work, work.near, face, 1);
-			if (farDistance > 1)
-				GenerateLayer(work, work.far, face, farDistance);
 		}
 	}
 
@@ -250,6 +247,12 @@ extension VoxelTerrain
 	void BuildChunk(Chunk chunk, MeshWork work)
 	{
 		let snap = work.snap;
+		if (chunk.span > 0)
+		{
+			BuildFar(chunk, work);
+			return;
+		}
+		work.far = false;
 		if (!chunk.generated)
 			GenerateDensity(chunk, snap);
 		if (!mLodOn)
@@ -280,7 +283,9 @@ extension VoxelTerrain
 					work.inside[x + z * Samples] = snap.Inside(work.origin.x + x * work.size, work.origin.z + z * work.size);
 			}
 		}
-		FillApron(chunk, work, step);
+		// Contoured meshes and coarser ones take their neighbours' samples themselves.
+		if (mStyle != .Contoured)
+			FillApron(chunk, work);
 		chunk.vertices.Clear();
 		chunk.indices.Clear();
 		let separate = mLodOn && mColliders && mStyle != .Blocky;
@@ -292,27 +297,33 @@ extension VoxelTerrain
 		else
 		{
 			let contoured = mStyle == .Contoured;
-			void BuildSurface(int32 detailStep, List<MeshVertex> vertices, List<uint32> indices)
+			void BuildSurface(List<MeshVertex> vertices, List<uint32> indices)
 			{
 				if (contoured)
-					BuildContoured(chunk, work, detailStep, vertices, indices);
+				{
+					FillPadded(chunk, work);
+					Contour(work, 1, ChunkCells, false, vertices, indices);
+				}
 				else
-					BuildSmooth(chunk, work, detailStep, vertices, indices);
+					BuildSmooth(chunk, work, vertices, indices);
 			}
 			if (separate && work.collision)
 			{
 				chunk.collisionVertices.Clear();
 				chunk.collisionIndices.Clear();
 				if (step > 1)
-					BuildSurface(1, chunk.collisionVertices, chunk.collisionIndices);
+					BuildSurface(chunk.collisionVertices, chunk.collisionIndices);
 			}
-			BuildSurface(step, chunk.vertices, chunk.indices);
+			if (step > 1)
+				BuildCoarse(chunk, work, .(chunk.coord.x * ChunkCells, chunk.coord.y * ChunkCells, chunk.coord.z * ChunkCells), step, ChunkCells / step);
+			else
+				BuildSurface(chunk.vertices, chunk.indices);
 			if (separate && work.collision && step == 1)
 			{
 				chunk.collisionVertices.AddRange(chunk.vertices);
 				chunk.collisionIndices.AddRange(chunk.indices);
 			}
-			if (work.skirtFaces != 0)
+			if (work.skirtFaces != 0 && step == 1)
 			{
 				if (contoured)
 					AddOpenEdgeSkirts(work, step, chunk.vertices, chunk.indices);
@@ -326,16 +337,16 @@ extension VoxelTerrain
 	}
 
 	/// Surface normal from the density gradient (points from solid towards empty).
-	static Vector3 Gradient(MeshWork work, int x, int y, int z, int step)
+	static Vector3 Gradient(MeshWork work, int x, int y, int z)
 	{
 		return .(
-			(float)work.D(x - step, y, z) - work.D(x + step, y, z),
-			(float)work.D(x, y - step, z) - work.D(x, y + step, z),
-			(float)work.D(x, y, z - step) - work.D(x, y, z + step));
+			(float)work.D(x - 1, y, z) - work.D(x + 1, y, z),
+			(float)work.D(x, y - 1, z) - work.D(x, y + 1, z),
+			(float)work.D(x, y, z - 1) - work.D(x, y, z + 1));
 	}
 
-	/// Marching cubes over cells `step` samples across (1 is full detail).
-	void BuildSmooth(Chunk chunk, MeshWork work, int32 step, List<MeshVertex> vertices, List<uint32> indices)
+	/// Marching cubes, at full detail (coarser meshes are contoured: BuildCoarse).
+	void BuildSmooth(Chunk chunk, MeshWork work, List<MeshVertex> vertices, List<uint32> indices)
 	{
 		let size = work.size;
 		let origin = work.origin;
@@ -345,17 +356,17 @@ extension VoxelTerrain
 		int[8] cornerX = default, cornerY = default, cornerZ = default;
 		for (int c < 8)
 		{
-			cornerX[c] = MarchingTables.Corners[c * 3] * step;
-			cornerY[c] = MarchingTables.Corners[c * 3 + 1] * step;
-			cornerZ[c] = MarchingTables.Corners[c * 3 + 2] * step;
+			cornerX[c] = MarchingTables.Corners[c * 3];
+			cornerY[c] = MarchingTables.Corners[c * 3 + 1];
+			cornerZ[c] = MarchingTables.Corners[c * 3 + 2];
 		}
 
 		uint32[12] edgeVertex = default;
-		for (int z = 0; z < ChunkCells; z += step)
+		for (int z < ChunkCells)
 		{
-			for (int y = 0; y < ChunkCells; y += step)
+			for (int y < ChunkCells)
 			{
-				for (int x = 0; x < ChunkCells; x += step)
+				for (int x < ChunkCells)
 				{
 					int config = 0;
 					for (int c < 8)
@@ -386,17 +397,10 @@ extension VoxelTerrain
 							let db = (float)work.D(bx, by, bz);
 							let t = Crossing(da, db);
 							let local = Vector3(ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t);
-							let normal = SafeNormal(Vector3.Lerp(Gradient(work, ax, ay, az, step), Gradient(work, bx, by, bz, step), t));
+							let normal = SafeNormal(Vector3.Lerp(Gradient(work, ax, ay, az), Gradient(work, bx, by, bz), t));
 							let position = origin + local * size;
 							vertexIndex = (int32)vertices.Count;
-							var color = SurfaceColor(position.y, normal.y);
-							if (work.paint != null)
-							{
-								let layer = work.paint[t < 0.5f ? SampleIndex(ax, ay, az) : SampleIndex(bx, by, bz)];
-								if (layer != 0)
-									color = LayerColor(layer);
-							}
-							vertices.Add(.(position, normal, color.ToABGR(), .(position.x, position.z)));
+							vertices.Add(GroundVertex(position, normal, work.paint != null ? work.paint[t < 0.5f ? SampleIndex(ax, ay, az) : SampleIndex(bx, by, bz)] : 0));
 							edgeCache[cacheIndex] = vertexIndex;
 						}
 						edgeVertex[e] = (uint32)vertexIndex;
@@ -419,18 +423,17 @@ extension VoxelTerrain
 	const int32 Pad = 2;
 	const int32 PaddedSide = ChunkCells + 1 + Pad * 2;
 
-	/// Fills work.padded: every `step`th sample of the chunk and two more beyond each side, from the chunks around it
+	/// Fills work.padded: every sample of the chunk and two more beyond each side, from the chunks around it
 	/// (their samples, their sculpting on file, or the generator), with air outside the tiles.
-	void FillPadded(Chunk chunk, MeshWork work, int32 step)
+	void FillPadded(Chunk chunk, MeshWork work)
 	{
-		let n = ChunkCells / step;
-		let side = n + 1 + Pad * 2;
+		let side = (int32)PaddedSide;
 		let padded = work.padded;
 		let missing = work.paddedMissing;
-		bool anyMissing = false;
 		using (mMonitor.Enter())
 		{
-			int8*[27] sources = default;
+			int16*[27] sources = default;
+			PackedSamples[27] kept = default;
 			bool[27] absent = default;
 			for (int32 oz = -1; oz <= 1; oz++)
 			{
@@ -445,44 +448,53 @@ extension VoxelTerrain
 							continue;
 						}
 						let other = Int3(chunk.coord.x + ox, chunk.coord.y + oy, chunk.coord.z + oz);
-						int8[] source = null;
 						if (mChunks.TryGetValue(other, let live) && live.generated && live.density != null)
-							source = live.density;
+							sources[slot] = live.density.Ptr;
 						else if (work.snap.Locate(other, let tileId, let local))
-							source = FindSaved(tileId, local)?.density;
-						sources[slot] = source != null ? source.Ptr : null;
-						absent[slot] = source == null;
+							kept[slot] = FindSaved(tileId, local)?.density;
+						absent[slot] = sources[slot] == null && kept[slot] == null;
 					}
 				}
 			}
 			for (int k < side)
 			{
-				let rz = (k - Pad) * step;
+				let rz = k - Pad;
 				let oz = rz < 0 ? -1 : (rz > ChunkCells ? 1 : 0);
 				for (int j < side)
 				{
-					let ry = (j - Pad) * step;
+					let ry = j - Pad;
 					let oy = ry < 0 ? -1 : (ry > ChunkCells ? 1 : 0);
 					for (int i < side)
 					{
-						let rx = (i - Pad) * step;
+						let rx = i - Pad;
 						let ox = rx < 0 ? -1 : (rx > ChunkCells ? 1 : 0);
 						let slot = (ox + 1) + (oy + 1) * 3 + (oz + 1) * 9;
 						let at = i + j * side + k * side * side;
 						if (absent[slot])
 						{
 							missing[at] = true;
-							anyMissing = true;
 							continue;
 						}
 						missing[at] = false;
-						padded[at] = sources[slot][SampleIndex(rx - ox * ChunkCells, ry - oy * ChunkCells, rz - oz * ChunkCells)];
+						let sx = rx - ox * ChunkCells, sy = ry - oy * ChunkCells, sz = rz - oz * ChunkCells;
+						padded[at] = kept[slot] != null ? kept[slot][sx, sy, sz] : sources[slot][SampleIndex(sx, sy, sz)];
 					}
 				}
 			}
 		}
+		FillMissing(work, 1, side, true);
+	}
+
+	/// The samples of work.padded marked missing, from the generator, and air outside the tiles. quantized: as chunks hold
+	/// them, else in metres.
+	void FillMissing(MeshWork work, int32 step, int32 side, bool quantized)
+	{
+		let padded = work.padded;
+		let missing = work.paddedMissing;
 		let snap = work.snap;
 		let size = work.size;
+		var anyMissing = true;
+		float Held(float density) => quantized ? Quantize(density, size) : density;
 		// A generator that fills in batches (C#) is asked once for every missing sample.
 		if (anyMissing && snap.generator != null && snap.generator.FillsChunks)
 		{
@@ -507,7 +519,7 @@ extension VoxelTerrain
 			if (points.Count == 0 || snap.generator.FillPoints(points.Ptr, (int32)points.Count, values.Ptr))
 			{
 				for (int w < wanted.Count)
-					padded[wanted[w]] = Quantize(values[w], size);
+					padded[wanted[w]] = Held(values[w]);
 				anyMissing = false;
 			}
 		}
@@ -523,7 +535,7 @@ extension VoxelTerrain
 						if (!missing[at])
 							continue;
 						let p = work.origin + Vector3((i - Pad) * step, (j - Pad) * step, (k - Pad) * step) * size;
-						padded[at] = Quantize(snap.Density(p.x, p.y, p.z), size);
+						padded[at] = Held(snap.Density(p.x, p.y, p.z));
 					}
 				}
 			}
@@ -537,7 +549,7 @@ extension VoxelTerrain
 					if (snap.Inside(work.origin.x + (i - Pad) * step * size, work.origin.z + (k - Pad) * step * size))
 						continue;
 					for (int j < side)
-						padded[i + j * side + k * side * side] = Air;
+						padded[i + j * side + k * side * side] = quantized ? Air : -step * size;
 				}
 			}
 		}
@@ -631,38 +643,41 @@ extension VoxelTerrain
 	/// from where the surface crosses the cell's edges and which way it faces there; each grid edge the surface crosses
 	/// gets a quad joining the points of the four cells round it. The outermost points belong to cells of the chunks
 	/// around this one, which make the same points from the same samples, so chunks meet without a seam.
-	void BuildContoured(Chunk chunk, MeshWork work, int32 step, List<MeshVertex> vertices, List<uint32> indices)
+	///
+	/// n: cells a side. coarse: the mesh goes one cell further along the faces that meet other detail, which would
+	/// otherwise start half a coarse cell away and leave a crack.
+	void Contour(MeshWork work, int32 step, int32 n, bool coarse, List<MeshVertex> vertices, List<uint32> indices)
 	{
-		FillPadded(chunk, work, step);
 		Internal.MemSet(work.cellVertex.Ptr, 0xFF, work.cellVertex.Count * sizeof(int32));
-		PlaceCellPoints(chunk, work, step, vertices);
-		JoinCellPoints(work, step, vertices, indices);
+		int32 End(int face) => n + (coarse && (work.skirtFaces & face) != 0 ? 1 : 0);
+		let end = Int3(End(MaxXFace), End(MaxYFace), End(MaxZFace));
+		PlaceCellPoints(work, step, n, end, vertices);
+		JoinCellPoints(work, n, end, vertices, indices);
 	}
 
-	/// A point for every cell the surface passes through (cells -1 to n - 1 along each axis), its vertex index kept
+	/// A point for every cell the surface passes through (cells -1 to end - 1 along each axis), its vertex index kept
 	/// in work.cellVertex.
-	void PlaceCellPoints(Chunk chunk, MeshWork work, int32 step, List<MeshVertex> vertices)
+	void PlaceCellPoints(MeshWork work, int32 step, int32 n, Int3 end, List<MeshVertex> vertices)
 	{
-		let n = ChunkCells / step;
 		let side = n + 1 + Pad * 2;
 		let sideY = side, sideZ = side * side;
 		let data = work.padded.Ptr;
-		let cellSide = n + 1;
+		let cellSide = n + 2;
 		int Corner(int at, int c) => at + (c & 1) + ((c >> 1) & 1) * sideY + ((c >> 2) & 1) * sideZ;
 		Vector3 Slope(int at) => .((float)data[at - 1] - data[at + 1], (float)data[at - sideY] - data[at + sideY], (float)data[at - sideZ] - data[at + sideZ]);
-		for (int cz = -1; cz < n; cz++)
+		for (int cz = -1; cz < end.z; cz++)
 		{
-			for (int cy = -1; cy < n; cy++)
+			for (int cy = -1; cy < end.y; cy++)
 			{
-				for (int cx = -1; cx < n; cx++)
+				for (int cx = -1; cx < end.x; cx++)
 				{
 					let at = (cx + Pad) + (cy + Pad) * sideY + (cz + Pad) * sideZ;
-					float[8] corner = ?;
+					float[8] corners = ?;
 					int solid = 0;
 					for (int c < 8)
 					{
 						let value = data[Corner(at, c)];
-						corner[c] = value;
+						corners[c] = value;
 						if (value > 0)
 							solid |= 1 << c;
 					}
@@ -680,7 +695,7 @@ extension VoxelTerrain
 							let d = c | bit;
 							if (((solid >> c) & 1) == ((solid >> d) & 1))
 								continue;
-							let t = Crossing(corner[c], corner[d]);
+							let t = Crossing(corners[c], corners[d]);
 							var point = Vector3(c & 1, (c >> 1) & 1, (c >> 2) & 1);
 							point[axis] = t;
 							fit.Add(point, SafeNormal(Vector3.Lerp(Slope(Corner(at, c)), Slope(Corner(at, d)), t)));
@@ -691,30 +706,30 @@ extension VoxelTerrain
 					let point = fit.Solve(mSharpness);
 					let normal = SafeNormal(fit.facing);
 					let position = work.origin + (Vector3(cx, cy, cz) + point) * (step * work.size);
-					var color = SurfaceColor(position.y, normal.y);
-					if (work.paint != null)
-					{
-						let layer = work.paint[NearestSolidSample(cx, cy, cz, step, solid, point)];
-						if (layer != 0)
-							color = LayerColor(layer);
-					}
 					if (work.skirtFaces != 0)
 					{
 						// Rim vertices can lie on either side of the actual chunk plane. Test their cells.
-						int faces = (cx == -1 ? MinXFace : 0) | (cx == n - 1 ? MaxXFace : 0)
-							| (cy == -1 ? MinYFace : 0) | (cy == n - 1 ? MaxYFace : 0)
-							| (cz == -1 ? MinZFace : 0) | (cz == n - 1 ? MaxZFace : 0);
+						int faces = (cx == -1 ? MinXFace : 0) | (cx == end.x - 1 ? MaxXFace : 0)
+							| (cy == -1 ? MinYFace : 0) | (cy == end.y - 1 ? MaxYFace : 0)
+							| (cz == -1 ? MinZFace : 0) | (cz == end.z - 1 ? MaxZFace : 0);
 						work.vertexFaces[vertices.Count] = (uint8)faces;
 					}
 					work.cellVertex[(cx + 1) + (cy + 1) * cellSide + (cz + 1) * cellSide * cellSide] = (int32)vertices.Count;
-					vertices.Add(.(position, normal, color.ToABGR(), .(position.x, position.z)));
+					let corner = NearestSolidCorner(solid, point);
+					let sample = Int3((int32)(cx + (corner & 1)) * step, (int32)(cy + ((corner >> 1) & 1)) * step, (int32)(cz + ((corner >> 2) & 1)) * step);
+					uint8 layer = 0;
+					if (work.far)
+						layer = FarPaint(work, work.first + sample);
+					else if (work.paint != null)
+						layer = work.paint[SampleIndex(Math.Clamp(sample.x, 0, ChunkCells), Math.Clamp(sample.y, 0, ChunkCells), Math.Clamp(sample.z, 0, ChunkCells))];
+					vertices.Add(GroundVertex(position, normal, layer));
 				}
 			}
 		}
 	}
 
-	/// The sample at a cell's solid corner nearest its point, for its paint (corners outside the chunk read its edge).
-	static int NearestSolidSample(int cx, int cy, int cz, int32 step, int solid, Vector3 point)
+	/// A cell's solid corner nearest its point, for its paint.
+	static int NearestSolidCorner(int solid, Vector3 point)
 	{
 		int best = -1;
 		float bestDistance = float.MaxValue;
@@ -729,27 +744,23 @@ extension VoxelTerrain
 				best = c;
 			}
 		}
-		let px = Math.Clamp((cx + (best & 1)) * step, 0, ChunkCells);
-		let py = Math.Clamp((cy + ((best >> 1) & 1)) * step, 0, ChunkCells);
-		let pz = Math.Clamp((cz + ((best >> 2) & 1)) * step, 0, ChunkCells);
-		return SampleIndex(px, py, pz);
+		return best;
 	}
 
 	/// A quad across every grid edge the surface crosses, joining the points of the four cells round it (this chunk
 	/// owns the edges that start inside it).
-	static void JoinCellPoints(MeshWork work, int32 step, List<MeshVertex> vertices, List<uint32> indices)
+	static void JoinCellPoints(MeshWork work, int32 n, Int3 end, List<MeshVertex> vertices, List<uint32> indices)
 	{
-		let n = ChunkCells / step;
 		let side = n + 1 + Pad * 2;
 		let sideY = side, sideZ = side * side;
 		let data = work.padded.Ptr;
 		let cells = work.cellVertex;
-		let cellSide = n + 1;
-		for (int z < n)
+		let cellSide = n + 2;
+		for (int z < end.z)
 		{
-			for (int y < n)
+			for (int y < end.y)
 			{
-				for (int x < n)
+				for (int x < end.x)
 				{
 					let at = (x + Pad) + (y + Pad) * sideY + (z + Pad) * sideZ;
 					let here = data[at] > 0;

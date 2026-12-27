@@ -35,6 +35,7 @@ Tallow, and every game built with it, includes the libraries below. Their licenc
   FidelityFX FSR 1     Upscaling (FSR 1 EASU and RCAS shaders, AMD)
   Rapier2D dependencies Locked dependencies and Rust standard library
   KEMAR HRTF data      Headphone 3D audio
+  ambientCG            Voxel terrain ground textures (CC0, public domain)
 
 
 ------------------------------------------------------------------------------

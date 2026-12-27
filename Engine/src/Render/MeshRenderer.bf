@@ -96,6 +96,10 @@ struct MeshRenderer : ComponentHandle<MeshRendererData>
 	/// A texture made at run time (a Compute Texture, say) to draw with instead of the one named by the
 	/// material or the Texture field. Set it invalid again to go back.
 	public ref bgfx.TextureHandle TextureOverride => ref State.TextureOverride;
+	/// A terrain chunk's ground textures (see RenderProxy.Ground).
+	public ref GroundTextures Ground => ref State.Ground;
+	/// Distant ground (see RenderProxy.Distant).
+	public ref bool Distant => ref State.Distant;
 	/// The frame (Time.FrameCount) this renderer was last drawn on, in any view or shadow map; -1 if never.
 	public int64 LastDrawnFrame => State.LastDrawnFrame;
 	/// Whether it can move by itself (a Rigidbody, or a skinned model), and so is no Auto occluder.

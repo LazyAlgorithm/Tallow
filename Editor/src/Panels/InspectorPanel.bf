@@ -1578,7 +1578,7 @@ extension EditorApp
 	bool AcceptAssetKind(StringView path, StringView kind)
 	{
 		if (kind == "mesh" || kind == "model") return IsModelFile(path);
-		if (kind == "texture" || kind == "normalMap") return IsImageFile(path);
+		if (kind == "texture" || kind == "normalMap" || kind.EndsWith("Texture") || kind.EndsWith("NormalMap")) return IsImageFile(path);
 		if (kind == "skybox") return Skybox.IsSkyboxFile(path) || Skybox.IsSkyboxAsset(path);
 		if (kind == "bakedData") return HasExtension(path, ".tnav");
 		if (kind == "audioClip") return IsAudioFile(path);
@@ -1670,7 +1670,7 @@ extension EditorApp
 	/// A text field's editor: an asset picker for fields named like asset paths, otherwise a text box.
 	bool DrawStringField(String text, StringView name, bool multiline = false)
 	{
-		if (name == "mesh" || name == "model" || name == "texture" || name == "normalMap" || name == "document" || name == "prefab" || name == "tree" || name == "controller" || name == "material" || name == "interiorMaterial" || name == "scene" || name == "shader" || name == "bakedData" || name == "audioClip" || name == "dialogue" || name == "sequence" || name == "font" || name.EndsWith("Prefab"))
+		if (name == "mesh" || name == "model" || name == "texture" || name == "normalMap" || name == "document" || name == "prefab" || name == "tree" || name == "controller" || name == "material" || name == "interiorMaterial" || name == "scene" || name == "shader" || name == "bakedData" || name == "audioClip" || name == "dialogue" || name == "sequence" || name == "font" || name.EndsWith("Prefab") || name.EndsWith("Texture") || name.EndsWith("NormalMap"))
 			return DrawAssetPicker(text, name);
 		if (multiline)
 			return ImGui.InputTextMultiline("##v", text, .(0, 72));

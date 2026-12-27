@@ -448,6 +448,8 @@ internal static class Exporter
             }
             foreach (string file in Directory.EnumerateFiles(engineAssets))
                 ExportUtil.LinkFile(file, Path.Combine(staging, "Engine", "assets", Path.GetFileName(file)));
+            // Voxel terrain's built-in ground pictures.
+            ExportUtil.LinkTree(Path.Combine(engineAssets, "terrain"), Path.Combine(staging, "Engine", "assets", "terrain"));
             // The libraries' licences ask to travel with what is built from them.
             foreach (string licence in new[] { "LICENSE", "THIRD_PARTY_LICENSES.txt" })
                 if (File.Exists(Path.Combine(engine, licence)))

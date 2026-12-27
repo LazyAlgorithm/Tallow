@@ -40,14 +40,7 @@ extension VoxelTerrain
 	{
 		if (!chunk.edited || chunk.density == null || !chunk.generated)
 			return;
-		let saved = new SavedChunk();
-		saved.density = new int8[SampleCount];
-		chunk.density.CopyTo(saved.density);
-		if (chunk.paint != null)
-		{
-			saved.paint = new uint8[SampleCount];
-			chunk.paint.CopyTo(saved.paint);
-		}
+		let saved = new SavedChunk(chunk.density, chunk.paint);
 		saved.appliedBrushes = chunk.appliedBrushes;
 		PutSaved(chunk.tileId, chunk.local, saved);
 	}
@@ -65,7 +58,10 @@ extension VoxelTerrain
 	/// Takes a chunk out of the terrain, keeping its sculpting. Call with mMonitor held.
 	void DropChunk(Chunk chunk)
 	{
-		mChunks.Remove(chunk.coord);
+		if (chunk.span > 0)
+			mFar.Remove(FarKey(chunk.span, chunk.coord));
+		else
+			mChunks.Remove(chunk.coord);
 		mJobs.Remove(chunk);
 		mFinished.Remove(chunk);
 		chunk.cancelled = true;
@@ -226,60 +222,73 @@ extension VoxelTerrain
 		Internal.MemCpy(data.Ptr + start, &v, sizeof(T));
 	}
 
-	static void PutChunk(List<uint8> data, Int3 coord, int8[] density, uint8[] paint)
+	static void PutChunk(List<uint8> data, Int3 coord, SavedChunk saved)
 	{
 		Put(data, coord.x);
 		Put(data, coord.y);
 		Put(data, coord.z);
-		Put(data, (uint8)(paint != null ? 1 : 0));
-		var start = data.Count;
-		data.Count += SampleCount;
-		Internal.MemCpy(data.Ptr + start, density.Ptr, SampleCount);
-		if (paint != null)
-		{
-			start = data.Count;
-			data.Count += SampleCount;
-			Internal.MemCpy(data.Ptr + start, paint.Ptr, SampleCount);
-		}
+		Put(data, (uint8)(saved.paint != null ? 1 : 0));
+		saved.density.Write(data);
+		saved.paint?.Write(data);
 	}
 
-	/// One tile's file: "TVOX", version 2, samples per side, the tile id, then its chunks by their place in the tile.
+	/// One tile's file: "TVOX", version 3, samples per side, the tile id, then its chunks by their place in the tile.
+	/// (Version 2, and 1 of SaveEdits, had 8-bit samples that were not packed; both are still read.)
 	static void EncodeTile(int32 tileId, Dictionary<Int3, SavedChunk> chunks, List<uint8> data)
 	{
 		Put(data, FileMagic);
-		Put(data, (int32)2);
+		Put(data, (int32)3);
 		Put(data, (int32)Samples);
 		Put(data, tileId);
 		Put(data, (int32)chunks.Count);
 		for (let entry in chunks)
-			PutChunk(data, entry.key, entry.value.density, entry.value.paint);
+			PutChunk(data, entry.key, entry.value);
 	}
 
-	/// Reads chunks written by PutChunk, from offset on; calls back for each.
-	static int ReadChunks(Span<uint8> data, int start, int32 count, delegate void(Int3 coord, SavedChunk saved) take)
+	/// Reads chunks written by PutChunk, from offset on, or (not packed) by versions 1 and 2; calls back for each.
+	static void ReadChunks(Span<uint8> data, int start, int32 count, bool packed, delegate void(Int3 coord, SavedChunk saved) take)
 	{
 		var offset = start;
 		for (int i < count)
 		{
-			if (offset + 13 + SampleCount > data.Length)
+			if (data.Length - offset < 13)
 				break;
 			Int3 coord = .(0, 0, 0);
 			Internal.MemCpy(&coord, data.Ptr + offset, 12);
 			let hasPaint = data[offset + 12] != 0;
 			offset += 13;
 			let saved = new SavedChunk();
-			saved.density = new int8[SampleCount];
-			Internal.MemCpy(saved.density.Ptr, data.Ptr + offset, SampleCount);
-			offset += SampleCount;
-			if (hasPaint && offset + SampleCount <= data.Length)
+			if (packed)
 			{
-				saved.paint = new uint8[SampleCount];
-				Internal.MemCpy(saved.paint.Ptr, data.Ptr + offset, SampleCount);
+				saved.density = PackedSamples.Read(data, ref offset);
+				if (saved.density != null && hasPaint)
+					saved.paint = PackedSamples.Read(data, ref offset);
+				if (saved.density == null || (hasPaint && saved.paint == null))
+				{
+					Log.Warning("Terrain sculpting is damaged: the rest of it was left out.");
+					delete saved;
+					break;
+				}
+			}
+			else
+			{
+				if (data.Length - offset < SampleCount)
+				{
+					delete saved;
+					break;
+				}
+				let old = (int8*)data.Ptr + offset;
+				saved.density = new .(scope (index) => (int16)Math.Max((int32)old[index], -127) * 256);
 				offset += SampleCount;
+				if (hasPaint && data.Length - offset >= SampleCount)
+				{
+					let oldPaint = data.Ptr + offset;
+					saved.paint = new .(scope (index) => oldPaint[index]);
+					offset += SampleCount;
+				}
 			}
 			take(coord, saved);
 		}
-		return offset;
 	}
 
 	bool DecodeTile(Span<uint8> data)
@@ -287,7 +296,10 @@ extension VoxelTerrain
 		if (data.Length < 20)
 			return false;
 		var reader = NetReader(data.Ptr, data.Length);
-		if (reader.Read<uint32>() != FileMagic || reader.Read<int32>() != 2 || reader.Read<int32>() != Samples)
+		if (reader.Read<uint32>() != FileMagic)
+			return false;
+		let version = reader.Read<int32>();
+		if ((version != 2 && version != 3) || reader.Read<int32>() != Samples)
 			return false;
 		let tileId = reader.Read<int32>();
 		let count = reader.Read<int32>();
@@ -295,7 +307,7 @@ extension VoxelTerrain
 		{
 			if (mStore.GetAndRemove(tileId) case .Ok(let old))
 				DeleteDictionaryAndValues!(old.value);
-			ReadChunks(data, 20, count, scope (coord, saved) => PutSaved(tileId, coord, saved));
+			ReadChunks(data, 20, count, version >= 3, scope (coord, saved) => PutSaved(tileId, coord, saved));
 		}
 		return true;
 	}
@@ -331,7 +343,7 @@ extension VoxelTerrain
 				{
 					for (let entry in chunks)
 					{
-						PutChunk(body, entry.key, entry.value.density, entry.value.paint);
+						PutChunk(body, entry.key, entry.value);
 						count++;
 					}
 				}
@@ -342,13 +354,13 @@ extension VoxelTerrain
 						continue;
 					for (let entry in chunks)
 					{
-						PutChunk(body, .(entry.key.x + tile.x * size, entry.key.y, entry.key.z + tile.z * size), entry.value.density, entry.value.paint);
+						PutChunk(body, .(entry.key.x + tile.x * size, entry.key.y, entry.key.z + tile.z * size), entry.value);
 						count++;
 					}
 				}
 		}
 		Put(data, FileMagic);
-		Put(data, (int32)1);
+		Put(data, (int32)4);
 		Put(data, (int32)Samples);
 		Put(data, count);
 		data.AddRange(body);
@@ -378,7 +390,10 @@ extension VoxelTerrain
 		if (data.Length < 16)
 			return false;
 		var reader = NetReader(data.Ptr, data.Length);
-		if (reader.Read<uint32>() != FileMagic || reader.Read<int32>() != 1 || reader.Read<int32>() != Samples)
+		if (reader.Read<uint32>() != FileMagic)
+			return false;
+		let version = reader.Read<int32>();
+		if ((version != 1 && version != 4) || reader.Read<int32>() != Samples)
 			return false;
 		let count = reader.Read<int32>();
 		if (mSnap == null)
@@ -393,7 +408,7 @@ extension VoxelTerrain
 			for (let entry in mStore)
 				DeleteDictionaryAndValues!(entry.value);
 			mStore.Clear();
-			ReadChunks(data, 16, count, scope [&] (coord, saved) =>
+			ReadChunks(data, 16, count, version >= 3, scope [&] (coord, saved) =>
 				{
 					if (snap.Locate(coord, let tileId, let local))
 					{
@@ -424,6 +439,13 @@ extension VoxelTerrain
 				mGraveyard.Add(chunk);
 			}
 			mChunks.Clear();
+			for (let piece in mFar.Values)
+			{
+				piece.cancelled = true;
+				RetireObject(piece);
+				mGraveyard.Add(piece);
+			}
+			mFar.Clear();
 			mFinished.Clear();
 		}
 	}

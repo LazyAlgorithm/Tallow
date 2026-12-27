@@ -1384,6 +1384,8 @@ class RenderView
 		// Metallic and roughness travel with each instance (FillInstances), so they do not split batches.
 		key = key * 1099511628211 ^ (uint64)((renderer.flatShading ? 1 : 0) | (renderer.unlit ? 2 : 0));
 		key = key * 1099511628211 ^ (uint64)renderer.ActiveTexture.idx;
+		if (renderer.Ground != null)
+			key = key * 1099511628211 ^ (uint64)(int)Internal.UnsafeCastToPtr(renderer.Ground);
 		if (renderer.emissiveIntensity > 0)
 		{
 			key = key * 1099511628211 ^ (uint64)renderer.emissive.ToABGR();
@@ -1419,6 +1421,8 @@ class RenderView
 		public StringView[ShaderAsset.MaxTextures] textures;
 		public StringView normalMap, metalRoughMap, occlusionMap, emissiveMap;
 		public bgfx.TextureHandle texture;
+		/// A terrain's ground textures, drawn by TerrainProgram.
+		public GroundTextures ground;
 		public bgfx.ProgramHandle program;
 		public uint64 cull;
 	}
@@ -1550,6 +1554,16 @@ class RenderView
 	{
 		if (shading == .Rendered)
 			return;
+		if (surface.ground != null)
+		{
+			if (shading == .MaterialPreview)
+			{
+				surface.material.w = 2;
+				return;
+			}
+			surface.ground = null;
+			surface.texture = Gfx.WhiteTexture;
+		}
 		surface.program = RenderResources.MeshProgram;
 		surface.values = default;
 		switch (shading)
@@ -1665,6 +1679,13 @@ class RenderView
 		}
 		if (renderer.TextureOverride.idx != uint16.MaxValue)
 			surface.texture = renderer.TextureOverride;
+		if (shared == null && renderer.Ground != null && renderer.Ground.Ready)
+		{
+			surface.ground = renderer.Ground;
+			surface.program = RenderResources.TerrainProgram;
+			surface.texture = surface.ground.Colors;
+			surface.ground.Values(ref surface.values);
+		}
 		return surface;
 	}
 
@@ -1694,7 +1715,7 @@ class RenderView
 		bgfx.set_uniform(RenderResources.uParams, &surface.values, ShaderAsset.MaxValues);
 		bgfx.set_texture(0, RenderResources.sAlbedo, surface.texture, uint32.MaxValue);
 		bgfx.set_texture(1, RenderResources.sShadowMap, RenderResources.ShadowMap, uint32.MaxValue);
-		bgfx.set_texture(2, RenderResources.sTexture1, Assets.GetTexture(surface.textures[0]), uint32.MaxValue);
+		bgfx.set_texture(2, RenderResources.sTexture1, surface.ground != null ? surface.ground.Normals : Assets.GetTexture(surface.textures[0]), uint32.MaxValue);
 		bgfx.set_texture(3, RenderResources.sTexture2, Assets.GetTexture(surface.textures[1]), uint32.MaxValue);
 		bgfx.set_uniform(RenderResources.uPbr, &surface.pbr, 1);
 		bgfx.set_uniform(RenderResources.uPalette, &surface.palette, 1);

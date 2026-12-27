@@ -30,7 +30,7 @@ extension VoxelTerrain
 			let was = entry.value;
 			bool equal = (state.density == null) == (was.density == null) && (state.paint == null) == (was.paint == null);
 			if (equal && state.density != null)
-				equal = Internal.MemCmp(state.density.Ptr, was.density.Ptr, SampleCount) == 0;
+				equal = Internal.MemCmp(state.density.Ptr, was.density.Ptr, SampleCount * sizeof(int16)) == 0;
 			if (equal && state.paint != null)
 				equal = Internal.MemCmp(state.paint.Ptr, was.paint.Ptr, SampleCount) == 0;
 			if (equal)
@@ -65,7 +65,7 @@ extension VoxelTerrain
 	EditRecord.State Capture(Int3 coord, Snapshot snap)
 	{
 		let state = new EditRecord.State();
-		int8[] density = null;
+		int16[] density = null;
 		uint8[] paint = null;
 		if (mChunks.TryGetValue(coord, let chunk) && chunk.generated)
 		{
@@ -80,8 +80,14 @@ extension VoxelTerrain
 			let saved = FindSaved(tileId, local);
 			if (saved != null)
 			{
-				density = saved.density;
-				paint = saved.paint;
+				state.density = new int16[SampleCount];
+				saved.density.Unpack(state.density);
+				if (saved.paint != null)
+				{
+					state.paint = new uint8[SampleCount];
+					saved.paint.Unpack(state.paint);
+				}
+				return state;
 			}
 		}
 		if (density != null)
@@ -123,7 +129,7 @@ extension VoxelTerrain
 				}
 				else if (chunk != null && chunk.generated)
 				{
-					state.density.CopyTo(chunk.density);
+					state.density.CopyTo(chunk.Own());
 					if (state.paint != null)
 					{
 						if (chunk.paint == null)
@@ -136,11 +142,7 @@ extension VoxelTerrain
 				}
 				else
 				{
-					let saved = new SavedChunk();
-					saved.density = Copy(state.density);
-					if (state.paint != null)
-						saved.paint = Copy(state.paint);
-					PutSaved(tileId, local, saved);
+					PutSaved(tileId, local, new SavedChunk(state.density, state.paint));
 					if (chunk != null)
 						chunk.stale = true;
 				}
@@ -153,6 +155,7 @@ extension VoxelTerrain
 		}
 		for (let chunk in remesh)
 			QueueEdited(chunk);
+		RemeshFar();
 		HasUnsavedEdits = true;
 		// Undo and redo move ground anywhere a stroke did: every plant on this terrain finds its footing again, once
 		// the chunks that were put back have been made again (OnFrame).

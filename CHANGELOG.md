@@ -4,6 +4,20 @@ Notable changes to Tallow.
 
 ## Unreleased
 
+### Voxel terrain
+
+- The ground is drawn with textures: grass, rock, sand, snow and dirt with bumps, laid on from three sides so cliffs do
+  not stretch them, and blended along those bumps. The layer colours still set their colours. **Ground Textures** turns
+  them off, and each layer takes a picture and normal map of your own. Flat-shaded and Blocky ground keeps plain colours.
+- **Far Distance**: ground is drawn far beyond View Distance (2 km unless you change it), coarser the further off it is, in
+  Endless mode and with Stream Tiles. Sculpting shows from afar too. Distant ground has no collision. Not for Blocky.
+- Layers fade into each other instead of changing at a hard edge, and rock starts on gentler slopes. The default colours
+  are more natural; a terrain that saved its own keeps them.
+- Smoother slopes: samples are 256 times finer. Sculpted chunks still take less memory and smaller files than before, and
+  ground that is all solid or all empty takes none.
+- Lower levels of detail follow the real surface, and the thin cracks between them are gone.
+- Sculpting saved by older versions is read. Older versions cannot read what this one saves.
+
 ### Exported games
 
 - A game has its own icon on Windows, Linux and macOS too: in its window and, on Windows, on the program itself. It is

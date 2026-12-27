@@ -75,7 +75,7 @@ extension VoxelTerrain
 			return false;
 		if (mSnap != null && !mSnap.Inside(p.x, p.z))
 		{
-			density = Air;
+			density = -127;
 			return true;
 		}
 		let fx = (p.x - coord.x * chunkWorld) / size;
@@ -84,7 +84,7 @@ extension VoxelTerrain
 		let x = Math.Min((int)fx, ChunkCells - 1), y = Math.Min((int)fy, ChunkCells - 1), z = Math.Min((int)fz, ChunkCells - 1);
 		let tx = fx - x, ty = fy - y, tz = fz - z;
 		let d = chunk.density;
-		float S(int ix, int iy, int iz) => (float)d[SampleIndex(ix, iy, iz)];
+		float S(int ix, int iy, int iz) => d[SampleIndex(ix, iy, iz)] / 256.0f;
 		let c00 = S(x, y, z) + (S(x + 1, y, z) - S(x, y, z)) * tx;
 		let c10 = S(x, y + 1, z) + (S(x + 1, y + 1, z) - S(x, y + 1, z)) * tx;
 		let c01 = S(x, y, z + 1) + (S(x + 1, y, z + 1) - S(x, y, z + 1)) * tx;

@@ -68,6 +68,7 @@ extension VoxelTerrain
 			key.Add((int32)Math.Floor(v.y * 4));
 		}
 		key.Add(viewDistance);
+		key.Add((int32)farDistance);
 		key.Add(minChunkY);
 		key.Add(maxChunkY);
 		key.Add(lodDistance);
@@ -125,6 +126,7 @@ extension VoxelTerrain
 	void UpdateWantedChunks(List<Vector2> viewers, Snapshot snap)
 	{
 		QueueMissingChunks(viewers, snap);
+		UpdateFar(viewers, snap);
 		DropUnwantedChunks(viewers, snap);
 		if (mLodOn)
 			UpdateLevelsOfDetail(viewers);
@@ -208,6 +210,9 @@ extension VoxelTerrain
 			}
 			else
 				drop = chunk.tileId != -1 || !NearViewer(viewers, chunk.coord, dropDistance);
+			// The distant ground that takes its place comes first.
+			if (drop && WaitsForFar(chunk))
+				continue;
 			if (drop)
 				remove.Add(chunk);
 		}
@@ -279,6 +284,7 @@ extension VoxelTerrain
 			MakeStreamKey(viewers, snap, mStreamKey);
 			mStreamRecheck = 30;
 		}
+		DropFar();
 
 		// Free retired chunks once no worker can still be touching them.
 		using (mMonitor.Enter())
@@ -350,6 +356,7 @@ extension VoxelTerrain
 	void UploadChunk(Chunk chunk)
 	{
 		chunk.state = .Uploaded;
+		chunk.shown = true;
 		let separate = chunk.separateCollision;
 		if (chunk.builtCollision && separate)
 		{
@@ -374,13 +381,15 @@ extension VoxelTerrain
 
 		if (chunk.gameObject == null)
 		{
-			chunk.gameObject = Scene.CreateGameObject("VoxelChunk", Transform);
+			chunk.gameObject = Scene.CreateGameObject(chunk.span > 0 ? "VoxelFar" : "VoxelChunk", Transform);
 			chunk.gameObject.Transient = true;
 			let renderer = chunk.gameObject.AddComponent<MeshRenderer>();
 			renderer.RuntimeMesh = chunk.mesh;
 			renderer.flatShading = mFlat;
 			renderer.roughness = 0.95f;
-			if (mColliders)
+			renderer.Ground = Ground;
+			renderer.Distant = chunk.span > 0;
+			if (mColliders && chunk.span == 0)
 				chunk.gameObject.AddComponent<MeshCollider>().CollisionMesh = separate ? chunk.collisionMesh : null;
 		}
 		else
