@@ -31,7 +31,13 @@ class GameApp : Application
 	{
 		Title.Set(GameName);
 		if (Window != null)
+		{
 			SDL.SDL_SetWindowTitle(Window, Title.CStr());
+			// The export puts the project's icon beside the game.
+			let icon = scope $"{GamePaths.GameFolder}icon.png";
+			if (File.Exists(icon))
+				SetWindowIcon(icon);
+		}
 		mScene = new Scene();
 		let sceneArg = scope String();
 		GetArg("--scene", sceneArg);
@@ -168,8 +174,10 @@ class GameApp : Application
 			ImGui.tn_imgui_new_frame();
 			ImGui.SetNextWindowPos(.(0, 0));
 			ImGui.SetNextWindowSize(.(InterfaceWidth, InterfaceHeight));
+			ImGui.PushStyleVar(ImGui.StyleVar.WindowBorderSize, 0.0f); // a border keeps the interface off the outermost pixels
 			ImGui.Begin("##GameGUI", null, ImGui.WindowFlags.NoDecoration | ImGui.WindowFlags.NoBackground | ImGui.WindowFlags.NoSavedSettings
 				| ImGui.WindowFlags.NoMove | ImGui.WindowFlags.NoBringToFrontOnFocus | ImGui.WindowFlags.NoScrollWithMouse);
+			ImGui.PopStyleVar();
 			GUI.Run(mScene, .(0, 0), .(InterfaceWidth, InterfaceHeight));
 			// On a touch screen, the game's on-screen controls go over everything else.
 			TouchControls.Draw();

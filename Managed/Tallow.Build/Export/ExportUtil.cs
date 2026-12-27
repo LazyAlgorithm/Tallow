@@ -312,6 +312,11 @@ internal static class ExportUtil
     /// <summary>A text file, invalid UTF-8 replaced (Python's errors='replace'); line ends normalised to \n.</summary>
     public static string ReadText(string path) => File.ReadAllText(path, new UTF8Encoding(false, false)).Replace("\r\n", "\n");
 
+    /// <summary>The game's icon: the one project.tallow names (icon), else icon.png in the project or its src, else Tallow's.</summary>
+    public static string Icon(string engine, string project, Dictionary<string, string> settings) =>
+        new[] { settings.Get("icon") is { Length: > 0 } chosen ? Path.Combine(project, chosen) : "", Path.Combine(project, "icon.png"),
+            Path.Combine(project, "src", "icon.png") }.FirstOrDefault(File.Exists) ?? Path.Combine(engine, "icon.png");
+
     public static string Get(this Dictionary<string, string> settings, string key, string fallback = "") =>
         settings.TryGetValue(key, out string? value) ? value : fallback;
 

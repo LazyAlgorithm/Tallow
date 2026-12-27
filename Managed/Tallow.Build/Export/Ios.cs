@@ -162,9 +162,8 @@ internal static class Ios
         File.WriteAllText(Path.Combine(app, "Info.plist"), AppPlist(name, bundleId, name, settings, simulator, sdkVersion));
         File.WriteAllText(Path.Combine(app, "PkgInfo"), "APPL????");
 
-        // The launcher icons, from the project's icon (icon in project.tallow) or Tallow's, sized with sips.
-        string icon = settings.Get("icon") is { Length: > 0 } chosen && File.Exists(Path.Combine(project, chosen)) ? Path.Combine(project, chosen)
-            : Path.Combine(engine, "icon.png");
+        // The launcher icons, sized with sips.
+        string icon = ExportUtil.Icon(engine, project, settings);
         foreach (var (file, size) in new[] { ("AppIcon60x60@2x.png", 120), ("AppIcon60x60@3x.png", 180), ("AppIcon76x76@2x~ipad.png", 152) })
             Check(ExportUtil.Run("sips", new[] { "-z", size.ToString(), size.ToString(), "-s", "format", "png", icon, "--out", Path.Combine(app, file) }, true), "sips");
 

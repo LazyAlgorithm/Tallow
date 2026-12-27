@@ -323,6 +323,7 @@ internal static class Exporter
             try { EngineDataVersion.AttestPlayer(engine, player, minimumDataVersion); }
             catch (ArgumentException error) { throw new ExportException(error.Message, true); }
         }
+        string icon = ExportUtil.Icon(engine, project, settings);
         // Nothing changed since the last build of this target? The game is already there: skip all of it. (Web,
         // Android and iOS have their own hosts and build files, so their exports always run.)
         string exportCache = Path.Combine(ExportCache.Root(project, target, options.Config), "export");
@@ -331,7 +332,7 @@ internal static class Exporter
             string.Join("\n", settings.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => entry.Key + "=" + entry.Value)),
             string.Join(",", options.Fullscreen, options.Windowed, options.NoCompress, options.NoTextureCompression, options.SinglePack,
                 options.Loose, options.NoBundleDotNet, options.Zip, options.AotWarnings, options.CSharpRuntime ?? ""),
-            ExportCache.TreeStamp(Path.Combine(project, "src")), ExportCache.FileStamp(manifest),
+            ExportCache.TreeStamp(Path.Combine(project, "src")), ExportCache.FileStamp(manifest), ExportCache.FileStamp(icon),
             ExportCache.TreeStamp(Path.Combine(engine, "Engine", "assets")), ExportCache.FileStamp(player ?? ""),
             ExportCache.ContentStamp(Path.Combine(engine, "Managed", "Tallow.API", "bin", options.Config, "net11.0", "Tallow.API.dll")),
             ExportCache.ContentStamp(Path.Combine(engine, "Managed", "Tallow.ManagedRuntime", "bin", options.Config, "net11.0", "Tallow.ManagedRuntime.dll")),
@@ -404,6 +405,10 @@ internal static class Exporter
             {
                 File.Copy(player!, Path.Combine(staging, executable), true);
                 ExportUtil.MakeExecutable(Path.Combine(staging, executable));
+                // The game gives its window this one (GameApp); Windows also wants one inside the program.
+                File.Copy(icon, Path.Combine(staging, "icon.png"), true);
+                if (windows && WindowsIcon.Embed(Path.Combine(staging, executable), icon) is { } problem)
+                    Console.WriteLine($"Note: {executable} has no icon, because of {icon}: {problem}.");
                 if (nativeAot)
                     // Private symbols beside the build, never in it. Started here and awaited after the assets are
                     // staged: the assets do not need the library, and a NativeAOT compile is minutes of CPU time.
@@ -611,7 +616,7 @@ internal static class Exporter
             if (!options.Loose && settings.Get("packAssets", "1") != "0")
                 Pack(project, staging, name, scene, settings, options, web);
             if (web)
-                WebExport.WritePage(engine, project, name, staging);
+                WebExport.WritePage(engine, icon, name, staging);
             ExportProgress.Report(0.97, "Finishing");
             if (Directory.Exists(output))
                 Directory.Delete(output, true);

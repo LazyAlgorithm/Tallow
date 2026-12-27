@@ -4,6 +4,18 @@ Notable changes to Tallow.
 
 ## Unreleased
 
+### Exported games
+
+- A game has its own icon on Windows, Linux and macOS too: in its window and, on Windows, on the program itself. It is
+  `icon.png` in the project or its `src`, or the picture `icon` names in `project.tallow`; without one, Tallow's. Phones
+  and the web now follow the same rule. Windows takes a picture of up to 256x256.
+- Text boxes (`<input>`) in a game's interface use their own font, size, colours and background.
+- A game's interface reaches the outermost pixels of the window.
+- Fixed: a first-person game could start looking at the ground on Windows, where the mouse's position as the game opens
+  counted as a movement.
+- Fixed: a script method that takes nothing, a text or an interface element and returns a private type stopped the
+  project from building.
+
 ### Blend shapes, bone maps and rigs
 
 - The modeller duplicates a blend shape, and makes a mirrored copy of one for the other side of the model.

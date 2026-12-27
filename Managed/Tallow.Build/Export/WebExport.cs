@@ -349,7 +349,7 @@ internal static class WebExport
     }
 
     /// <summary>The page that loads and runs a web player: index.html, its install manifest and icon.</summary>
-    public static void WritePage(string engine, string project, string name, string staging)
+    public static void WritePage(string engine, string icon, string name, string staging)
     {
         string shell = Path.Combine(engine, "tools", "web", "shell");
         string pack = File.Exists(Path.Combine(staging, "game.tpak")) ? "game.tpak" : "";
@@ -368,9 +368,7 @@ internal static class WebExport
         // set headers (see the files).
         foreach (string file in new[] { "tallow-net.js", "coi-serviceworker.js" })
             File.Copy(Path.Combine(shell, file), Path.Combine(staging, file), true);
-        string? icon = new[] { Path.Combine(project, "icon.png"), Path.Combine(project, "src", "icon.png"), Path.Combine(engine, "icon.png") }.FirstOrDefault(File.Exists);
-        if (icon != null)
-            File.Copy(icon, Path.Combine(staging, "icon.png"), true);
+        File.Copy(icon, Path.Combine(staging, "icon.png"), true);
         // GitHub Pages runs its own site generator (Jekyll) over a folder unless told not to (it would also leave out
         // _framework/, as it skips folders starting with _).
         File.WriteAllText(Path.Combine(staging, ".nojekyll"), "");

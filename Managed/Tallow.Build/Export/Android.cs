@@ -569,9 +569,7 @@ internal static class Android
                 File.WriteAllText(Path.Combine(assets, "tallow-files.txt"), build + "\n" + string.Join("\n", files) + "\n");
             }
 
-            // The launcher icon: the project's (icon in project.tallow), else Tallow's.
-            string icon = settings.Get("icon") is { Length: > 0 } chosen && File.Exists(Path.Combine(project, chosen)) ? Path.Combine(project, chosen)
-                : Path.Combine(engine, "icon.png");
+            string icon = ExportUtil.Icon(engine, project, settings);
             string resources = Path.Combine(work, "res", "mipmap");
             Directory.CreateDirectory(resources);
             File.Copy(icon, Path.Combine(resources, "ic_launcher.png"));
