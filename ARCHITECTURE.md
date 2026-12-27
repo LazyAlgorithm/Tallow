@@ -159,10 +159,12 @@ input with `--input-script` (`Engine/src/Core/InputScript.bf`);
 provider needs `third_party/rapier2d/provider-changes/0003`: without it the
 post-step contact refresh panics the next solve when contacts separate.
 
-Networked 2D bodies are unsupported (`Engine/src/Physics/PhysicsNetwork2D.bf`):
-in a session `Rigidbody2D.NetworkSupport` reports `Unsupported`, the session
-warns once, lockstep is refused and an object with a `Rigidbody2D` is not
-predicted. With `--play`, the editor counts `--input-script` frames from Play.
+2D bodies are networked like 3D ones: `Engine/src/Net/NetBody.bf` picks an
+object's 3D or 2D body, `NetworkSync2D.bf` shares sprites, 2D animation, lights
+and tiles, and `NetworkManagerLockstep2D.bf` hands the server's exact 2D world
+(`PhysicsWorld2D.SaveState`/`RestoreState`, both engines) to clients under names
+every machine agrees on. `--net2d-test` plays a host and two clients.
+With `--play`, the editor counts `--input-script` frames from Play.
 [Delivery evidence](docs/2d-suite/evidence/d12/delivery.md) covers editor Play
 and packed and loose exports; export reuses an existing `Player/build`, so
 rebuild the player after engine changes.

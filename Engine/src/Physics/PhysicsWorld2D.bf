@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 
 namespace Tallow;
 
@@ -337,6 +338,15 @@ abstract class PhysicsWorld2D
 	/// callers that moved bodies refresh detection first. No integration, waking
 	/// or event consumption, so this is safe inside the post-solve follower phase.
 	public abstract int32 ProbeBodyContacts(uint32 body, Span<PhysicsContactPeer2D> peers);
+	/// Whether SaveState and RestoreState are exact, which rollback in lockstep networking needs: stepping again from a
+	/// restored state gives bit for bit what it gave before, on any machine.
+	public virtual bool CanLockstep => false;
+	/// The world's whole state. `shared` makes it one that another machine can take up.
+	public virtual bool SaveState(List<uint8> into, bool shared = false) => false;
+	/// Puts a state back. A local one wants the same bodies and joints as when it was saved. For a shared one `handles`
+	/// gives, for each body and joint of the sender's, this world's own handle for the same thing: the handles here stay
+	/// as they were, and whatever either side has alone is gone afterwards. False changes nothing.
+	public virtual bool RestoreState(Span<uint8> state, Dictionary<uint32, uint32> handles = null) => false;
 	/// Wakes a live body without moving it. True for a dynamic body now awake or a
 	/// static/kinematic handle; false for an invalid/stale/foreign handle or
 	/// provider failure. Does not detect or integrate.

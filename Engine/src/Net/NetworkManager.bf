@@ -824,7 +824,7 @@ class NetworkManager
 
 	void Refuse2DLockstep()
 	{
-		if (Lockstep && PhysicsNetwork2D.HasBodies(mScene))
+		if (Lockstep && !Lockstep2D(mScene))
 		{
 			Lockstep = false;
 			Log.Error(PhysicsNetwork2D.LockstepRefusal);

@@ -15,6 +15,8 @@ static class Net2DTest
 	const int32 PlayTicks = 900, SettleTicks = 240, Crates = 10;
 
 	static int sFailed;
+	/// The same game with 3D bodies, to tell 2D's faults from networking's own.
+	static bool s3D;
 	static bool sStop;
 	static String sWhat = new .() ~ delete _;
 
@@ -29,21 +31,35 @@ static class Net2DTest
 	[Component]
 	public class Runner : NetworkBehaviour
 	{
-		public int32 enters, exits, fromReplay;
-		int32 mTicks;
+		/// This machine's own counts. Held in an object, so that lockstep neither rewinds nor compares them.
+		public class Counts
+		{
+			public int32 ticks, enters, exits, fromReplay;
+		}
+		public Counts counts = new .() ~ delete _;
 
 		public override void GatherInput(ref NetInput input)
 		{
-			mTicks++;
+			counts.ticks++;
 			if (sStop)
 				return;
-			let phase = mTicks + Identity.ownerId * 37;
+			let phase = counts.ticks + Identity.ownerId * 37;
 			input.moveX = ((phase / 80) % 2 == 0) ? 1 : -1;
 			input.SetButton(0, phase % 50 < 3);
 		}
 
 		public override void Simulate(NetInput input, float deltaTime)
 		{
+			if (s3D)
+			{
+				var rigid = GetComponent<Rigidbody>();
+				var speed = rigid.Velocity;
+				speed.x = input.moveX * 4;
+				if (input.GetButton(0) && Scene.Physics.Raycast(Transform.Position - Vector3(0, 0.46f, 0), .(0, -1, 0), 0.15f, ?))
+					speed.y = 5;
+				rigid.Velocity = speed;
+				return;
+			}
 			let body = Physics2D.BodyOf(GameObject);
 			let world = Scene.Physics2D;
 			PhysicsVelocity2D velocity = default;
@@ -65,22 +81,38 @@ static class Net2DTest
 		{
 			count++;
 			if (Scene.Network.Replaying)
-				fromReplay++;
+				counts.fromReplay++;
 		}
-		public override void OnCollisionEnter2D(Collision2D collision) => Note(ref enters);
-		public override void OnCollisionExit2D(Collision2D collision) => Note(ref exits);
+		public override void OnCollisionEnter(Collision collision) => Note(ref counts.enters);
+		public override void OnCollisionExit(Collision collision) => Note(ref counts.exits);
+		public override void OnCollisionEnter2D(Collision2D collision) => Note(ref counts.enters);
+		public override void OnCollisionExit2D(Collision2D collision) => Note(ref counts.exits);
 	}
 
 	static GameObject Add(Scene scene, StringView name, Vector2 at, PhysicsMotion motion, Vector2 half)
 	{
 		let object = scene.CreateGameObject(name);
 		object.Transform.Position = .(at.x, at.y, 0);
+		if (s3D)
+		{
+			if (name == "Player")
+				object.AddComponent<SphereCollider>().radius = 0.45f;
+			else
+				object.AddComponent<BoxCollider>().size = .(half.x * 2, half.y * 2, motion == .Static ? 4 : 0.8f);
+			if (motion != .Static)
+			{
+				var rigid = object.AddComponent<Rigidbody>();
+				rigid.isKinematic = motion == .Kinematic;
+				rigid.freezeRotation = name == "Player";
+			}
+			return object;
+		}
 		object.AddComponent<Rigidbody2D>().bodyType = motion;
 		object.AddComponent<Collider2D>().halfExtents = half;
 		return object;
 	}
 
-	static void Build(Scene scene)
+	static void Build(Scene scene, bool lockstep)
 	{
 		Add(scene, "Ground", .(0, -0.5f), .Static, .(20, 0.5f));
 		Add(scene, "Left", .(-8, 3), .Static, .(0.5f, 3));
@@ -90,9 +122,14 @@ static class Net2DTest
 			Add(scene, scope $"Crate{i}", .(4 + (i % 2) * 0.9f, 0.4f + (i / 2) * 0.8f), .Dynamic, .(0.4f, 0.4f));
 		let post = Add(scene, "Post", .(8.5f, 4), .Static, .(0.1f, 0.1f));
 		let bob = Add(scene, "Bob", .(10, 4), .Dynamic, .(0.2f, 0.2f));
-		var hinge = bob.AddComponent<Joint2D>();
-		hinge.connectedTo = post.GetComponent<Rigidbody2D>();
-		hinge.anchor = .(-1.5f, 0);
+		if (s3D)
+			bob.GetComponent<Rigidbody>().isKinematic = true;
+		else
+		{
+			var hinge = bob.AddComponent<Joint2D>();
+			hinge.connectedTo = post.GetComponent<Rigidbody2D>();
+			hinge.anchor = .(-1.5f, 0);
+		}
 		// A shared object only the server's scripts touch, and a map whose tiles change.
 		let lamp = scene.CreateGameObject("Lamp");
 		lamp.Transform.Position = .(0, 6, 0);
@@ -103,17 +140,21 @@ static class Net2DTest
 		let map = scene.CreateGameObject("Map");
 		map.Transform.Position = .(0, 20, 0);
 		map.AddComponent<Tilemap>();
-		Add(scene, "Lift", .(-6.5f, 1), .Kinematic, .(0.7f, 0.1f)).AddComponent<NetworkIdentity>();
+		// In lockstep, as in 3D, what only the server's scripts move is best kept away from what everyone simulates.
+		Add(scene, "Lift", .(lockstep ? -30 : -6.5f, 1), .Kinematic, .(0.7f, 0.1f)).AddComponent<NetworkIdentity>();
 	}
 
 	static GameObject MakePlayer(Scene scene)
 	{
 		let object = Add(scene, "Player", .(0, 2), .Dynamic, .(0.4f, 0.4f));
-		object.GetComponent<Rigidbody2D>().freezeRotation = true;
-		var collider = object.GetComponent<Collider2D>();
-		collider.shape = .Circle;
-		collider.radius = 0.45f;
-		collider.friction = 0;
+		if (!s3D)
+		{
+			object.GetComponent<Rigidbody2D>().freezeRotation = true;
+			var collider = object.GetComponent<Collider2D>();
+			collider.shape = .Circle;
+			collider.radius = 0.45f;
+			collider.friction = 0;
+		}
 		object.AddComponent<SpriteRenderer>();
 		var animator = object.AddComponent<Animator2D>();
 		animator.clips = "idle.tanim2d;walk.tanim2d;attack.tanim2d;sneak.tanim2d";
@@ -125,7 +166,7 @@ static class Net2DTest
 
 	static NetworkManager Join(Scene scene, bool lockstep)
 	{
-		Build(scene);
+		Build(scene, lockstep);
 		let network = new NetworkManager(scene);
 		scene.Network = network;
 		network.PlayerPrefab.Set("Net2DTest.Player");
@@ -176,7 +217,8 @@ static class Net2DTest
 	{
 		sWhat.Set(scope $"{provider}{(lockstep ? " lockstep" : "")}");
 		sStop = false;
-		PhysicsBackends.Override2D(provider);
+		if (!s3D)
+			PhysicsBackends.Override2D(provider);
 		Scene[3] scenes = .(scope .(), scope .(), scope .());
 		NetworkManager[3] nets = ?;
 		for (int i < 3)
@@ -288,7 +330,7 @@ static class Net2DTest
 		// A turn into a body it is pressed against can be stopped by it.
 		Check(asked > 2 && answered * 5 >= asked * 4, scope $"a client's own player answers the same tick ({answered}/{asked})");
 		Check(worstJoint < 0.1f, scope $"the hinge holds on every machine (worst {worstJoint:F3} m)");
-		let limit = lockstep ? 0.0f : 0.05f;
+		let limit = lockstep ? 0.0f : 0.05f; // Lockstep is exact.
 		for (int i = 1; i < 3; i++)
 		{
 			float worst = 0;
@@ -299,7 +341,8 @@ static class Net2DTest
 			{
 				for (let ours in here[i][acked[i] % Kept])
 				{
-					if (ours.id != theirs.id)
+					// What the server's scripts move is shown, not simulated: compared in 2D without lockstep only.
+					if (ours.id != theirs.id || ((lockstep || s3D) && nets[0].FindIdentity(ours.id).GameObject.Name == "Lift"))
 						continue;
 					compared++;
 					let apart = (ours.position - theirs.position).Length;
@@ -313,9 +356,9 @@ static class Net2DTest
 			let expected = Looks(nets[0], .. scope .()), seen = Looks(nets[i], .. scope .());
 			Check(seen == expected && seen.Contains("0.25") && seen.Contains("lamp 7 3.0 0.5 walk -1; tiles 1 0 1"),
 				scope $"client {i} looks the same ({seen}){(seen == expected ? "" : scope:: $" as the server ({expected})")}");
-			Check(compared == Crates + 1 + 1 + 3 && worst <= limit, scope $"client {i} agrees with the server ({compared} bodies, worst {worst:F4} m {name})");
-			Check(nets[i].PredictedBodies >= Crates + 1, scope $"client {i} runs the loose bodies itself ({nets[i].PredictedBodies})");
-			let runner = Player(nets[i], nets[i].LocalClientId).GetComponent<Runner>();
+			Check(compared == Crates + 3 + (s3D ? 0 : lockstep ? 1 : 2) && worst <= limit, scope $"client {i} agrees with the server ({compared} bodies, worst {worst:F4} m {name})");
+			Check(nets[i].PredictedBodies >= Crates, scope $"client {i} runs the loose bodies itself ({nets[i].PredictedBodies})");
+			let runner = Player(nets[i], nets[i].LocalClientId).GetComponent<Runner>().counts;
 			Check(runner.enters > 5 && Math.Abs(runner.enters - runner.exits) <= 4 && runner.fromReplay == 0,
 				scope $"client {i} contacts pair up ({runner.enters} in, {runner.exits} out, {runner.fromReplay} while replaying)");
 			Console.WriteLine(scope $"net2d {sWhat}: client {i} rollbacks {nets[i].Rollbacks}, own {nets[i].CorrectionsOwn}, bodies {nets[i].CorrectionsBodies}, replayed {nets[i].ReplayedTicks} ticks at {(double)nets[i].RollbackNanoseconds / Math.Max(nets[i].ReplayedTicks, 1) / 1000:F0} us");
@@ -325,11 +368,11 @@ static class Net2DTest
 		}
 	}
 
-	/// `only`: one of the cases (Stampede2D, the same in lockstep, Rapier2D, the same in lockstep); -1 runs them all.
+	/// `only`: one of the cases (Stampede2D, the same in lockstep, Rapier2D, the same in lockstep); 3D in both ways after them; -1 runs them all.
 	public static int Run(int32 only = -1)
 	{
 		let folder = Path.GetTempPath(.. scope .());
-		folder.AppendF("tallow-net2d-{}", DateTime.UtcNow.Ticks);
+		folder.AppendF("tallow-net2d-{}-{}", only, DateTime.UtcNow.Ticks);
 		Directory.CreateDirectory(folder).IgnoreError();
 		let project = scope String(Assets.ProjectPath);
 		Assets.ProjectPath.Set(folder);
@@ -352,10 +395,11 @@ static class Net2DTest
 		NetworkManager.SimulatedJitterMs = 6;
 		NetworkManager.SimulatedLossPercent = 3;
 		const uint16 port = 47831;
-		for (let id in StringView[?]("Stampede2D", "Rapier2D"))
+		for (let id in StringView[?]("Stampede2D", "Rapier2D", "3D"))
 		{
+			s3D = id == "3D";
 			let provider = PhysicsBackends.Find(id, .Two);
-			if (provider == null || !provider.Available)
+			if (!s3D && (provider == null || !provider.Available))
 			{
 				Console.WriteLine(scope $"net2d: {id} is not linked here, skipped");
 				at += 2;

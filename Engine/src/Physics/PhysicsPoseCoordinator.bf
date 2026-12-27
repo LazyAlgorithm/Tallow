@@ -491,6 +491,8 @@ class PhysicsPoseCoordinator
 	public PhysicsPoseCoordinatorError CommitAndRefresh(bool solved3D, bool stepped2D)
 	{
 		var error = PhysicsPoseCoordinatorError.None;
+		// Lockstep: scripts read Transforms, so they hold the body's pose to the last bit on every machine.
+		let exact2D = mScene.Network != null && mScene.Network.Lockstep;
 		for (let entry in mActive)
 		{
 			entry.hasMerged = false;
@@ -524,7 +526,7 @@ class PhysicsPoseCoordinator
 				continue;
 			}
 			entry.hasMerged = true;
-			if (entry.source != .Transform && !SamePose(entry.snapshot.input, entry.merged))
+			if (entry.source != .Transform && ((exact2D && entry.source == .Physics2D) || !SamePose(entry.snapshot.input, entry.merged)))
 			{
 				if (PhysicsPoseMath.CommitTransform(entry.gameObject.Transform, entry.merged) != .None)
 				{
@@ -653,6 +655,35 @@ class PhysicsPoseCoordinator
 	{
 		if (mEntries.TryGetValue(gameObject.Id, let entry))
 			entry.lastVersion2D = gameObject.Transform.Version;
+	}
+
+	/// Puts every object a planar body moves where the body is: the 2D world was restored to another moment.
+	public void PublishPlanar()
+	{
+		static int Depth(GameObject object)
+		{
+			int depth = 0;
+			for (var at = object.Transform.Parent; at != null; at = at.Parent)
+				depth++;
+			return depth;
+		}
+		let objects = scope List<(int depth, GameObject object)>();
+		for (let component in mScene.Components<Rigidbody2D>(.. scope .()))
+		{
+			let object = component.GameObject;
+			let body = NetBody(object);
+			if (component.Data.bodyType != .Static && body.IsPlanar && body.HasBody)
+				objects.Add((Depth(object), object));
+		}
+		// Moving a parent moves its children.
+		objects.Sort(scope (a, b) => a.depth <=> b.depth);
+		for (let entry in objects)
+		{
+			let state = NetBody(entry.object).State;
+			entry.object.Transform.SetPositionAndRotation(state.position, state.rotation);
+		}
+		for (let entry in objects)
+			AcknowledgePlanar(entry.object);
 	}
 
 	/// Acknowledges exactly the pose this coordinator committed, so the next

@@ -63,7 +63,7 @@ namespace Tallow;
 ///                                                      the sun's path, the scene's sun light and saving (exit 1 on a failure)
 ///   --net2d-test                                       play a networked 2D physics scene, a host and two clients,
 ///                                                       with prediction and in lockstep on each 2D engine, no window
-///                                                       (--net2d-case 0-3 runs one of the four)
+///                                                       (--net2d-case 0-5 runs one; 4 and 5 are the same in 3D)
 ///   --daynight-net-test                                play a networked host and clients on loopback with no window and
 ///                                                      check the server-owned Day / Night clock (exit 1 on a failure)
 ///   --quality-test                                     switch each quality preset with no window, print the applied

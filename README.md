@@ -86,7 +86,7 @@ python3 tools/package_engine.py --platform linux --folder dist/Tallow-Linux
 ## 2D
 
 Start from **New 2D Scene**, or add 2D objects to a 3D scene. Two 2D physics engines are included: Stampede2D for every
-platform and Rapier2D for desktops. 2D physics bodies are not shared in multiplayer yet. See the
+platform and Rapier2D for desktops. 2D objects are shared in multiplayer as 3D ones are. See the
 [2D guide](docs/2d-suite/guide.md) for platform support and limits, and the [changelog](CHANGELOG.md).
 
 ## Layout

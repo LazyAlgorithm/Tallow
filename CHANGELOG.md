@@ -48,6 +48,9 @@ Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).
 - C#: `NetworkIdentity.VisualPosition`, where a networked object is drawn this frame.
 - Profiler markers and counters for 2D.
 - `--input-script` input replay and `--window-size`.
+- 2D over the network, with nothing but a Network Identity, as in 3D: bodies, players, sprites, 2D animation, lights and
+  tiles are shared, for late joiners too, with prediction or in lockstep, on Rapier2D and Stampede2D.
+- Fixed: in lockstep, a client could report a desync that was not one just after somebody joined.
 
 ### Added: blend shapes and animation files
 
@@ -114,6 +117,6 @@ Details, formats and limits are in the [2D guide](docs/2d-suite/guide.md).
 
 - Weights set with `SetBlendShapeWeight` are not shared in a network session; clips are. C# `EditMesh` cannot make blend
   shapes.
-- No networked 2D bodies. Rapier2D is not available on the web, Android or iOS.
+- Rapier2D is not available on the web, Android or iOS.
 - The 2D physics is checked on Windows and macOS for every release. The 2D editors have not been tried there.
   See the [support matrix](docs/2d-suite/guide.md#support-matrix).

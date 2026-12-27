@@ -272,6 +272,13 @@ int32_t tn_physics2d_joint_controls(void*, uint32_t, const TnJointControls2D*);
 /* Read-only existence: 1 live, 0 absent/stale/foreign, -1 unavailable world. */
 int32_t tn_physics2d_joint_status(void*, uint32_t);
 int32_t tn_physics2d_destroy_joint(void*, uint32_t);
+/* Exact state, for rollback and lockstep networking. Saving returns bytes borrowed until the next save, NULL on
+   failure. `shared` adds what another machine needs. Restoring a local state (count -1) wants the same bodies and
+   joints as when it was saved; a shared one renames the sender's IDs from[i] to this world's to[i] and leaves out the
+   rest. Main thread between solves; a failed restore changes nothing. Only for bytes from the same build. */
+const uint8_t* tn_physics2d_state_save(void*, int32_t shared, int64_t* size);
+int32_t tn_physics2d_state_restore(void*, const uint8_t* data, int64_t size,
+    const uint32_t* from, const uint32_t* to, int32_t count);
 #ifdef __cplusplus
 }
 #endif

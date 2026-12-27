@@ -203,6 +203,9 @@ extension NetworkManager
 					// Run from the exact state the server sends from now on; until it comes, from where it is shown.
 					for (int i < NetworkIdentity.HistorySize)
 						identity.History[i] = identity.CaptureState();
+					// Lockstep: the ticks since the server's state was taken up ran without this player's controls.
+					if (Lockstep && mLockstepSynced)
+						RequestResync(true);
 				}
 				remote.heardAt = mTick;
 			}

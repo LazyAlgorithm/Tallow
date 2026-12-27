@@ -169,7 +169,11 @@ setting empty, for a game that ships there. The two engines don't move bodies id
 
 ## Other limits
 
-- **Networking.** 2D bodies are not replicated or predicted. A session warns once and refuses lockstep.
+- **Networking.** A Network Identity is all an object needs, as in 3D: `Rigidbody2D` motion is shared, predicted and
+  corrected, sprites are drawn smoothed, and script changes to Sprite Renderers, Skeleton 2Ds, Light 2Ds, Animator 2Ds
+  and tiles reach everyone, late joiners too. Lockstep works on both 2D engines. In lockstep, keep platforms that only
+  the server's scripts move away from simulated bodies (as in 3D), and avoid Screen Edges 2D unless every machine sees
+  the same picture.
 - **Rendering.** A texture change breaks a sprite batch (use atlases); different normal maps do not batch. Lit sprites
   have no shadows or specular, ignore 3D lights and are black with no `Light2D`. No custom sprite shaders (a mesh
   shader draws magenta) and no overlay material or tint. Cameras filter meshes and sprites by renderer mask, not by

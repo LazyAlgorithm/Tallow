@@ -199,6 +199,21 @@ struct TileColliderKey : IHashable
 	/// 0 for a box; else identifies a tile's polygon or chain.
 	public uint64 shape;
 
+	/// The same number for the same collider on every machine (NetworkManager.SharedName).
+	public uint64 Place
+	{
+		get
+		{
+			uint64 hash = 14695981039346656037UL;
+			void Add(int value) { hash = (hash ^ (uint64)value) * 1099511628211UL; }
+			Add(x0); Add(y0); Add(x1); Add(y1);
+			Add((int)shape);
+			Add(low.GetHashCode()); Add(high.GetHashCode());
+			Add(material.GetHashCode());
+			return hash;
+		}
+	}
+
 	public int GetHashCode() => (((material.GetHashCode() * 31 + x0) * 31 + y0) * 31 + x1) * 31 + y1 + (int)shape +
 		low.GetHashCode() * 7 + high.GetHashCode() * 13;
 }
@@ -830,7 +845,7 @@ class TilemapSystem
 			world.CreateConfiguredPolygonBody(prepared.body, prepared.center, prepared.settings, prepared.localAngle) :
 			world.CreateConfiguredBody(prepared.body, prepared.center, prepared.settings, prepared.localAngle);
 		if (created != 0 && world.SetFrictionCombine(created, prepared.frictionCombine) &&
-			world.SetRestitutionCombine(created, prepared.restitutionCombine) && mScene.Bodies2D.BindAuxiliary(gameObject, created))
+			world.SetRestitutionCombine(created, prepared.restitutionCombine) && mScene.Bodies2D.BindAuxiliary(gameObject, created, key.Place))
 			return created;
 		if (created != 0)
 			world.DestroyBody(created);

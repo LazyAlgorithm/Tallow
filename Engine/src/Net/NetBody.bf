@@ -48,6 +48,8 @@ struct NetBody
 			return body.IsValid && !body.isKinematic;
 		}
 	}
+	/// Moved by a Rigidbody2D.
+	public bool IsPlanar => mPlanar;
 	public bool HasBody => mPlanar ? Planar != 0 : Spatial.HasBody;
 
 	public bool IsSleeping

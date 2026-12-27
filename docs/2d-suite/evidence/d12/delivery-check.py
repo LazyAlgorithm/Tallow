@@ -18,7 +18,6 @@ LAUNCHER = os.path.join(ROOT, 'build/Debug_Linux64/TallowLauncher/TallowLauncher
 TOOL = os.path.join(ROOT, 'Managed/Tallow.Build/bin/Debug/net11.0/Tallow.Build.dll')
 RECENT = os.path.expanduser('~/.local/share/Tallow/Editor/recent_projects.txt')
 EXPECTED_ERROR = '[error] Shared physics pose preparation failed (OwnerUnavailable).'
-UNSUPPORTED = '[warning] Networked 2D bodies are not supported'
 SHADER = "[warning] Sprite 'ShaderError' uses material"  # D12c's diagnostic
 
 # read_png is D12c's.
@@ -35,7 +34,7 @@ SCENES = [
     ('mixed', 'MixedRender', 120, [r'D12c render RESULT PASS'], [SHADER]),
     ('mixed', 'MixedContent', 450, [r'D12d puppet .* RESULT PASS', r'D12d world RESULT PASS checks=13',
                                     r'D12d ui RESULT PASS checks=5'], []),
-    ('mixed', 'MixedNetwork', 400, [r'D12e network RESULT PASS session=True .*support=Unsupported'], [UNSUPPORTED]),
+    ('mixed', 'MixedNetwork', 400, [r'D12e network RESULT PASS session=True .*support=Shared'], []),
     ('d1', 'Baseline3D', 1200, [r'D1 .*RESULT PASS'], []),
 ]
 FIXTURES = {'mixed': ('2d-suite-mixed', 'SuiteMixed2D3D'), 'd1': ('2d-suite-baseline', 'SuiteBaseline3D')}

@@ -242,6 +242,9 @@ class PhysicsBodyOwnership2D
 				if (error == .None) error = .ProviderFailure;
 				continue;
 			}
+			if (owned.settingsPending || owned.applied.settings != current.settings || owned.applied.body.sensor != current.body.sensor ||
+				owned.applied.frictionCombine != current.frictionCombine || owned.applied.restitutionCombine != current.restitutionCombine)
+				mScene.Bodies2D.Changes++;
 			owned.applied = current; owned.settingsPending = false;
 			mOwned[owned.reference.body] = owned;
 		}

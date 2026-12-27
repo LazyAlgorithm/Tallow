@@ -31,8 +31,12 @@ class PhysicsBodies2D
 	{
 		public Entity entity;
 		public uint64 generation;
+		/// Auxiliary: which of the object's extra bodies it is, the same on every machine.
+		public uint64 key;
 	}
 
+	/// Counts bodies and joints that came, went or had a setting changed by a component (see PhysicsWorld.BodyGeneration).
+	public uint32 Changes;
 	/// How many times game code or the network, not the solver, has put a dynamic body somewhere (see PhysicsWorld.Teleports).
 	public uint32 Teleports;
 	static uint64 sScope;
@@ -104,23 +108,29 @@ class PhysicsBodies2D
 		reference = .() { worldGeneration = mScope, bindingGeneration = ++mNextBinding, body = body };
 		mScene.World.Set<PhysicsBodyBinding2D>(entity,.() { reference = reference });
 		mBodies[body] = .() { entity = entity, generation = reference.bindingGeneration };
+		Changes++;
 		return .None;
 	}
 
-	/// Lets contacts and queries on an extra body report `gameObject`. The caller owns the body and unbinds it before
+	/// Lets contacts and queries on an extra body report `gameObject`; `key` tells its extra bodies apart. The caller owns the body and unbinds it before
 	/// destroying it.
-	public bool BindAuxiliary(GameObject gameObject, uint32 body)
+	public bool BindAuxiliary(GameObject gameObject, uint32 body, uint64 key)
 	{
 		if (gameObject == null || gameObject.Scene != mScene || gameObject.IsDestroyed || !LiveObject(gameObject.Entity))
 			return false;
 		if (body == 0 || mScene.Physics2D == null || mScene.Physics2D.BodyStatus(body) < 0 || mBodies.ContainsKey(body) ||
 			mAuxiliary.ContainsKey(body) || mOwned.ContainsKey(body))
 			return false;
-		mAuxiliary[body] = .() { entity = gameObject.Entity, generation = ++mNextBinding };
+		mAuxiliary[body] = .() { entity = gameObject.Entity, generation = ++mNextBinding, key = key };
+		Changes++;
 		return true;
 	}
 
-	public void UnbindAuxiliary(uint32 body) => mAuxiliary.Remove(body);
+	public void UnbindAuxiliary(uint32 body)
+	{
+		if (mAuxiliary.Remove(body))
+			Changes++;
+	}
 
 	/// Query hits contain current world-local IDs. Store the scoped reference if
 	/// retaining a hit beyond this run. Unbound native/test bodies resolve to null.
@@ -179,6 +189,7 @@ class PhysicsBodies2D
 			found.generation != reference.bindingGeneration) return false;
 		if (Matches(entity,reference.body)) mScene.World.Remove<PhysicsBodyBinding2D>(entity);
 		mBodies.Remove(reference.body);
+		Changes++;
 		return true;
 	}
 
@@ -198,7 +209,7 @@ class PhysicsBodies2D
 			if (!LiveObject(binding.entity) || mScene.Physics2D == null || mScene.Physics2D.BodyStatus(body) < 0)
 				dead.Add(body);
 		for (let body in dead)
-			mAuxiliary.Remove(body);
+			UnbindAuxiliary(body);
 	}
 
 	public void Clear()

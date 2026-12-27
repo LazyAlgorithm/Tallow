@@ -34,6 +34,8 @@ extension NetworkManager
 	class ExactRing
 	{
 		public void*[ExactRingSize] states;
+		/// The 2D world's snapshots, in a scene with 2D bodies.
+		public List<uint8>[ExactRingSize] planar;
 		public uint32[ExactRingSize] tick;
 		public uint32[ExactRingSize] generation;
 		/// The world that made the snapshots, so they can be freed without a static helper.
@@ -54,6 +56,7 @@ extension NetworkManager
 				states[i] = null;
 				tick[i] = 0;
 				DeleteAndNullify!(scripts[i]);
+				DeleteAndNullify!(planar[i]);
 			}
 		}
 	}
@@ -149,6 +152,7 @@ extension NetworkManager
 		mWriter.Write((int32)data.Count);
 		for (let b in data)
 			mWriter.Write(b);
+		WriteLockstep2D();
 		Send(client.peer, true);
 		client.lockstepSynced = true;
 		LockstepStatesSent++;
@@ -168,10 +172,12 @@ extension NetworkManager
 		data.Count = size;
 		for (int i < size)
 			data[i] = reader.Read<uint8>();
-		if (!reader.Ok)
+		List<uint8> planar = scope .();
+		Dictionary<uint64, uint32> names = scope .();
+		if (!reader.Ok || !ReadLockstep2D(ref reader, planar, names))
 			return;
 		let slot = ackTick % ExactRingSize;
-		if (ackTick == 0 || (int32)(mTick - ackTick) < 0 || mTick - ackTick >= (uint32)ExactRingSize - 1 || mExact.tick[slot] != ackTick || mExact.generation[slot] != mScene.Physics.BodyGeneration)
+		if (ackTick == 0 || (int32)(mTick - ackTick) < 0 || mTick - ackTick >= (uint32)ExactRingSize - 1 || mExact.tick[slot] != ackTick || mExact.generation[slot] != LockstepGeneration)
 		{
 			// Too late to take up (or bodies came and went since): ask again.
 			RequestResync(true);
@@ -188,7 +194,7 @@ extension NetworkManager
 			if (identity.ownerId == LocalClientId || identity.RemoteRun || identity.Predicted)
 				before.Add((identity, identity.Transform.Position + identity.SmoothOffset));
 		}
-		if (!mScene.Physics.RestoreExact(mExact.states[slot]) || !mScene.Physics.RestoreShared(data))
+		if (!mScene.Physics.RestoreExact(mExact.states[slot]) || !mScene.Physics.RestoreShared(data) || !TakeLockstep2D(planar, names))
 		{
 			RequestResync(true);
 			return;
@@ -200,7 +206,8 @@ extension NetworkManager
 		for (let identity in mIdentities)
 		{
 			let body = identity.GetComponent<Rigidbody>();
-			if (body.IsValid && body.HasBody && body.BodyId >= (uint32)mScene.Physics.BodyCapacity / 2 && identity.ownerId != LocalClientId && !identity.RemoteRun)
+			let shared = body.IsValid && body.HasBody ? body.BodyId >= (uint32)mScene.Physics.BodyCapacity / 2 : identity.PhysicsPredictable && identity.Body.HasBody;
+			if (shared && identity.ownerId != LocalClientId && !identity.RemoteRun)
 			{
 				identity.Predicted = true;
 				identity.PredictPausedUntil = 0;
@@ -318,8 +325,17 @@ extension NetworkManager
 			return;
 		let slot = tick % ExactRingSize;
 		mExact.states[slot] = mScene.Physics.SaveExact(mExact.states[slot]);
+		if (mScene.Physics2D != null && PhysicsNetwork2D.HasBodies(mScene))
+		{
+			if (mExact.planar[slot] == null)
+				mExact.planar[slot] = new .();
+			if (!mScene.Physics2D.SaveState(mExact.planar[slot]))
+				mExact.planar[slot].Clear();
+		}
+		else
+			mExact.planar[slot]?.Clear();
 		mExact.tick[slot] = tick;
-		mExact.generation[slot] = mScene.Physics.BodyGeneration;
+		mExact.generation[slot] = LockstepGeneration;
 		if (mExact.scripts[slot] == null)
 			mExact.scripts[slot] = new .();
 		ScriptFields(mExact.scripts[slot], false);
@@ -439,8 +455,10 @@ extension NetworkManager
 			if ((int32)(ackTick - remote.settledTo) > 0)
 				remote.settledTo = Math.Min(ackTick, mTick);
 		}
-		// (Not a hash from before the state was last taken up, coming late: those ticks were never run again.)
-		if (hasHash && mLockstepSynced && ackTick > 0 && (int32)(ackTick - mSyncedAt) >= 0 && (int32)(mTick - ackTick) >= 0 && mTick - ackTick < (uint32)NetworkIdentity.HistorySize)
+		// (Not a hash from before the state was last taken up, coming late: those ticks were never run again. Nor one from
+		// before bodies came or went here, a player joining say: it is of other objects than there are now.)
+		if (hasHash && mLockstepSynced && ackTick > 0 && (int32)(ackTick - mSyncedAt) >= 0 && (int32)(mTick - ackTick) >= 0 && mTick - ackTick < (uint32)NetworkIdentity.HistorySize
+			&& mExact.tick[ackTick % ExactRingSize] == ackTick && mExact.generation[ackTick % ExactRingSize] == LockstepGeneration)
 		{
 			HashChecks++;
 			if (ClientHash(ackTick) != serverHash)
@@ -459,7 +477,7 @@ extension NetworkManager
 	bool ReplayExact(uint32 tick)
 	{
 		let slot = tick % ExactRingSize;
-		if (tick == 0 || mExact.tick[slot] != tick || mExact.states[slot] == null || mExact.generation[slot] != mScene.Physics.BodyGeneration)
+		if (tick == 0 || mExact.tick[slot] != tick || mExact.states[slot] == null || mExact.generation[slot] != LockstepGeneration)
 			return false;
 		if (mExact.scripts[slot] == null || !ScriptFields(mExact.scripts[slot], true, true))
 			return false;
@@ -473,14 +491,14 @@ extension NetworkManager
 			if (identity.ownerId == LocalClientId || identity.RemoteRun)
 				owned.Add((identity, identity.History[historySlot]));
 		}
-		if (!mScene.Physics.RestoreExact(mExact.states[slot]))
+		if (!mScene.Physics.RestoreExact(mExact.states[slot]) || !RestorePlanar(mExact.planar[slot]))
 			return false;
 		if (mExact.scripts[slot] != null)
 			ScriptFields(mExact.scripts[slot], true);
 		// What the physics engine does not hold (players with no body) goes back from its own history.
 		for (let entry in owned)
 		{
-			if (!entry.identity.GetComponent<Rigidbody>().HasBody)
+			if (!entry.identity.Body.HasBody)
 				entry.identity.ApplyState(entry.state);
 		}
 		let began = SDL.SDL_GetTicksNS();
@@ -500,6 +518,9 @@ extension NetworkManager
 	/// sent could not be taken up or a replay could not be done (too late, or bodies came or went here in between).
 	void RequestResync(bool retry = false)
 	{
+		// Known to be off until the state comes: hashes would only say so again.
+		if (retry)
+			mLockstepSynced = false;
 		mWriter.Clear();
 		mWriter.Write(MsgDesync);
 		mWriter.Write(mTick);
@@ -528,10 +549,11 @@ extension NetworkManager
 	void NoteServerOnlyChanges()
 	{
 		let physics = mScene.Physics;
-		if (physics.Teleports == mSeenTeleports && physics.BodyGeneration == mSeenGeneration)
+		let teleports = physics.Teleports + mScene.Bodies2D.Teleports;
+		if (teleports == mSeenTeleports && LockstepGeneration == mSeenGeneration)
 			return;
-		mSeenTeleports = physics.Teleports;
-		mSeenGeneration = physics.BodyGeneration;
+		mSeenTeleports = teleports;
+		mSeenGeneration = LockstepGeneration;
 		for (let client in mClients)
 		{
 			if (client.lockstepSynced)

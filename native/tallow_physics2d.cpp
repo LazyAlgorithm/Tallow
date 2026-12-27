@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <unordered_map>
 #include <vector>
@@ -36,6 +37,10 @@ struct World {
     std::unordered_map<uint64_t, tallow_seams::Shape> shapes;
     tallow_seams::Index seams;
     bool seamsDirty = false;
+    // The world's state is shared with other machines (lockstep): nothing may depend on the order IDs hash in.
+    bool shared = false;
+    // The last tn_physics2d_state_save.
+    std::vector<uint8_t> state;
 };
 // Process-wide monotonic IDs reject stale and cross-world body use, including after reload.
 std::atomic<uint64_t> nextId{1};
@@ -65,7 +70,11 @@ bool collectEvents(World* w, bool replace) {
     for (const auto& event : events) {
         auto a = w->colliderIds.find(colliderKey(event.collider1));
         auto b = w->colliderIds.find(colliderKey(event.collider2));
-        if (a == w->colliderIds.end() || b == w->colliderIds.end()) return false;
+        if (a == w->colliderIds.end() || b == w->colliderIds.end()) {
+            // A world taken over from another machine can report the end of a pair that machine had already removed.
+            if (w->shared) continue;
+            return false;
+        }
         w->events.push_back({std::min(a->second.body,b->second.body),std::max(a->second.body,b->second.body),
             event.started != 0, (event.flags & R2_COLLISION_EVENT_SENSOR) != 0,
             (event.flags & R2_COLLISION_EVENT_REMOVED) != 0});
@@ -88,14 +97,21 @@ void track(World* w, R2ColliderHandle collider, tallow_seams::Shape shape, int32
     w->shapes[colliderKey(collider)] = std::move(shape);
     if (motion == 0) w->seamsDirty = true;
 }
+// Bodies in the order of their Rapier slots, which every machine sharing a world agrees on.
+std::vector<const Body*> slotOrder(const World* w) {
+    std::vector<const Body*> order; order.reserve(w->bodies.size());
+    for (const auto& item : w->bodies) order.push_back(&item.second);
+    if (w->shared) std::sort(order.begin(),order.end(),[](const Body* a, const Body* b) { return a->body.index < b->body.index; });
+    return order;
+}
 void rebuildSeams(World* w) {
     if (!w->seamsDirty) return;
     w->seams.clear();
-    for (const auto& item : w->bodies) {
-        if (item.second.motion != 0) continue;
-        const auto pose = r2RigidBody_Position(item.second.body);
+    for (const auto* body : slotOrder(w)) {
+        if (body->motion != 0) continue;
+        const auto pose = r2RigidBody_Position(body->body);
         if (r2LastStatus() != R2_OK) continue;
-        for (auto collider : item.second.colliders) {
+        for (auto collider : body->colliders) {
             auto shape = w->shapes.find(colliderKey(collider));
             if (shape != w->shapes.end()) w->seams.add(collider,shape->second,pose);
         }
@@ -256,7 +272,7 @@ extern "C" int32_t tn_physics2d_refresh(void* ptr, int32_t contacts) {
         return r2DetectCollisions(w->raw, &hooks, w->collector) == R2_OK && collectEvents(w,false);
     }
     std::vector<R2RigidBodyHandle> bodies;
-    for (const auto& item : w->bodies) bodies.push_back(item.second.body);
+    for (const auto* body : slotOrder(w)) bodies.push_back(body->body);
     return r2RefreshQueriesForBodies(w->raw, bodies.data(), bodies.size()) == R2_OK;
 }
 extern "C" int32_t tn_physics2d_pair(void* ptr, uint32_t a, uint32_t b, int32_t sensor) {
@@ -1016,8 +1032,158 @@ extern "C" int32_t tn_physics2d_destroy_joint(void* ptr, uint32_t id) {
     if (r2RemoveImpulseJoint(it->second.handle,1) != R2_OK) return 0;
     w->joints.erase(it); return 1;
 }
+// ---- exact state ----
+namespace {
+constexpr uint32_t StateMagic = 0x31533252; // "R2S1"
+struct StateWriter {
+    std::vector<uint8_t>& out;
+    template <class T> void put(T value) {
+        const auto at = out.size(); out.resize(at+sizeof(T)); std::memcpy(out.data()+at,&value,sizeof(T));
+    }
+};
+struct StateReader {
+    const uint8_t* at; size_t left; bool ok = true;
+    template <class T> T get() {
+        T value{};
+        if (left < sizeof(T)) { ok = false; left = 0; return value; }
+        std::memcpy(&value,at,sizeof(T)); at += sizeof(T); left -= sizeof(T); return value;
+    }
+    // A count of things at least `size` bytes each.
+    uint32_t count(size_t size) {
+        const auto n = get<uint32_t>();
+        if (n > left/size) { ok = false; return 0; }
+        return n;
+    }
+};
+}
+/* The solver's own state and, for another machine (shared), what this layer keeps beside it. */
+extern "C" const uint8_t* tn_physics2d_state_save(void* ptr, int32_t shared, int64_t* size) {
+    if (size) *size = 0;
+    auto w = static_cast<World*>(ptr);
+    if (!w || !size) return nullptr;
+    auto bytes = r2SerializeWorld(w->raw);
+    if (!bytes) return nullptr;
+    const auto view = r2Bytes_Data(bytes);
+    w->state.clear();
+    StateWriter out{w->state};
+    out.put(StateMagic); out.put<uint8_t>(shared != 0); out.put<uint8_t>(w->stepped); out.put<uint8_t>(w->pendingInsert);
+    out.put<uint64_t>(view.count);
+    w->state.insert(w->state.end(),view.data,view.data+view.count);
+    r2FreeBytes(bytes);
+    if (shared) {
+        if (!w->shared) { w->shared = true; w->seamsDirty = true; }
+        out.put<uint32_t>(static_cast<uint32_t>(w->bodies.size()));
+        for (const auto& [id,body] : w->bodies) {
+            out.put(id); out.put(body.body.index); out.put(body.body.generation); out.put(body.motion); out.put(body.ownMass);
+            out.put<uint32_t>(static_cast<uint32_t>(body.colliders.size()));
+            for (const auto collider : body.colliders) {
+                out.put(collider.index); out.put(collider.generation);
+                const auto found = w->shapes.find(colliderKey(collider));
+                const bool has = found != w->shapes.end();
+                out.put<uint8_t>(has && found->second.solid); out.put(has ? found->second.radius : 0.0f);
+                out.put<uint32_t>(has ? static_cast<uint32_t>(found->second.vertices.size()) : 0u);
+                if (has) for (const auto v : found->second.vertices) { out.put(v.x); out.put(v.y); }
+            }
+        }
+        out.put<uint32_t>(static_cast<uint32_t>(w->joints.size()));
+        for (const auto& [id,joint] : w->joints) {
+            out.put(id); out.put(joint.handle.index); out.put(joint.handle.generation);
+            out.put(joint.a); out.put(joint.b); out.put(joint.kind);
+        }
+    }
+    *size = static_cast<int64_t>(w->state.size());
+    return w->state.data();
+}
+/* Local state (count < 0): this world, with the same bodies and joints as when it was saved. Shared state: another
+   machine's; from[i] there is to[i] here, and what is not listed is left out. Unchanged on failure. */
+extern "C" int32_t tn_physics2d_state_restore(void* ptr, const uint8_t* data, int64_t size,
+    const uint32_t* from, const uint32_t* to, int32_t count) {
+    auto w = static_cast<World*>(ptr);
+    if (!w || !data || size <= 0 || (count > 0 && (!from || !to))) return 0;
+    StateReader in{data,static_cast<size_t>(size)};
+    if (in.get<uint32_t>() != StateMagic) return 0;
+    const bool shared = in.get<uint8_t>() != 0;
+    if (shared != (count >= 0)) return 0;
+    const bool stepped = in.get<uint8_t>() != 0, pendingInsert = in.get<uint8_t>() != 0;
+    const auto length = in.get<uint64_t>();
+    if (!in.ok || length > in.left) return 0;
+    auto raw = r2DeserializeWorld(in.at,static_cast<size_t>(length));
+    if (!raw) return 0;
+    in.at += length; in.left -= static_cast<size_t>(length);
+    std::unordered_map<uint32_t, Body> bodies;
+    std::unordered_map<uint32_t, Joint> joints;
+    std::unordered_map<uint64_t, tallow_seams::Shape> shapes;
+    std::unordered_map<uint64_t, ColliderRef> colliderIds;
+    if (shared) {
+        std::unordered_map<uint32_t, uint32_t> names;
+        for (int32_t i = 0; i < count; ++i) names[from[i]] = to[i];
+        std::vector<R2RigidBodyHandle> unknown;
+        for (auto n = in.count(24); in.ok && n > 0; --n) {
+            const auto id = in.get<uint32_t>();
+            Body body{};
+            body.body.world = raw; body.body.index = in.get<uint32_t>(); body.body.generation = in.get<uint32_t>();
+            body.motion = in.get<int32_t>(); body.ownMass = in.get<float>();
+            const auto name = names.find(id);
+            const bool known = name != names.end();
+            for (auto c = in.count(17); in.ok && c > 0; --c) {
+                R2ColliderHandle collider{};
+                collider.world = raw; collider.index = in.get<uint32_t>(); collider.generation = in.get<uint32_t>();
+                tallow_seams::Shape shape{};
+                shape.solid = in.get<uint8_t>() != 0; shape.radius = in.get<float>();
+                for (auto v = in.count(8); in.ok && v > 0; --v) {
+                    const auto x = in.get<float>(), y = in.get<float>();
+                    shape.vertices.push_back({x,y});
+                }
+                if (!known) continue;
+                r2Collider_Parent(collider);
+                if (r2LastStatus() != R2_OK) in.ok = false;
+                colliderIds[colliderKey(collider)] = {name->second,static_cast<uint32_t>(body.colliders.size())};
+                if (!shape.vertices.empty()) shapes[colliderKey(collider)] = std::move(shape);
+                body.colliders.push_back(collider);
+            }
+            r2RigidBody_Position(body.body);
+            if (r2LastStatus() != R2_OK || body.motion < 0 || body.motion > 2 || (known && body.colliders.empty())) in.ok = false;
+            if (known) bodies[name->second] = std::move(body); else unknown.push_back(body.body);
+        }
+        for (auto n = in.count(24); in.ok && n > 0; --n) {
+            const auto id = in.get<uint32_t>();
+            Joint joint{};
+            joint.handle.world = raw; joint.handle.index = in.get<uint32_t>(); joint.handle.generation = in.get<uint32_t>();
+            const auto a = names.find(in.get<uint32_t>()), b = names.find(in.get<uint32_t>());
+            joint.kind = in.get<int32_t>();
+            r2ImpulseJoint_Desc(joint.handle);
+            if (r2LastStatus() != R2_OK) { in.ok = false; break; }
+            const auto name = names.find(id);
+            if (name == names.end() || a == names.end() || b == names.end()) { r2RemoveImpulseJoint(joint.handle,1); continue; }
+            joint.a = a->second; joint.b = b->second;
+            joints[name->second] = joint;
+        }
+        if (!in.ok || in.left != 0) { r2FreeWorld(raw); return 0; }
+        for (const auto body : unknown) r2RemoveRigidBody(body,1);
+    }
+    r2FreeWorld(w->raw);
+    w->raw = raw;
+    if (shared) {
+        w->bodies = std::move(bodies); w->joints = std::move(joints); w->shapes = std::move(shapes);
+        w->colliderIds = std::move(colliderIds); w->removedColliders.clear();
+        w->shared = true;
+    } else {
+        for (auto& item : w->bodies) {
+            item.second.body.world = raw;
+            for (auto& collider : item.second.colliders) collider.world = raw;
+        }
+        for (auto& item : w->joints) item.second.handle.world = raw;
+    }
+    // The outline index holds handles of the old world.
+    w->seamsDirty = true;
+    w->events.clear(); r2EventCollector_Clear(w->collector);
+    w->stepped = stepped; w->pendingInsert = pendingInsert;
+    return 1;
+}
 #else
 // Builds without a target archive keep the provider unlisted, with every symbol linkable.
+extern "C" const uint8_t* tn_physics2d_state_save(void*,int32_t,int64_t* size) { if (size) *size = 0; return nullptr; }
+extern "C" int32_t tn_physics2d_state_restore(void*,const uint8_t*,int64_t,const uint32_t*,const uint32_t*,int32_t) { return 0; }
 extern "C" int32_t tn_physics2d_available() { return 0; }
 extern "C" void* tn_physics2d_new() { return nullptr; }
 extern "C" void tn_physics2d_free(void*) {}

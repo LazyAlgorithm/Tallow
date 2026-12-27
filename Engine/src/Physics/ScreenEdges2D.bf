@@ -160,7 +160,7 @@ class ScreenEdges2DSystem
 			desc.pose.position = centers[i];
 			desc.halfExtents = halves[i];
 			let body = mScene.Physics2D.CreateConfiguredBody(desc, .Zero, settings);
-			if (body != 0 && mScene.Bodies2D.BindAuxiliary(gameObject, body))
+			if (body != 0 && mScene.Bodies2D.BindAuxiliary(gameObject, body, (uint64)i))
 				walls.bodies[i] = body;
 			else
 			{

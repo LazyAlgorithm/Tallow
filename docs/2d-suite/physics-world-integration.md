@@ -39,7 +39,7 @@ fail. No component/Transform ownership, ECS physics data, managed binding or
 callback API is claimed here. D3b/c implement those against this boundary;
 the D3a fixture creates bodies directly through it and observes current pairs
 after the real scene's fixed tick. Existing 3D feature bits are not advertised
-for planar components. PhysicsWorld2D has no network snapshot enrollment/API.
+for planar components. PhysicsWorld2D saves and restores its exact state (`SaveState`/`RestoreState`) for lockstep.
 
 ## Build and distribution
 

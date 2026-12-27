@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 
 namespace Tallow;
 
@@ -26,6 +27,9 @@ static class Rapier2DNative
 	[CLink] public static extern int32 tn_physics2d_available();
 	[CLink] public static extern void* tn_physics2d_new();
 	[CLink] public static extern void tn_physics2d_free(void* world);
+	[CLink] public static extern uint8* tn_physics2d_state_save(void* world, int32 shared, out int64 size);
+	[CLink] public static extern int32 tn_physics2d_state_restore(void* world, uint8* data, int64 size,
+		uint32* from, uint32* to, int32 count);
 	[CLink] public static extern uint32 tn_physics2d_body(void* world, float x, float y, float angle,
 		int32 motion, int32 shape, float hx, float hy, float radius, int32 sensor);
 	[CLink] public static extern int32 tn_physics2d_destroy(void* world, uint32 body);
@@ -107,6 +111,22 @@ class Rapier2DPhysicsWorld : PhysicsWorld2D
 	public this(PhysicsBackend2D provider, void* world) { mProvider = provider; mWorld = world; }
 	public ~this() { Rapier2DNative.tn_physics2d_free(mWorld); }
 	public override PhysicsBackend2D BackendProvider => mProvider;
+	public override bool CanLockstep => true;
+	public override bool SaveState(List<uint8> into, bool shared)
+	{
+		into.Clear();
+		let data = Rapier2DNative.tn_physics2d_state_save(mWorld, shared ? 1 : 0, let size);
+		if (data == null) return false;
+		into.AddRange(Span<uint8>(data, (int)size));
+		return true;
+	}
+	public override bool RestoreState(Span<uint8> state, Dictionary<uint32, uint32> handles)
+	{
+		if (handles == null) return Rapier2DNative.tn_physics2d_state_restore(mWorld, state.Ptr, state.Length, null, null, -1) == 1;
+		let from = scope List<uint32>(), to = scope List<uint32>();
+		for (let (theirs, ours) in handles) { from.Add(theirs); to.Add(ours); }
+		return Rapier2DNative.tn_physics2d_state_restore(mWorld, state.Ptr, state.Length, from.Ptr, to.Ptr, (int32)from.Count) == 1;
+	}
 	public override uint32 CreateBody(PhysicsBodyDesc2D d) => Rapier2DNative.tn_physics2d_body(mWorld,
 		d.pose.position.x, d.pose.position.y, d.pose.angle, (int32)d.motion, (int32)d.shape,
 		d.halfExtents.x, d.halfExtents.y, d.radius, d.sensor);

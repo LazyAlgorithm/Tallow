@@ -70,6 +70,7 @@ class PhysicsJointOwnership2D
 			authored = obj.GetComponent<Joint2D>().Data, prepared = resolved.prepared, recovery = LastCreationError != .None,
 			reference = .() { worldGeneration = mGeneration, assignment = ++mNextAssignment, joint = joint } };
 		mOwned[joint] = owned;
+		mScene.Bodies2D.Changes++;
 		if (owned.recovery) return .RollbackPending;
 		reference = owned.reference;
 		mScene.World.Set<PhysicsOwnedJoint2D>(obj.Entity,.() { reference = reference, a = owned.a, b = owned.b });
@@ -93,6 +94,7 @@ class PhysicsJointOwnership2D
 			return .ProviderFailure;
 		}
 		RemoveState(owned); mOwned.Remove(owned.reference.joint);
+		mScene.Bodies2D.Changes++;
 		return .None;
 	}
 
@@ -196,6 +198,7 @@ class PhysicsJointOwnership2D
 					continue;
 				}
 				owned.authored = *data; owned.controlsPending = false;
+				mScene.Bodies2D.Changes++;
 				mOwned[owned.reference.joint] = owned;
 			}
 		}

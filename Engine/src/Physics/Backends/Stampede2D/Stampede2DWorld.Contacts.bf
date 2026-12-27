@@ -194,6 +194,11 @@ extension Stampede2DPhysicsWorld
 		for (let c in mPublishedContacts)
 			mContactSummaries[.() { bodyA = c.bodyA, bodyB = c.bodyB,
 				colliderA = c.colliderA, colliderB = c.colliderB, sensor = c.sensor != 0 }] = c;
+		SortContacts();
+	}
+
+	void SortContacts()
+	{
 		mPublishedContacts.Sort(scope (a, b) => {
 			if (a.sensor != b.sensor) return a.sensor < b.sensor ? -1 : 1;
 			if (a.bodyA != b.bodyA) return a.bodyA < b.bodyA ? -1 : 1;
