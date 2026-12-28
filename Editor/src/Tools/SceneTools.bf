@@ -135,17 +135,21 @@ extension EditorApp
 
 	/// The nearest surface along a ray: drawn meshes, then terrain, then (with allowGround) the ground plane at
 	/// y = 0. Objects inside ignore, and ignore itself, are passed through.
-	bool RaycastScene(Ray ray, out Vector3 point, out Vector3 normal, GameObject ignore = null, bool allowGround = true, float maxDistance = 2000)
+	/// `bare`: terrain without what roads and curves lay over it.
+	bool RaycastScene(Ray ray, out Vector3 point, out Vector3 normal, GameObject ignore = null, bool allowGround = true, float maxDistance = 2000, bool bare = false)
 	{
 		point = default;
 		normal = .Up;
 		float best = maxDistance;
 		bool hit = false;
+		let terrain = mScene.FindComponent<VoxelTerrain>();
 		for (let renderer in mScene.Renderers)
 		{
 			if (!renderer.IsActiveAndEnabled || !renderer.GameObject.InActiveWorld)
 				continue;
 			if (ignore != null && IsUnder(renderer.GameObject, ignore))
+				continue;
+			if (bare && terrain != null && renderer.GameObject.Transient && IsUnder(renderer.GameObject, terrain.GameObject))
 				continue;
 			let mesh = renderer.ActiveMesh;
 			if (mesh == null || mesh.Indices.Count == 0 || mesh.Indices.Count > 600000)
@@ -173,9 +177,8 @@ extension EditorApp
 				normal = -normal;
 			hit = true;
 		}
-		let terrain = mScene.FindComponent<VoxelTerrain>();
 		Vector3 ground;
-		if (terrain != null && (ignore == null || !IsUnder(terrain.GameObject, ignore)) && terrain.Raycast(ray, Math.Min(best, 600), out ground))
+		if (terrain != null && (ignore == null || !IsUnder(terrain.GameObject, ignore)) && terrain.Raycast(ray, Math.Min(best, 600), out ground, bare))
 		{
 			let distance = (ground - ray.origin).Length;
 			if (distance < best)

@@ -1014,6 +1014,8 @@ class Scene
 	public List<Component> Components => mComponents;
 	/// Whether the scene is playing (components get Awake, Start, Update...), not just open in the editor.
 	public bool IsPlaying => mPlaying;
+	/// A running game, not one that is being closed: what an object did to the world outlasts it.
+	public bool StaysAfter => mPlaying && !mClearing;
 
 	/// An empty scene. SceneManager loads scene files into one.
 	public this()

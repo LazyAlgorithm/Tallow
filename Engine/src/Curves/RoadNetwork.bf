@@ -19,7 +19,7 @@ class Road : Component
 
 /// Makes roads out of every Curve Path under it. Where paths meet there is a junction, where one passes over another or
 /// high over the ground a bridge, and deep under a hill a tunnel: all worked out from the paths, and again whenever one
-/// changes. Shape Terrain fits the scene's Voxel Terrain to the roads.
+/// changes. The scene's Voxel Terrain is fitted to the roads as well, for as long as they are there.
 [Component]
 class RoadNetwork : Component
 {
@@ -59,7 +59,11 @@ class RoadNetwork : Component
 	public Color concreteColor = .FromBytes(172, 170, 164);
 	/// Gives the roads collision.
 	public bool generateColliders = true;
-	/// Metres over which the ground beside a road goes back to what it was (Shape Terrain).
+	/// Fits the ground to the roads: level beds, banks and cuttings, and tunnels through hills. The ground itself is not
+	/// changed: move a road and the ground follows, take it away and the ground is as it was. In a running
+	/// game the ground stays as it is when a road is destroyed, and digging in a road works.
+	public bool shapeTerrain = true;
+	/// Metres over which the ground beside a road goes back to what it was.
 	[Range(1, 64)]
 	public float groundBlend = 8;
 	/// The junctions with settings of their own: "x y z control crossings island green yellow" each, separated by ';'.
@@ -154,7 +158,7 @@ class RoadNetwork : Component
 			}
 		}
 		for (let value in float[?](laneWidth, cornerRadius, joinHeight, bridgeHeight, tunnelDepth, tunnelHeight, seed, maxFloors, (int32)junctionControl,
-			(driveOnLeft ? 1 : 0) + (streetLights ? 2 : 0) + (buildings ? 4 : 0) + (generateColliders ? 8 : 0)))
+			(driveOnLeft ? 1 : 0) + (streetLights ? 2 : 0) + (buildings ? 4 : 0) + (generateColliders ? 8 : 0) + (shapeTerrain ? 16 : 0), groundBlend))
 			MixFloat(value);
 		for (let color in Color[?](asphaltColor, paintColor, pavementColor, concreteColor))
 			Mix((int)color.ToABGR());
@@ -164,6 +168,9 @@ class RoadNetwork : Component
 		{
 			Mix(terrain.GeneratorVersion + 1);
 			Mix(terrain.ShapeVersion);
+			var place = terrain.Transform.LocalToWorld;
+			for (int i < 16)
+				MixFloat(((float*)&place)[i]);
 		}
 		return key;
 	}
@@ -313,7 +320,7 @@ class RoadNetwork : Component
 			return known;
 		float height;
 		float found = float.NaN;
-		if (terrain.HeightAt(Transform.TransformPoint(.(gx * 2, 0, gz * 2)), out height))
+		if (terrain.HeightAt(Transform.TransformPoint(.(gx * 2, 0, gz * 2)), out height, true))
 			found = Transform.InverseTransformPoint(Transform.TransformPoint(.(gx * 2, 0, gz * 2)) * Vector3(1, 0, 1) + .(0, height, 0)).y;
 		mHeights[key] = found;
 		return found;
@@ -378,6 +385,7 @@ class RoadNetwork : Component
 			mKey = Key();
 		}
 		Show();
+		LayGround();
 	}
 
 	int64 mTerrainVersion = -2;
@@ -540,14 +548,33 @@ class RoadNetwork : Component
 		}
 	}
 
-	/// Fits a terrain (or the scene's, for null) to the roads: level beds under them, banks and cuttings beside them, and
-	/// tunnels through what is deeper. It stays as sculpting: moving a road afterwards does not move the ground back. In
-	/// multiplayer it happens on every machine. False when there is nothing to do.
-	public bool ShapeTerrain(VoxelTerrain terrain = null)
+	/// The roads the ground was last laid for.
+	List<uint32> mLaidRoads = new .() ~ delete _;
+
+	/// Lays the roads' beds, banks and tunnels over the scene's terrain, or takes them away when there are none.
+	public void LayGround()
 	{
-		let on = terrain ?? Scene.FindComponent<VoxelTerrain>();
-		if (on == null || Built.stretches.IsEmpty)
-			return false;
+		let on = Scene.FindComponent<VoxelTerrain>();
+		// Building them lays the ground too.
+		if (on == null || (!mBuilt && shapeTerrain && Built != null))
+			return;
+		// Destroyed in a running game: its ground stays. One that is only moved or switched off takes its ground along.
+		bool keep = false;
+		for (let id in mLaidRoads)
+		{
+			let road = Scene.FindById(id);
+			keep |= Scene.StaysAfter && (road == null || road.IsDestroyed);
+		}
+		mLaidRoads.Clear();
+		let paths = scope List<CurvePath>();
+		Paths(Transform, paths);
+		for (let path in paths)
+			mLaidRoads.Add(path.GameObject.Id);
+		if (!shapeTerrain || mBuilder == null || mBuilder.stretches.IsEmpty)
+		{
+			on.RemoveLayer(this, keep);
+			return;
+		}
 		let lines = scope List<List<Vector4>>();
 		defer { ClearAndDeleteItems!(lines); }
 		mBuilder.GroundLines(lines, 0.25f);
@@ -556,9 +583,11 @@ class RoadNetwork : Component
 			for (var p in ref line)
 				p = .(Transform.TransformPoint(.(p.x, p.y, p.z)), p.w);
 		}
-		let ok = on.PathsAlong(lines, groundBlend, (int32)TerrainLayer.Dirt, tunnelDepth, tunnelHeight + 0.25f);
-		Refresh();
-		return ok;
+		on.LayPaths(this, lines, groundBlend, (int32)TerrainLayer.Dirt, tunnelDepth, tunnelHeight + 0.25f, scope (p) =>
+			{
+				let at = Transform.InverseTransformPoint(on.Transform.TransformPoint(.(p.x, p.y, p.z)));
+				return Ground(at.x, at.z) - at.y > tunnelDepth;
+			}, keep);
 	}
 
 	/// How many places on the roads the ground sticks out of, of those looked at (for the tests).
@@ -629,11 +658,21 @@ class RoadNetwork : Component
 		if (!mBuilt || Key() != mKey)
 			Rebuild();
 		else
+		{
 			LightLamps();
+			// The terrain was made anew (undo does that), or this was switched off for a while.
+			if (shapeTerrain && !mBuilder.stretches.IsEmpty)
+			{
+				let terrain = Scene.FindComponent<VoxelTerrain>();
+				if (terrain != null && !terrain.HasLayer(this))
+					LayGround();
+			}
+		}
 	}
 
 	public override void OnUnregister()
 	{
+		Scene.FindComponent<VoxelTerrain>()?.RemoveLayer(this, Scene.StaysAfter);
 		if (mHolder != null && !mHolder.IsDestroyed)
 			Scene.Destroy(mHolder);
 		mHolder = null;

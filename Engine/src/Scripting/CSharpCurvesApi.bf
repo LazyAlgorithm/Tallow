@@ -111,14 +111,4 @@ static class CSharpCurves
 		path.PointsChanged();
 		return true;
 	}
-
-	/// Shapes a terrain (entity 0: the scene's) as the path's Ground says: -1 without a path.
-	[CSharpExpose]
-	public static int32 PathShapeTerrain(uint64 session, uint64 entity, uint64 terrain)
-	{
-		let path = Of(session, entity);
-		if (path == null)
-			return -1;
-		return path.ShapeTerrain(terrain == 0 ? null : CSharpRuntime.PhysicsObject(session, terrain)?.GetComponent<VoxelTerrain>()) ? 1 : 0;
-	}
 }

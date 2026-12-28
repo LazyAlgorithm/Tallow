@@ -278,6 +278,7 @@ extension VoxelTerrain
 		let snap = mSnap;
 		List<Vector2> viewers = scope .();
 		ViewerChunks(viewers);
+		LayFrame(viewers);
 		// Working out which chunks are wanted looks at every chunk in range, so it is done only when something it
 		// depends on has changed, and twice a second in case of anything else.
 		if (WantedChunksMayHaveChanged(viewers, snap))
@@ -415,6 +416,7 @@ extension VoxelTerrain
 	/// smoothed over as many samples.
 	void QueueEdited(Chunk chunk)
 	{
+		BaseChanged(chunk.coord);
 		QueueRemesh(chunk);
 		if (mStyle == .Blocky)
 			return;

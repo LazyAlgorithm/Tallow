@@ -246,7 +246,8 @@ extension VoxelTerrain
 	}
 
 	/// Reads chunks written by PutChunk, from offset on, or (not packed) by versions 1 and 2; calls back for each.
-	static void ReadChunks(Span<uint8> data, int start, int32 count, bool packed, delegate void(Int3 coord, SavedChunk saved) take)
+	/// Returns where they end.
+	static int ReadChunks(Span<uint8> data, int start, int32 count, bool packed, delegate void(Int3 coord, SavedChunk saved) take)
 	{
 		var offset = start;
 		for (int i < count)
@@ -289,6 +290,7 @@ extension VoxelTerrain
 			}
 			take(coord, saved);
 		}
+		return offset;
 	}
 
 	bool DecodeTile(Span<uint8> data)
@@ -364,6 +366,17 @@ extension VoxelTerrain
 		Put(data, (int32)Samples);
 		Put(data, count);
 		data.AddRange(body);
+		// Which roads are part of that ground already, so that they are not laid over it again. Older versions do not
+		// read this far.
+		Put(data, (int32)mSettled.Count);
+		for (let entry in mSettled)
+		{
+			Put(data, entry.key.x);
+			Put(data, entry.key.z);
+			Put(data, (int32)entry.value.Count);
+			for (let key in entry.value)
+				Put(data, key);
+		}
 		return count;
 	}
 
@@ -388,6 +401,7 @@ extension VoxelTerrain
 	public bool LoadEdits(Span<uint8> data)
 	{
 		ShapeVersion++;
+		mLayAll = true;
 		if (data.Length < 16)
 			return false;
 		var reader = NetReader(data.Ptr, data.Length);
@@ -409,7 +423,7 @@ extension VoxelTerrain
 			for (let entry in mStore)
 				DeleteDictionaryAndValues!(entry.value);
 			mStore.Clear();
-			ReadChunks(data, 16, count, version >= 3, scope [&] (coord, saved) =>
+			let end = ReadChunks(data, 16, count, version >= 3, scope [&] (coord, saved) =>
 				{
 					if (snap.Locate(coord, let tileId, let local))
 					{
@@ -419,8 +433,47 @@ extension VoxelTerrain
 					else
 						delete saved;
 				});
+			ReadSettled(data.Slice(Math.Min(end, data.Length)));
 		}
 		return any;
+	}
+
+	/// The end of what SaveEdits wrote: the lengths of road that are part of the ground. Nothing in older data.
+	void ReadSettled(Span<uint8> data)
+	{
+		for (let keys in mSettled.Values)
+			delete keys;
+		mSettled.Clear();
+		for (let laid in mLaidColumns.Values)
+			laid.settled = false;
+		int offset = 0;
+		bool Take<T>(out T value) where T : struct
+		{
+			value = default;
+			if (data.Length - offset < sizeof(T))
+				return false;
+			Internal.MemCpy(&value, data.Ptr + offset, sizeof(T));
+			offset += sizeof(T);
+			return true;
+		}
+		int32 columns;
+		if (!Take(out columns))
+			return;
+		for (int32 i < columns)
+		{
+			int32 x = 0, z = 0, count = 0;
+			if (!Take(out x) || !Take(out z) || !Take(out count) || count < 0 || count > (data.Length - offset) / 8)
+				return;
+			HashSet<int64> keys;
+			if (!mSettled.TryGetValue(.(x, 0, z), out keys))
+				mSettled[.(x, 0, z)] = keys = new .();
+			for (int32 k < count)
+			{
+				int64 key;
+				Take(out key);
+				keys.Add(key);
+			}
+		}
 	}
 
 	/// Throws away every loaded chunk and makes the terrain again from the settings and the sculpting.

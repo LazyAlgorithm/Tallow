@@ -17,7 +17,7 @@ enum CurveMeshShape : int32
 	Wall
 }
 
-/// What a Curve Path does to the ground (Shape Terrain).
+/// What a Curve Path does to the ground under it.
 [Reflect(.All)]
 enum CurveGround : int32
 {
@@ -33,7 +33,7 @@ enum CurveGround : int32
 
 /// A curve through points placed in the Scene view (or from code): roads, rivers, rails, fences, pipes, a camera's or a
 /// platform's way. It needs no terrain. It can draw a road, pipe or wall along itself with the Mesh Renderer on the same
-/// object, and shape a Voxel Terrain under it into a path, a tunnel, or both.
+/// object, and lay a path, a tunnel, or both over a Voxel Terrain for as long as it is there (Ground).
 [Component]
 class CurvePath : Component
 {
@@ -58,7 +58,8 @@ class CurvePath : Component
 	public float textureLength = 4;
 	/// Gives what is drawn collision, so that things can stand and drive on it.
 	public bool generateCollider = true;
-	/// What Shape Terrain does to the ground under it.
+	/// What it does to the scene's Voxel Terrain. The ground itself is not changed: it follows as the curve is moved, and
+	/// is as it was when the curve goes. In a running game it stays when the curve is destroyed.
 	public CurveGround ground = .None;
 	/// Metres over which the ground beside a path goes back to what it was.
 	[Range(0, 64)]
@@ -268,13 +269,37 @@ class CurvePath : Component
 		}
 	}
 
-	/// Shapes a terrain (or the scene's, for null) as Ground says, and leaves it as sculpting: moving the curve afterwards
-	/// does not move the ground back. In multiplayer it happens on every machine. False when there is nothing to do.
-	public bool ShapeTerrain(VoxelTerrain terrain = null)
+	int64 mLaidKey;
+
+	/// Changes whenever what it lays on the ground does. 0: nothing.
+	int64 GroundKey(VoxelTerrain on)
 	{
-		let on = terrain ?? Scene.FindComponent<VoxelTerrain>();
 		if (on == null || ground == .None || Points.Count < 2)
-			return false;
+			return 0;
+		int64 key = Version;
+		void Mix(float value) { var bits = value; key = (key ^ *(int32*)&bits) &* 0x100000001B3; }
+		var mine = Transform.LocalToWorld, its = on.Transform.LocalToWorld;
+		for (int i < 16)
+		{
+			Mix(((float*)&mine)[i]);
+			Mix(((float*)&its)[i]);
+		}
+		for (let value in float[?]((int32)ground, (int32)groundLayer, (int32)mesh, width, thickness, pathBlend, tunnelHeight, tunnelDepth, spacing,
+			(closed ? 1 : 0) + (upright ? 2 : 0), on.GeneratorVersion, on.ShapeVersion))
+			Mix(value);
+		return key == 0 ? 1 : key;
+	}
+
+	/// Lays its path or tunnel over the scene's terrain as Ground says, or takes it away.
+	public void LayGround()
+	{
+		let on = Scene.FindComponent<VoxelTerrain>();
+		mLaidKey = GroundKey(on);
+		if (mLaidKey == 0)
+		{
+			on?.RemoveLayer(this);
+			return;
+		}
 		let line = scope List<Vector4>();
 		let toWorld = Transform.LocalToWorld;
 		for (let sample in Samples)
@@ -284,19 +309,35 @@ class CurvePath : Component
 			for (var p in ref line)
 				p.y -= Math.Min(Math.Max(thickness * 0.5f, 0.02f), 0.1f);
 		if (ground == .Tunnel)
-			return on.TunnelAlong(line, tunnelHeight, false, (int32)groundLayer);
-		return on.PathAlong(line, pathBlend, (int32)groundLayer, ground == .PathAndTunnel ? tunnelDepth : 0, tunnelHeight);
+			on.LayTunnel(this, line, tunnelHeight, (int32)groundLayer);
+		else
+		{
+			let lines = scope List<List<Vector4>>();
+			lines.Add(line);
+			on.LayPaths(this, lines, pathBlend, (int32)groundLayer, ground == .PathAndTunnel ? tunnelDepth : 0, tunnelHeight);
+		}
 	}
 
 	public override void OnRegister() => mToDraw = true;
 	public override void Start() => OnFrame();
 	public override void OnFrame()
 	{
+		if (ground != .None || mLaidKey != 0)
+		{
+			let terrain = Scene.FindComponent<VoxelTerrain>();
+			if (GroundKey(terrain) != mLaidKey || (mLaidKey != 0 && !terrain.HasLayer(this)))
+				LayGround();
+		}
 		// The points change by themselves too: undo and the Inspector write the field.
 		if (mToDraw || mRead != points)
 			Rebuild();
 	}
-	public override void OnUnregister() => Undraw();
+	public override void OnUnregister()
+	{
+		Undraw();
+		Scene.FindComponent<VoxelTerrain>()?.RemoveLayer(this, Scene.StaysAfter);
+		mLaidKey = 0;
+	}
 
 	public override void OnValidate()
 	{

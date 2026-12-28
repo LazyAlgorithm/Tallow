@@ -642,7 +642,7 @@ public readonly partial record struct ConvexCollider(GameObject GameObject) : IC
 /// <summary>
 /// A curve through points placed in the Scene view (or from code): roads, rivers, rails, fences, pipes, a camera's or a
 /// platform's way. It needs no terrain. It can draw a road, pipe or wall along itself with the Mesh Renderer on the same
-/// object, and shape a Voxel Terrain under it into a path, a tunnel, or both.
+/// object, and lay a path, a tunnel, or both over a Voxel Terrain for as long as it is there (Ground).
 /// </summary>
 [NativeComponent("Tallow.CurvePath")]
 public readonly partial record struct CurvePath(GameObject GameObject) : IComponent
@@ -684,7 +684,8 @@ public readonly partial record struct CurvePath(GameObject GameObject) : ICompon
     /// </summary>
     public bool GenerateCollider { get => Data.GetBool("generateCollider"); set => Data.Set("generateCollider", value); }
     /// <summary>
-    /// What Shape Terrain does to the ground under it.
+    /// What it does to the scene's Voxel Terrain. The ground itself is not changed: it follows as the curve is moved, and
+    /// is as it was when the curve goes. In a running game it stays when the curve is destroyed.
     /// </summary>
     public CurveGround Ground { get => Data.GetEnum<CurveGround>("ground"); set => Data.Set("ground", value); }
     /// <summary>
@@ -2159,7 +2160,7 @@ public readonly partial record struct Road(GameObject GameObject) : IComponent
 /// <summary>
 /// Makes roads out of every Curve Path under it. Where paths meet there is a junction, where one passes over another or
 /// high over the ground a bridge, and deep under a hill a tunnel: all worked out from the paths, and again whenever one
-/// changes. Shape Terrain fits the scene's Voxel Terrain to the roads.
+/// changes. The scene's Voxel Terrain is fitted to the roads as well, for as long as they are there.
 /// </summary>
 [NativeComponent("Tallow.RoadNetwork")]
 public readonly partial record struct RoadNetwork(GameObject GameObject) : IComponent
@@ -2221,7 +2222,13 @@ public readonly partial record struct RoadNetwork(GameObject GameObject) : IComp
     /// </summary>
     public bool GenerateColliders { get => Data.GetBool("generateColliders"); set => Data.Set("generateColliders", value); }
     /// <summary>
-    /// Metres over which the ground beside a road goes back to what it was (Shape Terrain).
+    /// Fits the ground to the roads: level beds, banks and cuttings, and tunnels through hills. The ground itself is not
+    /// changed: move a road and the ground follows, take it away and the ground is as it was. In a running
+    /// game the ground stays as it is when a road is destroyed, and digging in a road works.
+    /// </summary>
+    public bool ShapeTerrain { get => Data.GetBool("shapeTerrain"); set => Data.Set("shapeTerrain", value); }
+    /// <summary>
+    /// Metres over which the ground beside a road goes back to what it was.
     /// </summary>
     public float GroundBlend { get => Data.GetFloat("groundBlend"); set => Data.Set("groundBlend", value); }
 }
@@ -3345,6 +3352,10 @@ public readonly partial record struct VoxelTerrain
     /// Finished chunks uploaded to the GPU per frame.
     /// </summary>
     public int UploadsPerFrame { get => Fields.GetInt("uploadsPerFrame"); set => Fields.Set("uploadsPerFrame", value); }
+    /// <summary>
+    /// Another number whenever code has shaped the ground (Flatten, PathAlong, tunnels), or that was undone.
+    /// </summary>
+    public int ShapeVersion { get => Fields.GetInt("ShapeVersion"); set => Fields.Set("ShapeVersion", value); }
 }
 
 /// <summary>
@@ -3681,7 +3692,7 @@ public enum CharacterShape
 }
 
 /// <summary>
-/// What a Curve Path does to the ground (Shape Terrain).
+/// What a Curve Path does to the ground under it.
 /// </summary>
 public enum CurveGround
 {
@@ -4296,7 +4307,7 @@ internal static partial class NativeComponentTypes
         [typeof(SoftBody)] = ["Mass", "BendStiffness", "Damping", "Friction", "Bounciness", "GravityScale", "Thickness", "WindDrag", "Iterations", "DentMode", "DentDepth", "SpringBack", "DentSpeed", "DrivenFlex", "DrivenSpring", "DrivenDamping", "Pins", "StiffnessMap"],
         [typeof(UIDocument)] = ["ReferenceHeight", "ReferenceWidth"],
         [typeof(VoxelObject)] = ["Shape", "Mesh", "Resolution", "Size", "BoxSize", "Color", "InteriorColor", "InteriorMaterial", "InteriorTiling", "BreakOffPieces", "MinimumPieceSize", "Anchored", "DebrisPieces", "PaletteEntry", "InteriorPaletteEntry", "PieceLifetime"],
-        [typeof(VoxelTerrain)] = ["Mode", "TileSize", "FlatHeight", "StreamTiles", "Style", "ContourSharpness", "FlatShading", "VoxelSize", "ViewDistance", "FarDistance", "MinChunkY", "MaxChunkY", "LodDistance", "TerrainHeight", "SeaLevel", "GrassColor", "RockColor", "SandColor", "SnowColor", "DirtColor", "GroundTextures", "TextureSize", "BumpStrength", "GrassTexture", "GrassNormalMap", "RockTexture", "RockNormalMap", "SandTexture", "SandNormalMap", "SnowTexture", "SnowNormalMap", "DirtTexture", "DirtNormalMap", "GenerateColliders", "UploadsPerFrame"],
+        [typeof(VoxelTerrain)] = ["Mode", "TileSize", "FlatHeight", "StreamTiles", "Style", "ContourSharpness", "FlatShading", "VoxelSize", "ViewDistance", "FarDistance", "MinChunkY", "MaxChunkY", "LodDistance", "TerrainHeight", "SeaLevel", "GrassColor", "RockColor", "SandColor", "SnowColor", "DirtColor", "GroundTextures", "TextureSize", "BumpStrength", "GrassTexture", "GrassNormalMap", "RockTexture", "RockNormalMap", "SandTexture", "SandNormalMap", "SnowTexture", "SnowNormalMap", "DirtTexture", "DirtNormalMap", "GenerateColliders", "UploadsPerFrame", "ShapeVersion"],
     };
 
     static partial void AddGenerated()

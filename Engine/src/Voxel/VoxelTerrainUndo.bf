@@ -51,6 +51,8 @@ extension VoxelTerrain
 			delete record;
 			return null;
 		}
+		// Roads look again at where they need bridges and tunnels.
+		ShapeVersion++;
 		return record;
 	}
 
@@ -113,6 +115,7 @@ extension VoxelTerrain
 				let state = entry.value;
 				if (!snap.Locate(coord, let tileId, let local))
 					continue;
+				BaseChanged(coord);
 				mChunks.TryGetValue(coord, let chunk);
 				if (state.density == null)
 				{
@@ -186,6 +189,7 @@ extension VoxelTerrain
 		using (mMonitor.Enter())
 			Swap!(kept.store, mStore);
 		HasUnsavedEdits |= kept.unsaved;
+		mLayAll = true;
 		ShapeVersion++;
 		// What the files say is already in what was given.
 		mLoadedFolder.Set(editsFolder);

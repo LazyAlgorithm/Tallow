@@ -138,6 +138,22 @@ struct Foliage : ComponentHandle<FoliageData>
 		}
 	}
 
+	/// Called by a terrain when a road or curve was laid over its ground, moved or taken away inside a box of its own
+	/// space: plants there are drawn on the ground as it looks now. Where they stand in the scene does not change, unless it
+	/// has become the ground (`settle`: that column of chunks): then they stand where they are drawn, and those on the road are gone.
+	public static void GroundLaid(VoxelTerrain terrain, Bounds area, Int3? settle = null)
+	{
+		let scene = terrain.Scene;
+		if (scene == null)
+			return;
+		for (let foliage in scene.FindComponents<Foliage>(.. scope .()))
+		{
+			let state = foliage.State;
+			if (state.Count > 0 && GroundOf(foliage.GameObject) == terrain)
+				state.GroundLaid(terrain, area.Transformed(foliage.GameObject.Transform.WorldToLocal * terrain.Transform.LocalToWorld), settle);
+		}
+	}
+
 	static void OnRemove(void* world, uint64 entity)
 	{
 		ComponentState<FoliageState>.Release(world, entity);
@@ -168,6 +184,12 @@ class FoliageState
 	{
 		public List<int32> plants = new .() ~ delete _;
 		public float minY = float.MaxValue, maxY = float.MinValue;
+
+		public void Reach(float y)
+		{
+			minY = Math.Min(minY, y);
+			maxY = Math.Max(maxY, y);
+		}
 	}
 
 	const float CellSize = 16;
@@ -236,11 +258,59 @@ class FoliageState
 	static int64 Key(int32 x, int32 z) => ((int64)x << 32) | (uint32)z;
 	static int32 CellOf(float v) => (int32)Math.Floor(v / CellSize);
 
-	void Place(Plant plant)
+	/// Where a plant is drawn: raised or lowered with a road's banks, and not at all (no size) on the road.
+	Matrix4 LocalOf(Plant plant, VoxelTerrain terrain)
+	{
+		let lift = terrain?.LiftAt(Transform.TransformPoint(plant.position)) ?? 0;
+		return .TRS(plant.position + .(0, lift.IsNaN ? 0 : lift, 0), Quaternion.AngleAxis(plant.yaw * Mathf.Rad2Deg, .Up), .(lift.IsNaN ? 0 : plant.scale));
+	}
+
+	/// Draws the plants in a box (its height does not count) where the ground is now.
+	public void GroundLaid(VoxelTerrain terrain, Bounds area, Int3? settle)
+	{
+		if (mCellsStale)
+			RebuildCells();
+		let gone = scope List<int32>();
+		for (int32 z = CellOf(area.min.z); z <= CellOf(area.max.z); z++)
+		{
+			for (int32 x = CellOf(area.min.x); x <= CellOf(area.max.x); x++)
+			{
+				if (!mCells.TryGetValue(Key(x, z), let cell))
+					continue;
+				for (let index in cell.plants)
+				{
+					let world = Transform.TransformPoint(mPlants[index].position);
+					let lift = terrain.LiftAt(world);
+					mLocal[index] = LocalOf(mPlants[index], terrain);
+					cell.Reach(mLocal[index].Translation.y);
+					if (!settle.HasValue || lift == 0 || terrain.ColumnAt(world) != settle.Value)
+						continue;
+					var plant = mPlants[index];
+					plant.position = mLocal[index].Translation;
+					mPlants[index] = plant;
+					mChanged = true;
+					if (lift.IsNaN)
+						gone.Add(index);
+				}
+			}
+		}
+		if (gone.IsEmpty)
+			return;
+		gone.Sort();
+		for (int i = gone.Count - 1; i >= 0; i--)
+		{
+			mPlants.RemoveAtFast(gone[i]);
+			mLocal.RemoveAtFast(gone[i]);
+		}
+		mCellsStale = true;
+	}
+
+	/// `local`: where it is drawn, when that is known.
+	void Place(Plant plant, Matrix4? local = null)
 	{
 		let index = (int32)mPlants.Count;
 		mPlants.Add(plant);
-		mLocal.Add(Matrix4.TRS(plant.position, Quaternion.AngleAxis(plant.yaw * Mathf.Rad2Deg, .Up), .(plant.scale)));
+		mLocal.Add(local ?? LocalOf(plant, Foliage.GroundOf(mGameObject)));
 		if (mCellsStale)
 			return;
 		let key = Key(CellOf(plant.position.x), CellOf(plant.position.z));
@@ -250,8 +320,8 @@ class FoliageState
 			mCells[key] = cell;
 		}
 		cell.plants.Add(index);
-		cell.minY = Math.Min(cell.minY, plant.position.y);
-		cell.maxY = Math.Max(cell.maxY, plant.position.y);
+		cell.Reach(plant.position.y);
+		cell.Reach(mLocal.Back.Translation.y);
 	}
 
 	void RebuildCells()
@@ -262,10 +332,12 @@ class FoliageState
 		mCells.Clear();
 		let all = scope List<Plant>();
 		all.AddRange(mPlants);
+		let drawn = scope List<Matrix4>();
+		drawn.AddRange(mLocal);
 		mPlants.Clear();
 		mLocal.Clear();
-		for (let plant in all)
-			Place(plant);
+		for (int i < all.Count)
+			Place(all[i], drawn[i]);
 	}
 
 	/// Adds one plant at a place in the world. turn is in degrees about the plant's own up; scale 0 picks a size
@@ -273,7 +345,15 @@ class FoliageState
 	public void Add(Vector3 worldPosition, float turn = -1, float scale = 0)
 	{
 		Plant plant;
-		plant.position = Transform.InverseTransformPoint(worldPosition);
+		// A place on a road or its bank: the plant stands on the ground under it (see LocalOf).
+		let terrain = Foliage.GroundOf(mGameObject);
+		let lift = terrain?.LiftAt(worldPosition, true) ?? 0;
+		var world = worldPosition;
+		if (!lift.IsNaN)
+			world.y -= lift;
+		else if (terrain.HeightAt(world, let height, true))
+			world.y = height;
+		plant.position = Transform.InverseTransformPoint(world);
 		plant.yaw = (turn >= 0 ? turn * Mathf.Deg2Rad : (float)mRandom.NextDouble() * Mathf.PI * 2);
 		plant.scale = scale > 0 ? scale : Mathf.Lerp(minScale, maxScale, (float)mRandom.NextDouble());
 		if (mCellsStale)
@@ -373,8 +453,11 @@ class FoliageState
 			let local = Transform.InverseTransformPoint(point);
 			if (Crowded(local, spacing))
 				continue;
+			let lift = Foliage.GroundOf(mGameObject)?.LiftAt(point, true) ?? 0;
+			if (lift.IsNaN)
+				continue;
 			Plant plant;
-			plant.position = local;
+			plant.position = local - .(0, lift, 0);
 			plant.yaw = (float)mRandom.NextDouble() * Mathf.PI * 2;
 			plant.scale = Mathf.Lerp(minScale, maxScale, (float)mRandom.NextDouble());
 			Place(plant);
@@ -427,7 +510,7 @@ class FoliageState
 		bool Solid(Vector3 at, out bool known)
 		{
 			float density;
-			known = terrain.DensityAt(at, out density);
+			known = terrain.DensityAt(at, out density, true);
 			return known && density > 0;
 		}
 		for (int i = mPlants.Count - 1; i >= 0; i--)
@@ -499,7 +582,7 @@ class FoliageState
 			var plant = mPlants[i];
 			plant.position = Transform.InverseTransformPoint(world + Vector3(0, moved, 0));
 			mPlants[i] = plant;
-			mLocal[i] = Matrix4.TRS(plant.position, Quaternion.AngleAxis(plant.yaw * Mathf.Rad2Deg, .Up), .(plant.scale));
+			mLocal[i] = LocalOf(plant, terrain);
 			changed++;
 		}
 		if (changed > 0)

@@ -79,6 +79,13 @@ extension VoxelTerrain
 			}
 		}
 
+		public bool Same(PackedSamples other)
+		{
+			bool Equal(void* a, void* b, int bytes) => Internal.MemCmp(a, b, bytes) == 0;
+			return mValues.Count == other.mValues.Count && Equal(mFirst.Ptr, other.mFirst.Ptr, FaceCount) && Equal(mCount.Ptr, other.mCount.Ptr, FaceCount)
+				&& Equal(mValues.Ptr, other.mValues.Ptr, mValues.Count * 2);
+		}
+
 		public void Unpack(int16[] samples)
 		{
 			for (int z < Samples)
@@ -160,5 +167,7 @@ extension VoxelTerrain
 			if (paint != null)
 				this.paint = new .(paint);
 		}
+
+		public bool Same(SavedChunk other) => density.Same(other.density) && (paint == null) == (other.paint == null) && (paint == null || paint.Same(other.paint));
 	}
 }

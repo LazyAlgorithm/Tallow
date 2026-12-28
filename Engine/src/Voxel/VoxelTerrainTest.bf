@@ -387,7 +387,7 @@ extension VoxelTerrain
 			let values = scope List<float>();
 			for (int i < (terrain.maxChunkY - terrain.minChunkY + 1) * ChunkCells + 1)
 				values.Add(0);
-			terrain.AddColumn(terrain.mSnap, (int32)Math.Round(x * 2), (int32)Math.Round(z * 2), 1, values);
+			terrain.AddColumn(terrain.mSnap, (int32)Math.Round(x * 2), (int32)Math.Round(z * 2), 1, values, false);
 			return values[(int)Math.Round(y * 2) - terrain.minChunkY * ChunkCells] > 0;
 		}
 		float top;

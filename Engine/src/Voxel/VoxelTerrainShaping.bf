@@ -158,6 +158,7 @@ extension VoxelTerrain
 		{
 			if (!snap.Locate(column, let tileId, let place))
 				continue;
+			SettleBefore(column);
 			coords.Add(column);
 			for (int32 y = minChunkY; y <= maxChunkY; y++)
 			{
@@ -197,6 +198,7 @@ extension VoxelTerrain
 				chunk.Share();
 				chunk.edited = true;
 				chunk.shapeChanged = true;
+				BaseChanged(chunk.coord);
 				if (!fresh.Contains(chunk))
 					continue;
 				let saved = new SavedChunk(chunk.density, chunk.paint);
@@ -234,7 +236,7 @@ extension VoxelTerrain
 	{
 		if (chunk.density[index] == value)
 			return;
-		if (changed.Add(chunk))
+		if (changed.Add(chunk) && !chunk.copied)
 			Record(chunk.coord);
 		chunk.Own()[index] = value;
 	}
@@ -243,7 +245,7 @@ extension VoxelTerrain
 	{
 		if (chunk.paint != null && chunk.paint[index] == layer)
 			return;
-		if (changed.Add(chunk))
+		if (changed.Add(chunk) && !chunk.copied)
 			Record(chunk.coord);
 		if (chunk.paint == null)
 			chunk.paint = new uint8[SampleCount];
@@ -413,6 +415,16 @@ extension VoxelTerrain
 	{
 		let shapes = scope List<GroundShape>();
 		defer { ClearAndDeleteItems!(shapes); }
+		LineShapes(lines, blend, layer, tunnelDepth, tunnelHeight, null, shapes);
+		bool ok = !shapes.IsEmpty;
+		for (let shape in shapes)
+			ok &= Shape(shape);
+		return ok;
+	}
+
+	/// The shapes that level paths along lines and dig their tunnels (see PathsAlong, LayPaths).
+	void LineShapes(List<List<Vector4>> lines, float blend, int32 layer, float tunnelDepth, float tunnelHeight, delegate bool(Vector4) deep, List<GroundShape> shapes)
+	{
 		let line = scope List<Vector4>();
 		let buried = scope List<bool>();
 		// The open lengths first, then the tunnels, each reaching out of the hill at both ends.
@@ -425,7 +437,7 @@ extension VoxelTerrain
 				LocalLine(world, line);
 				buried.Clear();
 				for (let p in line)
-					buried.Add(tunnelDepth > 0 && LocalHeight(p.x, p.z) - p.y > tunnelDepth);
+					buried.Add(tunnelDepth > 0 && (deep != null ? deep(p) : LocalHeight(p.x, p.z, true) - p.y > tunnelDepth));
 				for (int start = 0; start < line.Count;)
 				{
 					int end = start;
@@ -468,10 +480,6 @@ extension VoxelTerrain
 				}
 			}
 		}
-		bool ok = !shapes.IsEmpty;
-		for (let shape in shapes)
-			ok &= Shape(shape);
-		return ok;
 	}
 
 	/// Leaves out the points of a line that are on the way from one kept point to the next anyway (within 3 cm).
@@ -541,11 +549,12 @@ extension VoxelTerrain
 	}
 
 	/// The height of the ground in the world, straight below (or above) a point: the highest surface there, sculpting and
-	/// all. It needs no colliders, and works where the ground is not loaded. False where there is none.
-	public bool HeightAt(Vector3 world, out float height)
+	/// all. It needs no colliders, and works where the ground is not loaded. False where there is none. `bare`: without
+	/// what roads and curves lay over it.
+	public bool HeightAt(Vector3 world, out float height, bool bare = false)
 	{
 		let local = Transform.InverseTransformPoint(world);
-		let found = LocalHeight(local.x, local.z);
+		let found = LocalHeight(local.x, local.z, bare);
 		height = found.IsNaN ? 0 : Transform.TransformPoint(.(local.x, found, local.z)).y;
 		return !found.IsNaN;
 	}
@@ -570,9 +579,11 @@ extension VoxelTerrain
 	}
 
 	/// The highest surface over a place in the terrain's own space, NaN where there is no ground.
-	float LocalHeight(float x, float z)
+	float LocalHeight(float x, float z, bool bare = false)
 	{
 		EnsureEditsRead();
+		if (!bare)
+			PrepareLaid();
 		let snap = mSnap;
 		let count = (maxChunkY - minChunkY + 1) * ChunkCells + 1;
 		if (count <= 1 || !x.IsFinite || !z.IsFinite || Math.Abs(x) > 1e6f || Math.Abs(z) > 1e6f || !snap.Inside(x, z))
@@ -589,7 +600,7 @@ extension VoxelTerrain
 			{
 				let weight = (i == 0 ? 1 - tx : tx) * (j == 0 ? 1 - tz : tz);
 				if (weight > 0)
-					AddColumn(snap, gx + i, gz + j, weight, values);
+					AddColumn(snap, gx + i, gz + j, weight, values, bare);
 			}
 		}
 		let top = TopOf(count, scope (y) => values[y]);
@@ -597,7 +608,7 @@ extension VoxelTerrain
 	}
 
 	/// Adds a column of samples as the ground is now, loaded or not, times a weight.
-	void AddColumn(Snapshot snap, int32 gx, int32 gz, float weight, List<float> values)
+	void AddColumn(Snapshot snap, int32 gx, int32 gz, float weight, List<float> values, bool bare)
 	{
 		var cx = gx >> 5, cz = gz >> 5;
 		var x = gx & 31, z = gz & 31;
@@ -612,6 +623,8 @@ extension VoxelTerrain
 			cz--;
 			z = ChunkCells;
 		}
+		if (!bare)
+			LayNow(cx, cz);
 		let points = scope Vector3[Samples];
 		let made = scope float[Samples];
 		for (int32 cy = minChunkY; cy <= maxChunkY; cy++)
@@ -620,6 +633,12 @@ extension VoxelTerrain
 			let start = (cy - minChunkY) * ChunkCells;
 			// The sample two chunks share is taken from the lower one.
 			let from = start == 0 ? 0 : 1;
+			if (!bare && mLaid.TryGetValue(coord, let laid))
+			{
+				for (int y = from; y < Samples; y++)
+					values[start + y] += laid.density[x, y, z] * weight;
+				continue;
+			}
 			if (mChunks.TryGetValue(coord, let live) && live.generated && !live.stale)
 			{
 				for (int y = from; y < Samples; y++)

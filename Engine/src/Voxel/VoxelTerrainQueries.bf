@@ -13,6 +13,8 @@ extension VoxelTerrain
 	public int32 SeamMismatches()
 	{
 		int32 count = 0;
+		int16 Sample(Chunk chunk, int x, int y, int z) => mLaid.TryGetValue(chunk.coord, let laid) ? laid.density[x, y, z] : chunk.density[SampleIndex(x, y, z)];
+		uint8 Paint(Chunk chunk, int x, int y, int z) => mLaid.TryGetValue(chunk.coord, let laid) ? (laid.paint != null ? (uint8)laid.paint[x, y, z] : 0) : (chunk.paint != null ? chunk.paint[SampleIndex(x, y, z)] : 0);
 		for (let chunk in mChunks.Values)
 		{
 			if (!chunk.generated || chunk.density == null)
@@ -26,25 +28,10 @@ extension VoxelTerrain
 				{
 					for (int a < Samples)
 					{
-						int i, j;
-						if (axis == 0)
-						{
-							i = SampleIndex(ChunkCells, a, b);
-							j = SampleIndex(0, a, b);
-						}
-						else if (axis == 1)
-						{
-							i = SampleIndex(a, ChunkCells, b);
-							j = SampleIndex(a, 0, b);
-						}
-						else
-						{
-							i = SampleIndex(a, b, ChunkCells);
-							j = SampleIndex(a, b, 0);
-						}
-						let paintA = chunk.paint != null ? chunk.paint[i] : 0;
-						let paintB = next.paint != null ? next.paint[j] : 0;
-						if (chunk.density[i] != next.density[j] || paintA != paintB)
+						let c = (int)ChunkCells;
+						let i = axis == 0 ? (c, a, b) : (axis == 1 ? (a, c, b) : (a, b, c));
+						let j = axis == 0 ? (0, a, b) : (axis == 1 ? (a, 0, b) : (a, b, 0));
+						if (Sample(chunk, i.0, i.1, i.2) != Sample(next, j.0, j.1, j.2) || Paint(chunk, i.0, i.1, i.2) != Paint(next, j.0, j.1, j.2))
 							count++;
 					}
 				}
@@ -65,7 +52,7 @@ extension VoxelTerrain
 	// ---- reading the ground ----
 
 	/// Trilinear density at a point in the terrain's local space; false where no chunk is loaded.
-	bool SampleLocal(Vector3 p, out float density)
+	bool SampleLocal(Vector3 p, out float density, bool bare = false)
 	{
 		density = -1;
 		let size = mVoxelSize;
@@ -83,8 +70,15 @@ extension VoxelTerrain
 		let fz = (p.z - coord.z * chunkWorld) / size;
 		let x = Math.Min((int)fx, ChunkCells - 1), y = Math.Min((int)fy, ChunkCells - 1), z = Math.Min((int)fz, ChunkCells - 1);
 		let tx = fx - x, ty = fy - y, tz = fz - z;
+		SavedChunk laid = null;
+		if (!bare)
+		{
+			PrepareLaid();
+			LayNow(coord.x, coord.z);
+			mLaid.TryGetValue(coord, out laid);
+		}
 		let d = chunk.density;
-		float S(int ix, int iy, int iz) => d[SampleIndex(ix, iy, iz)] / 256.0f;
+		float S(int ix, int iy, int iz) => (laid != null ? laid.density[ix, iy, iz] : d[SampleIndex(ix, iy, iz)]) / 256.0f;
 		let c00 = S(x, y, z) + (S(x + 1, y, z) - S(x, y, z)) * tx;
 		let c10 = S(x, y + 1, z) + (S(x + 1, y + 1, z) - S(x, y + 1, z)) * tx;
 		let c01 = S(x, y, z + 1) + (S(x + 1, y, z + 1) - S(x, y, z + 1)) * tx;
@@ -96,11 +90,12 @@ extension VoxelTerrain
 	}
 
 	/// The density at a point in world space, as the ground is now (more than zero is solid); false where no chunk is
-	/// loaded.
-	public bool DensityAt(Vector3 world, out float density) => SampleLocal(Transform.InverseTransformPoint(world), out density);
+	/// loaded. `bare`: without what roads and curves lay over it.
+	public bool DensityAt(Vector3 world, out float density, bool bare = false) => SampleLocal(Transform.InverseTransformPoint(world), out density, bare);
 
-	/// Ray against the voxel surface itself (no physics needed, so it also works in the editor).
-	public bool Raycast(Ray worldRay, float maxDistance, out Vector3 point)
+	/// Ray against the voxel surface itself (no physics needed, so it also works in the editor). `bare`: without what
+	/// roads and curves lay over it.
+	public bool Raycast(Ray worldRay, float maxDistance, out Vector3 point, bool bare = false)
 	{
 		point = default;
 		let toLocal = Transform.WorldToLocal;
@@ -112,7 +107,7 @@ extension VoxelTerrain
 		for (float t = 0; t < maxDistance; t += step)
 		{
 			float density;
-			if (!SampleLocal(origin + direction * t, out density))
+			if (!SampleLocal(origin + direction * t, out density, bare))
 			{
 				started = false;
 				continue;
@@ -125,7 +120,7 @@ extension VoxelTerrain
 				{
 					let mid = (lo + hi) * 0.5f;
 					float d;
-					if (SampleLocal(origin + direction * mid, out d) && d > 0)
+					if (SampleLocal(origin + direction * mid, out d, bare) && d > 0)
 						hi = mid;
 					else
 						lo = mid;

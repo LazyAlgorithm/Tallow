@@ -212,7 +212,7 @@ extension VoxelTerrain
 			for (int face < 6)
 			{
 				let other = chunk.coord + FaceOffset(face);
-				if (mChunks.TryGetValue(other, let live) && live.generated && live.density != null)
+				if (!mLaid.ContainsKey(other) && mChunks.TryGetValue(other, let live) && live.generated && live.density != null)
 				{
 					CopyLayer(live.density, work.near, face, 1);
 					continue;
@@ -267,14 +267,18 @@ extension VoxelTerrain
 		let step = (int32)1 << Math.Clamp(work.lod, 0, 3);
 		using (mMonitor.Enter())
 		{
-			chunk.density.CopyTo(work.center);
-			if (chunk.paint != null)
+			if (mLaid.TryGetValue(chunk.coord, let laid))
 			{
-				chunk.paint.CopyTo(work.paintCopy);
-				work.paint = work.paintCopy;
+				laid.density.Unpack(work.center);
+				laid.paint?.Unpack(work.paintCopy);
+				work.paint = laid.paint != null ? work.paintCopy : null;
 			}
 			else
-				work.paint = null;
+			{
+				chunk.density.CopyTo(work.center);
+				chunk.paint?.CopyTo(work.paintCopy);
+				work.paint = chunk.paint != null ? work.paintCopy : null;
+			}
 		}
 		work.size = snap.voxelSize;
 		work.origin = Vector3(chunk.coord.x, chunk.coord.y, chunk.coord.z) * (ChunkCells * work.size);
@@ -461,7 +465,12 @@ extension VoxelTerrain
 							continue;
 						}
 						let other = Int3(chunk.coord.x + ox, chunk.coord.y + oy, chunk.coord.z + oz);
-						if (mChunks.TryGetValue(other, let live) && live.generated && live.density != null)
+						if (mLaid.TryGetValue(other, let laid))
+						{
+							kept[slot] = laid.density;
+							keptPaints[slot] = laid.paint;
+						}
+						else if (mChunks.TryGetValue(other, let live) && live.generated && live.density != null)
 						{
 							sources[slot] = live.density.Ptr;
 							paints[slot] = live.paint?.Ptr;
@@ -1022,6 +1031,9 @@ extension VoxelTerrain
 		while (true)
 		{
 			Chunk chunk = null;
+			// The main thread waits for these.
+			if (RunLayJob())
+				continue;
 			using (mMonitor.Enter())
 			{
 				if (mQuit)

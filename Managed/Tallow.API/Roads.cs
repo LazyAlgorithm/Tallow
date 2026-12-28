@@ -83,15 +83,6 @@ public readonly partial record struct RoadNetwork
             throw Missing;
     }
 
-    /// <summary>Fits the ground to the roads: level beds, banks and cuttings, and tunnels through hills. The scene's terrain,
-    /// unless one is given. It stays when a road moves on. False when there is nothing to do. In multiplayer it happens on
-    /// every machine: call it on the server only.</summary>
-    public bool ShapeTerrain(VoxelTerrain? terrain = null)
-    {
-        int result = CSharpRoads.ShapeTerrain(GameObject.SceneId, GameObject.Id, terrain?.GameObject.Id ?? 0);
-        return result < 0 ? throw Missing : result > 0;
-    }
-
     /// <summary>The junctions there are now.</summary>
     public RoadJunction[] GetJunctions()
     {

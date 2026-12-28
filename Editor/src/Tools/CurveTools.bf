@@ -5,7 +5,7 @@ using Tallow;
 namespace Tallow.Editor;
 
 /// Drawing a Curve Path in the Scene view: Draw adds a point where the ground is clicked, points and their handles are
-/// dragged, and the Inspector has the picked point's settings and Shape Terrain.
+/// dragged, and the Inspector has the picked point's settings.
 extension EditorApp
 {
 	/// Draw is on: clicks add points at the end.
@@ -43,23 +43,6 @@ extension EditorApp
 			mCurveDraw = !mCurveDraw;
 		if (ImGui.IsItemHovered())
 			ImGui.SetTooltip("Click the ground (or anything else) in the Scene view to add points to the end.");
-		ImGui.SameLine();
-		ImGui.BeginDisabled(path.ground == .None || path.Points.Count < 2 || mPlay != .Edit);
-		if (ImGui.Button("Shape Terrain"))
-		{
-			let terrain = mScene.FindComponent<VoxelTerrain>();
-			if (terrain == null)
-				Log.Warning("Shape Terrain: the scene has no Voxel Terrain.");
-			else
-			{
-				terrain.BeginEditRecord();
-				path.ShapeTerrain(terrain);
-				PushTerrainUndo(terrain, terrain.EndEditRecord());
-			}
-		}
-		ImGui.EndDisabled();
-		if (ImGui.IsItemHovered(1 << 10) /* AllowWhenDisabled */)
-			ImGui.SetTooltip(path.ground == .None ? "Choose a path, a tunnel or both in Ground first." : "Makes the path or tunnel in the scene's Voxel Terrain. Undo puts the ground back; moving the curve afterwards does not.");
 		ImGui.TextDisabled(scope $"{path.Points.Count} points, {path.Length:0.0} m");
 		if (mCurvePoint < 0)
 		{
@@ -121,15 +104,15 @@ extension EditorApp
 	/// Points put on the ground: a road's stand this much over it, or its top and the ground would flicker through each other.
 	static float CurveLift(CurvePath path) => path.mesh == .Road || RoadNetwork.Of(path.GameObject) != null ? 0.05f : 0;
 
-	/// Where a point of a curve goes under the mouse. A road looks past what its network has made, or it would climb on
-	/// itself, and takes hold of the middle of another road, to meet it.
+	/// Where a point of a curve goes under the mouse. A road looks past what its network has made, and any
+	/// curve past what it lays on the terrain, or it would climb on itself, and takes hold of the middle of another road, to meet it.
 	bool CurvePlace(CurvePath path, Ray ray, out Vector3 point, out Vector3 normal)
 	{
 		normal = .Up;
 		let roads = RoadNetwork.Of(path.GameObject);
 		if (roads != null && roads.Pick(ray, path, out point) != null)
 			return true;
-		if (!RaycastScene(ray, out point, out normal, roads?.Holder ?? path.GameObject))
+		if (!RaycastScene(ray, out point, out normal, roads?.Holder ?? path.GameObject, true, 2000, true))
 			return false;
 		point.y += CurveLift(path);
 		return true;

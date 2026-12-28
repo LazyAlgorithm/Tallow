@@ -211,6 +211,12 @@ extension VoxelTerrain
 	Sculpted FindSculpted(Snapshot snap, Int3 coord)
 	{
 		Sculpted found = default;
+		if (mLaid.TryGetValue(coord, let laid))
+		{
+			found.packed = laid.density;
+			found.packedPaint = laid.paint;
+			return found;
+		}
 		if (mChunks.TryGetValue(coord, let live) && live.generated)
 		{
 			if (live.edited)
@@ -277,7 +283,7 @@ extension VoxelTerrain
 		{
 			for (var missing in ref work.paddedMissing)
 				missing = true;
-			anySculpted = mStore.Count > 0 || HasUnsavedEdits || mSessionBrushes.Count > 0;
+			anySculpted = mStore.Count > 0 || mLaid.Count > 0 || HasUnsavedEdits || mSessionBrushes.Count > 0;
 			work.anyPaint = anySculpted || (snap.generator != null && snap.generator.Paints);
 			if (work.anyPaint)
 				Internal.MemSet(work.paddedPaint.Ptr, UnknownPaint, work.paddedPaint.Count);

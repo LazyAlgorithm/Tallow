@@ -18,19 +18,6 @@ static class CSharpRoads
 		return roads != null;
 	}
 
-	/// 1 done, 0 nothing to do.
-	[CSharpExpose]
-	public static int32 ShapeTerrain(uint64 session, uint64 entity, uint64 terrain)
-	{
-		let roads = Of(session, entity);
-		if (roads == null)
-			return -1;
-		let on = (terrain == 0) ? null : CSharpRuntime.PhysicsObject(session, terrain)?.GetComponent<VoxelTerrain>();
-		if (terrain != 0 && on == null)
-			return 0;
-		return roads.ShapeTerrain(on) ? 1 : 0;
-	}
-
 	/// Eleven floats a junction: its number, position, radius, roads, control in force, then its own crossings, island,
 	/// green and yellow.
 	[CSharpExpose]

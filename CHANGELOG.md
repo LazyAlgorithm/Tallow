@@ -10,15 +10,17 @@ Notable changes to Tallow.
   bridges (with pillars) and tunnels are found from where the paths go, and again whenever one is moved.
 - Each junction can have **traffic lights, stop signs, give way signs, a roundabout** or none: click it in the Scene view.
   Left on Automatic it depends on the roads that meet there. Lights change at the same time on every machine.
-- Lanes, one-way and pavements for each road; street lamps and simple buildings for the whole network. **Shape Terrain**
-  levels the ground, makes banks and cuttings, and digs the tunnels.
+- Lanes, one-way and pavements for each road; street lamps and simple buildings for the whole network.
+- **The ground follows the roads**: level beds, banks, cuttings and tunnels in the scene's Voxel Terrain. Your sculpting is
+  never changed: move a road and the ground follows as you drag, delete it and the ground is as it was, plants included.
+  In a running game the ground stays when a road is destroyed, and players can dig into roads.
 - In C#: `AddRoad`, `SetJunction`, `GetSignal` (what a driver meets ahead), and `GetLots`, places for your own buildings.
 
 ### Curves
 
 - **Curve Path** (GameObject > Curve Path): draw a line of points in the Scene view and it becomes a road, pipe or wall,
-  with collision. With a Voxel Terrain, **Shape Terrain** levels a path under it, digs a tunnel along it, or both: a path in
-  the open that turns into a tunnel where the ground is high.
+  with collision. With a Voxel Terrain, **Ground** levels a path under it, digs a tunnel along it, or both: a path in the
+  open that turns into a tunnel where the ground is high. It follows the curve, and goes with it.
 - `Curve` in C# works on its own, with or without a terrain or a scene: the place, direction and right-hand side at any
   distance, the nearest place, evenly spaced places, and road, pipe, wall or your own outline as a mesh.
 

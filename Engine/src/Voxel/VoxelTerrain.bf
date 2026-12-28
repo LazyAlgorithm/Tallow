@@ -215,6 +215,8 @@ class VoxelTerrain : Component
 		/// Painted layer per sample (0 = automatic color), allocated on first paint.
 		public uint8[] paint ~ delete _;
 		public bool edited;
+		/// A copy to lay shapes on (LayColumn): what is done to it is not sculpting.
+		public bool copied;
 		public bool generated;
 		/// How many of the session's shared brush strokes this chunk has had applied (see mSessionBrushes).
 		public int32 appliedBrushes;
@@ -315,7 +317,7 @@ class VoxelTerrain : Component
 	}
 
 	/// One brush stroke, in the terrain's own space.
-	struct BrushStroke
+	public struct BrushStroke
 	{
 		public Vector3 center;
 		public float radius;
@@ -415,7 +417,7 @@ class VoxelTerrain : Component
 		get
 		{
 			using (mMonitor.Enter())
-				return (int32)(mJobs.Count + mFinished.Count) + mBusy;
+				return (int32)(mJobs.Count + mFinished.Count) + mBusy + (int32)mLayDirty.Count;
 		}
 	}
 
@@ -500,6 +502,19 @@ class VoxelTerrain : Component
 		mGraveyard.Clear();
 		mFinished.Clear();
 		ClearAndDeleteItems!(mRetired);
+		// Whoever laid them does it again when the terrain is back.
+		for (let column in mLaidColumns.Values)
+			delete column;
+		mLaidColumns.Clear();
+		for (let laid in mLaid.Values)
+			delete laid;
+		mLaid.Clear();
+		for (let settled in mSettled.Values)
+			delete settled;
+		mSettled.Clear();
+		ClearAndDeleteItems!(mLayers);
+		mLayDirty.Clear();
+		mLayAsked = false;
 	}
 
 	/// The ground textures chunks draw with now, or null for plain colours.
@@ -584,6 +599,7 @@ class VoxelTerrain : Component
 			^ (int32)snowColor.ToABGR() * 7 ^ (int32)dirtColor.ToABGR() * 11 ^ (int32)mode * 104729 ^ snap.tileSize * 7919
 			^ (int32)(flatHeight * 100) * 23 ^ mGeneratorVersion * 4001 ^ (int32)generator.GetHashCode() * 13
 			^ (generateColliders ? 1 << 20 : 0);
+		CheckLaidSettings();
 	}
 
 	/// A selected terrain shows its tiles.

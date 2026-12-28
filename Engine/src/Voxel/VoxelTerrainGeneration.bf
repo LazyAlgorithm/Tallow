@@ -140,6 +140,7 @@ extension VoxelTerrain
 			return;
 		}
 		Record(coord);
+		BaseChanged(coord);
 		PutSaved(tileId, local, new SavedChunk(density, paint));
 		if (chunk != null)
 			chunk.stale = true;

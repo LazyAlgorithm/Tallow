@@ -5,7 +5,7 @@ using Tallow;
 namespace Tallow.Editor;
 
 /// A Road Network in the Scene view and the Inspector: new roads (drawn as curves), the settings of a junction that was
-/// clicked, and Shape Terrain.
+/// clicked.
 extension EditorApp
 {
 	/// The junction picked, by where it is: its number changes with the roads.
@@ -48,21 +48,6 @@ extension EditorApp
 		}
 		if (ImGui.IsItemHovered())
 			ImGui.SetTooltip("Then click in the Scene view to draw it. Start or end on another road to join it.");
-		ImGui.SameLine();
-		if (ImGui.Button("Shape Terrain"))
-		{
-			let terrain = mScene.FindComponent<VoxelTerrain>();
-			if (terrain == null)
-				Log.Warning("Shape Terrain: the scene has no Voxel Terrain.");
-			else
-			{
-				terrain.BeginEditRecord();
-				roads.ShapeTerrain(terrain);
-				PushTerrainUndo(terrain, terrain.EndEditRecord());
-			}
-		}
-		if (ImGui.IsItemHovered())
-			ImGui.SetTooltip("Fits the scene's Voxel Terrain to the roads: level ground, banks, and tunnels through hills. Undo puts the ground back; moving a road afterwards does not.");
 		ImGui.EndDisabled();
 
 		let built = roads.Built;

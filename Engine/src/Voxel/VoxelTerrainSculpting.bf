@@ -52,6 +52,8 @@ extension VoxelTerrain
 				}
 			}
 		}
+		for (let chunk in touched)
+			SettleBefore(chunk.coord);
 		if (shared)
 		{
 			for (let chunk in touched)
@@ -103,6 +105,19 @@ extension VoxelTerrain
 	/// Applies the session strokes a chunk has not had yet, in order.
 	void CatchUp(Chunk chunk)
 	{
+		if (!chunk.copied && mLaidColumns.Count > 0)
+		{
+			let cell = ChunkCells * mVoxelSize;
+			for (int i = chunk.appliedBrushes; i < mSessionBrushes.Count; i++)
+			{
+				let stroke = mSessionBrushes[i];
+				let reach = stroke.radius + mVoxelSize;
+				if (Math.Abs(stroke.center.x - (chunk.coord.x + 0.5f) * cell) > reach + cell * 0.5f || Math.Abs(stroke.center.z - (chunk.coord.z + 0.5f) * cell) > reach + cell * 0.5f)
+					continue;
+				SettleBefore(chunk.coord);
+				break;
+			}
+		}
 		for (int i = chunk.appliedBrushes; i < mSessionBrushes.Count; i++)
 			ApplyStroke(chunk, mSessionBrushes[i], null);
 		chunk.appliedBrushes = (int32)mSessionBrushes.Count;
@@ -169,7 +184,8 @@ extension VoxelTerrain
 		let z1 = Math.Min(Samples - 1, (int)Math.Ceiling((center.z + reach - origin.z) / size));
 		if (x0 > x1 || y0 > y1 || z0 > z1)
 			return;
-		Record(chunk.coord);
+		if (!chunk.copied)
+			Record(chunk.coord);
 		bool changed = false;
 		// Workers copy the samples they mesh under the same lock, so they never see a stroke half applied.
 		using (mMonitor.Enter())
@@ -227,7 +243,7 @@ extension VoxelTerrain
 				}
 			}
 		}
-		if (changed)
+		if (changed && !chunk.copied)
 		{
 			chunk.edited = true;
 			chunk.shapeChanged = true;

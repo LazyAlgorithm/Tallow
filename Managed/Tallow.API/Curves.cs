@@ -451,13 +451,4 @@ public readonly partial record struct CurvePath
         if (!CSharpCurves.SetPathPoints(GameObject.SceneId, GameObject.Id, Curve.Pack([.. points])))
             throw ActionText.Missing(GameObject, "Curve Path");
     }
-
-    /// <summary>Shapes the ground under it as its Ground setting says: a path, a tunnel, or a path that tunnels through hills. The
-    /// scene's terrain, unless one is given. It stays when the curve moves on. False when there is nothing to do. In
-    /// multiplayer it happens on every machine: call it on the server only.</summary>
-    public bool ShapeTerrain(VoxelTerrain? terrain = null)
-    {
-        int result = CSharpCurves.PathShapeTerrain(GameObject.SceneId, GameObject.Id, terrain?.GameObject.Id ?? 0);
-        return result < 0 ? throw ActionText.Missing(GameObject, "Curve Path") : result > 0;
-    }
 }
