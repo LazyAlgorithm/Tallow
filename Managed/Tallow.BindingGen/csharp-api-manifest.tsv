@@ -185,6 +185,10 @@ method	Tallow.CSharpCompute	ShaderCompiled	bool	id:int
 method	Tallow.CSharpCompute	ShaderHighPrecision	bool	id:int
 method	Tallow.CSharpCompute	ShowTexture	bool	id:int	session:ulong	entity:ulong	show:bool
 method	Tallow.CSharpCompute	Supported	bool
+method	Tallow.CSharpCurves	Extrude	int	samples:System.Span<float>	loop:bool	outline:System.Span<float>	closed:bool	smooth:bool	textureLength:float	sizes:System.Span<float>	buffer:System.Span<float>
+method	Tallow.CSharpCurves	PathPoints	int	session:ulong	entity:ulong	world:bool	buffer:System.Span<float>
+method	Tallow.CSharpCurves	Sample	int	points:System.Span<float>	closed:bool	upright:bool	spacing:float	buffer:System.Span<float>
+method	Tallow.CSharpCurves	SetPathPoints	bool	session:ulong	entity:ulong	points:System.Span<float>
 method	Tallow.CSharpDataAssets	DeleteCopy	void	path:string
 method	Tallow.CSharpDataAssets	FilesOf	int	typeName:string	buffer:System.Span<byte>
 method	Tallow.CSharpDataAssets	ReadCopy	int	path:string	buffer:System.Span<byte>
@@ -446,6 +450,11 @@ method	Tallow.CSharpProfiler	End	void
 method	Tallow.CSharpProfiler	Marker	int	name:string	category:int
 method	Tallow.CSharpProfiler	NameThread	void	name:string
 method	Tallow.CSharpProfiler	SetCounter	void	counter:int	value:double
+method	Tallow.CSharpRoads	Junctions	int	session:ulong	entity:ulong	buffer:System.Span<float>
+method	Tallow.CSharpRoads	Lots	int	session:ulong	entity:ulong	buffer:System.Span<float>
+method	Tallow.CSharpRoads	Rebuild	bool	session:ulong	entity:ulong
+method	Tallow.CSharpRoads	SetJunction	bool	session:ulong	entity:ulong	x:float	y:float	z:float	reach:float	control:int	crossings:bool	island:float	green:float	yellow:float
+method	Tallow.CSharpRoads	Signal	int	session:ulong	entity:ulong	x:float	y:float	z:float	wayX:float	wayY:float	wayZ:float
 method	Tallow.CSharpRopes	Attach	ulong	session:ulong	from:ulong	to:ulong	fromOffset:System.Numerics.Vector3	toOffset:System.Numerics.Vector3	length:float	thickness:float
 method	Tallow.CSharpRopes	Rebuild	bool	session:ulong	entity:ulong	kind:int
 method	Tallow.CSharpRopes	RopeLayAlong	bool	session:ulong	entity:ulong	path:System.Span<float>
@@ -600,10 +609,15 @@ method	Tallow.CSharpSteam	WorkshopSubscribe	void	id:ulong	subscribe:bool
 method	Tallow.CSharpSteam	WorkshopSubscribed	int	ids:System.Span<ulong>
 method	Tallow.CSharpTerrain	AddTile	int	session:ulong	entity:ulong	x:int	z:int
 method	Tallow.CSharpTerrain	ApplyGenerator	bool	session:ulong	entity:ulong	handle:int	paints:bool	tileId:int
+method	Tallow.CSharpTerrain	Brush	bool	session:ulong	entity:ulong	center:System.Numerics.Vector3	radius:float	strength:float	mode:int	layer:int	height:float
 method	Tallow.CSharpTerrain	DensityAt	float	session:ulong	entity:ulong	world:System.Numerics.Vector3
+method	Tallow.CSharpTerrain	Flatten	int	session:ulong	entity:ulong	center:System.Numerics.Vector3	halfWidth:float	halfZ:float	yaw:float	blend:float	height:float	layer:int
+method	Tallow.CSharpTerrain	HeightAt	float	session:ulong	entity:ulong	world:System.Numerics.Vector3
+method	Tallow.CSharpTerrain	NormalAt	System.Numerics.Vector3	session:ulong	entity:ulong	world:System.Numerics.Vector3
 method	Tallow.CSharpTerrain	Raycast	float	session:ulong	entity:ulong	origin:System.Numerics.Vector3	direction:System.Numerics.Vector3	maxDistance:float	point:System.Span<float>
 method	Tallow.CSharpTerrain	Regenerate	bool	session:ulong	entity:ulong
 method	Tallow.CSharpTerrain	SetGenerator	bool	session:ulong	entity:ulong	handle:int	paints:bool
+method	Tallow.CSharpTerrain	ShapeAlong	int	session:ulong	entity:ulong	kind:int	line:System.Span<float>	blend:float	layer:int	depth:float	height:float
 method	Tallow.CSharpTerrain	TileIds	int	session:ulong	entity:ulong	buffer:System.Span<byte>
 method	Tallow.CSharpTextures	Hint	void	path:string	kind:int
 method	Tallow.CSharpTextures	ImageSize	int	path:string
