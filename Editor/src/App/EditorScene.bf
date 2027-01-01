@@ -45,6 +45,7 @@ extension EditorApp
 			mOpenSaveAs = true;
 			return;
 		}
+		UpdateLinkedPrefabs();
 		if (SceneSerializer.SaveToFile(mScene, mScene.Path))
 		{
 			mDirty = false;
@@ -78,6 +79,8 @@ extension EditorApp
 			// A streamed world: only the cells round the view (tallowengine.com/docs/world-streaming).
 			LoadStreamedCellsAroundView();
 			ResetUndo();
+			PrefabLinks.Forget();
+			UpdateLinkedPrefabs();
 			RebindEditorScriptsScene();
 			Log.Info(scope $"Opened {path}");
 		}

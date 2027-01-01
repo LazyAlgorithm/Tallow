@@ -83,6 +83,9 @@ extension EditorApp
 
 	void CommitSceneStep()
 	{
+		// Objects of a streamed world can leave with their cell before it is saved.
+		if (mScene.Environment.streaming)
+			RecordLinkedPrefabs();
 		let current = new String();
 		Foliage.SyncAll(mScene);
 		SceneSerializer.Save(mScene, current);
@@ -359,6 +362,8 @@ extension EditorApp
 			return false;
 		}
 		Prefab.ClearCache();
+		PrefabLinks.LinkSaved(gameObject, Assets.MakeRelative(path, .. scope .()));
+		MarkDirty();
 		AssetPreviews.Invalidate(path);
 		Log.Info(scope $"Saved prefab {path}. Drag it from Project into the Scene to place copies.");
 		RefreshAssetList();

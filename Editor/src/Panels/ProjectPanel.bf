@@ -1321,7 +1321,7 @@ extension EditorApp
 		if (HasExtension(relative, ".tprefab"))
 		{
 			Prefab.ClearCache();
-			let made = Prefab.Instantiate(mScene, relative);
+			let made = PrefabLinks.Place(mScene, relative);
 			if (made != null)
 				mSelectedId = made.Id;
 			return made;

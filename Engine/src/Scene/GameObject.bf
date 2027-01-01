@@ -27,6 +27,9 @@ class GameObject
 	/// What this object was made from while the game ran: a prefab file, or the name of a registered network prefab.
 	/// Empty for objects that came with the scene. SaveSystem uses it to make the object again on loading.
 	public String SpawnedFrom ~ delete _;
+	/// For an object placed in the editor from a prefab it stays linked to, and each object in it. The editor keeps them
+	/// like the prefab (PrefabLinks.bf); a game does nothing with it. Null for all others.
+	public PrefabLinkInfo PrefabLink ~ delete _;
 	/// Component and data blocks whose type this build does not have (a Beef script opened in the C# editor, a
 	/// script that failed to compile, a newer engine's component), kept as the scene file had them and written back
 	/// on save so that opening a scene can never destroy them. Null when there are none.

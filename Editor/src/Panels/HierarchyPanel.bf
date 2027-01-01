@@ -42,8 +42,16 @@ extension EditorApp
 		mHierarchyRenameFocus = false;
 	}
 
+	/// Chosen in an object's menu; opened before the list is drawn, as it replaces the scene.
+	String mPrefabToOpen = new .() ~ delete _;
+
 	void DrawHierarchy()
 	{
+		if (!mPrefabToOpen.IsEmpty)
+		{
+			OpenPrefab(Assets.ResolvePath(mPrefabToOpen, .. scope .()));
+			mPrefabToOpen.Clear();
+		}
 		mHierarchyFocused = false;
 		if (ImGui.Begin("Hierarchy"))
 		{
@@ -202,6 +210,18 @@ extension EditorApp
 				FocusSelected();
 			if (ImGui.MenuItem("Save as Prefab"))
 				SaveSelectedAsPrefab();
+			if (let placed = PrefabLinks.RootOf(gameObject))
+			{
+				if (ImGui.MenuItem("Open Prefab"))
+					mPrefabToOpen.Set(placed.PrefabLink.path);
+				if (ImGui.MenuItem("Unlink from Prefab"))
+				{
+					PrefabLinks.Unlink(placed);
+					MarkDirty();
+				}
+				else if (ImGui.IsItemHovered())
+					ImGui.SetTooltip(scope $"{placed.Name} no longer follows {placed.PrefabLink.path}.");
+			}
 			ImGui.Separator();
 			DrawCreateMenu();
 			ImGui.EndPopup();

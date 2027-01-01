@@ -132,6 +132,8 @@ extension EditorApp
 		SaveAllScripts();
 		if (mPlay == .Edit)
 			SaveScene(false);
+		// Prefabs changed outside the editor (by version control) reach scenes that were not opened since.
+		PrefabLinks.UpdateProject();
 		// The game only loads compiled shaders, so they must be current before it is packaged.
 		CompileStaleShaders();
 		let output = scope String();

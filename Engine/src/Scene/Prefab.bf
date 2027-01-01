@@ -4,9 +4,22 @@ using System.IO;
 
 namespace Tallow;
 
+/// What an object placed from a linked prefab keeps of it (GameObject.PrefabLink).
+class PrefabLinkInfo
+{
+	/// The prefab file, on the object placed from it; empty on the objects in it.
+	public String path = new .() ~ delete _;
+	/// Which object of the prefab file this is.
+	public uint32 id;
+	/// The "prefabkeep" line: what was changed on it, which changes to the prefab leave alone.
+	public String keep = new .() ~ delete _;
+}
+
 /// Prefabs are saved object trees (.tprefab files) that can be stamped into any scene.
 static class Prefab
 {
+	/// Whether loaded objects know the prefab they were placed from: only the editor needs it.
+	public static bool KeepLinks;
 	static Dictionary<String, String> sCache = new .() ~ DeleteDictionaryAndKeysAndValues!(_);
 
 	/// Writes an object and its children to a prefab file.
@@ -14,7 +27,11 @@ static class Prefab
 	{
 		if (!SceneFormat.CanOverwrite(path)) return false;
 		let text = scope String();
+		// The file itself is not placed from a prefab, whatever the object was.
+		let link = root.PrefabLink;
+		root.PrefabLink = null;
 		SceneSerializer.SaveObjectTree(root, text);
+		root.PrefabLink = link;
 		let activationError = scope String();
 		uint32 previous = 0;
 		if (!ProjectMetadata.Activate(SceneFormat.DataRevision(text), out previous, activationError))

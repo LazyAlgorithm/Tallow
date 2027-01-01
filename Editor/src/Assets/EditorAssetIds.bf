@@ -130,6 +130,8 @@ extension EditorApp
 		let data = scope List<DataComponents.Info>();
 		for (let gameObject in mScene.Objects)
 		{
+			if (gameObject.PrefabLink != null)
+				RemapInPlace(gameObject.PrefabLink.path, moves);
 			for (let component in gameObject.Components)
 			{
 				fields.Clear();

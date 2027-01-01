@@ -6,6 +6,10 @@ Notable changes to Tallow.
 
 ### Editor
 
+- **Linked prefabs**: an object placed from a prefab now follows it. Change the prefab, and every scene, streamed cell and
+  prefab that uses it changes too. What you changed on a placed object stays, as do its name and place. Right-click it in
+  the Hierarchy to open its prefab or unlink it. An object saved as a prefab is linked to it; copies placed in earlier
+  versions stay as they are (#26).
 - **Play with up to four players** (the button beside Step): the editor hosts, and the game opens in a window of its own
   for each other player, joined by the scene's Network Session. The windows close on Stop. Play saves the scene first (#24).
 - **Graphs: undo and redo** (Ctrl+Z, Ctrl+Y) with the graph in front (#42), and **several nodes at once**: drag a box or

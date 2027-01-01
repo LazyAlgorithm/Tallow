@@ -51,6 +51,8 @@ extension EditorApp
 		{
 			for (let component in mScene.Components)
 				component.OnBeforeSave();
+			UpdateLinkedPrefabs();
+			mStashedNextId = mScene.NextId;
 			mStashedScene.Clear();
 			Foliage.SyncAll(mScene);
 			SceneSerializer.Save(mScene, mStashedScene);
@@ -64,7 +66,10 @@ extension EditorApp
 		// An empty stage with the prefab in it, and a light of the editor's own to see it by.
 		SceneSerializer.Load(mScene, "");
 		Prefab.ClearCache();
-		let root = Prefab.Create(mScene, relative);
+		// With the file's ids: placed prefabs know their objects by them.
+		let made = scope List<GameObject>();
+		SceneSerializer.LoadObjects(mScene, text, made);
+		let root = made.IsEmpty ? null : made[0];
 		if (root == null)
 		{
 			Log.Error(scope $"Could not open prefab {relative}");
@@ -89,6 +94,7 @@ extension EditorApp
 		mSelectedId = root.Id;
 		mDirty = false;
 		ResetUndo();
+		UpdateLinkedPrefabs();
 		FocusSelected();
 	}
 
@@ -105,9 +111,11 @@ extension EditorApp
 		}
 		for (let component in mScene.Components)
 			component.OnBeforeSave();
-		if (Prefab.Save(root, mPrefabPath))
+		UpdateLinkedPrefabs();
+		if (Prefab.Save(PrefabRoot(), mPrefabPath))
 		{
 			Prefab.ClearCache();
+			PrefabLinks.UpdateProject();
 			AssetPreviews.Invalidate(mPrefabPath);
 			mDirty = false;
 			Log.Info(scope $"Saved {mPrefabPath}");
@@ -122,10 +130,12 @@ extension EditorApp
 		if (save && mDirty)
 			SavePrefab();
 		mPrefabPath.Clear();
+		let changed = PrefabLinks.Update(mStashedScene, ref mStashedNextId, true);
 		SceneSerializer.Load(mScene, mStashedScene);
+		mScene.NextId = mStashedNextId;
 		mScene.Path.Set(mStashedScenePath);
 		mScene.Name.Set(mStashedSceneName);
-		mDirty = mStashedDirty;
+		mDirty = mStashedDirty || changed;
 		mSelectedId = mStashedSelection;
 		mStashedScene.Clear();
 		ResetUndo();

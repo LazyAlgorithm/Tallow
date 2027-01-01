@@ -197,6 +197,14 @@ static class SceneSerializer
 			text.AppendF("worlds {:X8}\n", gameObject.WorldStates);
 		if (gameObject.AlwaysLoaded)
 			text.Append("alwaysloaded\n");
+		if (let link = gameObject.PrefabLink)
+		{
+			if (!link.path.IsEmpty)
+				text.AppendF("prefab {}\n", Quote(link.path, .. scope .()));
+			text.AppendF("prefabid {}\n", link.id);
+			if (!link.keep.IsEmpty)
+				text..Append(link.keep).Append('\n');
+		}
 
 		List<FieldRef> fields = scope .();
 		for (let component in gameObject.Components)
@@ -502,10 +510,11 @@ static class SceneSerializer
 	public static bool LoadObjects(Scene scene, StringView text) => LoadObjects(scene, text, null);
 
 	/// LoadObjects, listing every object it made.
-	public static bool LoadObjects(Scene scene, StringView text, List<GameObject> created)
+	/// ids: the id each object is made with, by its saved id.
+	public static bool LoadObjects(Scene scene, StringView text, List<GameObject> created, Dictionary<uint32, uint32> ids = null)
 	{
 		if (!SceneFormat.Accept(text, var major)) return false;
-		LoadInternal(scene, text, major, false, false, created);
+		LoadInternal(scene, text, major, false, false, created, false, ids);
 		return true;
 	}
 
@@ -591,10 +600,10 @@ static class SceneSerializer
 	}
 
 	/// Adds a copy of saved objects with fresh ids and returns the first (root) object.
-	public static GameObject Instantiate(Scene scene, StringView text)
+	public static GameObject Instantiate(Scene scene, StringView text, List<GameObject> made = null)
 	{
 		if (!SceneFormat.Accept(text, var major)) return null;
-		return LoadInternal(scene, text, major, false, true);
+		return LoadInternal(scene, text, major, false, true, made);
 	}
 
 	/// Reads the environment lines of a serialized scene into the scene's settings.
@@ -620,7 +629,7 @@ static class SceneSerializer
 		}
 	}
 
-	static GameObject LoadInternal(Scene scene, StringView text, int32 major, bool clear, bool remap, List<GameObject> made = null, bool standInOnly = false)
+	static GameObject LoadInternal(Scene scene, StringView text, int32 major, bool clear, bool remap, List<GameObject> made = null, bool standInOnly = false, Dictionary<uint32, uint32> ids = null)
 	{
 		// During play, nothing read here wakes until every field and reference is in.
 		scene.HoldWakes();
@@ -718,7 +727,10 @@ static class SceneSerializer
 			else if (key == "object" && tokens.Count >= 8)
 			{
 				let id = ParseId(tokens[1]);
-				current = scene.CreateGameObjectWithId(tokens[7], remap ? 0 : id);
+				uint32 makeId = remap ? 0 : id;
+				if (ids != null && ids.TryGetValue(id, let given))
+					makeId = given;
+				current = scene.CreateGameObjectWithId(tokens[7], makeId);
 				created[id] = current;
 				made?.Add(current);
 				if (first == null)
@@ -734,6 +746,17 @@ static class SceneSerializer
 			}
 			else if (key == "alwaysloaded" && current != null)
 				current.AlwaysLoaded = true;
+			else if (Prefab.KeepLinks && key.StartsWith("prefab") && current != null && tokens.Count >= 2)
+			{
+				if (current.PrefabLink == null)
+					current.PrefabLink = new .();
+				if (key == "prefab")
+					current.PrefabLink.path.Set(tokens[1]);
+				else if (key == "prefabid")
+					current.PrefabLink.id = ParseId(tokens[1]);
+				else if (key == "prefabkeep")
+					current.PrefabLink.keep..Set(rawLine).Trim();
+			}
 			else if (key == "layer" && current != null && tokens.Count >= 2)
 				current.Layer = ParseInt(tokens[1]);
 			else if (key == "tags" && current != null)

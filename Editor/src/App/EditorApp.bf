@@ -164,6 +164,7 @@ class EditorApp : Application
 		mGameView.AllowPostAa = true;
 		ProjectConfig.Load();
 		mScene = new Scene();
+		Prefab.KeepLinks = true;
 		let sceneArg = scope String();
 		GetArg("--scene", sceneArg);
 		EditorMain.LoadStartScene(mScene, sceneArg);
@@ -173,6 +174,7 @@ class EditorApp : Application
 		// A streamed world: only the cells round the view (tallowengine.com/docs/world-streaming).
 		LoadStreamedCellsAroundView();
 		ResetUndo();
+		UpdateLinkedPrefabs();
 		// Shaders edited outside the editor, or never compiled on this machine, are built before anything draws.
 		CompileStaleShaders();
 		ApplyStartupSwitches();
