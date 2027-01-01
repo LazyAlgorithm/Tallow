@@ -1,6 +1,7 @@
 using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -13,12 +14,14 @@ namespace Tallow.Debugging;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class Breakpoint
 {
+    private const string EditorOnly = "Only the editor's build calls it; exported games never do.";
     private const int MaxRows = 2000, MaxItems = 20;
 
     /// <summary>Whether the editor wants to stop there now.</summary>
     public static bool On(string file, string key) => CSharpBreakpoints.Wanted(file, key);
 
     /// <summary>Stops there, with the values shown in the editor, until it continues.</summary>
+    [RequiresUnreferencedCode(EditorOnly)]
     public static void Hit(string file, string key, int line, object? self, string[] names, object?[] values)
     {
         var rows = new StringBuilder();
@@ -36,6 +39,7 @@ public static class Breakpoint
         CSharpBreakpoints.Stop(file, key, line, rows.ToString());
     }
 
+    [RequiresUnreferencedCode(EditorOnly)]
     private static void Add(StringBuilder rows, ref int count, string path, object? value, int depth)
     {
         if (count++ >= MaxRows)

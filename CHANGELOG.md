@@ -23,7 +23,7 @@ Notable changes to Tallow.
 - Open scripts and the open graph come back when you reopen the project (#45).
 - Completion works in the braces of `$"{...}"` strings (#28).
 - A button on a script component opens its script, or the graph it was made from (#21).
-- New assets can be named with folders, such as `Enemies/Boss`, which are made for you (#27).
+- A new folder in the Project window can be a path, such as `Art/Props`, which makes both (#27).
 - The Start Scene is chosen from a list of the project's scenes (#30), and the Console can clear itself on Play (#29).
 
 ### C#

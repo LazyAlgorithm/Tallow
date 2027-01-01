@@ -7,7 +7,7 @@ fi
 dir="$(cd "$(dirname "$0")/.." && pwd)"
 # The 0.6 series: main's commits after this one. The first is v0.6.0-beta and each commit since is the next. To start
 # another series, add its rule above this one, with the commit before its first as the baseline.
-baseline_06=0f912c03f3a8db57aa776caeea14c20060616d3b
+baseline_06=a2af7fd8763e0c1a82dd939bc90c17ba353c7394
 if git -C "$dir" merge-base --is-ancestor "$baseline_06" HEAD 2>/dev/null; then
   commits="$(git -C "$dir" rev-list --first-parent --count "$baseline_06"..HEAD)"
   if (( commits > 0 )); then
