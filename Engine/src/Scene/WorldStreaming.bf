@@ -855,6 +855,27 @@ class WorldStreamer
 		}
 	}
 
+	/// Takes out every loaded cell beyond the Load Radius of all sources, keeping its text (the editor, before Play).
+	public void UnloadFar(Scene scene)
+	{
+		let sources = scope List<(Vector3 position, float extra)>();
+		Sources(scene, sources);
+		// With no source yet the game would not stream at all.
+		if (sources.IsEmpty)
+			return;
+		let far = scope List<int64>();
+		for (let key in mLoaded)
+		{
+			bool near = false;
+			for (let source in sources)
+				near |= Distance(scene, key, source.position) <= scene.Environment.streamLoadRadius + source.extra;
+			if (!near)
+				far.Add(key);
+		}
+		for (let key in far)
+			Unload(scene, key, true);
+	}
+
 	/// Where the world streams round: the Streaming Sources, else the scene's cameras.
 	public void Sources(Scene scene, List<(Vector3 position, float extra)> sources)
 	{

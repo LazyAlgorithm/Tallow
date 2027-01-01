@@ -87,6 +87,8 @@ static class ImGui
 		public const int32 NoBringToFrontOnFocus = 1 << 13;
 		public const int32 NoNavInputs = 1 << 16;
 		public const int32 NoNavFocus = 1 << 17;
+		/// A dot in place of the tab's close button: what the window shows has unsaved changes.
+		public const int32 UnsavedDocument = 1 << 18;
 		public const int32 NoDocking = 1 << 19;
 		public const int32 NoDecoration = NoTitleBar | NoResize | NoScrollbar | NoCollapse;
 		public const int32 NoInputs = 197120;
@@ -440,6 +442,7 @@ static class ImGui
 	[CLink] static extern void igSetWindowFocus_Str(char8* name);
 	[CLink] static extern bool igIsItemClicked(int32 button);
 	[CLink] static extern bool igIsItemHovered(int32 flags);
+	[CLink] static extern bool igIsItemFocused();
 	[CLink] static extern bool igIsItemActive();
 	[CLink] static extern bool igIsItemToggledOpen();
 	[CLink] static extern bool igIsItemDeactivatedAfterEdit();
@@ -776,6 +779,8 @@ static class ImGui
 	public static bool IsWindowAppearing() => igIsWindowAppearing();
 	public static void SetWindowFocus(char8* name) => igSetWindowFocus_Str(name);
 	public static bool IsItemClicked(int32 button = 0) => igIsItemClicked(button);
+	/// The last item has the keyboard.
+	public static bool IsItemFocused() => igIsItemFocused();
 	public static bool IsItemHovered(int32 flags = 0) => igIsItemHovered(flags);
 	public static bool IsItemActive() => igIsItemActive();
 	public static bool IsItemToggledOpen() => igIsItemToggledOpen();

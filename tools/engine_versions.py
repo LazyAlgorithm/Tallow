@@ -111,18 +111,6 @@ def pin_new(project, engine):
     return pin(project, Path(engine) / MANIFEST)
 
 
-def recorded_engine(project):
-    """The engine folder a project file names, or None."""
-    for name in ('project.tallow', 'project.tessera'):
-        path = project / name
-        if path.is_file():
-            for line in path.read_text(encoding='utf-8').splitlines():
-                key, _, value = line.partition('=')
-                if key.strip() == 'engine':
-                    return (project / value.strip()).resolve()
-    return None
-
-
 def check(project, engine):
     """Say what opening a project with this engine means: one tab-separated line for the launcher.
 
@@ -141,9 +129,6 @@ def check(project, engine):
         return 'same'
     if pinned['project_format'] > current['project_format']:
         return f"newer\t{pinned['version']}\t{current['version']}"
-    recorded = recorded_engine(project)
-    if recorded is not None and (recorded / MANIFEST).is_file() and identity(recorded / MANIFEST) == pinned:
-        return 'same'  # The engine it is pinned to is still installed.
     return f"upgrade\t{pinned['version']}\t{current['version']}"
 
 

@@ -32,6 +32,9 @@ extension EditorApp
 	static bool sShowNodePreviews = true;
 	String mGraphPath = new .() ~ delete _;
 	String mGraphStatus = new .() ~ delete _;
+	/// The open graph's text as it is on disk, and whether the graph has changed since.
+	String mGraphSaved = new .() ~ delete _;
+	bool mGraphDirty;
 	Vector2 mGraphPan = .(60, 60);
 	float mGraphZoom = 1.0f;
 	int32 mGraphSelected;
@@ -105,6 +108,16 @@ extension EditorApp
 		return -1;
 	}
 
+	/// Compares the open graph with what was last saved.
+	bool GraphChanged() => mGraph != null && mGraph.Write(.. scope .()) != mGraphSaved;
+
+	void SaveGraphFile()
+	{
+		mGraph.Save(mGraphPath);
+		mGraph.Write(mGraphSaved..Clear());
+		mGraphDirty = false;
+	}
+
 	String mPendingGraph = new .() ~ delete _;
 	/// The graphs stepped out of to get into the open one (double-clicking subgraph nodes), for the Back button.
 	List<String> mGraphBack = new .() ~ DeleteContainerAndItems!(_);
@@ -136,6 +149,8 @@ extension EditorApp
 		if (mGraph.isShader)
 			mShaderPreview = new .();
 		mGraph.Validate();
+		mGraph.Write(mGraphSaved..Clear());
+		mGraphDirty = false;
 		mGraphSelected = 0;
 		mCommentSelected = -1;
 		mCommentDrag = -1;
@@ -203,7 +218,7 @@ extension EditorApp
 			return;
 		}
 		mGraphSelected = mGraph.AddNode(def, position).id;
-		mGraph.Save(mGraphPath);
+		SaveGraphFile();
 		RefreshAssetList();
 		mGraphStatus.Set(scope $"Made {name}: double-click its node to open it.");
 	}
@@ -275,7 +290,7 @@ extension EditorApp
 	{
 		if (mGraph == null)
 			return;
-		mGraph.Save(mGraphPath);
+		SaveGraphFile();
 		if (mGraph.isShader)
 		{
 			CompileShaderGraph();
@@ -654,7 +669,7 @@ extension EditorApp
 		if (!mPendingGraph.IsEmpty)
 		{
 			if (mGraph != null)
-				mGraph.Save(mGraphPath);
+				SaveGraphFile();
 			OpenGraph(mPendingGraph);
 			mPendingGraph.Clear();
 		}
@@ -664,7 +679,10 @@ extension EditorApp
 			mGraphFocus = false;
 		}
 		ImGui.PushStyleVar(ImGui.StyleVar.WindowPadding, ImGui.Vec2(0, 0));
-		let visible = ImGui.Begin("Graph", &mShowGraph, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse);
+		// A few times a second is enough for the unsaved mark.
+		if (Time.FrameCount % 15 == 0)
+			mGraphDirty = GraphChanged();
+		let visible = ImGui.Begin("Graph", &mShowGraph, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse | (mGraphDirty ? ImGui.WindowFlags.UnsavedDocument : 0));
 		ImGui.PopStyleVar();
 		if (visible && mGraph == null)
 		{
@@ -719,7 +737,7 @@ extension EditorApp
 			mGraphShowVariables = !mGraphShowVariables;
 		ImGui.SameLine(0, 14);
 		let previewProblem = (mShaderPreview != null && !mShaderPreview.problem.IsEmpty) ? scope $"   Preview: {mShaderPreview.problem}" : "";
-		ImGui.TextDisabled(scope String()..AppendF("{}   {:0}%   {}{}", mGraph.name, mGraphZoom * 100, mGraphStatus, previewProblem).CStr());
+		ImGui.TextDisabled(scope String()..AppendF("{}{}   {:0}%   {}{}", mGraph.name, mGraphDirty ? "*" : "", mGraphZoom * 100, mGraphStatus, previewProblem).CStr());
 	}
 
 	void DrawGraphCanvas()
@@ -1152,7 +1170,7 @@ extension EditorApp
 		}
 		ImGui.SetNextItemWidth(260);
 		ImGui.InputText("##nodesearch", mNodeSearch, 0, mSearchForLink ? "Search nodes that fit this pin" : "Search nodes");
-		let chosen = (mNodeSearch.IsEmpty && !mSearchForLink) ? BrowseNodes() : MatchingNodes(ImGui.IsKeyPressed(ImGui.Key.Enter));
+		let chosen = (mNodeSearch.IsEmpty && !mSearchForLink) ? BrowseNodes() : MatchingNodes(ImGui.IsItemFocused() && ImGui.IsKeyPressed(ImGui.Key.Enter));
 		if (chosen != null)
 		{
 			let created = mGraph.AddNode(chosen, mNewNodePosition);
@@ -1197,17 +1215,19 @@ extension EditorApp
 
 	NodeMenu mNodeMenu ~ delete _;
 	int mNodeMenuCount = -1;
+	int mNodeMenuGeneration;
 	bool mNodeMenuShader;
 
 	/// The menu tree, built again when nodes were added (a script reload) or the graph kind changed.
 	NodeMenu NodeMenuTree()
 	{
 		let defs = NodeLibrary.Defs;
-		if (mNodeMenu != null && mNodeMenuCount == defs.Count && mNodeMenuShader == mGraph.isShader)
+		if (mNodeMenu != null && mNodeMenuCount == defs.Count && mNodeMenuGeneration == NodeLibrary.Generation && mNodeMenuShader == mGraph.isShader)
 			return mNodeMenu;
 		delete mNodeMenu;
 		mNodeMenu = new NodeMenu();
 		mNodeMenuCount = defs.Count;
+		mNodeMenuGeneration = NodeLibrary.Generation;
 		mNodeMenuShader = mGraph.isShader;
 		for (let def in defs)
 		{
@@ -1294,11 +1314,12 @@ extension EditorApp
 	/// Whether typed text finds a node: in its title, its other names (Unreal's among them) or its category.
 	static bool Finds(NodeDef def, StringView text) => def.title.Contains(text, true) || def.keywords.Contains(text, true) || def.category.Contains(text, true);
 
-	/// Typed text narrows the list as you type: names that start with it come first, and Enter takes the top one.
+	/// Typed text narrows the list as you type: names that start with it come first. Enter in the
+	/// search box takes the top one; the down arrow goes into the list.
 	NodeDef MatchingNodes(bool enter)
 	{
 		NodeDef chosen = null;
-		ImGui.BeginChild("matches", .(260, 240));
+		ImGui.BeginChild("matches", .(260, 240), ImGui.ChildNavFlattened);
 		int shown = 0;
 		for (int pass < 2)
 		{

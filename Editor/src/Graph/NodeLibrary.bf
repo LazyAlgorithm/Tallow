@@ -14,6 +14,8 @@ static class NodeLibrary
 	/// freed by FreeRetired once no graph is open, or when the editor closes.
 	static List<List<NodeDef>> sRetired = new .() ~ { for (let defs in _) DeleteContainerAndItems!(defs); delete _; };
 	static bool sCSharp;
+	/// Counts the libraries replaced: whoever keeps NodeDefs gathers them again when it changes.
+	public static int Generation { get; private set; }
 
 	/// Drops the current library: it is built again on next use, and the old one is kept until FreeRetired.
 	static void Retire()
@@ -22,6 +24,14 @@ static class NodeLibrary
 			return;
 		sRetired.Add(sDefs);
 		sDefs = null;
+		// Lists of the nodes just retired: the next Build fills them again.
+		for (let (key, list) in sVersions)
+		{
+			delete key;
+			delete list;
+		}
+		sVersions.Clear();
+		Generation++;
 	}
 
 	/// Frees the libraries replaced earlier. Call only when no graph holds NodeDef pointers.
@@ -235,6 +245,8 @@ static class NodeLibrary
 	/// The versions of a node for different types, in the order they are preferred.
 	public static void Versions(StringView group, List<NodeDef> output)
 	{
+		if (sDefs == null)
+			Build();
 		if (sVersions.TryGetAlt(group, ?, let list))
 			output.AddRange(list);
 	}

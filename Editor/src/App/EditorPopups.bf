@@ -52,12 +52,19 @@ extension EditorApp
 				mScene.Path.AppendF("{}/Scenes/{}.tscene", Assets.ProjectPath, mSceneSaveName);
 				SaveScene();
 				ImGui.CloseCurrentPopup();
+				if (mLeaveAfterSave && !mDirty)
+					FinishLeaving();
+				mLeaveAfterSave = false;
 			}
 			ImGui.SameLine();
 			if (ImGui.Button("Cancel", .(120, 0)))
+			{
+				mLeaveAfterSave = false;
 				ImGui.CloseCurrentPopup();
+			}
 			ImGui.EndPopup();
 		}
+		DrawUnsavedPopup();
 		DrawMapWarningPopup();
 		DrawExportAnimations();
 	}

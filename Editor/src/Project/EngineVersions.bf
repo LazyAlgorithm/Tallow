@@ -135,35 +135,6 @@ static class EngineVersions
 			engineA == engineB && versionA == versionB && buildA == buildB && formatA == formatB;
 	}
 
-	/// The engine folder named by the project's settings file, or false.
-	static bool RecordedEngine(StringView project, String output)
-	{
-		for (let name in StringView[?]("project.tallow", "project.tessera"))
-		{
-			let text = scope String();
-			if (File.ReadAllText(scope $"{project}/{name}", text) case .Err)
-				continue;
-			for (var line in text.Split('\n'))
-			{
-				let equals = line.IndexOf('=');
-				if (equals < 0)
-					continue;
-				var key = line.Substring(0, equals);
-				key.Trim();
-				if (key != "engine")
-					continue;
-				var value = line.Substring(equals + 1);
-				value.Trim();
-				if (Path.IsPathRooted(value))
-					output.Set(value);
-				else
-					output.Set(scope $"{project}/{value}");
-				return true;
-			}
-		}
-		return false;
-	}
-
 	/// Whether an engine folder carries an identity at all (packaged engines do; source checkouts do not).
 	public static bool HasManifest(StringView engineRoot) => File.Exists(scope $"{engineRoot}/{Manifest}");
 
@@ -199,10 +170,6 @@ static class EngineVersions
 			to.Set(version);
 			return true;
 		}
-		let recorded = scope String();
-		if (RecordedEngine(project, recorded) && File.Exists(scope $"{recorded}/{Manifest}") &&
-			Same(scope $"{recorded}/{Manifest}", lock))
-			return true; // The engine it is pinned to is still installed.
 		verdict.Set("upgrade");
 		from.Set(pinnedVersion);
 		to.Set(version);

@@ -107,4 +107,28 @@ vec4 vfogSampleWorld(vec3 wpos)
 }
 #endif // VFOG_NO_VOLUME
 
+#ifdef VFOG_APPLY
+// The apply passes draw twice, split by the depth test: over the sky's samples and over everything else's.
+uniform vec4 u_vfogDebug; // x: 0 the lit picture, 1 the cells' density, 2 the light they scatter; yz: their scales; w: 1 over the sky
+
+// The nearest distance of a solid thing at or next to uv: a multisampled edge pixel whose own distance says sky (or
+// viewmodel) still has samples of the thing beside it. SKY_DEPTH when there is none.
+float vfogSolidDepth(vec2 uv, float depth)
+{
+	if (!isViewmodel(depth) && !isSky(depth))
+		return depth;
+	float nearest = SKY_DEPTH;
+	for (int y = -1; y <= 1; y++)
+	{
+		for (int x = -1; x <= 1; x++)
+		{
+			float d = texture2DLod(s_depth, uv + vec2(float(x), float(y)) * u_viewTexel.xy, 0.0).x;
+			if (!isViewmodel(d))
+				nearest = min(nearest, d);
+		}
+	}
+	return nearest;
+}
+#endif // VFOG_APPLY
+
 #endif // TALLOW_VFOG_SH

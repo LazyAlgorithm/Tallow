@@ -189,7 +189,7 @@ extension RenderView
 
 	/// The fog's settings (SceneEnvironment) and the camera, the sun, the sky ambient and the shadow cascades, which
 	/// the inject and apply shaders share.
-	void SetVolumetricFogUniforms(CameraData camera, SceneEnvironment env)
+	void SetVolumetricFogUniforms(CameraData camera, SceneEnvironment env, bool overSky = false)
 	{
 		mFogMedium = .(env.vfDensity, env.vfHeight, Math.Max(env.vfFalloff, 0), Math.Clamp(env.vfAnisotropy, -0.9f, 0.9f));
 		let albedo = Linear(env.vfAlbedo);
@@ -218,8 +218,8 @@ extension RenderView
 		bgfx.set_uniform(RenderResources.uVFogTemporal, &mFogTemporal, 1);
 		bgfx.set_uniform(RenderResources.uVFogPrevViewProj, &mFogPrevViewProj, 1);
 		// The debug view (GpuDriven.DebugView.FogDensity / FogLight), with how much the cells' density or light is
-		// brightened to show it.
-		Vector4 debug = .(FogDebugMode, 8.0f, 4.0f, 0);
+		// brightened to show it, and which of the apply's two draws this is.
+		Vector4 debug = .(FogDebugMode, 8.0f, 4.0f, overSky ? 1 : 0);
 		bgfx.set_uniform(RenderResources.uVFogDebug, &debug, 1);
 	}
 
@@ -299,39 +299,36 @@ extension RenderView
 	void ApplyVolumetricFog(CameraData camera, SceneEnvironment env)
 	{
 		VolumetricFogDrawn = false;
-		if (mVolumetricFogFallback)
-		{
-			EnsureDepthPass(camera);
-			SetVolumetricFogUniforms(camera, env);
-			let view = (uint16)(ViewBase + VFogApplyView);
-			let name = "Volumetric fog apply (fallback)";
-			SetUpView(view, name, mSceneFb, 0, 0, mWidth, mHeight);
-			bgfx.set_view_mode(view, .Sequential);
-			bgfx.set_texture(0, RenderResources.sDepth, mDepthColor, uint32.MaxValue);
-			// picture x transmittance + scattered light.
-			SubmitFullscreen(view, RenderResources.VFogFallbackProgram, Gfx.StateWriteRGB | Gfx.StateBlendOneSrcAlpha);
-			VolumetricFogDrawn = true;
-			return;
-		}
-		if (!mFogSums.Valid)
+		if (!mVolumetricFogFallback && !mFogSums.Valid)
 			return;
 		EnsureDepthPass(camera);
-		SetVolumetricFogUniforms(camera, env);
 		let view = (uint16)(ViewBase + VFogApplyView);
-		let name = "Volumetric fog apply";
-		SetUpView(view, name, mSceneFb, 0, 0, mWidth, mHeight);
+		SetUpView(view, mVolumetricFogFallback ? "Volumetric fog apply (fallback)" : "Volumetric fog apply", mSceneFb, 0, 0, mWidth, mHeight);
 		bgfx.set_view_mode(view, .Sequential);
-		bgfx.set_texture(0, RenderResources.sDepth, mDepthColor, uint32.MaxValue);
-		bgfx.set_texture(1, RenderResources.sVFog, mFogSums, uint32.MaxValue);
-		if (FogDebugMode > 0)
+		// Twice: over the samples that show the sky, then over the others. The depth pass has one distance a pixel, and
+		// fogging a multisampled edge by it alone left the bright sky in it unfogged: white dots along every outline.
+		for (int part < 2)
 		{
-			// The cells themselves, at each pixel's own depth, instead of the lit picture.
-			bgfx.set_texture(2, RenderResources.sVFogCells, mFogScatter[mFogScatterIndex], uint32.MaxValue);
-			SubmitFullscreen(view, RenderResources.VFogApplyProgram, Gfx.StateWriteRGB | Gfx.StateWriteA);
+			let sky = part == 0;
+			SetVolumetricFogUniforms(camera, env, sky);
+			let test = Gfx.StateWriteRGB | Gfx.StateMsaa | (sky ? Gfx.StateDepthLequal : Gfx.StateDepthGreater);
+			bgfx.set_texture(0, RenderResources.sDepth, mDepthColor, uint32.MaxValue);
+			if (mVolumetricFogFallback)
+			{
+				// picture x transmittance + scattered light.
+				SubmitFullscreen(view, RenderResources.VFogFallbackProgram, test | Gfx.StateBlendOneSrcAlpha);
+				continue;
+			}
+			bgfx.set_texture(1, RenderResources.sVFog, mFogSums, uint32.MaxValue);
+			if (FogDebugMode > 0)
+			{
+				// The cells themselves, at each pixel's own depth, instead of the lit picture.
+				bgfx.set_texture(2, RenderResources.sVFogCells, mFogScatter[mFogScatterIndex], uint32.MaxValue);
+				SubmitFullscreen(view, RenderResources.VFogApplyProgram, test | Gfx.StateWriteA);
+			}
+			else
+				SubmitFullscreen(view, RenderResources.VFogApplyProgram, test | Gfx.StateBlendOneSrcAlpha);
 		}
-		else
-			// picture x transmittance + scattered light.
-			SubmitFullscreen(view, RenderResources.VFogApplyProgram, Gfx.StateWriteRGB | Gfx.StateBlendOneSrcAlpha);
 		VolumetricFogDrawn = true;
 	}
 

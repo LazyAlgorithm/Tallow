@@ -176,6 +176,8 @@ class Application
 
 	/// Something asked to quit (Running set to false, or Quit). Return true to have handled it and keep running.
 	protected virtual bool OnQuitRequested() => false;
+	/// The window is being closed. Return true to keep running (the editor asks about unsaved changes first).
+	protected virtual bool OnCloseRequested() => false;
 	/// The frame an --input-script is at. A tool that starts the game later counts from there.
 	protected virtual int64 InputScriptFrame => Time.FrameCount + 1;
 
@@ -881,11 +883,12 @@ class Application
 				switch (event.type)
 				{
 				case SDL.EVENT_QUIT:
-					Close();
+					if (!OnCloseRequested())
+						Close();
 				// Editor windows dragged out of the main one are windows too: only the main window's own events
 				// close the program or resize the frame (ImGui handles the others).
 				case SDL.EVENT_WINDOW_CLOSE_REQUESTED:
-					if (event.WindowId == SDL.SDL_GetWindowID(Window))
+					if (event.WindowId == SDL.SDL_GetWindowID(Window) && !OnCloseRequested())
 						Close();
 				case SDL.EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 					if (event.WindowId == SDL.SDL_GetWindowID(Window))

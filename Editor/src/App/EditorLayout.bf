@@ -262,9 +262,9 @@ extension EditorApp
 		if (ImGui.BeginMenu("File"))
 		{
 			if (ImGui.MenuItem("New Scene"))
-				NewScene();
+				LeaveScene(.NewScene);
 			if (ImGui.MenuItem("New 2D Scene"))
-				NewScene(true);
+				LeaveScene(.NewScene2D);
 			if (ImGui.MenuItem("Save Scene", "Ctrl+S"))
 				SaveScene();
 			if (ImGui.MenuItem("Save Scene As..."))
@@ -302,7 +302,7 @@ extension EditorApp
 				Terminal.Open(Project.Current.Path);
 			}
 			if (ImGui.MenuItem("Exit"))
-				Close();
+				LeaveScene(.Exit);
 			ImGui.EndMenu();
 		}
 		if (ImGui.BeginMenu("Edit"))

@@ -4,6 +4,16 @@ Notable changes to Tallow.
 
 ## Unreleased
 
+### Fixes
+
+- Objects no longer get white dots along their edges against the sky with volumetric fog on (#38).
+- Graphs: no crash after a data type used in an open graph changes (#39), links stay on their field when fields are added
+  or moved (#41; save a graph once in this version first), the arrow keys go from the node search into its results (#40),
+  and a graph with unsaved changes is marked in its tab (#44).
+- The editor asks before unsaved changes are lost when you open or make another scene, or close it (#35).
+- Play in a streamed scene no longer wakes scripts in cells that are out of reach (#32).
+- Opening a project in another engine version always offers the upgrade, also while the old version is installed (#20).
+
 ### Roads
 
 - **Road Network** (GameObject > Road Network): draw paths and they become a city's roads. Junctions, corners, crossings,

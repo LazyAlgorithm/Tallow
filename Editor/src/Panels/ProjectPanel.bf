@@ -867,7 +867,7 @@ extension EditorApp
 			mProjectSearch.Clear();
 		}
 		else if (entry.name.EndsWith(".tscene"))
-			OpenScene(entry.path);
+			LeaveScene(.OpenScene, entry.path);
 		else if (entry.name.EndsWith(".cs") || entry.name.EndsWith(".bf") || entry.name.EndsWith(".tasmdef"))
 			OpenScript(entry.path);
 		else if (entry.name.EndsWith(".tgraph") || entry.name.EndsWith(".tsgraph"))
@@ -1352,7 +1352,7 @@ extension EditorApp
 		}
 		if (relative.EndsWith(".tscene"))
 		{
-			OpenScene(scope $"{Assets.ProjectPath}/{relative}");
+			LeaveScene(.OpenScene, scope $"{Assets.ProjectPath}/{relative}");
 			return;
 		}
 		// A skybox (an .hdr / .exr / .ktx / .dds file, a folder of six faces, or a 2:1 .png / .jpg panorama while no Mesh

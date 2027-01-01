@@ -94,8 +94,12 @@ extension EditorApp
 	void StartPlayStreaming()
 	{
 		DeleteAndNullify!(mPlayStreamingState);
-		if (mScene.Streamer != null)
-			mPlayStreamingState = mScene.Streamer.SaveState();
+		if (mScene.Streamer == null)
+			return;
+		mPlayStreamingState = mScene.Streamer.SaveState();
+		// Cells loaded for editing but out of the game's reach go before any script wakes, as in a built game.
+		if (mScene.Environment.streaming)
+			mScene.Streamer.UnloadFar(mScene);
 	}
 
 	void StopPlayStreaming()

@@ -518,7 +518,12 @@ class NodeGraph
 
 	public void Save(StringView path)
 	{
-		let text = scope String();
+		File.WriteAllText(path, Write(.. scope .())).IgnoreError();
+	}
+
+	/// The graph as its file's text.
+	public void Write(String text)
+	{
 		text.AppendF("graph {} tick-input\n", SceneSerializer.Quote(name, .. scope .()));
 		for (let variable in variables)
 		{
@@ -535,13 +540,34 @@ class NodeGraph
 			text.Append('\n');
 		}
 		for (let link in links)
-			text.AppendF("link {} {} {} {}\n", link.fromNode, link.fromPin, link.toNode, link.toPin);
+		{
+			text.AppendF("link {} {} {} {}", link.fromNode, link.fromPin, link.toNode, link.toPin);
+			// The pins' names too: a data type's fields can move (see PinNamed).
+			let from = Find(link.fromNode), to = Find(link.toNode);
+			if (from != null && to != null && link.fromPin < from.def.outputs.Count && link.toPin < to.def.inputs.Count)
+				text.AppendF(" {} {}", SceneSerializer.Quote(from.def.outputs[link.fromPin].name, .. scope .()), SceneSerializer.Quote(to.def.inputs[link.toPin].name, .. scope .()));
+			text.Append('\n');
+		}
 		for (let comment in comments)
 		{
 			text.AppendF("comment {} {} {} {} {} {} {} {} {}\n", comment.position.x, comment.position.y, comment.size.x, comment.size.y,
 				comment.color.r, comment.color.g, comment.color.b, comment.color.a, SceneSerializer.Quote(comment.title, .. scope .()));
 		}
-		File.WriteAllText(path, text).IgnoreError();
+	}
+
+	/// Where the pin a link was saved on is now. Pins can move when what a node is made from changes (the fields of a
+	/// data type, a subgraph's parameters), so the name decides. A name that is gone keeps its place, except on a For
+	/// Each, whose pins are fields: another field must not take a removed one's link (-1).
+	static int32 PinNamed(GraphNode node, List<PinDef> pins, int32 index, StringView name)
+	{
+		if (index >= 0 && index < pins.Count && pins[index].name == name)
+			return index;
+		for (int32 i = 0; i < (int32)pins.Count; i++)
+		{
+			if (pins[i].name == name)
+				return i;
+		}
+		return node.def.kind == .EcsEach ? -1 : index;
 	}
 
 	public bool Load(StringView path)
@@ -609,6 +635,11 @@ class NodeGraph
 				link.toPin = SceneSerializer.ParseInt(tokens[4]);
 				let from = Find(link.fromNode);
 				let to = Find(link.toNode);
+				if (from != null && to != null && tokens.Count >= 7)
+				{
+					link.fromPin = PinNamed(from, from.def.outputs, link.fromPin, tokens[5]);
+					link.toPin = PinNamed(to, to.def.inputs, link.toPin, tokens[6]);
+				}
 				if (from != null && to != null && link.fromPin >= 0 && link.toPin >= 0 && link.toPin < to.def.inputs.Count &&
 					(link.fromPin < from.def.outputs.Count || (!hasTickInputPins && IsTickEvent(from) && link.fromPin < 14)))
 					links.Add(link);

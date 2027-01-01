@@ -212,7 +212,7 @@ class LauncherApp : Application
 		if (verdict == "upgrade" && upgrade)
 			return UpgradeProject(path, error);
 		if (verdict == "upgrade")
-			error.Set(scope $"This project uses {from}, which is not installed. Add --upgrade to move it to {to}.");
+			error.Set(scope $"This project uses {from}. Add --upgrade to move it to {to}, or open it with {from}.");
 		else
 			error.Set(scope $"This project needs a newer engine ({from}) than this one ({to}).");
 		return false;
@@ -922,8 +922,8 @@ class LauncherApp : Application
 	{
 		if (!ImGui.BeginPopupModal("Project from another version", null, ImGui.WindowFlags.AlwaysAutoResize))
 			return;
-		ImGui.Text(scope $"This project was last used with {mUpgradeFrom}, which is not installed.");
-		ImGui.Text(scope $"It can be opened by upgrading it to {mUpgradeTo}.");
+		ImGui.Text(scope $"This project was last used with {mUpgradeFrom}.");
+		ImGui.Text(scope $"To open it here, upgrade it to {mUpgradeTo}. To keep it as it is, open it with {mUpgradeFrom}.");
 		ImGui.Spacing();
 		ImGui.Text("Scripts may need changes after upgrading, and older engines may not open it again.");
 		ImGui.Text("Files that change are copied to .tallow-upgrade-backup in the project folder.");

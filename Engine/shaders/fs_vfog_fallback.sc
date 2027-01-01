@@ -10,10 +10,10 @@ $input v_texcoord0, v_wpos
 uniform vec4 u_sunDir;
 uniform vec4 u_sunColor;
 uniform vec4 u_ambientSky;
-#define VFOG_NO_VOLUME 1
-#include "vfog.sh"
-
 SAMPLER2D(s_depth, 0);
+#define VFOG_NO_VOLUME 1
+#define VFOG_APPLY 1
+#include "vfog.sh"
 
 #ifndef VFOG_SHAFT_TAPS
 #define VFOG_SHAFT_TAPS 24
@@ -47,12 +47,7 @@ float vfogSkyShafts(vec2 uv)
 void main()
 {
 	vec2 uv = v_texcoord0;
-	float depth = texture2DLod(s_depth, uv, 0.0).x;
-	if (isViewmodel(depth))
-	{
-		gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-		return;
-	}
+	float depth = u_vfogDebug.w > 0.5 ? SKY_DEPTH : vfogSolidDepth(uv, texture2DLod(s_depth, uv, 0.0).x);
 	bool sky = isSky(depth);
 	// The sky counts as far away (Sky Distance along the ray).
 	float metres = u_vfogSize.z;

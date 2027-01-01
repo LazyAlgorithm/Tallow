@@ -9,23 +9,18 @@ $input v_texcoord0, v_wpos
 uniform vec4 u_sunDir;
 uniform vec4 u_sunColor;
 uniform vec4 u_ambientSky;
-uniform vec4 u_vfogDebug; // x: 0 the lit picture, 1 the cells' density, 2 the light they scatter; yz: their scales
 SAMPLER3D(s_vfog, 1);
+SAMPLER2D(s_depth, 0);
+#define VFOG_APPLY 1
 #include "vfog.sh"
 
-SAMPLER2D(s_depth, 0);
 // The cells themselves, for the debug views (the density and light cs_vfog_inject.sc wrote).
 SAMPLER3D(s_vfogCells, 2);
 
 void main()
 {
 	vec2 uv = v_texcoord0;
-	float depth = texture2DLod(s_depth, uv, 0.0).x;
-	if (isViewmodel(depth))
-	{
-		gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-		return;
-	}
+	float depth = u_vfogDebug.w > 0.5 ? SKY_DEPTH : vfogSolidDepth(uv, texture2DLod(s_depth, uv, 0.0).x);
 	bool sky = isSky(depth);
 	if (sky && u_vfogSize.w < 0.5)
 	{
