@@ -5,7 +5,17 @@ if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
   exit 0
 fi
 dir="$(cd "$(dirname "$0")/.." && pwd)"
-# The C# engine (the 0.3 series): main after the C# cutover (b9f7806e7a11db38ede15adf26cdd1931888fc70). Commits after it count, so the
+# The 0.6 series: main's commits after this one. The first is v0.6.0-beta and each commit since is the next. To start
+# another series, add its rule above this one, with the commit before its first as the baseline.
+baseline_06=0f912c03f3a8db57aa776caeea14c20060616d3b
+if git -C "$dir" merge-base --is-ancestor "$baseline_06" HEAD 2>/dev/null; then
+  commits="$(git -C "$dir" rev-list --first-parent --count "$baseline_06"..HEAD)"
+  if (( commits > 0 )); then
+    echo "v0.6.$((commits - 1))-beta"
+    exit 0
+  fi
+fi
+# The C# engine before that (the 0.3 series): main after the C# cutover (b9f7806e7a11db38ede15adf26cdd1931888fc70). Commits after it count, so the
 # first release made from main is v0.3.0-beta and each main commit since is the next. Checked before the ecs rule:
 # the branch also contains the ecs baseline.
 csharp_baseline=b9f7806e7a11db38ede15adf26cdd1931888fc70
