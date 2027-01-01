@@ -86,7 +86,8 @@ static class Input
 		}
 	}
 
-	static void ApplyLock()
+	/// Takes or gives back the mouse as asked for; done by every Poll.
+	public static void ApplyLock()
 	{
 		let window = Application.Instance != null ? Application.Instance.Window : null;
 		let want = sLockWanted && LockAllowed && window != null;

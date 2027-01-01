@@ -642,7 +642,7 @@ extension EditorApp
 		if (mPlay == .Edit)
 			StartPlay();
 		else
-			StopPlay();
+			mStopPlayRequested = true;
 	}
 
 	void DuplicateSelected()

@@ -32,6 +32,7 @@ namespace
 		int semanticRequest = 0;
 		int semanticCursor = 0;
 		std::string semanticHint;
+		int stoppedLine = -1;
 		int hintCursor = -1;
 		std::string hintSource;
 		std::string signature;
@@ -727,6 +728,27 @@ TN_API void* tn_code_create(const char* text, int language)
 			}
 		}
 	});
+	if (language == 4)
+	{
+		// The margin: a click turns a breakpoint on or off; an arrow is where a script waits at one.
+		editor.SetLineDecorator(2, [document](TextEditor::Decorator& row)
+		{
+			TextEditor& code = document->editor;
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			const bool on = code.GetUserData(row.line) != nullptr;
+			if (ImGui::InvisibleButton("breakpoint", ImVec2(row.width, row.height)))
+				code.SetUserData(row.line, on ? nullptr : (void*)1);
+			const bool hovered = ImGui::IsItemHovered();
+			if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			const float size = row.height * 0.32f;
+			const ImVec2 middle(at.x + row.width * 0.5f, at.y + row.height * 0.5f);
+			if (on || hovered)
+				ImGui::GetWindowDrawList()->AddCircleFilled(middle, size, on ? IM_COL32(220, 70, 65, 255) : IM_COL32(220, 70, 65, 90));
+			if ((int)row.line == document->stoppedLine)
+				ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(middle.x - size, middle.y - size), ImVec2(middle.x + size, middle.y),
+					ImVec2(middle.x - size, middle.y + size), IM_COL32(250, 205, 70, 255));
+		});
+	}
 	if (language == 0 || language == 4)
 	{
 		TextEditor::AutoCompleteConfig config;
@@ -1382,16 +1404,46 @@ TN_API void tn_code_mark_saved(void* handle)
 // Replace the whole text with the file's new contents after another program changed it,
 // keeping the caret on the same line where that line still exists. Undo history restarts:
 // it described edits to text that is no longer there.
+// Breakpoints are kept with their lines (the editor widget's user data), so they move as lines are added and taken out.
+TN_API int tn_code_get_breakpoints(void* handle, int* lines, int capacity)
+{
+	int count = 0;
+	((Document*)handle)->editor.IterateUserData([&](size_t line, void* data) { if (data && count < capacity) lines[count++] = (int)line; });
+	return count;
+}
+
+TN_API void tn_code_set_breakpoints(void* handle, const int* lines, int count)
+{
+	TextEditor& editor = ((Document*)handle)->editor;
+	std::vector<size_t> old;
+	editor.IterateUserData([&](size_t line, void* data) { if (data) old.push_back(line); });
+	for (size_t line : old) editor.SetUserData(line, nullptr);
+	for (int i = 0; i < count; i++)
+		if (lines[i] >= 0 && lines[i] < (int)editor.GetLineCount()) editor.SetUserData(lines[i], (void*)1);
+}
+
+TN_API void tn_code_toggle_breakpoint(void* handle)
+{
+	TextEditor& editor = ((Document*)handle)->editor;
+	const size_t line = editor.GetMainCursorPosition().line;
+	editor.SetUserData(line, editor.GetUserData(line) ? nullptr : (void*)1);
+}
+
+TN_API void tn_code_set_stopped_line(void* handle, int line) { ((Document*)handle)->stoppedLine = line; }
+
 TN_API void tn_code_reload_text(void* handle, const char* text)
 {
 	Document* document = (Document*)handle;
 	TextEditor& editor = document->editor;
+	int breakpoints[256];
+	const int breakpointCount = tn_code_get_breakpoints(handle, breakpoints, 256);
 	const TextEditor::DocPos cursor = editor.GetMainCursorPosition();
 	editor.SetText(std::string_view(text ? text : ""));
 	const size_t lines = editor.GetLineCount();
 	const size_t line = lines == 0 ? 0 : std::min(cursor.line, lines - 1);
 	editor.SetCursor(TextEditor::DocPos(line, 0));
 	document->savedUndoIndex = editor.GetUndoIndex();
+	tn_code_set_breakpoints(handle, breakpoints, breakpointCount);
 }
 
 TN_API void tn_code_set_read_only(void* handle, bool readOnly) { ((Document*)handle)->editor.SetReadOnlyEnabled(readOnly); }

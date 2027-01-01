@@ -165,6 +165,7 @@ class EditorApp : Application
 		ProjectConfig.Load();
 		mScene = new Scene();
 		Prefab.KeepLinks = true;
+		StartBreakpoints();
 		let sceneArg = scope String();
 		GetArg("--scene", sceneArg);
 		EditorMain.LoadStartScene(mScene, sceneArg);
@@ -628,6 +629,11 @@ class EditorApp : Application
 			mStopPlayRequested = false;
 			StopPlay();
 		}
+		if (mStartPlayRequested)
+		{
+			mStartPlayRequested = false;
+			StartPlay();
+		}
 		PollScriptReload();
 		UpdateBuildJobs(Time.DeltaTime);
 		// A successful managed compile is a brief status, not a persistent banner.
@@ -695,6 +701,7 @@ class EditorApp : Application
 		bgfx.touch(0);
 
 		ImGui.tn_imgui_new_frame();
+		mDrawingUI = true;
 		DrawUI();
 		// Hidden dock tabs do not need a second scene render or editor gizmos.
 		UpdateModelShowOnly();
@@ -724,6 +731,7 @@ class EditorApp : Application
 			mUiView.Resize((int32)mUiPreviewRenderSize.x, (int32)mUiPreviewRenderSize.y);
 			mUiView.Render(mScene, gameCamera.GetCameraData(mUiPreviewAspect));
 		}
+		mDrawingUI = false;
 		ImGui.tn_imgui_render(ImGuiView);
 
 		// Long blocking jobs run after a frame that shows the "working" message has been presented.

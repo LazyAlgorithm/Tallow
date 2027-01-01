@@ -862,6 +862,57 @@ class Application
 #endif
 	}
 
+	void PollWindowEvents()
+	{
+		SDL.Event event = default;
+		while (SDL.SDL_PollEvent(&event))
+		{
+			switch (event.type)
+			{
+			case SDL.EVENT_QUIT:
+				if (!OnCloseRequested())
+					Close();
+			// Editor windows dragged out of the main one are windows too: only the main window's own events
+			// close the program or resize the frame (ImGui handles the others).
+			case SDL.EVENT_WINDOW_CLOSE_REQUESTED:
+				if (event.WindowId == SDL.SDL_GetWindowID(Window) && !OnCloseRequested())
+					Close();
+			case SDL.EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+				if (event.WindowId == SDL.SDL_GetWindowID(Window))
+				{
+					Width = event.WindowData1;
+					Height = event.WindowData2;
+					Gfx.Resize(Width, Height);
+				}
+			case SDL.EVENT_MOUSE_WHEEL:
+				Input.OnWheel(event.WheelY);
+			case SDL.EVENT_GAMEPAD_ADDED,SDL.EVENT_GAMEPAD_REMOVED:
+				Gamepad.Rescan();
+			case SDL.EVENT_FINGER_DOWN,SDL.EVENT_FINGER_UP,SDL.EVENT_FINGER_MOTION,SDL.EVENT_FINGER_CANCELED:
+				Touch.OnEvent(ref event);
+			default:
+			}
+			OnEvent(ref event);
+		}
+	}
+
+	protected virtual void OnHeldRender() { }
+
+	/// A frame drawn (OnHeldRender) while OnUpdate has not finished: the editor at a breakpoint. The game does not move.
+	protected void HeldFrame()
+	{
+		Watchdog.Beat();
+		PollWindowEvents();
+		let now = SDL.SDL_GetTicksNS();
+		mRealTime += (double)(now - mLastTicks) / 1.0e9;
+		Time.RealTime = (float)mRealTime;
+		mLastTicks = now;
+		bgfx.set_view_rect(0, 0, 0, (uint16)Width, (uint16)Height, 0, 1);
+		OnHeldRender();
+		bgfx.frame(0);
+		Native.tn_gfx_commit_frame();
+	}
+
 	/// One pass of the main loop: events and input, fixed ticks, the frame update and drawing.
 	public void Frame()
 	{
@@ -877,36 +928,7 @@ class Application
 		Watchdog.Stage = "reading window events and input";
 		if (!Headless)
 		{
-			SDL.Event event = default;
-			while (SDL.SDL_PollEvent(&event))
-			{
-				switch (event.type)
-				{
-				case SDL.EVENT_QUIT:
-					if (!OnCloseRequested())
-						Close();
-				// Editor windows dragged out of the main one are windows too: only the main window's own events
-				// close the program or resize the frame (ImGui handles the others).
-				case SDL.EVENT_WINDOW_CLOSE_REQUESTED:
-					if (event.WindowId == SDL.SDL_GetWindowID(Window) && !OnCloseRequested())
-						Close();
-				case SDL.EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-					if (event.WindowId == SDL.SDL_GetWindowID(Window))
-					{
-						Width = event.WindowData1;
-						Height = event.WindowData2;
-						Gfx.Resize(Width, Height);
-					}
-				case SDL.EVENT_MOUSE_WHEEL:
-					Input.OnWheel(event.WheelY);
-				case SDL.EVENT_GAMEPAD_ADDED,SDL.EVENT_GAMEPAD_REMOVED:
-					Gamepad.Rescan();
-				case SDL.EVENT_FINGER_DOWN,SDL.EVENT_FINGER_UP,SDL.EVENT_FINGER_MOTION,SDL.EVENT_FINGER_CANCELED:
-					Touch.OnEvent(ref event);
-				default:
-				}
-				OnEvent(ref event);
-			}
+			PollWindowEvents();
 			Input.Poll();
 			if (mInputScript != null)
 			{

@@ -12,6 +12,9 @@ Notable changes to Tallow.
   versions stay as they are (#26).
 - **Play with up to four players** (the button beside Step): the editor hosts, and the game opens in a window of its own
   for each other player, joined by the scene's Network Session. The windows close on Stop. Play saves the scene first (#24).
+- **Breakpoints in scripts and graphs**: click beside a line number, or select a node and press Breakpoint (F9 in both). Play
+  waits there and the editor shows the variables, arguments, members and callers; in a script, point at a name to see its
+  value. Continue with F5. One added during Play is compiled in. Exported games never have them (#37).
 - **Graphs: undo and redo** (Ctrl+Z, Ctrl+Y) with the graph in front (#42), and **several nodes at once**: drag a box or
   Ctrl+click, then move or delete them, or put a comment around them (#43).
 - **Hierarchy: several objects at once** with Shift and Ctrl+click, to move, duplicate or delete them (#25). A folded

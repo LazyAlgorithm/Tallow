@@ -55,6 +55,9 @@ extension EditorApp
 
 	protected override bool OnCloseRequested()
 	{
+		// The question is asked between frames, which a waiting script holds up.
+		if (mHeld)
+			mStopPlayRequested = true;
 		LeaveScene(.Exit);
 		return true;
 	}

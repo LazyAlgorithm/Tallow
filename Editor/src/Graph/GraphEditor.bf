@@ -735,6 +735,7 @@ extension EditorApp
 		}
 		else if (ImGui.SmallButton(mGraphShowVariables ? "Hide Variables" : "Variables"))
 			mGraphShowVariables = !mGraphShowVariables;
+		DrawGraphBreakpointButton();
 		ImGui.SameLine(0, 14);
 		let previewProblem = (mShaderPreview != null && !mShaderPreview.problem.IsEmpty) ? scope $"   Preview: {mShaderPreview.problem}" : "";
 		ImGui.TextDisabled(scope String()..AppendF("{}{}   {:0}%   {}{}", mGraph.name, mGraphDirty ? "*" : "", mGraphZoom * 100, mGraphStatus, previewProblem).CStr());
@@ -883,12 +884,17 @@ extension EditorApp
 		let zoom = canvas.zoom;
 		let mouse = canvas.mouse;
 		let pinRadius = 5.5f * zoom;
+		let script = mManagedGameplay ? GraphBreakpointFile(.. scope .()) : "";
 		for (let node in mGraph.nodes)
 		{
 			let min = canvas.ToScreen(node.position);
 			let max = canvas.ToScreen(.(node.position.x + NodeWidth, node.position.y + NodeHeight(node)));
 			NodeCanvas.DrawNode(min, max, CategoryColor(node.def.category), node.picked, zoom);
 			DrawNodePreview(canvas, node, min, max);
+			if (node.id == mHeldNode)
+				ImGui.DrawRect(.(min.x - 3, min.y - 3), .(max.x + 3, max.y + 3), EditorTheme.Warning, 6 * zoom, 3);
+			if (HasBreakpoint(script, scope $"#{node.id}"))
+				ImDrawList_AddCircleFilled(canvas.drawList, .(max.x, min.y), 7 * zoom, Color(0.86f, 0.27f, 0.25f, 1).ToABGR(), 16);
 			if (zoom > 0.4f)
 				ImGui.DrawText(.(min.x + 9 * zoom, min.y + 5 * zoom), .White, NodeGraph.Title(node, .. scope String()).CStr());
 			if (canvas.hovered && mouse.x >= min.x && mouse.x <= max.x && mouse.y >= min.y && mouse.y <= max.y)

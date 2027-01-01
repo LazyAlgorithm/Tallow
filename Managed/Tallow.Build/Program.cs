@@ -1399,7 +1399,7 @@ internal static class Program
     private static string Generate(string project, string engine) => Generate(project, engine, out _);
 
     /// <summary>editorProject: the editor scripts' project, or null when the game has none.</summary>
-    private static string Generate(string project, string engine, out string? editorProject)
+    private static string Generate(string project, string engine, out string? editorProject, bool breakpoints = false)
     {
         string source = Path.Combine(project, "src");
         string api = Path.Combine(engine, "Managed", "Tallow.API", "Tallow.API.csproj");
@@ -1440,6 +1440,13 @@ internal static class Program
 
         WriteComponentFactories(engine, generated, filesByAssembly);
         sCodeId = CodeId(source, filesByAssembly, definitions);
+        if (breakpoints)
+        {
+            var copies = Breakpoints.Write(project, generated, () => WithImplicitUsings(CatalogCompilation(project, engine, out _)));
+            foreach (List<string> files in filesByAssembly.Values)
+                for (int i = 0; i < files.Count; i++)
+                    files[i] = copies.GetValueOrDefault(files[i], files[i]);
+        }
 
         foreach ((string name, string path) in paths)
         {
@@ -1529,11 +1536,7 @@ internal static class Program
     {
         CSharpCompilation compilation = CatalogCompilation(project, engine, out SyntaxTree[] trees);
         // The game projects' implicit usings (ImplicitUsings), so that DateTime and the like bind as they do there.
-        compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(
-            "global using global::System; global using global::System.Collections.Generic; global using global::System.IO; " +
-            "global using global::System.Linq; global using global::System.Threading; global using global::System.Threading.Tasks; " +
-            "global using global::Tallow.Generated;",
-            new CSharpParseOptions(LanguageVersion.CSharp15), path: "Tallow.ImplicitUsings.g.cs"));
+        compilation = WithImplicitUsings(compilation);
         var texts = trees.ToDictionary(tree => tree.FilePath, tree => tree.GetText().ToString(), StringComparer.Ordinal);
         var warnings = Tallow.LanguageService.GameplayDiagnostics.Analyze(compilation, texts)
             .Where(warning => warning.Category == "determinism").ToList();
@@ -1543,6 +1546,13 @@ internal static class Program
             Console.WriteLine($"{warnings.Count} determinism warning(s) in networked tick code: these can make clients and " +
                 "the server disagree (the code editor marks them in purple).");
     }
+
+    private static CSharpCompilation WithImplicitUsings(CSharpCompilation compilation) =>
+        compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(
+            "global using global::System; global using global::System.Collections.Generic; global using global::System.IO; " +
+            "global using global::System.Linq; global using global::System.Threading; global using global::System.Threading.Tasks; " +
+            "global using global::Tallow.Generated;",
+            new CSharpParseOptions(LanguageVersion.CSharp15), path: "Tallow.ImplicitUsings.g.cs"));
 
     private static string GraphNodesPath(string project) => Path.Combine(project, ".tallow-csharp", "graph-nodes.tsv");
 
@@ -2075,7 +2085,7 @@ internal static class Program
             // One build of a project at a time: the editor, the launcher and a command line can all start one, and two
             // writing the same generated projects and obj folders would break each other. The next waits its turn.
             using FileStream buildLock = LockProject(project);
-            string game = Generate(project, engine, out string? editorProject);
+            string game = Generate(project, engine, out string? editorProject, Flag(args, "--breakpoints"));
             if (Flag(args, "--generate-only"))
                 return 0;
 

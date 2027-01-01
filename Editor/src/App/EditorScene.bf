@@ -141,6 +141,12 @@ extension EditorApp
 	{
 		if (mPlay != .Edit)
 			return;
+		// Not in the middle of drawing: a breakpoint in a script's Start has to draw frames while it waits.
+		if (mDrawingUI)
+		{
+			mStartPlayRequested = true;
+			return;
+		}
 		// Always save first; unsaved scripts must not run stale code.
 		SaveAllScripts();
 		// Manual mode also needs to recognize harmless formatting changes.

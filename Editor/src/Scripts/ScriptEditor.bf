@@ -629,7 +629,7 @@ extension EditorApp
 				Terminal.Quote(project.Path, command);
 				command.Append(" --engine-root ");
 				Terminal.Quote(project.EngineRoot, command);
-				command.Append(" > ");
+				command.Append(" --breakpoints > ");
 				Terminal.Quote(logFile, command);
 				command.Append(" 2>&1");
 				mCheckSucceeded = Terminal.Run(command) == 0;
@@ -1065,7 +1065,9 @@ extension EditorApp
 				{
 					mActiveScript = document;
 					let avail = ImGui.GetContentRegionAvail();
+					ShowBreakpoints(document);
 					tn_code_render(document.handle, "##code", avail.x, Math.Max(avail.y, 60));
+					TakeBreakpoints(document);
 					UpdateSemantic(document);
 					igEndTabItem();
 				}

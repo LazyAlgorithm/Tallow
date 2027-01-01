@@ -364,7 +364,10 @@ extension EditorApp
 			return;
 		int32 cursor = 0;
 		let request = tn_code_take_semantic_request(document.handle, &cursor);
-		if (request == 6 && !document.readOnly)
+		let held = scope String();
+		if (request == 2 && HeldValueAt(StringView(tn_code_get_text(document.handle)), cursor, held))
+			tn_code_semantic_hint(document.handle, cursor, held.CStr());
+		else if (request == 6 && !document.readOnly)
 			BeginScriptSymbolRename();
 		else if (request == 7)
 			FindScriptReferences(document, cursor);
