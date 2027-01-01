@@ -25,6 +25,10 @@ Notable changes to Tallow.
 
 ### C#
 
+- **Voice tapes**: `VoiceRecorder` records what players say near a point or an object, each voice as loud as it is there, and
+  `VoiceTape` plays it back in the world. The server keeps the recording and sends players only the next few seconds.
+  `BufferRange` and `BufferOffset` decide who is sent it, apart from `AudibleRange`, and `Buffer()` sends the beginning
+  before it plays. Recordings are plain bytes to save where you like. It records voice chat, not other sounds (#31).
 - `NavigationAgent.GetPath()`: the corners of the path an agent is following (#23).
 - `Scene.Environment.IsStreamed` and `StreamingCellSize` (#34).
 - `WorldStreaming.CellsStreamedIn`, `CellsStreamedOut` and, on the server, `CellRelevanceChanged` for each client (#36).

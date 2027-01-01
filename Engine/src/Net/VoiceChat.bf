@@ -30,7 +30,7 @@ static class VoiceChat
 	/// Samples in one frame of speech: 20 milliseconds at 48 kHz.
 	public const int FrameSize = 960;
 	public const int SampleRate = 48000;
-	const int MaxPacket = 400;
+	public const int MaxPacket = 400;
 
 	// ---- settings ----
 
@@ -165,6 +165,11 @@ static class VoiceChat
 		int32 speaker = sender;
 		if (!network.IsServer)
 			speaker = reader.Read<int32>();
+		if (speaker == VoiceTapes.Marker)
+		{
+			VoiceTapes.Receive(Scene.Active, ref reader);
+			return;
+		}
 		let sequence = reader.Read<uint16>();
 		let length = (int)reader.Read<uint16>();
 		if (!reader.Ok || length <= 0 || length > MaxPacket)
@@ -183,6 +188,7 @@ static class VoiceChat
 	/// Called once a frame by the scene.
 	public static void Update(Scene scene)
 	{
+		VoiceTapes.Update(scene, Time.DeltaTime);
 		let network = scene.Network;
 		VoiceSession session = network != null && network.Mode != .Offline ? network.Voice : null;
 		if (session == null && Enabled && Loopback)
@@ -226,6 +232,7 @@ static class VoiceChat
 		if (tn_voice_capturing() != 0)
 			tn_voice_capture_stop();
 		DeleteAndNullify!(sLocal);
+		VoiceTapes.Clear();
 	}
 
 	/// One network session's voices: this machine's encoder, and a decoder and a sound for each player being heard.
@@ -432,6 +439,7 @@ static class VoiceChat
 			if (++count > 75)
 				return;
 			mRate[speaker] = count;
+			VoiceTapes.Hear(mNetwork, speaker, sequence, data);
 			mPayload.Clear();
 			mPayload.Write(speaker);
 			mPayload.Write(sequence);
