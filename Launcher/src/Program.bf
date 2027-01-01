@@ -994,6 +994,8 @@ class Program
 			Console.ReopenHandles();
 	}
 #endif
+	[CLink] static extern bool tn_code_test_interpolation();
+
 	public static int Main(String[] args)
 	{
 		CrashReports.UseConsoleWhenUnattended(args);
@@ -1080,6 +1082,9 @@ class Program
 			else if (args[i] == "--physics2d")
 				PhysicsBackends.Override2D(args[i + 1]);
 		}
+		// --code-test: where C# completion counts as being in code inside an interpolated string (tallow_code.cpp).
+		if (args.Contains("--code-test"))
+			return tn_code_test_interpolation() ? 0 : 1;
 		if (args.Contains("--asset-test"))
 			return AssetDatabaseTest.Run();
 		// --write-script-templates <folder>: writes a C# script from every template there, without a window.

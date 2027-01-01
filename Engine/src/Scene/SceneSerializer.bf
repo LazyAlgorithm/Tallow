@@ -80,6 +80,7 @@ static class SceneSerializer
 		Number(text, "streamCellSize", env.streamCellSize, defaults.streamCellSize);
 		Number(text, "streamLoadRadius", env.streamLoadRadius, defaults.streamLoadRadius);
 		Number(text, "streamStandInRadius", env.streamStandInRadius, defaults.streamStandInRadius);
+		Number(text, "streamEmptyCells", env.streamEmptyCells ? 1 : 0, 0);
 		Number(text, "floatingOrigin", env.floatingOrigin, defaults.floatingOrigin);
 		Number(text, "dayNight", env.dayNight ? 1 : 0, 0);
 		Number(text, "timeOfDay", env.timeOfDay, defaults.timeOfDay);
@@ -956,6 +957,7 @@ static class SceneSerializer
 		case "streamCellSize": env.streamCellSize = Math.Max(value, 1);
 		case "streamLoadRadius": env.streamLoadRadius = value;
 		case "streamStandInRadius": env.streamStandInRadius = value;
+		case "streamEmptyCells": env.streamEmptyCells = value != 0;
 		case "floatingOrigin": env.floatingOrigin = value;
 		case "dayNight": env.dayNight = value != 0;
 		case "timeOfDay": env.timeOfDay = DayNight.WrapHours(value);

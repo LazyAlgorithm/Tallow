@@ -811,6 +811,9 @@ public:
 		bool triggerInComments = false;
 		bool triggerInStrings = false;
 
+		// Tallow: whether a text that ends inside a string literal ends in code all the same (an interpolation's braces)
+		std::function<bool(const std::string& textBeforeCaret)> codeInString;
+
 		// manual trigger key sequence (default is Ctrl+space on all platforms, even MacOS)
 		// remember Dear ImGui reverses Ctrl and Command on MacOS
 		#if __APPLE__

@@ -175,9 +175,19 @@ static class EditorMain
 class PlayerApp : GameApp
 {
 	Scene mManagedScene;
+	/// --close-with <file>: the window closes once the file is gone (the editor's other players, ExtraPlayers.bf).
+	String mCloseWith = new .() ~ delete _;
+
+	protected override void OnUpdate()
+	{
+		if (Time.FrameCount % 15 == 0 && !mCloseWith.IsEmpty && !File.Exists(mCloseWith))
+			Quit();
+		base.OnUpdate();
+	}
 
 	protected override bool LoadScene(Scene scene, StringView overridePath)
 	{
+		GetArg("--close-with", mCloseWith..Clear());
 		EditorMain.LoadStartScene(scene, overridePath);
 		let project = Project.Current;
 		let game = scope $"{project.Path}/.tallow-csharp/bin/Tallow.Game/Tallow.Game.dll";

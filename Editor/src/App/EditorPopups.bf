@@ -105,6 +105,12 @@ extension EditorApp
 			return;
 		}
 		let ctrl = ImGui.IsKeyDown(ImGui.Key.LeftCtrl);
+		// The graph has an undo of its own (GraphSelection.bf).
+		if (mShowGraph && mGraphFocused && mGraph != null && ctrl && (ImGui.IsKeyPressed(ImGui.Key.Z, true) || ImGui.IsKeyPressed(ImGui.Key.Y, true)))
+		{
+			GraphUndo(ImGui.IsKeyPressed(ImGui.Key.Y, true) || ImGui.IsKeyDown(ImGui.Key.LeftShift));
+			return;
+		}
 		// While a model is edited, its own keys (ModelCommands.bf) take Delete, Ctrl+D, Ctrl+R, E, R and F.
 		// Building tools own Delete too (it removes the picked door or window, not the building).
 		let modelling = mModelEditing || (mBuildTool != .None && SelectedBuilding.IsValid);

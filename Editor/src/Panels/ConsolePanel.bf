@@ -10,16 +10,36 @@ namespace Tallow.Editor;
 extension EditorApp
 {
 	bool mConsoleShowDetails;
+	/// Kept between runs for this user (console.cfg in the editor's config folder).
+	bool mClearConsoleOnPlay = ReadClearOnPlay();
+
+	static void ConsoleFile(String file)
+	{
+		RecentProjects.GetConfigFolder(file);
+		file.Append("console.cfg");
+	}
+
+	static bool ReadClearOnPlay()
+	{
+		let text = scope String();
+		return File.ReadAllText(ConsoleFile(.. scope .()), text) case .Ok && text.Contains("clearOnPlay 1");
+	}
+
+	void ClearConsole()
+	{
+		Log.Clear();
+		ClearAndDeleteItems!(mPublishedScriptDiagnostics);
+	}
 
 	void DrawConsole()
 	{
 		if (ImGui.Begin("Console"))
 		{
 			if (ImGui.Button("Clear"))
-			{
-				Log.Clear();
-				ClearAndDeleteItems!(mPublishedScriptDiagnostics);
-			}
+				ClearConsole();
+			ImGui.SameLine();
+			if (ImGui.Checkbox("Clear on Play", ref mClearConsoleOnPlay))
+				File.WriteAllText(ConsoleFile(.. scope .()), mClearConsoleOnPlay ? "clearOnPlay 1\n" : "clearOnPlay 0\n").IgnoreError();
 			ImGui.SameLine();
 			ImGui.Checkbox("Stack traces / details", ref mConsoleShowDetails);
 			ImGui.SameLine();

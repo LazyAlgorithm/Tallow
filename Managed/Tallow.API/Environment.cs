@@ -250,6 +250,11 @@ public readonly record struct SceneEnvironment(ulong SessionId)
         get => Float(33) != 0;
         set => Set(33, value ? 1 : 0, 0, 0, 0);
     }
+    /// <summary>Whether the scene is a streamed world: its objects load in cells round the players (see
+    /// <see cref="WorldStreaming"/>). Set in the editor, in Scene Settings.</summary>
+    public bool IsStreamed => Float(60) != 0;
+    /// <summary>How wide a streamed world's cells are, in metres (every cell is this size).</summary>
+    public float StreamingCellSize => Float(61);
     /// <summary>How thick the volumetric fog is at and below <see cref="FogHeight"/>, per metre (0.02 fades out over
     /// about 50 m). 0 leaves only Fog Volumes.</summary>
     public float VolumetricDensity

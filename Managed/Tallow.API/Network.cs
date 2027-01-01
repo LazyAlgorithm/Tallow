@@ -217,6 +217,7 @@ public static class Network
         AntiCheat.ClearHandlers();
         VoiceChat.ClearHandlers();
         DayNight.ClearHandlers();
+        WorldStreaming.ClearHandlers();
     }
 
     /// <summary>Server: removes a player from the session (a banned player, a cheater). False on a client, without

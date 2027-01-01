@@ -240,6 +240,106 @@ namespace
 	}
 
 	// The items matching what is typed, best match kind first, otherwise in the service's order.
+	// Whether C# source that ends here ends in the code between an interpolated string's braces: $"{here}", also in
+	// verbatim ($@"") and raw ($$"""{{here}}""") strings and in strings inside the braces of others.
+	bool EndsInInterpolation(const std::string& text)
+	{
+		struct Literal { size_t dollars, quotes; bool verbatim; int depth, parens; };
+		std::vector<Literal> open;      // the strings around this place, the innermost last
+		bool inText = false;            // in the last one's own text, not in its braces
+		const size_t size = text.size();
+		auto run = [&](size_t at, char c) { size_t n = 0; while (at + n < size && text[at + n] == c) n++; return n; };
+		size_t i = 0;
+		while (i < size)
+		{
+			const char c = text[i];
+			if (inText)
+			{
+				const Literal& string = open.back();
+				const bool raw = string.quotes >= 3;
+				if (c == '"')
+				{
+					const size_t quotes = run(i, '"');
+					if (string.verbatim && !raw && quotes >= 2) { i += 2; continue; }
+					if (raw && quotes < string.quotes) { i += quotes; continue; }
+					i += raw ? quotes : 1;
+					open.pop_back();
+					inText = false;
+				}
+				else if (c == '\\' && !raw && !string.verbatim) i += 2;
+				else if (c == '\n' && !raw && !string.verbatim) { open.pop_back(); inText = false; i++; } // not closed
+				else if (c == '{' && string.dollars > 0)
+				{
+					const size_t braces = run(i, '{');
+					i += braces;
+					// In a raw string as many braces as it has dollars begin code; in the others two are one brace.
+					if (raw ? braces >= string.dollars : braces % 2 == 1) inText = false;
+				}
+				else i++;
+				continue;
+			}
+			if (c == '/' && i + 1 < size && (text[i + 1] == '/' || text[i + 1] == '*'))
+			{
+				const bool line = text[i + 1] == '/';
+				const size_t end = text.find(line ? "\n" : "*/", i + 2);
+				if (end == std::string::npos) return false;
+				i = end + (line ? 1 : 2);
+				continue;
+			}
+			if (c == '\'')
+			{
+				size_t end = i + 1;
+				while (end < size && text[end] != '\'' && text[end] != '\n') end += text[end] == '\\' ? 2 : 1;
+				if (end >= size) return false;
+				i = end + 1;
+				continue;
+			}
+			if (c == '$' || c == '@' || c == '"')
+			{
+				size_t at = i, dollars = 0;
+				bool verbatim = false;
+				for (; at < size && (text[at] == '$' || text[at] == '@'); at++)
+				{
+					if (text[at] == '$') dollars++;
+					else verbatim = true;
+				}
+				const size_t quotes = run(at, '"');
+				if (quotes == 0) { i = at; continue; }
+				if (quotes == 2) { i = at + 2; continue; } // empty
+				const bool raw = quotes >= 3 && !verbatim;
+				open.push_back({ dollars, raw ? quotes : 1, verbatim, 0, 0 });
+				inText = true;
+				i = at + (raw ? quotes : 1);
+				continue;
+			}
+			if (!open.empty())
+			{
+				Literal& string = open.back();
+				if (c == '{') string.depth++;
+				else if (c == '(' || c == '[') string.parens++;
+				else if (c == ')' || c == ']') string.parens--;
+				else if (c == '}' && string.depth > 0) string.depth--;
+				else if (c == '}')
+				{
+					inText = true;
+					string.parens = 0;
+					i += string.quotes >= 3 ? string.dollars : 1;
+					continue;
+				}
+				else if (c == ':' && i + 1 < size && text[i + 1] == ':') i++;
+				else if (c == ':' && string.depth == 0 && string.parens <= 0)
+				{
+					// A format, up to the closing brace.
+					i = text.find('}', i);
+					if (i == std::string::npos) return false;
+					continue;
+				}
+			}
+			i++;
+		}
+		return !inText && !open.empty();
+	}
+
 	std::vector<std::string> NarrowCompletions(const std::vector<std::string>& items, const std::string& typed)
 	{
 		std::vector<std::string> ranked[3];
@@ -631,6 +731,8 @@ TN_API void* tn_code_create(const char* text, int language)
 	{
 		TextEditor::AutoCompleteConfig config;
 		config.suggestionWidth = 64;
+		if (language == 4)
+			config.codeInString = EndsInInterpolation;
 		config.callback = [document](TextEditor::AutoCompleteState& state)
 		{
 			state.suggestions.clear();
@@ -1036,6 +1138,29 @@ TN_API int tn_code_cursor_byte(void* handle)
 {
 	Document* document = (Document*)handle;
 	return (int)document->editor.GetSectionText(TextEditor::DocPos(0, 0), document->editor.GetMainCursorPosition()).size();
+}
+
+// Checks EndsInInterpolation on C# as far as the caret ('|' in each case).
+TN_API bool tn_code_test_interpolation()
+{
+	const struct { const char* text; bool code; } cases[] = {
+		{ "var a = $\"({Game|", true }, { "var a = $\"({x}) Game|", false }, { "var a = \"({Game|", false }, { "var a = $\"{{Game|", false },
+		{ "var a = $\"{{{Game|", true }, { "var a = $\"{x:0.|", false }, { "var a = $\"{(b ? c : Game|", true }, { "var a = $\"{x:0} {Game|", true },
+		{ "var a = $\"{F(\"te|", false }, { "var a = $\"{F(\"te\", Game|", true }, { "var a = $\"{F($\"{Game|", true }, { "var a = $@\"C:\\{Game|", true },
+		{ "var a = @$\"q\"\"{Game|", true }, { "var a = $\"\"\"{Game|", true }, { "var a = $$\"\"\"{Game|", false }, { "var a = $$\"\"\"{{Game|", true },
+		{ "var a = $$\"\"\"{{x}} te|", false }, { "// $\"{Game|", false }, { "/* $\"{ */ Game|", false }, { "char q = '\"'; Game|", false },
+		{ "var a = $\"{x}\"; Game|", false }, { "var a = \"\"; Game|", false }, { "var a = $\"{global::Game|", true }, { "var a = $\"{new C { Game|", true },
+		{ "var a = $\"{new C { x = 1 }.Game|", true }, { "var a = $\"{d[\"k\"].Game|", true }, { "var a = $\"not closed\nGame|", false },
+	};
+	bool ok = true;
+	for (const auto& test : cases)
+	{
+		const std::string text(test.text, std::strlen(test.text) - 1);
+		if (EndsInInterpolation(text) == test.code) continue;
+		std::fprintf(stderr, "FAIL: interpolation: %s\n", test.text);
+		ok = false;
+	}
+	return ok;
 }
 
 // Tests (--completion-test): ask for completion of the bytes [start, end) as typing would, and read the list back

@@ -9137,6 +9137,11 @@ void TextEditor::AutoComplete::updateState(Document& document, const Language* l
 		state.inString = color == Color::string;
 	}
 
+	// Tallow: code in an interpolated string's braces is code
+	if (state.inString && configuration.codeInString && configuration.codeInString(document.getSectionText(DocPos(0, 0), currentLocation))) {
+		state.inString = false;
+	}
+
 	state.searchTermStart = startLocation;
 	state.searchTermEnd = currentLocation;
 

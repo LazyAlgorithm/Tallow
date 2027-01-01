@@ -36,7 +36,16 @@ class EditorApp : Application
 	String mNewScriptName = new .("NewScript") ~ delete _;
 	String mSceneSaveName = new .() ~ delete _;
 	String mStatus = new .() ~ delete _;
-	uint32 mSelectedId;
+	/// The selected object the Inspector shows. Setting it selects that object alone (Panels/ObjectSelection.bf).
+	uint32 mSelectedId
+	{
+		get => mSelectedPrimary;
+		set
+		{
+			mSelectedPrimary = value;
+			mAlsoSelected.Clear();
+		}
+	}
 	bool mDirty;
 	bool mLayoutBuilt;
 	bool mResetLayout;
@@ -559,6 +568,7 @@ class EditorApp : Application
 		AssetPreviews.Shutdown();
 		if (mCheckThread != null)
 			mCheckThread.Join();
+		CloseExtraPlayers();
 		if (mScene != null && mPlay != .Edit)
 			mScene.StopPlay();
 		if (Gfx.Initialized)

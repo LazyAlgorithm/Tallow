@@ -122,8 +122,8 @@ class WorldStreamer
 	}
 
 	/// Whether an object (with its children) comes and goes with its cell. Folders stay (their contents stream);
-	/// cameras, directional lights, voxel terrain (which streams by itself), spawn points, networked objects and
-	/// streaming sources stay loaded, as does anything marked Always Loaded.
+	/// cameras, directional lights, voxel terrain (which streams by itself), spawn points, the network session, networked
+	/// objects and streaming sources stay loaded, as does anything marked Always Loaded.
 	public static bool Streams(GameObject unit)
 	{
 		if (unit.AlwaysLoaded || unit.IsFolder)
@@ -135,7 +135,7 @@ class WorldStreamer
 				return true;
 			for (let component in gameObject.Components)
 			{
-				if (component is VoxelTerrain)
+				if (component is VoxelTerrain || component is NetworkSession)
 					return true;
 			}
 			for (let child in gameObject.Transform.Children)
@@ -219,6 +219,7 @@ class WorldStreamer
 		Origin = .Zero;
 		mPrimed = false;
 		CellsAdded = CellsRemoved = 0;
+		ForgetEvents();
 	}
 
 	/// Preflight of the whole save footprint before callbacks, cell loads or writes. Also
@@ -807,6 +808,7 @@ class WorldStreamer
 		}
 		mLoaded.Add(key);
 		CellsAdded++;
+		Report(mCameIn, key);
 		HideStandIn(scene, key);
 		return true;
 	}
@@ -837,6 +839,7 @@ class WorldStreamer
 		scene.DestroyImmediate(units);
 		mLoaded.Remove(key);
 		CellsRemoved++;
+		Report(mWentOut, key);
 	}
 
 	/// Loads every cell within the Load Radius of a position at once (opening a scene in the editor, or the first
@@ -897,6 +900,7 @@ class WorldStreamer
 	/// added a frame), far ones go, stand-ins show for the cells between, and the floating origin follows.
 	public void Update(Scene scene)
 	{
+		defer UpdateEvents(scene);
 		let env = scene.Environment;
 		let sources = scope List<(Vector3 position, float extra)>();
 		Sources(scene, sources);
@@ -1141,6 +1145,7 @@ class WorldStreamer
 		mStalePreviews.Clear();
 		Origin = state.origin;
 		mPrimed = false;
+		ForgetEvents();
 	}
 }
 

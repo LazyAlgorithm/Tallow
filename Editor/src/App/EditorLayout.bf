@@ -35,6 +35,7 @@ extension EditorApp
 			mResetLayout = false;
 		}
 		SaveOpenWindows();
+		UpdateOpenDocuments();
 		// Leave room for the toolbar strip under the menu bar.
 		let toolbarHeight = ImGui.GetFrameHeight() + 10;
 		ImGui.SetNextWindowPos(.(viewport.workPos.x, viewport.workPos.y + toolbarHeight));
@@ -98,7 +99,7 @@ extension EditorApp
 		{
 			// Scene is the tab shown when the editor opens, whatever tab the saved layout had in
 			// front. Repeated for a few frames because docking settles over the first frames.
-			if (mScripts.Count == 0 && (mGraph == null || mGraphOpenedAtStart) && mUiData == null)
+			if (mScripts.Count == mScriptsReopened && (mGraph == null || mGraphOpenedAtStart) && mUiData == null)
 				ImGui.SetWindowFocus("Scene");
 			if (Time.FrameCount > 10)
 				mFocusScene = false;
@@ -646,11 +647,13 @@ extension EditorApp
 
 	void DuplicateSelected()
 	{
-		let selected = Selected;
-		if (selected == null)
+		List<GameObject> selected = scope .();
+		SelectedObjects(selected);
+		if (selected.IsEmpty)
 			return;
-		let copy = Duplicate(selected, selected.Transform.Parent);
-		mSelectedId = copy.Id;
+		mSelectedId = 0;
+		for (let object in selected)
+			ShowSelected(Duplicate(object, object.Transform.Parent).Id);
 		MarkDirty();
 	}
 
@@ -739,6 +742,10 @@ extension EditorApp
 			mScene.FixedUpdate();
 			mScene.Update();
 		}
+		ImGui.EndDisabled();
+		ImGui.SameLine();
+		ImGui.BeginDisabled(mPlay != .Edit);
+		DrawPlayersMenu();
 		ImGui.EndDisabled();
 		ImGui.SameLine(0, 16);
 		if (ToolButton("Lock Mouse", mLockMouse))

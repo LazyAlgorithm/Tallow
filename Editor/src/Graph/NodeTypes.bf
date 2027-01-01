@@ -172,6 +172,8 @@ class GraphNode
 	public Vector2 position;
 	/// Literal used for each input that has nothing connected.
 	public List<String> values = new .() ~ DeleteContainerAndItems!(_);
+	/// Selected in the editor (not saved).
+	public bool picked;
 }
 
 /// A value stored on the generated component. It becomes a public field, so each object can set it in the Inspector.
@@ -194,6 +196,8 @@ class GraphComment
 	public Vector2 position;
 	public Vector2 size = .(400, 260);
 	public Color color = .(0.35f, 0.42f, 0.55f, 1);
+	/// Selected in the editor (not saved).
+	public bool picked;
 }
 
 struct GraphLink

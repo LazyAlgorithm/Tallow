@@ -20,21 +20,25 @@ extension EditorApp
 		bool changed = false;
 		if (!ImGui.CollapsingHeader("World Streaming") || !BeginPropertyTable("streaming"))
 			return false;
-		BeginProperty("Stream This Scene");
+		BeginSetting("Stream This Scene", ref env.streaming, mDefaultEnvironment.streaming);
 		changed |= ImGui.Checkbox("##stream", ref env.streaming);
 		if (ImGui.IsItemHovered())
 			ImGui.SetTooltip("Save the scene as a grid of cells, each in a file of its own beside it,\nand load only the cells near a Streaming Source (or a camera) while the game runs.");
 		if (env.streaming)
 		{
-			BeginProperty("Cell Size");
+			BeginSetting("Cell Size", ref env.streamCellSize, mDefaultEnvironment.streamCellSize);
 			changed |= ImGui.DragFloat("##cell", ref env.streamCellSize, 1, 8, 2048, "%.0f m");
-			BeginProperty("Load Radius");
+			BeginSetting("Load Radius", ref env.streamLoadRadius, mDefaultEnvironment.streamLoadRadius);
 			changed |= ImGui.DragFloat("##load", ref env.streamLoadRadius, 1, 0, 10000, "%.0f m");
-			BeginProperty("Stand-in Radius");
+			BeginSetting("Stand-in Radius", ref env.streamStandInRadius, mDefaultEnvironment.streamStandInRadius);
 			changed |= ImGui.DragFloat("##standin", ref env.streamStandInRadius, 5, 0, 50000, "%.0f m");
 			if (ImGui.IsItemHovered())
 				ImGui.SetTooltip("Cells this close that are not loaded show a merged, simpler stand-in.");
-			BeginProperty("Floating Origin");
+			BeginSetting("Stream Empty Cells", ref env.streamEmptyCells, mDefaultEnvironment.streamEmptyCells);
+			changed |= ImGui.Checkbox("##emptycells", ref env.streamEmptyCells);
+			if (ImGui.IsItemHovered())
+				ImGui.SetTooltip("Cells with nothing in them raise the streaming events in C# too (WorldStreaming.CellsStreamedIn and the others).");
+			BeginSetting("Floating Origin", ref env.floatingOrigin, mDefaultEnvironment.floatingOrigin);
 			changed |= ImGui.DragFloat("##origin", ref env.floatingOrigin, 10, 0, 100000, "%.0f m");
 			if (ImGui.IsItemHovered())
 				ImGui.SetTooltip("When the player is this far from the centre, the world moves back round them,\nkeeping precision far out. 0: never. Not used in network sessions.");

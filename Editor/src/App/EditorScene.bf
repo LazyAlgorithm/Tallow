@@ -194,6 +194,8 @@ extension EditorApp
 		}
 		if (hasCSharp && !PrepareCSharpPlay())
 			return;
+		if (!PrepareExtraPlayers())
+			return;
 		// A successful Play transition must never retain a stale compile notice.
 		mStatus.Clear();
 		// A pose the 2D Rigging tab is showing is not part of the game.
@@ -209,6 +211,8 @@ extension EditorApp
 		mSnapshot.Clear();
 		Foliage.SyncAll(mScene);
 		SceneSerializer.Save(mScene, mSnapshot);
+		if (mClearConsoleOnPlay)
+			ClearConsole();
 		StartPlayStreaming();
 		mPlay = .Playing;
 		mPlayStartFrame = Time.FrameCount;
@@ -221,12 +225,14 @@ extension EditorApp
 		SaveSystem.StartSlot.Set(Project.Current.SaveSlot);
 		SaveSystem.NewRun();
 		mScene.StartPlay();
+		OpenExtraPlayers();
 	}
 
 	void StopPlay()
 	{
 		if (mPlay == .Edit)
 			return;
+		CloseExtraPlayers();
 		mScene.StopPlay();
 		// All CSharpBehaviour components have detached in StopPlay. Unload the game
 		// assembly before restoring the edit-time scene, so code can be rebuilt.
@@ -313,10 +319,12 @@ extension EditorApp
 
 	void DeleteSelected()
 	{
-		let selected = Selected;
-		if (selected == null)
+		List<GameObject> selected = scope .();
+		SelectedObjects(selected);
+		if (selected.IsEmpty)
 			return;
-		mScene.Destroy(selected);
+		for (let object in selected)
+			mScene.Destroy(object);
 		mSelectedId = 0;
 		MarkDirty();
 	}

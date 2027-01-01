@@ -4,8 +4,31 @@ Notable changes to Tallow.
 
 ## Unreleased
 
+### Editor
+
+- **Play with up to four players** (the button beside Step): the editor hosts, and the game opens in a window of its own
+  for each other player, joined by the scene's Network Session. The windows close on Stop. Play saves the scene first (#24).
+- **Graphs: undo and redo** (Ctrl+Z, Ctrl+Y) with the graph in front (#42), and **several nodes at once**: drag a box or
+  Ctrl+click, then move or delete them, or put a comment around them (#43).
+- **Hierarchy: several objects at once** with Shift and Ctrl+click, to move, duplicate or delete them (#25). A folded
+  parent is outlined while something selected is inside it (#22).
+- Right-click the name of a scene setting to reset only that setting (#33).
+- Open scripts and the open graph come back when you reopen the project (#45).
+- Completion works in the braces of `$"{...}"` strings (#28).
+- A button on a script component opens its script, or the graph it was made from (#21).
+- New assets can be named with folders, such as `Enemies/Boss`, which are made for you (#27).
+- The Start Scene is chosen from a list of the project's scenes (#30), and the Console can clear itself on Play (#29).
+
+### C#
+
+- `NavigationAgent.GetPath()`: the corners of the path an agent is following (#23).
+- `Scene.Environment.IsStreamed` and `StreamingCellSize` (#34).
+- `WorldStreaming.CellsStreamedIn`, `CellsStreamedOut` and, on the server, `CellRelevanceChanged` for each client (#36).
+  **Stream Empty Cells** in World Streaming also reports cells with nothing in them.
+
 ### Fixes
 
+- A Network Session in a streamed world stays loaded. It used to go with its cell, which ended the session for everyone.
 - Objects no longer get white dots along their edges against the sky with volumetric fog on (#38).
 - Graphs: no crash after a data type used in an open graph changes (#39), links stay on their field when fields are added
   or moved (#41; save a graph once in this version first), the arrow keys go from the node search into its results (#40),

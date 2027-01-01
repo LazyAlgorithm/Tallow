@@ -11,7 +11,7 @@ static class CSharpEnvironment
 	/// Reads a setting into values (one float, or four for a colour). False without a scene or for an unknown one.
 	/// Clouds are 46-59 (C3c): 46 on, 47 mode (0 Volumetric, 1 2D), 48 coverage, 49 density, 50 altitude, 51
 	/// thickness, 52 wind speed, 53 wind direction, 54 wind seed, 55 anisotropy, 56 ambient, 57 tint, 58 distance,
-	/// 59 resolution.
+	/// 59 resolution. World streaming is 60 on and 61 cell size (only read).
 	[CSharpExpose]
 	public static bool Get(uint64 session, int32 which, Span<float> values)
 	{
@@ -84,6 +84,8 @@ static class CSharpEnvironment
 		case 57: values[0] = env.cloudTint.r; values[1] = env.cloudTint.g; values[2] = env.cloudTint.b; values[3] = env.cloudTint.a;
 		case 58: values[0] = env.cloudDistance;
 		case 59: values[0] = env.cloudResolution;
+		case 60: values[0] = env.streaming ? 1 : 0;
+		case 61: values[0] = env.streamCellSize;
 		default: return false;
 		}
 		return true;

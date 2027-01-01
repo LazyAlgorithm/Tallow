@@ -475,6 +475,22 @@ public readonly partial record struct NavigationAgent(GameObject GameObject) : I
     public bool IsCrossingLink => CSharpNavigation.IsCrossingLink(GameObject.SceneId, GameObject.Id);
     /// <summary>Corners on the current path (0 with none).</summary>
     public int PathCornerCount => CSharpNavigation.PathCount(GameObject.SceneId, GameObject.Id);
+    /// <summary>The points of the current path in the world, from where it started to the destination (the ones already
+    /// passed too); empty with no path. Each call makes a new array, so ask when the path changes, not for every use.</summary>
+    public Vector3[] GetPath()
+    {
+        Span<float> values = stackalloc float[3 * 64];
+        int count = CSharpNavigation.PathPoints(GameObject.SceneId, GameObject.Id, values);
+        if (count > values.Length)
+        {
+            values = new float[count];
+            count = Math.Min(count, CSharpNavigation.PathPoints(GameObject.SceneId, GameObject.Id, values));
+        }
+        var points = new Vector3[count / 3];
+        for (int i = 0; i < points.Length; i++)
+            points[i] = new Vector3(values[i * 3], values[i * 3 + 1], values[i * 3 + 2]);
+        return points;
+    }
     /// <summary>How far it still has to go along its path, in metres.</summary>
     public float RemainingDistance => CSharpNavigation.RemainingDistance(GameObject.SceneId, GameObject.Id);
 }

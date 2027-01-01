@@ -929,7 +929,7 @@ extension EditorApp
 		}
 		if (ImGui.BeginPopupModal("Create Asset", null, ImGui.WindowFlags.AlwaysAutoResize))
 		{
-			ImGui.Text(mNewItemKind == 0 ? "Folder name" : (mNewItemKind == 1 ? "Script / ECS component type name" : (mNewItemKind == 3 ? "Graph name (becomes the component's class name)" : (mNewItemKind == 6 ? "Behavior tree name" : (mNewItemKind == 7 ? "Animator controller name" : (mNewItemKind == 8 ? "Animation clip name" : (mNewItemKind == 22 ? "2D animation clip name" : (mNewItemKind == 23 ? "2D rig name" : (mNewItemKind == 24 ? "2D motion name" : (mNewItemKind == 9 ? "Material name" : (mNewItemKind == 10 ? "Shader name" : (mNewItemKind == 11 ? "Compute shader name" : (mNewItemKind == 12 ? "Shader graph name" : (mNewItemKind == 16 ? "Shader subgraph name" : (mNewItemKind == 14 ? "Dialogue name" : (mNewItemKind == 15 ? "Sequence name" : "Scene name"))))))))))))))));
+			ImGui.Text(mNewItemKind == 0 ? "Folder name (Art/Props makes both)" : (mNewItemKind == 1 ? "Script / ECS component type name" : (mNewItemKind == 3 ? "Graph name (becomes the component's class name)" : (mNewItemKind == 6 ? "Behavior tree name" : (mNewItemKind == 7 ? "Animator controller name" : (mNewItemKind == 8 ? "Animation clip name" : (mNewItemKind == 22 ? "2D animation clip name" : (mNewItemKind == 23 ? "2D rig name" : (mNewItemKind == 24 ? "2D motion name" : (mNewItemKind == 9 ? "Material name" : (mNewItemKind == 10 ? "Shader name" : (mNewItemKind == 11 ? "Compute shader name" : (mNewItemKind == 12 ? "Shader graph name" : (mNewItemKind == 16 ? "Shader subgraph name" : (mNewItemKind == 14 ? "Dialogue name" : (mNewItemKind == 15 ? "Sequence name" : "Scene name"))))))))))))))));
 			ImGui.SetNextItemWidth(300);
 			if (ImGui.IsWindowAppearing())
 				ImGui.SetKeyboardFocusHere();
@@ -1045,11 +1045,22 @@ extension EditorApp
 
 	void CreateAsset()
 	{
-		if (mNewItemName.IsEmpty || mNewItemName.Contains('/'))
+		// A folder's name can be a path, to make several in one go.
+		if (mNewItemKind == 0)
+			mNewItemName.Replace('\\', '/');
+		if (mNewItemName.IsEmpty || (mNewItemName.Contains('/') && mNewItemKind != 0))
 			return;
 		switch (mNewItemKind)
 		{
 		case 0:
+			for (let part in mNewItemName.Split('/'))
+			{
+				if (part == ".." || part.Contains(':'))
+				{
+					Log.Error("A folder's name cannot hold '..' or ':'.");
+					return;
+				}
+			}
 			if (Directory.CreateDirectory(scope $"{mBrowsePath}/{mNewItemName}") case .Err)
 				Log.Error("Could not create the folder.");
 		case 1:

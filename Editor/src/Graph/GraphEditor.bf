@@ -9,8 +9,9 @@ namespace Tallow.Editor;
 ///   Right-click the canvas to add a node (type to search), drag from a pin to another pin to connect them,
 ///   or drop a link on empty canvas to pick from the nodes that fit it,
 ///   drag a link's end off an input to move it (drop it on nothing to remove it), right-click a link or a pin (or
-///   Alt+click a pin) to disconnect it, Delete removes the selected node (or the link under the mouse), middle-drag
-///   pans, the wheel zooms.
+///   Alt+click a pin) to disconnect it, Delete removes what is selected (or the link under the mouse), middle-drag
+///   pans, the wheel zooms. Ctrl or Shift+click adds nodes and comments to the selection, dragging over empty canvas
+///   selects what it covers, and Ctrl+Z / Ctrl+Y undo and redo (GraphSelection.bf).
 /// Save also compiles the graph to a Beef component next to it; automatic script reload then picks it up like any script.
 extension EditorApp
 {
@@ -37,17 +38,10 @@ extension EditorApp
 	bool mGraphDirty;
 	Vector2 mGraphPan = .(60, 60);
 	float mGraphZoom = 1.0f;
-	int32 mGraphSelected;
-	int32 mGraphDragNode;
-	/// Comment boxes: the selected one, the one under the mouse (and whether at its resize corner), and while one is
-	/// dragged, the nodes and comments inside it that move with it.
-	int mCommentSelected = -1;
+	/// The comment box under the mouse (and whether at its resize corner), and the one being resized.
 	int mCommentHover = -1;
 	bool mCommentHoverCorner;
-	int mCommentDrag = -1;
-	bool mCommentResizing;
-	List<int32> mCommentDragNodes = new .() ~ delete _;
-	List<GraphComment> mCommentDragInner = new .() ~ delete _;
+	int mCommentResize = -1;
 	const float CommentTitleHeight = 34;
 	bool mGraphFocus;
 	// Link being dragged out of a pin.
@@ -153,9 +147,11 @@ extension EditorApp
 		mGraphDirty = false;
 		mGraphSelected = 0;
 		mCommentSelected = -1;
-		mCommentDrag = -1;
+		mCommentResize = -1;
+		mGraphDragging = mMarquee = false;
 		mVariableEditing = -1;
 		mGraphStatus.Clear();
+		ResetGraphUndo();
 		mGraphFocus = true;
 	}
 
@@ -682,6 +678,7 @@ extension EditorApp
 		// A few times a second is enough for the unsaved mark.
 		if (Time.FrameCount % 15 == 0)
 			mGraphDirty = GraphChanged();
+		mGraphFocused = false;
 		let visible = ImGui.Begin("Graph", &mShowGraph, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse | (mGraphDirty ? ImGui.WindowFlags.UnsavedDocument : 0));
 		ImGui.PopStyleVar();
 		if (visible && mGraph == null)
@@ -696,6 +693,9 @@ extension EditorApp
 			ImGui.BeginChild("canvas", .(0, 0), 0, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse | ImGui.WindowFlags.NoMove);
 			DrawGraphCanvas();
 			ImGui.EndChild();
+			mGraphFocused = ImGui.IsWindowFocused(ImGui.HoveredFlags.ChildWindows);
+			if (Time.FrameCount % 15 == 0)
+				CommitGraphUndo();
 		}
 		ImGui.End();
 	}
@@ -776,7 +776,7 @@ extension EditorApp
 			let c = comment.color;
 			ImGui.DrawRectFilled(min, max, .(c.r, c.g, c.b, 0.22f), 6 * zoom);
 			ImGui.DrawRectFilled(min, .(max.x, Math.Min(min.y + CommentTitleHeight * zoom, max.y)), .(c.r, c.g, c.b, 0.85f), 6 * zoom);
-			ImGui.DrawRect(min, max, i == mCommentSelected ? Color(1, 0.70f, 0.20f, 1) : Color(c.r, c.g, c.b, 0.9f), 6 * zoom, i == mCommentSelected ? 2 : 1);
+			ImGui.DrawRect(min, max, comment.picked ? Color(1, 0.70f, 0.20f, 1) : Color(c.r, c.g, c.b, 0.9f), 6 * zoom, comment.picked ? 2 : 1);
 			// The resize corner.
 			let corner = 14 * zoom;
 			ImGui.DrawRectFilled(.(max.x - corner, max.y - corner), max, .(c.r, c.g, c.b, 0.7f), 2);
@@ -796,72 +796,26 @@ extension EditorApp
 		}
 	}
 
-	/// A new comment box: around the selected node if there is one, else where the mouse is.
+	/// A new comment box: around the selected nodes if there are any, else where the mouse is.
 	void AddComment(Vector2 position)
 	{
 		let comment = new GraphComment();
-		let selected = mGraph.Find(mGraphSelected);
-		if (selected != null)
-		{
-			comment.position = selected.position - Vector2(30, 30 + CommentTitleHeight);
-			comment.size = .(NodeWidth + 60, NodeHeight(selected) + 60 + CommentTitleHeight);
-		}
-		else
-			comment.position = position;
-		mGraph.comments.Add(comment);
-		mCommentSelected = mGraph.comments.Count - 1;
-		mGraphSelected = 0;
-	}
-
-	/// Starts moving (or resizing) a comment; what lies wholly inside it moves along.
-	void StartCommentDrag(int index, bool resize)
-	{
-		mCommentDrag = index;
-		mCommentResizing = resize;
-		mCommentDragNodes.Clear();
-		mCommentDragInner.Clear();
-		if (resize)
-			return;
-		let comment = mGraph.comments[index];
-		bool Inside(Vector2 min, Vector2 max) => min.x >= comment.position.x && min.y >= comment.position.y
-			&& max.x <= comment.position.x + comment.size.x && max.y <= comment.position.y + comment.size.y;
+		bool any = false;
+		Vector2 min = default, max = default;
 		for (let node in mGraph.nodes)
 		{
-			if (Inside(node.position, node.position + Vector2(NodeWidth, NodeHeight(node))))
-				mCommentDragNodes.Add(node.id);
+			if (!node.picked)
+				continue;
+			let end = node.position + Vector2(NodeWidth, NodeHeight(node));
+			min = any ? .(Math.Min(min.x, node.position.x), Math.Min(min.y, node.position.y)) : node.position;
+			max = any ? .(Math.Max(max.x, end.x), Math.Max(max.y, end.y)) : end;
+			any = true;
 		}
-		for (let other in mGraph.comments)
-		{
-			if (other != comment && Inside(other.position, other.position + other.size))
-				mCommentDragInner.Add(other);
-		}
-	}
-
-	void DragComment(float zoom)
-	{
-		if (mCommentDrag < 0)
-			return;
-		if (!ImGui.IsMouseDown(0) || mCommentDrag >= mGraph.comments.Count)
-		{
-			mCommentDrag = -1;
-			return;
-		}
-		let delta = Input.MouseDelta / zoom;
-		let comment = mGraph.comments[mCommentDrag];
-		if (mCommentResizing)
-		{
-			comment.size = .(Math.Max(comment.size.x + delta.x, 120), Math.Max(comment.size.y + delta.y, CommentTitleHeight + 40));
-			return;
-		}
-		comment.position = comment.position + delta;
-		for (let id in mCommentDragNodes)
-		{
-			let node = mGraph.Find(id);
-			if (node != null)
-				node.position = node.position + delta;
-		}
-		for (let inner in mCommentDragInner)
-			inner.position = inner.position + delta;
+		comment.position = any ? min - Vector2(30, 30 + CommentTitleHeight) : position;
+		if (any)
+			comment.size = max - min + Vector2(60, 60 + CommentTitleHeight);
+		mGraph.comments.Add(comment);
+		mCommentSelected = mGraph.comments.Count - 1;
 	}
 
 	/// The selected comment's title and colour, in a panel at the canvas's top left.
@@ -933,7 +887,7 @@ extension EditorApp
 		{
 			let min = canvas.ToScreen(node.position);
 			let max = canvas.ToScreen(.(node.position.x + NodeWidth, node.position.y + NodeHeight(node)));
-			NodeCanvas.DrawNode(min, max, CategoryColor(node.def.category), node.id == mGraphSelected, zoom);
+			NodeCanvas.DrawNode(min, max, CategoryColor(node.def.category), node.picked, zoom);
 			DrawNodePreview(canvas, node, min, max);
 			if (zoom > 0.4f)
 				ImGui.DrawText(.(min.x + 9 * zoom, min.y + 5 * zoom), .White, NodeGraph.Title(node, .. scope String()).CStr());
@@ -986,7 +940,7 @@ extension EditorApp
 
 	/// The mouse on the canvas: into a subgraph, linking pins (dragging a link's end off an input moves or removes
 	/// it; right-click or Alt-click on a pin, or right-click or Delete on a link, disconnects), selecting and
-	/// dragging nodes, deleting the selected one, and the right-click menu of nodes to add.
+	/// dragging nodes, deleting what is selected, and the right-click menu of nodes to add.
 	void HandleGraphMouse(CanvasView canvas, GraphHover hover)
 	{
 		let hovered = canvas.hovered;
@@ -1022,58 +976,33 @@ extension EditorApp
 			}
 			else if (hover.node != null)
 			{
-				mGraphSelected = hover.node.id;
-				mGraphDragNode = hover.node.id;
-				mCommentSelected = -1;
+				ClickGraphNode(hover.node);
 			}
 			else if (mCommentHover >= 0 && mGraphHoverLink < 0)
 			{
 				// A comment box: drag it (and what is in it), or its corner to resize; double-click to rename.
-				mCommentSelected = mCommentHover;
-				mGraphSelected = 0;
-				StartCommentDrag(mCommentHover, mCommentHoverCorner);
+				ClickGraphComment(mCommentHover, mCommentHoverCorner);
 				if (ImGui.IsMouseDoubleClicked(0))
 					mCommentFocus = true;
 			}
 			else
-			{
-				mGraphSelected = 0;
-				mCommentSelected = -1;
-			}
+				StartMarquee(graphMouse);
 		}
-		DragComment(canvas.zoom);
-		// C adds a comment box (around the selected node), as in Unreal.
+		ResizeComment(canvas.zoom);
+		DragGraphSelection(canvas.zoom);
+		DragMarquee(canvas);
+		// C adds a comment box (around the selected nodes).
 		if (hovered && ImGui.IsKeyPressed(ImGui.Key.C) && (ImGui.tn_imgui_capture_flags() & 4) == 0 && !ImGui.IsKeyDown(ImGui.Key.LeftCtrl))
 			AddComment(graphMouse);
 		if (mLinking)
 			DragLink(canvas, hover, graphMouse);
-		if (mGraphDragNode != 0)
-		{
-			let dragged = mGraph.Find(mGraphDragNode);
-			if (dragged != null && ImGui.IsMouseDown(0))
-				dragged.position = dragged.position + Input.MouseDelta / canvas.zoom;
-			else
-				mGraphDragNode = 0;
-		}
 		if (hovered && ImGui.IsKeyPressed(ImGui.Key.Delete) && (ImGui.tn_imgui_capture_flags() & 4) == 0 && mGraphHoverLink >= 0)
 		{
 			mGraph.links.RemoveAt(mGraphHoverLink);
 			mGraphHoverLink = -1;
 		}
-		else if (hovered && ImGui.IsKeyPressed(ImGui.Key.Delete) && (ImGui.tn_imgui_capture_flags() & 4) == 0 && mCommentSelected >= 0 && mCommentSelected < mGraph.comments.Count)
-		{
-			// Deleting a comment box leaves its nodes.
-			delete mGraph.comments[mCommentSelected];
-			mGraph.comments.RemoveAt(mCommentSelected);
-			mCommentSelected = -1;
-		}
 		else if (hovered && ImGui.IsKeyPressed(ImGui.Key.Delete) && (ImGui.tn_imgui_capture_flags() & 4) == 0)
-		{
-			let selected = mGraph.Find(mGraphSelected);
-			if (selected != null)
-				mGraph.RemoveNode(selected);
-			mGraphSelected = 0;
-		}
+			DeleteGraphSelection();
 		// Right-click on a link, or on a pin with links, disconnects it; elsewhere it opens the node search.
 		if (hovered && ImGui.IsMouseClicked(1) && hover.pin >= 0 && PinHasLinks(hover.node.id, hover.pin, !hover.pinIsOutput))
 			mGraph.DisconnectPin(hover.node.id, hover.pin, !hover.pinIsOutput);

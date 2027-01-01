@@ -264,8 +264,10 @@ extension EditorApp
 		if (BeginPropertyTable("general"))
 		{
 			BeginProperty("Start Scene");
-			if (ImGui.InputText("##start", project.StartScene))
+			ImGui.PushID("start");
+			if (DrawAssetPicker(project.StartScene, "scene"))
 				project.Save();
+			ImGui.PopID();
 			BeginProperty("Headphone 3D Audio");
 			if (ImGui.Checkbox("##hrtf", ref project.AudioHrtf))
 			{

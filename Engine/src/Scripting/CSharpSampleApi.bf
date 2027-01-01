@@ -253,6 +253,23 @@ static class CSharpNavigation
 	public static int32 PathCount(uint64 session, uint64 entity) =>
 		(Find(session, entity, let agent) && agent.Path != null) ? (int32)agent.Path.Count : 0;
 
+	/// The path's points as floats, x, y, z after one another. Returns how many floats it has (call again with a bigger
+	/// buffer when that is more than it was given).
+	[CSharpExpose]
+	public static int32 PathPoints(uint64 session, uint64 entity, Span<float> buffer)
+	{
+		if (!Find(session, entity, let agent) || agent.Path == null)
+			return 0;
+		let path = agent.Path;
+		for (int i < Math.Min(path.Count, buffer.Length / 3))
+		{
+			buffer[i * 3] = path[i].x;
+			buffer[i * 3 + 1] = path[i].y;
+			buffer[i * 3 + 2] = path[i].z;
+		}
+		return (int32)path.Count * 3;
+	}
+
 	[CSharpExpose]
 	public static float RemainingDistance(uint64 session, uint64 entity) => Find(session, entity, let agent) ? agent.RemainingDistance : 0;
 

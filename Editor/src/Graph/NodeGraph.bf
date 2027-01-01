@@ -575,6 +575,17 @@ class NodeGraph
 		let text = scope String();
 		if (File.ReadAllText(path, text) case .Err)
 			return false;
+		Read(text);
+		return true;
+	}
+
+	/// Replaces everything in the graph with what Write wrote.
+	public void Read(StringView text)
+	{
+		ClearAndDeleteItems!(nodes);
+		links.Clear();
+		ClearAndDeleteItems!(variables);
+		ClearAndDeleteItems!(comments);
 		List<StringView> tokens = scope .();
 		List<String> storage = scope .();
 		bool hasTickInputPins = false;
@@ -647,7 +658,6 @@ class NodeGraph
 		}
 		if (!hasTickInputPins)
 			MigrateLegacyTickInputs();
-		return true;
 	}
 
 	static bool IsTickEvent(GraphNode node) => node.def.key == "event.update" || node.def.key == "event.early" ||

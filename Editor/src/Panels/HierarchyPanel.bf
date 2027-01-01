@@ -73,8 +73,10 @@ extension EditorApp
 			sceneLabel.AppendF("{}{}", mScene.Name, mDirty ? "*" : "");
 			if (ImGui.TreeNode(sceneLabel.CStr(), ImGui.TreeFlags.DefaultOpen | ImGui.TreeFlags.SpanAvailWidth))
 			{
+				mHierarchyRows.Clear();
 				for (int i = 0; i < mScene.Roots.Count; i++)
 					DrawHierarchyNode(mScene.Roots[i]);
+				Swap!(mHierarchyRows, mHierarchyRowsShown);
 				ImGui.TreePop();
 			}
 			// Empty space: click to deselect, drop to un-parent, right click to create.
@@ -88,14 +90,7 @@ extension EditorApp
 			{
 				let payload = ImGui.AcceptDragDropPayload("GAMEOBJECT");
 				if (payload != null)
-				{
-					let dragged = mScene.FindById(*(uint32*)payload.data);
-					if (dragged != null)
-					{
-						dragged.Transform.SetParent(null);
-						MarkDirty();
-					}
-				}
+					DropObjects(*(uint32*)payload.data, null);
 				let asset = ImGui.AcceptDragDropPayload("ASSET");
 				if (asset != null)
 				{
@@ -114,6 +109,18 @@ extension EditorApp
 		ImGui.End();
 	}
 
+	bool HoldsSelected(GameObject gameObject)
+	{
+		if (Selected?.Transform.IsChildOf(gameObject.Transform) ?? false)
+			return true;
+		for (let id in mAlsoSelected)
+		{
+			if (mScene.FindById(id)?.Transform.IsChildOf(gameObject.Transform) ?? false)
+				return true;
+		}
+		return false;
+	}
+
 	void DrawHierarchyNode(GameObject gameObject)
 	{
 		if (gameObject.Transient || gameObject.IsDestroyed)
@@ -130,7 +137,8 @@ extension EditorApp
 		var flags = ImGui.TreeFlags.OpenOnArrow | ImGui.TreeFlags.SpanAvailWidth | ImGui.TreeFlags.OpenOnDoubleClick;
 		if (visibleChildren == 0)
 			flags |= ImGui.TreeFlags.Leaf;
-		if (gameObject.Id == mSelectedId)
+		mHierarchyRows.Add(gameObject.Id);
+		if (IsObjectSelected(gameObject.Id))
 			flags |= ImGui.TreeFlags.Selected;
 		let inactive = !gameObject.ActiveInHierarchy;
 		if (inactive)
@@ -144,6 +152,9 @@ extension EditorApp
 		let open = ImGui.TreeNode(nodeLabel.CStr(), flags);
 		if (inactive || gameObject.IsFolder)
 			ImGui.PopStyleColor();
+		// What is selected is folded away in here.
+		if (!open && visibleChildren > 0 && !IsObjectSelected(gameObject.Id) && HoldsSelected(gameObject))
+			ImGui.DrawRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), EditorTheme.Accent, 2, 1);
 		// Selected when the click is let go, not when it is pressed: dragging the row (into an Inspector field, or onto
 		// another object) leaves the selection, and so the Inspector, as it was.
 		if (ImGui.IsItemClicked(0) && !ImGui.IsItemToggledOpen() && mVisibilityDrag == .None)
@@ -156,9 +167,13 @@ extension EditorApp
 		}
 		if (mHierarchyPressed == gameObject.Id && ImGui.IsMouseReleased(0))
 		{
-			if (ImGui.IsItemHovered())
+			if (ImGui.IsItemHovered() && ImGui.IsKeyDown(ImGui.Key.LeftCtrl))
+				ToggleSelected(gameObject.Id);
+			else if (ImGui.IsItemHovered() && ImGui.IsKeyDown(ImGui.Key.LeftShift))
+				SelectRowsTo(gameObject.Id);
+			else if (ImGui.IsItemHovered())
 			{
-				let alreadySelected = mSelectedId == gameObject.Id;
+				let alreadySelected = mSelectedId == gameObject.Id && mAlsoSelected.IsEmpty;
 				mSelectedId = gameObject.Id;
 				// A second deliberate click renames the selected item; a
 				// double-click still frames it, and a drag never starts editing.
@@ -173,7 +188,10 @@ extension EditorApp
 			BeginHierarchyRename(gameObject);
 		if (ImGui.BeginPopupContextItem())
 		{
-			mSelectedId = gameObject.Id;
+			if (IsObjectSelected(gameObject.Id))
+				ShowSelected(gameObject.Id);
+			else
+				mSelectedId = gameObject.Id;
 			if (ImGui.MenuItem("Rename", "F2"))
 				BeginHierarchyRename(gameObject);
 			if (ImGui.MenuItem("Duplicate"))
@@ -193,23 +211,17 @@ extension EditorApp
 			mHierarchyPressed = 0;
 			var id = gameObject.Id;
 			ImGui.SetDragDropPayload("GAMEOBJECT", &id, sizeof(uint32));
-			ImGui.Text(gameObject.Name);
+			if (IsObjectSelected(id) && !mAlsoSelected.IsEmpty)
+				ImGui.Text(scope $"{mAlsoSelected.Count + 1} objects");
+			else
+				ImGui.Text(gameObject.Name);
 			ImGui.EndDragDropSource();
 		}
 		if (ImGui.BeginDragDropTarget())
 		{
 			let payload = ImGui.AcceptDragDropPayload("GAMEOBJECT");
 			if (payload != null)
-			{
-				let dragged = mScene.FindById(*(uint32*)payload.data);
-				if (dragged != null && dragged != gameObject)
-				{
-					bool folders = dragged.IsFolder || gameObject.IsFolder;
-					dragged.Transform.SetParent(gameObject.Transform);
-					MarkDirty();
-					if (folders) StreamingFolderMoved();
-				}
-			}
+				DropObjects(*(uint32*)payload.data, gameObject);
 			// A C# source dragged from the Project panel attaches its managed
 			// component to this exact object, not to the current selection.
 			let asset = ImGui.AcceptDragDropPayload("ASSET");

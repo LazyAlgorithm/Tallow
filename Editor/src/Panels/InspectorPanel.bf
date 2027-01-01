@@ -23,6 +23,33 @@ extension EditorApp
 		return reset;
 	}
 
+	// What a new scene has, for resetting one of the Scene Settings, and whether one was this frame.
+	SceneEnvironment mDefaultEnvironment = new .() ~ delete _;
+	bool mSettingReset;
+
+	/// A row of the Scene Settings: right-click its name to put the setting back to a new scene's.
+	void BeginSetting<T>(char8* label, ref T value, T standard) where T : struct
+	{
+		ImGui.PushID(&value);
+		if (BeginProperty(label, true))
+		{
+			value = standard;
+			mSettingReset = true;
+		}
+		ImGui.PopID();
+	}
+
+	void BeginSetting(char8* label, String value)
+	{
+		ImGui.PushID(Internal.UnsafeCastToPtr(value));
+		if (BeginProperty(label, true))
+		{
+			value.Clear();
+			mSettingReset = true;
+		}
+		ImGui.PopID();
+	}
+
 	/// The right-click menu of the item just drawn (a field's name). True when Reset is chosen.
 	bool DrawResetMenu()
 	{
@@ -217,35 +244,35 @@ extension EditorApp
 
 	void DrawSceneSettings()
 	{
-		ImGui.TextDisabled("Scene Settings");
+		ImGui.TextDisabled("Scene Settings (right-click a name to reset it)");
 		ImGui.Separator();
 		let env = mScene.Environment;
 		bool changed = false;
 		if (ImGui.CollapsingHeader("Lighting", ImGui.TreeFlags.DefaultOpen) && BeginPropertyTable("lighting"))
 		{
-			BeginProperty("Ambient Sky");
+			BeginSetting("Ambient Sky", ref env.ambientSky, mDefaultEnvironment.ambientSky);
 			changed |= ImGui.ColorEdit3("##as", ref env.ambientSky);
 			if (env.dayNight && env.autoColors && ImGui.IsItemHovered())
 				ImGui.SetTooltip("Set by Day / Night's Auto Colours (turn it off to pick by hand).");
-			BeginProperty("Ambient Ground");
+			BeginSetting("Ambient Ground", ref env.ambientGround, mDefaultEnvironment.ambientGround);
 			changed |= ImGui.ColorEdit3("##ag", ref env.ambientGround);
 			if (env.dayNight && env.autoColors && ImGui.IsItemHovered())
 				ImGui.SetTooltip("Set by Day / Night's Auto Colours (turn it off to pick by hand).");
-			BeginProperty("Ambient Intensity");
+			BeginSetting("Ambient Intensity", ref env.ambientIntensity, mDefaultEnvironment.ambientIntensity);
 			changed |= ImGui.SliderFloat("##ai", ref env.ambientIntensity, 0, 2);
-			BeginProperty("Ambient From Surroundings");
+			BeginSetting("Ambient From Surroundings", ref env.ambientFromSurroundings, mDefaultEnvironment.ambientFromSurroundings);
 			changed |= ImGui.Checkbox("##afs", ref env.ambientFromSurroundings);
 			if (ImGui.IsItemHovered())
 				ImGui.SetTooltip("Light from all around: the sky, and inside a Reflection Probe's box the room it saw,\ninstead of the Ambient Sky and Ground colours. Ambient Intensity still scales it.");
-			BeginProperty("Exposure");
+			BeginSetting("Exposure", ref env.exposure, mDefaultEnvironment.exposure);
 			changed |= ImGui.SliderFloat("##ex", ref env.exposure, 0.1f, 4);
-			BeginProperty("Bloom");
+			BeginSetting("Bloom", ref env.bloom, mDefaultEnvironment.bloom);
 			changed |= ImGui.SliderFloat("##bl", ref env.bloom, 0, 2);
-			BeginProperty("Bloom Threshold");
+			BeginSetting("Bloom Threshold", ref env.bloomThreshold, mDefaultEnvironment.bloomThreshold);
 			changed |= ImGui.SliderFloat("##bt", ref env.bloomThreshold, 0, 4);
-			BeginProperty("Shadow Distance");
+			BeginSetting("Shadow Distance", ref env.shadowDistance, mDefaultEnvironment.shadowDistance);
 			changed |= ImGui.DragFloat("##sd", ref env.shadowDistance, 1, 10, 1000);
-			BeginProperty("Reflections");
+			BeginSetting("Reflections", ref env.reflectionIntensity, mDefaultEnvironment.reflectionIntensity);
 			changed |= ImGui.SliderFloat("##ri", ref env.reflectionIntensity, 0, 2);
 			if (ImGui.IsItemHovered())
 				ImGui.SetTooltip("How strongly surfaces mirror the sky and the reflection probes.\nPut a Reflection Probe in each room so that indoors does not mirror the sky.");
@@ -253,7 +280,7 @@ extension EditorApp
 		}
 		if (ImGui.CollapsingHeader("Sky and Fog", ImGui.TreeFlags.DefaultOpen) && BeginPropertyTable("sky"))
 		{
-			BeginProperty("Sky");
+			BeginSetting("Sky", ref env.skyMode, mDefaultEnvironment.skyMode);
 			StringView[3] skyModes = .("Gradient", "Physical", "Custom");
 			if (ImGui.BeginCombo("##skymode", scope String(skyModes[Math.Clamp((int)env.skyMode, 0, 2)]).CStr()))
 			{
@@ -279,18 +306,18 @@ extension EditorApp
 				}
 				if (ImGui.IsItemHovered())
 					ImGui.SetTooltip("A sky that follows the sun. Turn on Day / Night to move the sun with a clock.");
-				BeginProperty("Zenith");
+				BeginSetting("Zenith", ref env.skyZenith, mDefaultEnvironment.skyZenith);
 				changed |= ImGui.ColorEdit3("##sz", ref env.skyZenith);
-				BeginProperty("Horizon");
+				BeginSetting("Horizon", ref env.skyHorizon, mDefaultEnvironment.skyHorizon);
 				changed |= ImGui.ColorEdit3("##sh", ref env.skyHorizon);
-				BeginProperty("Ground");
+				BeginSetting("Ground", ref env.skyGround, mDefaultEnvironment.skyGround);
 				changed |= ImGui.ColorEdit3("##sg", ref env.skyGround);
 			}
 			else
 			{
 				if (env.skyMode == .Custom)
 				{
-					BeginProperty("Skybox");
+					BeginSetting("Skybox", env.skybox);
 					if (DrawAssetPicker(env.skybox, "skybox"))
 					{
 						Skybox.MarkMeta(env.skybox);
@@ -298,17 +325,17 @@ extension EditorApp
 					}
 					if (ImGui.IsItemHovered())
 						ImGui.SetTooltip("A 2:1 panorama (.hdr, .exr, .png, .jpg), a cubemap (.ktx, .dds), or a folder of six faces named px/nx/py/ny/pz/nz or right/left/up/down/front/back. Without one, the physical sky is drawn.");
-					BeginProperty("Rotation");
+					BeginSetting("Rotation", ref env.skyboxRotation, mDefaultEnvironment.skyboxRotation);
 					changed |= ImGui.SliderFloat("##sbr", ref env.skyboxRotation, 0, 360, "%.0f deg");
 					if (ImGui.IsItemHovered())
 						ImGui.SetTooltip("Turns the skybox round the vertical axis (clockwise seen from above).");
-					BeginProperty("Exposure");
+					BeginSetting("Exposure", ref env.skyboxExposure, mDefaultEnvironment.skyboxExposure);
 					changed |= ImGui.SliderFloat("##sbe", ref env.skyboxExposure, -8, 8, "%.2f EV");
 					if (ImGui.IsItemHovered())
 						ImGui.SetTooltip("Brightness in stops: +1 twice as bright, -1 half.");
-					BeginProperty("Tint");
+					BeginSetting("Tint", ref env.skyboxTint, mDefaultEnvironment.skyboxTint);
 					changed |= ImGui.ColorEdit3("##sbt", ref env.skyboxTint);
-					BeginProperty("Night Skybox");
+					BeginSetting("Night Skybox", env.nightSkybox);
 					ImGui.PushID("nightSkybox");
 					if (DrawAssetPicker(env.nightSkybox, "skybox"))
 					{
@@ -320,37 +347,37 @@ extension EditorApp
 					ImGui.PopID();
 					if (nightHovered)
 						ImGui.SetTooltip("With Day / Night on: a skybox for the night, faded in from sunset until the sun is 8 degrees below the horizon (same rotation, exposure and tint). Without one, the day skybox just darkens. With Day / Night on, the skybox follows the sun: dimmer and redder at sunset.");
-					BeginProperty("Physical Sky Under");
+					BeginSetting("Physical Sky Under", ref env.skyboxBlend, mDefaultEnvironment.skyboxBlend);
 					changed |= ImGui.SliderFloat("##sbb", ref env.skyboxBlend, 0, 1);
 					if (ImGui.IsItemHovered())
 						ImGui.SetTooltip("0: the skybox replaces the physical sky. Above 0: the physical sky (with its sun, moon and stars) is drawn under the skybox and added to it, so a skybox of clouds on black works.");
 				}
-				BeginProperty("Sky Brightness");
+				BeginSetting("Sky Brightness", ref env.skyBrightness, mDefaultEnvironment.skyBrightness);
 				changed |= ImGui.SliderFloat("##skb", ref env.skyBrightness, 0, 4);
 				if (ImGui.IsItemHovered())
 					ImGui.SetTooltip("How bright the sky is next to the sun light (1: as the air makes it).");
-				BeginProperty("Haze");
+				BeginSetting("Haze", ref env.turbidity, mDefaultEnvironment.turbidity);
 				changed |= ImGui.SliderFloat("##tb", ref env.turbidity, 1, 10);
 				if (ImGui.IsItemHovered())
 					ImGui.SetTooltip("How hazy the air is (turbidity). 2.5 is a clear day; higher is whiter, with a wider glow round the sun.");
-				BeginProperty("Sun Size");
+				BeginSetting("Sun Size", ref env.sunDiscSize, mDefaultEnvironment.sunDiscSize);
 				changed |= ImGui.SliderFloat("##sds", ref env.sunDiscSize, 0, 5, "%.2f deg");
 				if (ImGui.IsItemHovered())
 					ImGui.SetTooltip("How wide the sun's disc looks (the real sun: 0.53 degrees).");
-				BeginProperty("Moon Size");
+				BeginSetting("Moon Size", ref env.moonSize, mDefaultEnvironment.moonSize);
 				changed |= ImGui.SliderFloat("##ms", ref env.moonSize, 0, 10, "%.2f deg");
 				if (ImGui.IsItemHovered())
 					ImGui.SetTooltip("How wide the moon looks (the real moon: 0.52 degrees). 0: no moon. Shown with Day / Night on.");
-				BeginProperty("Stars");
+				BeginSetting("Stars", ref env.starBrightness, mDefaultEnvironment.starBrightness);
 				changed |= ImGui.SliderFloat("##stb", ref env.starBrightness, 0, 4);
 				if (ImGui.IsItemHovered())
 					ImGui.SetTooltip("How bright the stars are at night. 0: no stars.");
 			}
-			BeginProperty("Fog Color");
+			BeginSetting("Fog Color", ref env.fogColor, mDefaultEnvironment.fogColor);
 			changed |= ImGui.ColorEdit3("##fc", ref env.fogColor);
 			if (env.dayNight && env.autoColors && ImGui.IsItemHovered())
 				ImGui.SetTooltip("Set by Day / Night's Auto Colours (turn it off to pick by hand).");
-			BeginProperty("Fog Density");
+			BeginSetting("Fog Density", ref env.fogDensity, mDefaultEnvironment.fogDensity);
 			changed |= ImGui.DragFloat("##fd", ref env.fogDensity, 0.0002f, 0, 0.2f, "%.4f");
 			if (env.volumetricFog && ImGui.IsItemHovered())
 				ImGui.SetTooltip("Not used while Volumetric Fog is on: its fog replaces the distance fog.");
@@ -361,6 +388,13 @@ extension EditorApp
 		changed |= DrawDayNightSettings(env);
 		changed |= DrawScreenEffectsSettings(env);
 		changed |= DrawStreamingSettings(env);
+		if (mSettingReset)
+		{
+			mSettingReset = false;
+			changed = true;
+			DayNight.Apply(mScene);
+			PostProcess.ForgetLookups();
+		}
 		if (changed)
 			MarkDirty();
 		ImGui.Spacing();
@@ -811,6 +845,14 @@ extension EditorApp
 		ImGui.SameLine(ImGui.GetWindowWidth() - 30);
 		if (ImGui.SmallButton(Icons.Menu))
 			ImGui.OpenPopup("ComponentMenu");
+		if (let script = component as CSharpBehaviour)
+		{
+			ImGui.SameLine(ImGui.GetWindowWidth() - 60);
+			if (ImGui.SmallButton(Icons.Script))
+				OpenScriptOf(script);
+			if (ImGui.IsItemHovered())
+				ImGui.SetTooltip("Open this script");
+		}
 		if (!open)
 			return request;
 
@@ -854,6 +896,25 @@ extension EditorApp
 		}
 		DrawComponentTools(component);
 		return request;
+	}
+
+	/// Opens the file a script component comes from (its graph, if it is made from one).
+	void OpenScriptOf(CSharpBehaviour script)
+	{
+		if (script.scriptAsset.IsEmpty)
+			CSharpScriptIdentity.Stamp(script);
+		let relative = scope String();
+		if (!AssetDatabase.GetPath(script.scriptAsset, relative))
+		{
+			Log.Warning(scope $"The file of {script.scriptType} is not known yet: compile the scripts first.");
+			return;
+		}
+		let path = scope $"{Assets.ProjectPath}/{relative}";
+		let graph = scope String();
+		if (FindSourceGraph(path, graph))
+			mPendingGraph.Set(graph);
+		else
+			OpenScript(path);
 	}
 
 	/// The menu on a component's header (right-click, or its ≡ button).

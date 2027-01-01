@@ -126,6 +126,8 @@ class SceneEnvironment
 	public float streamLoadRadius = 160;
 	/// Cells this close that are not loaded show their merged, simpler stand-in.
 	public float streamStandInRadius = 800;
+	/// Cells with nothing in them count as streamed in and out too (WorldStreaming's events in C#).
+	public bool streamEmptyCells;
 	/// Floating origin: when the first source is this far from the centre, the world is moved back round it, keeping
 	/// precision far out. 0: never. Not used in a network session.
 	public float floatingOrigin = 0;
@@ -321,6 +323,7 @@ class SceneEnvironment
 		streamCellSize = other.streamCellSize;
 		streamLoadRadius = other.streamLoadRadius;
 		streamStandInRadius = other.streamStandInRadius;
+		streamEmptyCells = other.streamEmptyCells;
 		floatingOrigin = other.floatingOrigin;
 		dayNight = other.dayNight;
 		timeOfDay = other.timeOfDay;
