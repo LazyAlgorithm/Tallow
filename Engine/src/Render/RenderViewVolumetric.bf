@@ -189,7 +189,7 @@ extension RenderView
 
 	/// The fog's settings (SceneEnvironment) and the camera, the sun, the sky ambient and the shadow cascades, which
 	/// the inject and apply shaders share.
-	void SetVolumetricFogUniforms(CameraData camera, SceneEnvironment env, bool overSky = false)
+	void SetVolumetricFogUniforms(CameraData camera, SceneEnvironment env, bool farDraw = false)
 	{
 		mFogMedium = .(env.vfDensity, env.vfHeight, Math.Max(env.vfFalloff, 0), Math.Clamp(env.vfAnisotropy, -0.9f, 0.9f));
 		let albedo = Linear(env.vfAlbedo);
@@ -219,8 +219,18 @@ extension RenderView
 		bgfx.set_uniform(RenderResources.uVFogPrevViewProj, &mFogPrevViewProj, 1);
 		// The debug view (GpuDriven.DebugView.FogDensity / FogLight), with how much the cells' density or light is
 		// brightened to show it, and which of the apply's two draws this is.
-		Vector4 debug = .(FogDebugMode, 8.0f, 4.0f, overSky ? 1 : 0);
+		Vector4 debug = .(FogDebugMode, 8.0f, 4.0f, farDraw ? 1 : 0);
 		bgfx.set_uniform(RenderResources.uVFogDebug, &debug, 1);
+		// The camera looks along +z or -z: whichever way w, or an orthographic depth, grows.
+		let projection = camera.projection.m;
+		let ahead = (projection[11] != 0 ? projection[11] : projection[10]) < 0 ? -1.0f : 1.0f;
+		Vector4 depth = .(projection[14], projection[10] * ahead, projection[15], projection[11] * ahead);
+		if (Gfx.HomogeneousDepth)
+		{
+			depth.x = (depth.x + depth.z) / 2;
+			depth.y = (depth.y + depth.w) / 2;
+		}
+		bgfx.set_uniform(RenderResources.uVFogDepth, &depth, 1);
 	}
 
 	/// Which froxel debug view is asked for: 0 the lit picture, 1 the cells' density, 2 the light they scatter.
@@ -305,13 +315,14 @@ extension RenderView
 		let view = (uint16)(ViewBase + VFogApplyView);
 		SetUpView(view, mVolumetricFogFallback ? "Volumetric fog apply (fallback)" : "Volumetric fog apply", mSceneFb, 0, 0, mWidth, mHeight);
 		bgfx.set_view_mode(view, .Sequential);
-		// Twice: over the samples that show the sky, then over the others. The depth pass has one distance a pixel, and
-		// fogging a multisampled edge by it alone left the bright sky in it unfogged: white dots along every outline.
+		// Twice: over the samples that show the sky, or the farther thing at an edge, then over the others (vfog.sh). The
+		// depth pass has one distance a pixel, and fogging a multisampled edge by it alone left what is bright in it
+		// unfogged: white dots along every outline.
 		for (int part < 2)
 		{
-			let sky = part == 0;
-			SetVolumetricFogUniforms(camera, env, sky);
-			let test = Gfx.StateWriteRGB | Gfx.StateMsaa | (sky ? Gfx.StateDepthLequal : Gfx.StateDepthGreater);
+			let farDraw = part == 0;
+			SetVolumetricFogUniforms(camera, env, farDraw);
+			let test = Gfx.StateWriteRGB | Gfx.StateMsaa | (farDraw ? Gfx.StateDepthLequal : Gfx.StateDepthGreater);
 			bgfx.set_texture(0, RenderResources.sDepth, mDepthColor, uint32.MaxValue);
 			if (mVolumetricFogFallback)
 			{

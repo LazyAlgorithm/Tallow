@@ -46,7 +46,7 @@ static class RenderResources
 	/// The most Fog Volumes one view draws (the rest are left out).
 	public const int32 FogVolumeMax = 32;
 	public static bgfx.UniformHandle uVFogMedium, uVFogLight, uVFogGrid, uVFogSize, sVFog, sVFogCells, sVFogHistory;
-	public static bgfx.UniformHandle uVFogTemporal, uVFogPrevViewProj, uVFogDebug, uFogVolumes, uFogVolumeCount;
+	public static bgfx.UniformHandle uVFogTemporal, uVFogPrevViewProj, uVFogDebug, uVFogDepth, uFogVolumes, uFogVolumeCount;
 	public static bool VFogReady;
 	public static bgfx.ProgramHandle LineProgram;
 	/// The sprite pass (D4b): an unlit quad with per-vertex atlas UV and tint (SpriteRenderPass.bf).
@@ -331,6 +331,7 @@ static class RenderResources
 		uVFogTemporal = bgfx.create_uniform("u_vfogTemporal", .Vec4, 1);
 		uVFogPrevViewProj = bgfx.create_uniform("u_vfogPrevViewProj", .Mat4, 1);
 		uVFogDebug = bgfx.create_uniform("u_vfogDebug", .Vec4, 1);
+		uVFogDepth = bgfx.create_uniform("u_vfogDepth", .Vec4, 1);
 		uFogVolumes = bgfx.create_uniform("u_fogVolumes", .Vec4, FogVolumeMax * 5);
 		uFogVolumeCount = bgfx.create_uniform("u_vfogVolumeCount", .Vec4, 1);
 		VFogReady = VFogInjectProgram.Valid && VFogIntegrateProgram.Valid && VFogApplyProgram.Valid
@@ -469,6 +470,7 @@ static class RenderResources
 		bgfx.destroy_uniform(uVFogTemporal);
 		bgfx.destroy_uniform(uVFogPrevViewProj);
 		bgfx.destroy_uniform(uVFogDebug);
+		bgfx.destroy_uniform(uVFogDepth);
 		bgfx.destroy_uniform(uFogVolumes);
 		bgfx.destroy_uniform(uFogVolumeCount);
 		VFogReady = false;

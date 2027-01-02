@@ -108,26 +108,60 @@ vec4 vfogSampleWorld(vec3 wpos)
 #endif // VFOG_NO_VOLUME
 
 #ifdef VFOG_APPLY
-// The apply passes draw twice, split by the depth test: over the sky's samples and over everything else's.
-uniform vec4 u_vfogDebug; // x: 0 the lit picture, 1 the cells' density, 2 the light they scatter; yz: their scales; w: 1 over the sky
+// The apply passes draw twice and the depth test shares each pixel's samples out between them, so that both things at a
+// multisampled edge get the fog of their own distance: the sky's samples and the others; or, where no sky is near, those
+// of the farther thing and those of the nearer. Away from edges the second draw does it all.
+uniform vec4 u_vfogDebug; // x: 0 the lit picture, 1 the cells' density, 2 the light they scatter; yz: their scales; w: 1 in the far draw
+uniform vec4 u_vfogDepth; // clip depth and w of a distance d in front of the camera: x + y * d, z + w * d
 
-// The nearest distance of a solid thing at or next to uv: a multisampled edge pixel whose own distance says sky (or
-// viewmodel) still has samples of the thing beside it. SKY_DEPTH when there is none.
-float vfogSolidDepth(vec2 uv, float depth)
+// The distance to fog this draw's samples of a pixel at, from the depth pass's distances at and round it (it has one a
+// pixel). testDepth: to write as the fragment's depth; the far draw gets the samples at or beyond it, the near one those
+// before it. Discards where this draw has nothing to do.
+float vfogPartDepth(vec2 uv, out float testDepth)
 {
-	if (!isViewmodel(depth) && !isSky(depth))
-		return depth;
+	float own = texture2DLod(s_depth, uv, 0.0).x;
 	float nearest = SKY_DEPTH;
+	float farthest = 0.0;
+	bool sky = false;
 	for (int y = -1; y <= 1; y++)
 	{
 		for (int x = -1; x <= 1; x++)
 		{
 			float d = texture2DLod(s_depth, uv + vec2(float(x), float(y)) * u_viewTexel.xy, 0.0).x;
-			if (!isViewmodel(d))
-				nearest = min(nearest, d);
+			if (isViewmodel(d))
+				continue;
+			if (isSky(d))
+			{
+				sky = true;
+				continue;
+			}
+			nearest = min(nearest, d);
+			farthest = max(farthest, d);
 		}
 	}
-	return nearest;
+	bool farDraw = u_vfogDebug.w > 0.5;
+	bool solid = farthest > 0.0;
+	testDepth = 1.0;
+	if (sky || !solid)
+	{
+		if (farDraw)
+			return SKY_DEPTH;
+		// Nothing but sky.
+		if (!solid && !isViewmodel(own))
+			discard;
+		return isViewmodel(own) || isSky(own) ? nearest : own;
+	}
+	if (farthest < nearest * 1.1)
+	{
+		if (farDraw)
+			discard;
+		return isViewmodel(own) ? nearest : own;
+	}
+	float middle = sqrt(nearest * farthest);
+	testDepth = (u_vfogDepth.x + u_vfogDepth.y * middle) / (u_vfogDepth.z + u_vfogDepth.w * middle);
+	if (farDraw)
+		return own >= middle ? own : farthest;
+	return own < middle && !isViewmodel(own) ? own : nearest;
 }
 #endif // VFOG_APPLY
 

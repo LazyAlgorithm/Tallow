@@ -20,7 +20,9 @@ SAMPLER3D(s_vfogCells, 2);
 void main()
 {
 	vec2 uv = v_texcoord0;
-	float depth = u_vfogDebug.w > 0.5 ? SKY_DEPTH : vfogSolidDepth(uv, texture2DLod(s_depth, uv, 0.0).x);
+	float testDepth;
+	float depth = vfogPartDepth(uv, testDepth);
+	gl_FragDepth = testDepth;
 	bool sky = isSky(depth);
 	if (sky && u_vfogSize.w < 0.5)
 	{
