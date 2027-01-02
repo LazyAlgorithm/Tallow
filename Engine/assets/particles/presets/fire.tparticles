@@ -8,7 +8,7 @@ emitter 1 Flames
 	shapeRadius 0.25
 	shapeAngle 12
 	texture builtin:particle/fire_sheet
-	blend Glow
+	blend Blend
 	brightness 2.5
 	softness 0.3
 	sheetOn 1

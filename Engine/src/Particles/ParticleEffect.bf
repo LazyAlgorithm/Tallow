@@ -241,7 +241,7 @@ class ParticleEmitter
 			f.Choice("look", "Draw As", "Billboard faces the camera, Stretched points the way it moves, Flat lies on the ground, Mesh is a 3D model.", ref value, sLooks);
 			look = (.)value;
 			value = (int32)blend;
-			f.Choice("blend", "Blending", "Blend for smoke and dust, Glow for fire and magic, Solid for debris and leaves.", ref value, sBlends);
+			f.Choice("blend", "Blending", "Blend for fire, smoke and dust. Glow for magic and sparks: bright at night, faint by day. Solid for debris and leaves.", ref value, sBlends);
 			blend = (.)value;
 			f.Asset("texture", "Texture", "The picture on each particle.", texture, "texture");
 			f.Asset("mesh", "Mesh", "The model, when drawn as Mesh.", mesh, "mesh");

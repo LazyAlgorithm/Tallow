@@ -8,7 +8,7 @@ namespace Tallow.Editor;
 /// The Particles tab: edits a `.tparticles` effect. Emitters on the left, the picked one's settings, and a preview.
 extension EditorApp
 {
-	bool mShowParticles, mDockParticles, mParticleFocus, mParticlesFocused, mParticlesDirty;
+	bool mShowParticles, mParticlesWereShown, mDockParticles, mParticleFocus, mParticlesFocused, mParticlesDirty;
 	ParticleEffect mParticleEffect ~ delete _;
 	String mParticlePath = new .() ~ delete _;
 	String mParticleRelative = new .() ~ delete _;
@@ -274,6 +274,10 @@ extension EditorApp
 		if (mParticleFocusAfter > 0 && --mParticleFocusAfter == 0)
 			mParticleFocus = true;
 		mParticlesFocused = false;
+		// Closing the tab saves, as the Sequencer does, whichever way it was closed.
+		if (mParticlesWereShown && !mShowParticles && mParticlesDirty)
+			SaveParticles();
+		mParticlesWereShown = mShowParticles;
 		if (!mShowParticles)
 			return;
 		if (mDockParticles && mAssetCenterDock != 0)
@@ -302,9 +306,6 @@ extension EditorApp
 		{
 			SendParticles();
 			CommitParticleUndo();
-			// Closing the tab saves, as the Sequencer does.
-			if (!mShowParticles && mParticlesDirty)
-				SaveParticles();
 		}
 	}
 

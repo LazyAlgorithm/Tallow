@@ -274,7 +274,7 @@ extension RenderView
 			return;
 		bgfx.TransientVertexBuffer buffer = default;
 		bgfx.alloc_transient_vertex_buffer(&buffer, count, &Gfx.SpriteLayout);
-		Internal.MemCpy(buffer.data, mTrailVertices.Ptr, count * sizeof(SpriteVertex));
+		Internal.MemCpy(buffer.data, mTrailVertices.Ptr, (int)count * sizeof(SpriteVertex));
 		bgfx.set_transient_vertex_buffer(0, &buffer, 0, count);
 		let program = BindParticles(emitter, draw.center, true);
 		// A trail fades along its length, so a solid emitter's are blended too.
