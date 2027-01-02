@@ -44,5 +44,6 @@ BeefSpace_User.toml
 *.glb
 *.fbx
 *.png
+!Engine/assets/particles/*.png
 *.dds
 *.ktx2

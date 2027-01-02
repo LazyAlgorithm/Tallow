@@ -108,7 +108,7 @@ extension EditorApp
 				if (mModelViewActive == -1 || !ModelViewsShown)
 				{
 					// An active sculpting or placing tool owns the mouse instead of selection and the transform gizmo.
-					bool gizmoActive = UpdateRigTools(selected, origin, size) || UpdateSoftBodyPaint(selected, origin, size) || UpdateBuildingTools(selected, origin, size) || UpdateModelTools(selected, origin, size) || UpdateBrush(selected, origin, size) || UpdateCurveHandles(selected, origin, size) || UpdateRoadTools(selected, origin, size) || UpdateCollider2DHandles(selected, origin, size) || UpdateSkeleton2DSceneTools(selected, origin, size);
+					bool gizmoActive = UpdateRigTools(selected, origin, size) || UpdateSoftBodyPaint(selected, origin, size) || UpdateBuildingTools(selected, origin, size) || UpdateModelTools(selected, origin, size) || UpdateBrush(selected, origin, size) || RoadBarHovered(selected, origin, size) || UpdateCurveHandles(selected, origin, size) || UpdateRoadTools(selected, origin, size) || UpdateCollider2DHandles(selected, origin, size) || UpdateSkeleton2DSceneTools(selected, origin, size);
 					gizmoActive = ObjectGizmo(selected, origin, size, gizmoActive);
 					if (mSceneHovered && ImGui.IsMouseClicked(0) && !gizmoActive && !mFlying && !ViewSelectorHovered(origin, size))
 					{
@@ -129,6 +129,7 @@ extension EditorApp
 
 				UpdateQuickAdd(origin, size);
 				DrawSceneOverlays(origin, size);
+				DrawRoadBar(selected, origin, size);
 				// The editor scripts' own overlays: their gizmos go into this frame's batches, drawn just below.
 				DrawCSharpSceneOverlays();
 				let stats = scope String();

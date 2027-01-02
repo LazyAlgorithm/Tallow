@@ -31,6 +31,8 @@ Notable changes to Tallow.
 - **Ambient Sky, Ambient Ground and Fog Color** can be picked while Day / Night's Auto Colours is on: picking one turns Auto
   Colours off (#47).
 - **The editor rests** while another program is in use or it is minimized, with nothing playing or loading (#48).
+- **Road Network** is in the GameObject menu once, not twice. While a road is drawn the Scene view has **End Road** (or Enter
+  or Escape) and **New Road**, which starts the next one in the same network.
 - **Volumetric fog**: no light specks along the edge of a near object in front of a far, foggy one.
 
 ### Editor

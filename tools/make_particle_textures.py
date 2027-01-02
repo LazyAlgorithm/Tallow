@@ -2,7 +2,7 @@
 """Draws Tallow's built-in particle textures (Engine/assets/particles/*.png) from maths, with a fixed seed.
 
 Run from anywhere: python3 tools/make_particle_textures.py
-Needs numpy and Pillow. Every picture is grey with its shape in the alpha channel. The outer border is always alpha 0,
+Needs numpy and Pillow. Every picture but the fire is grey, with its shape in the alpha channel. The outer border is always alpha 0,
 and in the sheets every cell fades to 0 at its own border.
 """
 import math
@@ -70,45 +70,6 @@ def fbm(x, y):
     return total / norm
 
 
-class Noise3:
-    """Smooth random volume, repeating every 64 cells on each axis. z is time, so a loop is exact."""
-
-    def __init__(self, seed):
-        self.g = np.random.default_rng(seed).random((64, 64, 64))
-
-    def at(self, x, y, z):
-        xi, yi = np.floor(x), np.floor(y)
-        fx, fy = x - xi, y - yi
-        sx, sy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-        x0, y0 = xi.astype(int) % 64, yi.astype(int) % 64
-        x1, y1 = (x0 + 1) % 64, (y0 + 1) % 64
-        zf = math.floor(z)
-        sz = (z - zf) ** 2 * (3 - 2 * (z - zf))
-        za, zb = int(zf) % 64, (int(zf) + 1) % 64
-
-        def plane(k):
-            g = self.g[k]
-            a, b = g[y0, x0], g[y0, x1]
-            c, d = g[y1, x0], g[y1, x1]
-            return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy
-
-        return plane(za) * (1 - sz) + plane(zb) * sz
-
-
-VOLUMES = [Noise3(SEED + 100 + i) for i in range(3)]
-
-
-def fbm3(x, y, z):
-    """Layered volume noise, 0 to 1. Octave frequencies are whole numbers, so z = 64 is the same as z = 0."""
-    total, amp, norm, f = 0.0, 0.5, 0.0, 1.0
-    for n in VOLUMES:
-        total = total + amp * n.at(x * f, y * f, z * f)
-        norm += amp
-        amp *= 0.5
-        f *= 2
-    return total / norm
-
-
 def border(u, v, fade=0.06):
     """1 inside, 0 at the outer edge of the picture (or cell)."""
     d = np.minimum(1 - np.abs(u), 1 - np.abs(v))
@@ -135,14 +96,14 @@ def single(name, w, h, fn):
     save(name, grey, clean(alpha * border(u, v)))
 
 
-def sheet(name, frame_fn, frames=COLS * ROWS, loop=False):
-    """A grid of frames, left to right then top to bottom. p runs 0 to 1; with loop, p=1 is the first frame again."""
+def sheet(name, frame_fn, frames=COLS * ROWS):
+    """A grid of frames, left to right then top to bottom. p runs 0 to 1."""
     grey_out = np.zeros((CELL * ROWS, CELL * COLS))
     alpha_out = np.zeros_like(grey_out)
     u, v = grid(CELL, CELL)
     edge = border(u, v, 0.12)
     for t in range(frames):
-        grey, alpha = frame_fn(u, v, t / frames if loop else t / (frames - 1))
+        grey, alpha = frame_fn(u, v, t / (frames - 1))
         r, c = divmod(t, COLS)
         sl = (slice(r * CELL, (r + 1) * CELL), slice(c * CELL, (c + 1) * CELL))
         grey_out[sl] = np.broadcast_to(grey, u.shape)
@@ -239,22 +200,92 @@ def smoke_frame(u, v, p):
     return 0.75 + 0.25 * n, a
 
 
-def fire_frame(u, v, p):
-    # A round-bottomed teardrop whose edge is torn by scrolling noise that grows towards the top.
-    # p runs over one loop (the sheet wraps), so the noise z axis is the loop time.
-    z = p * 64
-    Y = 1 - v                                   # 0 at the bottom of the cell, 2 at the top
-    s = Y / 2
-    bulb = 0.5 - np.hypot(u, Y - 0.75)
-    tail_w = 0.5 * np.clip(1 - (Y - 0.75) / 1.15, 0, 1) ** 1.3
-    tail = np.where(Y > 0.75, tail_w - np.abs(u), -1.0)
-    sdf = np.maximum(bulb, tail)
-    tear = fbm3(u * 3.0, Y * 1.5, z) - 0.5
-    sdf = sdf + tear * 0.5 * (0.15 + s)
-    a = smooth(-0.04, 0.08, sdf)
-    inner = np.clip(sdf / 0.5, 0, 1)
-    grey = np.clip(0.35 + 0.65 * inner ** 0.6 + 0.25 * (1 - s) * inner, 0, 1)
-    return grey, a
+# Heat to colour: dark orange at the edge, pale yellow in the middle.
+HEAT = (0, 0.15, 0.35, 0.55, 0.75, 1)
+FIRE = ((0.75, 0.08, 0.01), (0.9, 0.14, 0.02), (1, 0.32, 0.04), (1, 0.54, 0.1), (1, 0.78, 0.3), (1, 0.94, 0.66))
+
+
+def flames(n, frames, steps=5):
+    """Heat over time of a small fire in a box of n x n: a fluid that rises where it is hot, swells, curls and cools."""
+    phase = np.random.default_rng(5).uniform(0, 2 * math.pi, (2, 5))
+    yy, xx = np.mgrid[0:n, 0:n].astype(float)
+    x, y = (xx - n / 2) / n, yy / n                 # y runs up
+    k = np.fft.fftfreq(n) * 2 * np.pi
+    kx, ky = np.meshgrid(k, k)
+    k2 = kx ** 2 + ky ** 2
+    k2[0, 0] = 1
+
+    def sample(f, px, py):
+        xi, yi = np.floor(px).astype(int), np.floor(py).astype(int)
+        fx, fy = px - xi, py - yi
+        x0, x1, y0, y1 = xi % n, (xi + 1) % n, yi % n, (yi + 1) % n
+        return (f[y0, x0] * (1 - fx) + f[y0, x1] * fx) * (1 - fy) + (f[y1, x0] * (1 - fx) + f[y1, x1] * fx) * fy
+
+    def around(f):
+        return np.roll(f, 1, 0), np.roll(f, -1, 0), np.roll(f, 1, 1), np.roll(f, -1, 1)
+
+    u, v, heat = np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, n))
+    wide = 0.28
+    bed = 0.085 + 0.06 * (x / wide) ** 2
+    top = np.clip((y - 0.86) / 0.12, 0, 1)
+    wall = 1 - 0.25 * (top + np.clip((0.03 - y) / 0.03, 0, 1))
+    dt, t, out = 1 / 30 / steps, 0.0, []
+    for frame in range(70 + frames):                # the first 70 let it catch
+        for _ in range(steps):
+            t += dt
+            w = v + 80 * n / 256 * np.clip(y / 0.15, 0, 1)
+            # Carried along, with the blur this gives taken out again (MacCormack).
+            px, py = xx - u * dt, yy - w * dt
+            moved = sample(heat, px, py)
+            sharp = moved + 0.5 * (heat - sample(moved, xx + u * dt, yy + w * dt))
+            near = (moved,) + around(moved)
+            heat = np.clip(sharp, np.min(near, 0), np.max(near, 0))
+            u, v = sample(u, px, py), sample(v, px, py)
+            tongues = sum(np.sin(x * f * 6.28 + phase[0, i] + t * s) + 0.5 * np.sin(x * f * 4.1 - t * s * 1.7 + phase[1, i])
+                          for i, (f, s) in enumerate(((3, 2.3), (5, -3.7), (8, 5.1), (13, -7), (19, 9)))) / 5
+            fuel = np.clip(1 - np.abs(x / wide) ** 2.5, 0, 1) * np.exp(-((y - bed) / 0.028) ** 2) * (0.85 + 0.55 * tongues)
+            heat = np.maximum(heat, np.clip(fuel * 1.2, 0, 1))
+            heat = heat + 0.18 / steps * (sum(around(heat)) - 4 * heat)
+            # The sides burn out lower than the middle.
+            heat = np.maximum(heat - 2.0 * (1 + 5 * (np.abs(x) / wide) ** 2) * dt * (0.4 + 1.6 * (1 - heat)), 0)
+            v = v + dt * 1000 * heat * n / 256
+            u = u * (1 - 0.5 * dt)
+            # Keeps small curls turning.
+            low, high = around(u)[:2]
+            left, right = around(v)[2:]
+            curl = (right - left - high + low) * 0.5
+            a, b, c, d = around(np.abs(curl))
+            gx, gy = (d - c) * 0.5, (b - a) * 0.5
+            m = np.hypot(gx, gy) + 1e-5
+            u, v = (u + dt * 7 * gy / m * curl) * wall, (v - dt * 7 * gx / m * curl) * wall
+            heat = heat * (1 - 0.15 * top)
+            # Air is pushed aside only where it burns.
+            fu, fv = np.fft.fft2(u), np.fft.fft2(v)
+            q = (kx * fu + ky * fv + 1j * np.fft.fft2(4 * heat)) / k2
+            u, v = np.fft.ifft2(fu - kx * q).real, np.fft.ifft2(fv - ky * q).real
+        if frame >= 70:
+            out.append(heat[::-1])
+    return out
+
+
+def fire_sheet(cell=192, frames=COLS * ROWS, over=14):
+    """Whole flames, in colour. The end fades into what came before the start, so that it loops."""
+    n = 256
+    run = flames(n, frames + over)
+    u, v = grid(n, n)
+    fade = smooth(0, 0.12, (1 - v) / 2 - 0.03 - 1.5 * (u / 2) ** 2) * border(u, v, 0.12)
+    sheet_out = np.zeros((cell * ROWS, cell * COLS, 4), np.uint8)
+    for t in range(frames):
+        heat = run[t + over]
+        if t >= frames - over:
+            mix = (t - (frames - over) + 1) / (over + 1)
+            heat = heat * (1 - mix) + run[t - (frames - over)] * mix
+        picture = np.dstack([np.interp(heat, HEAT, [c[i] for c in FIRE]) for i in range(3)] + [smooth(0.04, 0.44, heat) * fade])
+        small = np.asarray(Image.fromarray((picture * 255 + 0.5).astype(np.uint8), "RGBA").resize((cell, cell), Image.LANCZOS)).copy()
+        small[0, :, 3] = small[-1, :, 3] = small[:, 0, 3] = small[:, -1, 3] = 0
+        r, c = divmod(t, COLS)
+        sheet_out[r * cell:(r + 1) * cell, c * cell:(c + 1) * cell] = small
+    Image.fromarray(sheet_out, "RGBA").save(os.path.join(OUT, "fire_sheet.png"), optimize=True)
 
 
 # Seven overlapping balls make one cauliflower. Fixed per seed.
@@ -294,7 +325,7 @@ def main():
     single("leaf", 128, 128, leaf)
     single("smoke", 256, 256, smoke)
     sheet("smoke_sheet", smoke_frame)
-    sheet("fire_sheet", fire_frame, loop=True)
+    fire_sheet()
     sheet("explosion_sheet", explosion_frame)
     total = 0
     for name in sorted(os.listdir(OUT)):
