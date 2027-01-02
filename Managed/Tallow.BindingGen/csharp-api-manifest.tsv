@@ -101,7 +101,7 @@ method	Tallow.CSharpBehaviorNodes	BlackboardSetObject	bool	session:ulong	entity:
 method	Tallow.CSharpBehaviorNodes	BlackboardSetVector	bool	session:ulong	entity:ulong	key:string	value:System.Numerics.Vector3
 method	Tallow.CSharpBehaviorNodes	Register	void	key:string	category:string	title:string	condition:int	description:string	className:string	settings:string
 method	Tallow.CSharpBindingFixture	Average	float	a:float	b:float
-method	Tallow.CSharpBreakpoints	Stop	void	file:string	key:string	line:int	values:string
+method	Tallow.CSharpBreakpoints	Stop	int	file:string	line:int	values:string
 method	Tallow.CSharpBreakpoints	Wanted	bool	file:string	key:string
 method	Tallow.CSharpCanvas	AnyItemActive	bool
 method	Tallow.CSharpCanvas	CameraViewProjection	bool	session:ulong	entity:ulong	aspect:float	values:System.Span<float>
@@ -648,7 +648,7 @@ method	Tallow.CSharpVoiceTapes	CopyFinished	void	buffer:System.Span<byte>
 method	Tallow.CSharpVoiceTapes	Finish	int	id:int
 method	Tallow.CSharpVoiceTapes	Length	float	recording:System.Span<byte>
 method	Tallow.CSharpVoiceTapes	Place	int	session:ulong	entity:ulong	position:System.Numerics.Vector3	recording:System.Span<byte>
-method	Tallow.CSharpVoiceTapes	Record	int	session:ulong	entity:ulong	position:System.Numerics.Vector3	range:float
+method	Tallow.CSharpVoiceTapes	Record	int	session:ulong	entity:ulong	position:System.Numerics.Vector3	range:float	sounds:bool
 method	Tallow.CSharpVoiceTapes	Set	void	id:int	volume:float	minDistance:float	audibleRange:float	bufferRange:float	bufferOffset:System.Numerics.Vector3
 method	Tallow.CSharpVoiceTapes	Time	float	id:int
 method	Tallow.CSharpWorld	CarveVoxels	bool	session:ulong	entity:ulong	point:System.Numerics.Vector3	radius:float

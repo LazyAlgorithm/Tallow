@@ -7,16 +7,12 @@ namespace Tallow;
 static class CSharpBreakpoints
 {
 	public static function bool(StringView file, StringView key) sWanted;
-	public static function void(StringView file, StringView key, int32 line, StringView values) sStop;
+	public static function int32(StringView file, int32 line, StringView values) sStop;
 
 	[CSharpExpose]
 	public static bool Wanted(StringView file, StringView key) => sWanted != null && sWanted(file, key);
 
-	/// Returns when the editor continues.
+	/// Returns when the editor continues: 0 to go on, 1 to step over, 2 into and 3 out.
 	[CSharpExpose]
-	public static void Stop(StringView file, StringView key, int32 line, StringView values)
-	{
-		if (sStop != null)
-			sStop(file, key, line, values);
-	}
+	public static int32 Stop(StringView file, int32 line, StringView values) => sStop != null ? sStop(file, line, values) : 0;
 }

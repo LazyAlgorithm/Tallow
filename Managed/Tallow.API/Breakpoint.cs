@@ -18,12 +18,40 @@ public static class Breakpoint
     private const int MaxRows = 2000, MaxItems = 20;
 
     /// <summary>Whether the editor wants to stop there now.</summary>
-    public static bool On(string file, string key) => CSharpBreakpoints.Wanted(file, key);
+    public static bool On(string file, string key) => !_reading && CSharpBreakpoints.Wanted(file, key);
+
+    /// <summary>Someone is stepping: a field, as every statement asks.</summary>
+    public static bool Stepping;
+
+    private enum Step { None, Over, Into, Out }
+
+    // Values are being read for the editor: the properties asked for them do not stop.
+    private static bool _reading;
+    private static Step _step;
+    private static int _thread, _depth;
+    private static long _frame;
+    private static MethodBase? _method;
+
+    /// <summary>Whether the step being made ends at the statement that asks.</summary>
+    [RequiresUnreferencedCode(EditorOnly)]
+    public static bool StepsHere()
+    {
+        if (_reading || Environment.CurrentManagedThreadId != _thread)
+            return false;
+        // Out of the script, back in the engine: play goes on.
+        if (Time.FrameCount != _frame)
+            return Stepping = false;
+        var stack = new StackTrace(1, false);
+        return _step == Step.Into || stack.FrameCount < _depth ||
+            (_step == Step.Over && stack.FrameCount == _depth && stack.GetFrame(0)?.GetMethod() == _method);
+    }
 
     /// <summary>Stops there, with the values shown in the editor, until it continues.</summary>
     [RequiresUnreferencedCode(EditorOnly)]
-    public static void Hit(string file, string key, int line, object? self, string[] names, object?[] values)
+    public static void Hit(string file, int line, object? self, string[] names, object?[] values)
     {
+        Stepping = false;
+        _reading = true;
         var rows = new StringBuilder();
         int count = 0;
         for (int i = 0; i < names.Length; i++)
@@ -36,7 +64,13 @@ public static class Breakpoint
                 method.DeclaringType is { } owner && owner.Assembly != typeof(Breakpoint).Assembly && owner.Namespace != "Tallow.ManagedRuntime")
                 rows.Append("\x01").Append(Clean($"{method.DeclaringType?.Name}.{method.Name}")).Append('\t')
                     .Append(Path.GetFileName(source)).Append(':').Append(frame.GetFileLineNumber()).Append('\n');
-        CSharpBreakpoints.Stop(file, key, line, rows.ToString());
+        _reading = false;
+        _step = (Step)CSharpBreakpoints.Stop(file, line, rows.ToString());
+        if (_step == Step.None)
+            return;
+        var stack = new StackTrace(1, false);
+        (_thread, _frame, _depth, _method) = (Environment.CurrentManagedThreadId, Time.FrameCount, stack.FrameCount, stack.GetFrame(0)?.GetMethod());
+        Stepping = true;
     }
 
     [RequiresUnreferencedCode(EditorOnly)]

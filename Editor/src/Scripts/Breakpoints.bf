@@ -25,8 +25,11 @@ extension EditorApp
 
 	/// A script waits at a breakpoint.
 	bool mHeld;
-	/// Frames left in which its values are brought to the front: a window just docked has no tab until the second.
+	/// Frames left in which its values are brought to the front: a window just docked has no tab until the second, and
+	/// the script opened at the stop takes the focus once.
 	int mHeldNew;
+	/// What was asked for last: 0 to go on, 1 to step over, 2 into, 3 out.
+	int32 mHeldStep;
 	/// ImGui is between its new frame and its drawing: scripts called now cannot wait, as waiting draws frames of its own.
 	bool mDrawingUI;
 	bool mStartPlayRequested;
@@ -54,14 +57,18 @@ extension EditorApp
 
 	static void BreakpointFile(String path) => path.AppendF("{}/.tallow-csharp/breakpoints.txt", Project.Current.Path);
 
-	static bool BreakpointWanted(StringView file, StringView key)
+	static bool MayStop
 	{
-		let app = sBreakpointEditor;
-		return app != null && Thread.CurrentThreadId == sBreakpointThread && !app.mHeld && !app.mDrawingUI && !app.mStopPlayRequested &&
-			sBreakpoints.ContainsAlt(scope $"{file}\t{key}");
+		get
+		{
+			let app = sBreakpointEditor;
+			return app != null && Thread.CurrentThreadId == sBreakpointThread && !app.mHeld && !app.mDrawingUI && !app.mStopPlayRequested;
+		}
 	}
 
-	static void BreakpointStop(StringView file, StringView key, int32 line, StringView values) => sBreakpointEditor.Hold(file, key, line, values);
+	static bool BreakpointWanted(StringView file, StringView key) => MayStop && sBreakpoints.ContainsAlt(scope $"{file}\t{key}");
+
+	static int32 BreakpointStop(StringView file, int32 line, StringView values) => MayStop ? sBreakpointEditor.Hold(file, line, values) : 0;
 
 	/// Turns one on or off. Compiling puts a new one in; one turned off is only passed by.
 	void SetBreakpoint(StringView file, StringView key, bool on)
@@ -173,7 +180,8 @@ extension EditorApp
 
 	// Waiting
 
-	void Hold(StringView file, StringView key, int32 line, StringView values)
+	/// Until Continue (0) or a step (1 over, 2 into, 3 out).
+	int32 Hold(StringView file, int32 line, StringView values)
 	{
 		mHeldValues.Clear();
 		delete mHeldText;
@@ -206,7 +214,9 @@ extension EditorApp
 			mHeldPlace.Set(scope $"{file}, line {line}");
 		}
 		mHeld = true;
-		mHeldNew = 2;
+		// Stepping leaves the windows as they were.
+		mHeldNew = mHeldStep == 0 ? 4 : 0;
+		mHeldStep = 0;
 		Input.LockAllowed = false;
 		Input.ApplyLock();
 		while (mHeld && Running && !mStopPlayRequested)
@@ -215,6 +225,9 @@ extension EditorApp
 		mHeldNode = -1;
 		for (let document in mScripts)
 			tn_code_set_stopped_line(document.handle, -1);
+		if (mStopPlayRequested)
+			mHeldStep = 0;
+		return mHeldStep;
 	}
 
 	protected override void OnHeldRender()
@@ -233,6 +246,22 @@ extension EditorApp
 		ImGui.Begin("##HeldBar", null, ImGui.WindowFlags.NoDecoration | ImGui.WindowFlags.NoMove | ImGui.WindowFlags.NoDocking | ImGui.WindowFlags.NoSavedSettings);
 		if (ImGui.Button("Continue (F5)") || ImGui.IsKeyPressed(ImGui.Key.F5))
 			mHeld = false;
+		bool shift = ImGui.IsKeyDown(ImGui.Key.LeftShift) || ImGui.IsKeyDown(532); // 532: right shift
+		bool f11 = ImGui.IsKeyPressed(582);
+		void StepButton(int32 step, char8* name, bool key, char8* tip)
+		{
+			ImGui.SameLine();
+			if (ImGui.Button(name) || key)
+			{
+				mHeldStep = step;
+				mHeld = false;
+			}
+			if (ImGui.IsItemHovered())
+				ImGui.SetTooltip(tip);
+		}
+		StepButton(1, "Step Over (F10)", ImGui.IsKeyPressed(581), "To the next line of this method, or of what called it.");
+		StepButton(2, "Step Into (F11)", f11 && !shift, "To the next line that runs, also inside what this one calls.");
+		StepButton(3, "Step Out (Shift+F11)", f11 && shift, "To the method that called this one.");
 		ImGui.SameLine();
 		if (ImGui.Button("Stop Play"))
 			mStopPlayRequested = true;
@@ -266,7 +295,7 @@ extension EditorApp
 	{
 		if (mHeldNew > 0)
 		{
-			if (mHeldNew-- == 2 && mInspectorDock != 0)
+			if (mHeldNew-- == 4 && mInspectorDock != 0)
 				ImGui.SetNextWindowDockID(mInspectorDock);
 			ImGui.SetNextWindowFocus();
 		}

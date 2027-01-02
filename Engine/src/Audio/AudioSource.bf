@@ -102,6 +102,7 @@ struct AudioSource : ComponentHandle<AudioSourceData>
 	{
 		if (!localOnly)
 			NetworkSync.AudioPlayed(this, 0, "", 1);
+		MadeState.since = Tallow.Time.Time;
 		if (!Load())
 			return;
 		let state = State;
@@ -127,6 +128,7 @@ struct AudioSource : ComponentHandle<AudioSourceData>
 			NetworkSync.AudioPlayed(this, 1, "", 1);
 		if (let state = State)
 		{
+			state.since = -1;
 			if (state.source != null)
 				Audio.tn_audio_source_stop(state.source);
 		}
@@ -137,6 +139,9 @@ struct AudioSource : ComponentHandle<AudioSourceData>
 	{
 		if (let state = State)
 		{
+			if (state.since >= 0)
+				state.pausedAt = Tallow.Time.Time - state.since;
+			state.since = -1;
 			if (state.source != null)
 				Audio.tn_audio_source_stop(state.source);
 		}
@@ -147,6 +152,8 @@ struct AudioSource : ComponentHandle<AudioSourceData>
 	{
 		if (let state = State)
 		{
+			if (state.since < 0)
+				state.since = Tallow.Time.Time - state.pausedAt;
 			if (state.source != null)
 				Audio.tn_audio_source_play(state.source, 0);
 		}
@@ -412,6 +419,9 @@ class AudioSourceState
 	public float occlusion, occlusionTarget, occlusionTimer;
 	/// Play On Start has been looked at (once, when the scene first plays with it).
 	public bool started;
+	/// The game time at which the clip began, and how far it was when paused; -1 when it was not started or was stopped.
+	/// Kept apart from the voice, which a server without sound does not have.
+	public float since = -1, pausedAt;
 
 	public ~this()
 	{

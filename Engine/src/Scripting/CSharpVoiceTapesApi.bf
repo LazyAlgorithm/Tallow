@@ -10,12 +10,12 @@ static class CSharpVoiceTapes
 
 	/// entity 0: the point. Returns the recorder's id, 0 when this is not the server or the object is missing.
 	[CSharpExpose]
-	public static int32 Record(uint64 session, uint64 entity, Vector3 position, float range)
+	public static int32 Record(uint64 session, uint64 entity, Vector3 position, float range, bool sounds)
 	{
 		let object = entity != 0 ? CSharpRuntime.PhysicsObject(session, entity) : null;
 		if (entity != 0 && object == null)
 			return 0;
-		return VoiceTapes.Record(CSharpRuntime.PhysicsScene(session), object?.Id ?? 0, object?.Transform.Position ?? position, range);
+		return VoiceTapes.Record(CSharpRuntime.PhysicsScene(session), object?.Id ?? 0, object?.Transform.Position ?? position, range, sounds);
 	}
 
 	/// Ends a recording: how many bytes it is, for CopyFinished; -1 when there is none of that id.

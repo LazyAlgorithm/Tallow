@@ -3,8 +3,8 @@ using System.Numerics;
 namespace Tallow;
 
 /// <summary>
-/// Speech recorded in the world by a <see cref="VoiceRecorder"/>. It is plain bytes (about 3 kB for each second of one
-/// person talking), to keep in memory, a file or a save.
+/// What a <see cref="VoiceRecorder"/> heard in the world. It is plain bytes (about 3 kB for each second of one person
+/// talking, and little for the game's sounds, which are kept by name), to keep in memory, a file or a save.
 /// </summary>
 public sealed class VoiceRecording
 {
@@ -31,9 +31,9 @@ public sealed class VoiceRecording
 }
 
 /// <summary>
-/// Records what players say near a point of the world. Server only, in a session with voice chat on: it records the
-/// voices that reach the server, each as loud as it is at that point, and no other sounds. A recording ends by itself
-/// after an hour.
+/// Records what is heard near a point of the world: what players say, in a session with voice chat on, and the sounds the
+/// game plays there (Audio Sources with Spatial on, and <see cref="Audio.PlayOneShot(string, Vector3, float)"/>). Server
+/// only, or a game without a session. Each is as loud as it is at that point. A recording ends by itself after an hour.
 /// </summary>
 public sealed class VoiceRecorder
 {
@@ -42,13 +42,14 @@ public sealed class VoiceRecorder
     private VoiceRecorder(int id) =>
         mId = id != 0 ? id : throw new InvalidOperationException("Voices are recorded on the server, at an object that exists.");
 
-    /// <summary>Starts recording at a point. Voices fade with distance and are silent at <paramref name="range"/> metres.</summary>
-    public static VoiceRecorder Start(Scene scene, Vector3 position, float range = 15) =>
-        new(CSharpVoiceTapes.Record(scene.SessionId, 0, position, range));
+    /// <summary>Starts recording at a point. Voices and sounds fade with distance and are silent at
+    /// <paramref name="range"/> metres. Without <paramref name="sounds"/> it records voices only.</summary>
+    public static VoiceRecorder Start(Scene scene, Vector3 position, float range = 15, bool sounds = true) =>
+        new(CSharpVoiceTapes.Record(scene.SessionId, 0, position, range, sounds));
 
     /// <summary>Starts recording at an object, such as the recorder a player carries, as it moves.</summary>
-    public static VoiceRecorder Start(GameObject gameObject, float range = 15) =>
-        new(CSharpVoiceTapes.Record(gameObject.SceneId, gameObject.Id, default, range));
+    public static VoiceRecorder Start(GameObject gameObject, float range = 15, bool sounds = true) =>
+        new(CSharpVoiceTapes.Record(gameObject.SceneId, gameObject.Id, default, range, sounds));
 
     /// <summary>Ends the recording and gives it back.</summary>
     /// <exception cref="InvalidOperationException">It was ended before, or its scene is gone.</exception>

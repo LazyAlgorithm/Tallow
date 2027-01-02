@@ -86,7 +86,9 @@ with tempfile.TemporaryDirectory() as folder:
     errors = sorted(set(re.findall(r'Odd\.cs\(.*?error.*?(?= \[)', result.stdout)))
     assert result.returncode == 0, '\n'.join(errors) or result.stdout + result.stderr
     copy = (project / '.tallow-csharp/generated/Breakpoints/Odd.cs').read_text()
-    assert copy.count('Breakpoint.Hit(') >= 40, copy
+    assert copy.count('Breakpoint.On(') >= 35, copy.count('Breakpoint.On(')
+    # Every other statement is a place to step to.
+    assert copy.count('Breakpoint.Hit(') > copy.count('Breakpoint.On(') and 'goes over' not in result.stdout, result.stdout
     # Two lines before the first: the pragma and the #line that hides them.
     assert len(copy.splitlines()) == lines + 2 and '#line 1 ' in copy
     # Other builds have none.

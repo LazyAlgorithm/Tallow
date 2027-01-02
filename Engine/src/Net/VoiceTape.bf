@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.IO;
 
 namespace Tallow;
 
-/// Speech recorded at a point of the world: every voice heard there as it was sent (Opus, 20 ms a frame), with when it
-/// was said and how loud it was at that point. About 3 kB for each second of one person talking.
+/// What was heard at a point of the world: every voice as it was sent (Opus, 20 ms a frame), with when it was said and
+/// how loud it was at that point, about 3 kB for each second of one person talking; and which sounds the game played
+/// there (VoiceTapes.Sound), a line of text each.
 class VoiceRecording
 {
 	public struct Frame
@@ -12,7 +14,7 @@ class VoiceRecording
 		/// In frames from the start; the offset and length of its speech in the data.
 		public int32 time, offset;
 		public uint16 length;
-		/// Whose voice it is, counted from 0, and how loud, 255 as spoken.
+		/// Whose voice it is, counted from 0, or from MaxVoices on a sound's number; and how loud, 255 as spoken.
 		public uint8 voice, gain;
 	}
 
@@ -101,7 +103,7 @@ class VoiceRecording
 		frame.voice = reader.Read<uint8>();
 		frame.gain = reader.Read<uint8>();
 		frame.length = reader.Read<uint16>();
-		if (!reader.Ok || frame.time < 0 || frame.voice >= MaxVoices || frame.length == 0 || frame.length > VoiceChat.MaxPacket || reader.Remaining < frame.length)
+		if (!reader.Ok || frame.time < 0 || frame.voice == 255 || frame.length == 0 || frame.length > VoiceChat.MaxPacket || reader.Remaining < frame.length)
 			return false;
 		frame.offset = (int32)data.Count;
 		data.AddRange(.(reader.Start + reader.Position, frame.length));
@@ -111,7 +113,7 @@ class VoiceRecording
 	}
 }
 
-/// Recording voices at a point of the world and playing them back from one, for VoiceRecorder and VoiceTape in C#
+/// Recording voices and sounds at a point of the world and playing them back from one, for VoiceRecorder and VoiceTape in C#
 /// (Managed/Tallow.API/VoiceTapes.cs). The server records, keeps the recordings and sends each client only the tapes
 /// it is in the Buffer Range of, a few seconds ahead of what is playing.
 static class VoiceTapes
@@ -162,7 +164,26 @@ static class VoiceTapes
 		public VoiceRecording recording = new .() ~ delete _;
 		/// Each voice by its player: its number here, and the sequence number and time its speech is counted from.
 		public Dictionary<int32, (uint8 voice, uint16 sequence, int32 time)> voices = new .() ~ delete _;
+		public bool sounds;
+		/// The Audio Sources being heard, by their object.
+		public Dictionary<uint32, Sounding> sources = new .() ~ delete _;
+		public uint8 nextSource = FirstSource, nextOnce = FirstOnce;
 	}
+
+	/// An Audio Source as it was last written down.
+	struct Sounding
+	{
+		public uint8 voice;
+		public int gain;
+		public float pitch, since;
+		public SharedString clip;
+		public int32 time;
+	}
+
+	/// Numbers of sounds in a recording: those of Audio Sources, and those played once.
+	const uint8 FirstSource = VoiceRecording.MaxVoices, FirstOnce = 160, LastOnce = 254;
+	/// An Audio Source playing is written down again this often, in frames (a second), for who starts listening later.
+	const int32 Repeat = 50;
 
 	/// Where a client is with a tape: what it was sent, in frames.
 	public class Listener
@@ -187,6 +208,14 @@ static class VoiceTapes
 		public Dictionary<int32, Listener> listeners = new .() ~ DeleteDictionaryAndValues!(_);
 	}
 
+	struct HeardSound
+	{
+		public void* source;
+		public SharedString clip;
+		public float gain, pitch;
+		public bool loop;
+	}
+
 	/// A tape as it is heard on this machine.
 	class Heard
 	{
@@ -198,6 +227,7 @@ static class VoiceTapes
 		public int32 length;
 		public int next;
 		public void*[VoiceRecording.MaxVoices] decoders, streams;
+		public Dictionary<uint8, HeardSound> sounds = new .() ~ delete _;
 
 		public void Silence()
 		{
@@ -207,6 +237,14 @@ static class VoiceTapes
 				if (decoders[i] != null) tn_voice_decoder_destroy(decoders[i]);
 				streams[i] = decoders[i] = null;
 			}
+			EndSounds();
+		}
+
+		public void EndSounds()
+		{
+			for (let sound in sounds.Values)
+				Audio.tn_audio_source_destroy(sound.source);
+			sounds.Clear();
 		}
 
 		public ~this()
@@ -245,8 +283,9 @@ static class VoiceTapes
 
 	// Recording
 
-	/// Starts recording what is said within range of a point, or of an object as it moves. 0: not on the server.
-	public static int32 Record(Scene scene, uint32 object, Vector3 position, float range)
+	/// Starts recording what is said within range of a point, or of an object as it moves, with the game's sounds there or
+	/// not. 0: not on the server.
+	public static int32 Record(Scene scene, uint32 object, Vector3 position, float range, bool sounds)
 	{
 		if (!Serves(scene))
 			return 0;
@@ -255,6 +294,7 @@ static class VoiceTapes
 		recorder.id = sNextId++;
 		recorder.spot = .() { object = object, position = position };
 		recorder.range = Math.Max(range, 0.01f);
+		recorder.sounds = sounds;
 		sRecorders.Add(recorder);
 		return recorder.id;
 	}
@@ -307,6 +347,122 @@ static class VoiceTapes
 				continue;
 			recorder.recording.Add(time, voice.voice, (uint8)Math.Clamp(255 * (1 - distance / recorder.range), 1, 255), speech);
 		}
+	}
+
+	/// How loud a sound of this volume is for a recorder, 0 to 255: fading over its own distances, as for a listener
+	/// there, and to nothing at the recorder's range.
+	static int Loudness(Recorder recorder, Vector3 position, float volume, float minDistance, float maxDistance, AudioRolloff rolloff)
+	{
+		let away = Vector3.Distance(position, recorder.spot.position);
+		if (away >= recorder.range)
+			return 0;
+		let near = Math.Max(minDistance, 0.01f), far = Math.Max(maxDistance, near + 0.01f);
+		let distance = Math.Clamp(away, near, far);
+		float level;
+		switch (rolloff)
+		{
+		case .Linear: level = 1 - (distance - near) / (far - near);
+		case .Exponential: level = near / distance * (near / distance);
+		default: level = near / distance;
+		}
+		return (int)Math.Clamp(255 * volume * level * (1 - away / recorder.range), 0, 255);
+	}
+
+	static void Write(Recorder recorder, uint8 voice, int gain, StringView clip, float at, float pitch, bool loop)
+	{
+		let time = (int32)(recorder.time / FrameSeconds);
+		if (time >= VoiceRecording.MaxFrames || clip.Length > 200)
+			return;
+		let sound = scope NetWriter();
+		sound.WriteString(clip);
+		sound.Write(at);
+		sound.Write(pitch);
+		sound.Write((uint8)(loop ? 1 : 0));
+		recorder.recording.Add(time, voice, (uint8)gain, sound.Data);
+	}
+
+	/// A sound was played once at a place (Audio.PlayOneShot): on the server they all come by here.
+	public static void HearOnce(StringView clip, Vector3 position, float volume, float minDistance, float maxDistance)
+	{
+		if (clip.IsEmpty)
+			return;
+		for (let recorder in sRecorders)
+		{
+			if (!recorder.sounds)
+				continue;
+			let gain = Loudness(recorder, position, volume, minDistance, maxDistance, .Inverse);
+			if (gain == 0)
+				continue;
+			Write(recorder, recorder.nextOnce, gain, clip, 0, 1, false);
+			recorder.nextOnce = (recorder.nextOnce == LastOnce) ? FirstOnce : (uint8)(recorder.nextOnce + 1);
+		}
+	}
+
+	/// Writes down which Audio Sources are heard, when one starts, stops or changes.
+	static void HearSources(Scene scene, Recorder recorder)
+	{
+		let now = (int32)(recorder.time / FrameSeconds);
+		let heard = scope HashSet<uint32>();
+		for (let source in scene.Components<AudioSource>(.. scope .()))
+		{
+			let state = ComponentState<AudioSourceState>.Get(scene.World, source.GameObject.Entity);
+			if (state == null || state.since < 0 || !source.enabled || !source.spatial || source.audioClip.IsEmpty ||
+				!source.GameObject.ActiveInHierarchy || !source.GameObject.InActiveWorld)
+				continue;
+			if (!source.loop && state.source != null && Audio.tn_audio_source_finished(state.source) != 0)
+				continue;
+			let gain = Loudness(recorder, source.Transform.Position, source.volume, source.minDistance, source.maxDistance, source.rolloff);
+			if (gain == 0)
+				continue;
+			let id = source.GameObject.Id;
+			heard.Add(id);
+			let pitch = Math.Max(source.pitch, 0.01f);
+			bool known = recorder.sources.TryGetValue(id, var last);
+			if (known)
+			{
+				let since = now - last.time;
+				bool again = last.since != state.since || last.clip != source.audioClip;
+				bool changed = Math.Abs(gain - last.gain) * 12 > last.gain || Math.Abs(pitch - last.pitch) > 0.02f;
+				if (since == 0 || !(again || (changed && since >= 5) || since >= Repeat))
+					continue;
+			}
+			else if (!FreeVoice(recorder, out last.voice))
+				continue;
+			last.gain = gain;
+			last.pitch = pitch;
+			last.since = state.since;
+			last.clip = source.audioClip;
+			last.time = now;
+			recorder.sources[id] = last;
+			Write(recorder, last.voice, gain, source.audioClip, (Time.Time - state.since) * pitch, pitch, source.loop);
+		}
+		let gone = scope List<uint32>();
+		for (let (id, last) in recorder.sources)
+			if (!heard.Contains(id) && last.time != now) gone.Add(id);
+		for (let id in gone)
+		{
+			Write(recorder, recorder.sources[id].voice, 0, "", 0, 1, false);
+			recorder.sources.Remove(id);
+		}
+	}
+
+	static bool FreeVoice(Recorder recorder, out uint8 voice)
+	{
+		voice = recorder.nextSource;
+		for (int tries < FirstOnce - FirstSource)
+		{
+			bool taken = false;
+			for (let source in recorder.sources.Values)
+				taken |= source.voice == voice;
+			let next = (uint8)((voice + 1 == FirstOnce) ? FirstSource : (voice + 1));
+			if (!taken)
+			{
+				recorder.nextSource = next;
+				return true;
+			}
+			voice = next;
+		}
+		return false;
 	}
 
 	// Tapes
@@ -389,6 +545,8 @@ static class VoiceTapes
 		{
 			recorder.spot.Follow(scene);
 			recorder.time += deltaTime;
+			if (recorder.sounds)
+				HearSources(scene, recorder);
 		}
 		if (!sTapes.IsEmpty)
 			Serve(scene, deltaTime);
@@ -589,6 +747,9 @@ static class VoiceTapes
 		}
 	}
 
+	/// For tests: the sounds of a tape playing here now.
+	public static int SoundsPlaying(int32 id) => sHeard.TryGetValue(id, let heard) ? heard.sounds.Count : 0;
+
 	/// For tests: whether a tape is known here, how much of its speech, and how much of that was played.
 	public static (bool known, int buffered, int played) State(int32 id) =>
 		sHeard.TryGetValue(id, let heard) ? (true, heard.speech.frames.Count, heard.next) : (false, 0, 0);
@@ -602,7 +763,20 @@ static class VoiceTapes
 				Push(heard, frames[heard.next++]);
 			heard.time += deltaTime / FrameSeconds;
 			if (heard.time >= heard.length)
+			{
 				heard.playing = false;
+				heard.EndSounds();
+			}
+			for (let sound in heard.sounds)
+			{
+				if (!sound.value.loop && Audio.tn_audio_source_finished(sound.value.source) != 0)
+				{
+					Audio.tn_audio_source_destroy(sound.value.source);
+					@sound.Remove();
+				}
+				else
+					Put(heard, sound.value.source, sound.value.gain, sound.value.pitch, sound.value.loop);
+			}
 		}
 		for (let stream in heard.streams)
 			if (stream != null) Put(heard, stream);
@@ -612,6 +786,11 @@ static class VoiceTapes
 	{
 		if (Audio.Disabled || !Audio.Start())
 			return;
+		if (frame.voice >= VoiceRecording.MaxVoices)
+		{
+			PushSound(heard, frame);
+			return;
+		}
 		ref void* decoder = ref heard.decoders[frame.voice];
 		ref void* stream = ref heard.streams[frame.voice];
 		if (decoder == null)
@@ -635,10 +814,64 @@ static class VoiceTapes
 			tn_audio_stream_push(stream, &samples, got);
 	}
 
-	static void Put(Heard heard, void* stream)
+	static void PushSound(Heard heard, VoiceRecording.Frame frame)
+	{
+		let speech = heard.speech.Speech(frame);
+		var reader = NetReader(speech.Ptr, speech.Length);
+		let clip = reader.ReadString(.. scope .());
+		var at = reader.Read<float>();
+		let pitch = reader.Read<float>();
+		let loop = reader.Read<uint8>() != 0;
+		if (!reader.Ok || !at.IsFinite || !pitch.IsFinite || pitch <= 0)
+			return;
+		heard.sounds.TryGetValue(frame.voice, var sound);
+		bool same = sound.source != null && sound.clip == clip && sound.loop == loop;
+		if (same)
+		{
+			// Written down again: it goes on, unless it was started anew.
+			let length = Audio.tn_audio_source_length(sound.source);
+			var apart = Math.Abs(Audio.tn_audio_source_time(sound.source) - (loop && length > 0 ? at % length : at));
+			if (loop)
+				apart = Math.Min(apart, Math.Abs(length - apart));
+			same = apart < 0.35f;
+		}
+		if (!same)
+		{
+			if (sound.source != null)
+				Audio.tn_audio_source_destroy(sound.source);
+			heard.sounds.Remove(frame.voice);
+			// A recording can come from a player's file: only the game's own clips.
+			if (clip.IsEmpty || clip.Contains("..") || clip.Contains(':') || clip.StartsWith('/') || clip.StartsWith('\\'))
+				return;
+			sound.source = Audio.Load(clip, .Effects, false, true);
+			if (sound.source == null)
+				return;
+			let length = Audio.tn_audio_source_length(sound.source);
+			if (length <= 0 || (!loop && at >= length))
+			{
+				Audio.tn_audio_source_destroy(sound.source);
+				return;
+			}
+			sound.clip = clip;
+			sound.loop = loop;
+		}
+		sound.gain = frame.gain / 255.0f;
+		sound.pitch = pitch;
+		heard.sounds[frame.voice] = sound;
+		Put(heard, sound.source, sound.gain, pitch, loop);
+		if (same)
+			return;
+		if (at > 0.02f)
+			Audio.tn_audio_source_seek(sound.source, at % Audio.tn_audio_source_length(sound.source));
+		Audio.tn_audio_source_play(sound.source, at > 0.02f ? 0 : 1);
+	}
+
+	static void Put(Heard heard, void* stream, float gain = 1, float pitch = 1, bool loop = false)
 	{
 		var parameters = Audio.Defaults();
-		parameters.volume = Math.Max(heard.volume, 0);
+		parameters.volume = Math.Max(heard.volume, 0) * gain;
+		parameters.pitch = pitch;
+		parameters.looping = loop ? 1 : 0;
 		parameters.spatial = 1;
 		parameters.doppler = 0;
 		parameters.minDistance = Math.Max(heard.minDistance, 0.01f);
@@ -682,7 +915,95 @@ static class VoiceTapeTest
 		Check(refused, "one cut short is refused");
 		file.Write((uint8)0);
 		Check(!read.Load(file.Data) && read.frames.IsEmpty, "one with more after it is refused");
+		Sounds(scope => Check);
 		Console.WriteLine(scope $"voice tape: {ok ? "PASS" : "FAIL"}");
 		return ok ? 0 : 1;
+	}
+
+	/// A looping Audio Source and a sound played once are recorded and heard again, without a session or a sound card.
+	static void Sounds(delegate void(bool passed, StringView what) Check)
+	{
+		let folder = scope $"{Path.GetTempPath(.. scope .())}/tallow-tape-test";
+		Directory.CreateDirectory(folder).IgnoreError();
+		// Two seconds of a tone: 48 kHz, 16 bit, mono.
+		let wave = scope List<uint8>();
+		void Put<T>(T value) where T : struct
+		{
+			var value;
+			wave.AddRange(.((uint8*)&value, sizeof(T)));
+		}
+		const int32 Samples = 96000;
+		wave.AddRange(.((uint8*)"RIFF", 4)); Put<int32>(36 + Samples * 2); wave.AddRange(.((uint8*)"WAVEfmt ", 8));
+		Put<int32>(16); Put<int16>(1); Put<int16>(1); Put<int32>(48000); Put<int32>(96000); Put<int16>(2); Put<int16>(16);
+		wave.AddRange(.((uint8*)"data", 4)); Put<int32>(Samples * 2);
+		for (int i < Samples)
+			Put<int16>((int16)(Math.Sin(i * 0.05f) * 12000));
+		File.WriteAll(scope $"{folder}/tone.wav", wave).IgnoreError();
+		defer { Directory.DelTree(folder).IgnoreError(); }
+		let oldPath = scope String(Assets.ProjectPath);
+		Assets.ProjectPath.Set(folder);
+		defer { Assets.ProjectPath.Set(oldPath); }
+		Audio.NoDevice = true;
+		defer { Audio.Shutdown(); Audio.NoDevice = false; }
+
+		let scene = scope Scene();
+		let horn = scene.CreateGameObject("Horn");
+		horn.Transform.Position = .(3, 0, 0);
+		let source = horn.AddComponent<AudioSource>();
+		source.audioClip = "tone.wav";
+		source.loop = true;
+		source.playOnStart = false;
+		scene.StartPlay();
+		defer { scene.StopPlay(); VoiceTapes.Clear(); }
+		float[1600] mix = ?;
+		float Step()
+		{
+			Time.Time += 1 / 60.0f;
+			VoiceTapes.Update(scene, 1 / 60.0f);
+			Audio.Render(mix);
+			float peak = 0;
+			for (let sample in mix)
+				peak = Math.Max(peak, Math.Abs(sample));
+			return peak;
+		}
+		let recorder = VoiceTapes.Record(scene, 0, .Zero, 10, true);
+		let deaf = VoiceTapes.Record(scene, 0, .Zero, 10, false);
+		for (int i < 180)
+		{
+			if (i == 30) source.Play();
+			if (i == 90) source.Stop();
+			if (i == 120) Audio.PlayOneShot("tone.wav", .(0, 0, 2));
+			if (i == 121) Audio.PlayOneShot("tone.wav", .(0, 0, 50));
+			Step();
+		}
+		let file = scope NetWriter(), silent = scope NetWriter();
+		Check(VoiceTapes.Finish(recorder, file) && VoiceTapes.Finish(deaf, silent), "a recording with sounds ends");
+		let read = scope VoiceRecording();
+		// The source: when it started, once more after a second at most, and when it stopped; and the one in reach.
+		Check(read.Load(file.Data) && read.frames.Count >= 3 && read.frames.Count <= 4, scope $"sounds are written down ({read.frames.Count})");
+		Check(read.Load(silent.Data) && read.frames.IsEmpty, "or not, when only voices are asked for");
+		// The sounds themselves are over before the tape plays.
+		for (int i < 200)
+			Step();
+		Check(Step() < 0.001f, "quiet before the tape");
+		let tape = VoiceTapes.Place(scene, 0, .(0, 0, 1), file.Data);
+		VoiceTapes.Find(tape).playing = true;
+		VoiceTapes.Find(tape).changed = true;
+		float before = 0, during = 0, between = 0, last = 0;
+		int most = 0;
+		for (int i < 180)
+		{
+			let peak = Step();
+			most = Math.Max(most, VoiceTapes.SoundsPlaying(tape));
+			if (i < 18) before = Math.Max(before, peak);
+			if (i > 40 && i < 75) during = Math.Max(during, peak);
+			if (i > 100 && i < 108) between = Math.Max(between, peak);
+			if (i > 130 && i < 170) last = Math.Max(last, peak);
+		}
+		Check(before < 0.001f && during > 0.02f && between < 0.005f && last > 0.02f, scope $"a tape plays its sounds in their places ({before} {during} {between} {last})");
+		Check(most == 1, scope $"each once ({most})");
+		for (int i < 20)
+			Step();
+		Check(VoiceTapes.SoundsPlaying(tape) == 0 && Step() < 0.001f, "and ends with them");
 	}
 }

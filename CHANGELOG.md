@@ -4,6 +4,14 @@ Notable changes to Tallow.
 
 ## Unreleased
 
+### Since v0.6.0
+
+- **Stepping** at a breakpoint: over (F10), into (F11), also into other scripts, and out (Shift+F11). In a graph, from node
+  to node. A property with a breakpoint in it no longer stops while its value is being shown.
+- **Voice tapes record the game's sounds too**: Audio Sources with Spatial on and `Audio.PlayOneShot` at a place, as loud as
+  they are at the recorder. They are kept by name, so they add next to nothing to what is sent. This works without voice
+  chat, and without a session. `VoiceRecorder.Start(..., sounds: false)` records voices only.
+
 ### Editor
 
 - **Linked prefabs**: an object placed from a prefab now follows it. Change the prefab, and every scene, streamed cell and
