@@ -190,14 +190,6 @@ class ParticleSimulation
 				}
 			}
 		}
-		for (let state in emitters)
-		{
-			if (!GpuParticles.Wanted(state.emitter, state.heard))
-				continue;
-			state.gpu = new GpuParticles(state.emitter);
-			if (!state.gpu.Valid)
-				DeleteAndNullify!(state.gpu);
-		}
 	}
 
 	/// Makes no more particles; those alive live on.
@@ -236,6 +228,8 @@ class ParticleSimulation
 		mTime += step;
 		for (let state in emitters)
 		{
+			// Every frame, because the Particles window changes the settings while it plays.
+			GpuParticles.Choose(ref state.gpu, state.emitter, state.heard);
 			if (state.gpu == null)
 				Move(state, step);
 			if (!mStopped && state.emitter.StartsItself)
@@ -354,7 +348,7 @@ class ParticleSimulation
 			f.swirl = e.swirl * dt;
 			f.pull = e.pull * dt;
 		}
-		state.gpu.Step(e, state.particles, f, mOrigin, mTime, dt);
+		state.gpu.Step(e, state.particles, f, mOrigin, mTime, dt, mScene != null);
 	}
 
 	void Move(EmitterState state, float dt)

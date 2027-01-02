@@ -6,6 +6,12 @@ Notable changes to Tallow.
 
 ### Since v0.6.0
 
+- **Particle effects**: a new particle system. An effect is a `.tparticles` file with up to 16 emitters, made in the
+  **Particles** window with a live preview, curves, colours over life, bursts and undo. **GameObject > Effects** adds fire,
+  smoke, an explosion, sparks, rain, snow, magic or dust. Particles can be textured and animated, glow, take the scene's
+  light, fade softly where they meet surfaces, leave trails, collide, be carried by wind and set off other emitters. Large
+  numbers run on the graphics card. In C#, `ParticleSystem.PlayAt("Effects/Boom.tparticles", position)` plays one anywhere.
+  Particle Systems made before keep working as they were.
 - **Stepping** at a breakpoint: over (F10), into (F11), also into other scripts, and out (Shift+F11). In a graph, from node
   to node. A property with a breakpoint in it no longer stops while its value is being shown.
 - **Voice tapes record the game's sounds too**: Audio Sources with Spatial on and `Audio.PlayOneShot` at a place, as loud as

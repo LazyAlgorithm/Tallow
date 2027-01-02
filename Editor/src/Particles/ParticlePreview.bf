@@ -45,7 +45,8 @@ extension EditorApp
 		let floor = mParticleScene.CreateGameObject("Floor").AddComponent<MeshRenderer>();
 		floor.mesh.Set("builtin:cube");
 		floor.color = .(0.22f, 0.23f, 0.25f);
-		floor.Transform.LocalScale = .(200, 0.02f, 200);
+		// Past the far clip, so that its corners do not show as a tilted horizon.
+		floor.Transform.LocalScale = .(2000, 0.02f, 2000);
 		floor.Transform.Position = .(0, -0.01f, 0);
 	}
 

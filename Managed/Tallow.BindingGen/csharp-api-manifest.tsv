@@ -141,7 +141,10 @@ method	Tallow.CSharpComponentActions	DialogueText	int	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	FoliageEdit	int	session:ulong	entity:ulong	action:int	point:System.Numerics.Vector3	a:float	b:float
 method	Tallow.CSharpComponentActions	LineGetPositions	int	session:ulong	entity:ulong	xyz:System.Span<float>
 method	Tallow.CSharpComponentActions	LineSetPositions	bool	session:ulong	entity:ulong	xyz:System.Span<float>
+method	Tallow.CSharpComponentActions	ParticleAlive	int	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	ParticlePlay	bool	session:ulong	entity:ulong
+method	Tallow.CSharpComponentActions	ParticlePlayAt	void	effect:string	position:System.Numerics.Vector3	rotation:System.Numerics.Quaternion
+method	Tallow.CSharpComponentActions	ParticleStop	bool	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	RendererBounds	bool	session:ulong	entity:ulong	values:System.Span<float>
 method	Tallow.CSharpComponentActions	RendererFramesSinceDrawn	long	session:ulong	entity:ulong
 method	Tallow.CSharpComponentActions	RendererMaterialValue	bool	session:ulong	entity:ulong	name:string	value:System.Numerics.Vector4

@@ -1935,6 +1935,10 @@ public readonly partial record struct ParticleSystem(GameObject GameObject) : IC
     /// <summary>Whether the object still exists and has this component.</summary>
     public bool IsValid => Data.IsValid;
     /// <summary>
+    /// The particle effect it plays (.tparticles), made in the Particles window. Empty: the simple particles set below.
+    /// </summary>
+    public string Effect { get => Data.GetString("effect"); set => Data.Set("effect", value); }
+    /// <summary>
     /// The mesh each particle is drawn with.
     /// </summary>
     public string Mesh { get => Data.GetString("mesh"); set => Data.Set("mesh", value); }

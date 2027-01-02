@@ -100,6 +100,21 @@ class GpuParticles
 		return Math.Min(most * 1.05f + 64, e.maxParticles);
 	}
 
+	/// Makes or frees `gpu` so that the emitter runs where it should, with room for what it makes now.
+	public static void Choose(ref GpuParticles gpu, ParticleEmitter e, bool heard)
+	{
+		let wanted = Wanted(e, heard);
+		if (gpu != null && (!wanted || gpu.Capacity < Room(e)))
+			DeleteAndNullify!(gpu);
+		if (!wanted || gpu != null)
+			return;
+		gpu = new GpuParticles(e);
+		if (!gpu.Valid)
+			DeleteAndNullify!(gpu);
+	}
+
+	static int32 Room(ParticleEmitter e) => (int32)Math.Clamp(Most(e), 64, ParticleEmitter.MaxParticles);
+
 	/// Whether the card should run this emitter. Trails, models and emitters that set off others need the processor.
 	public static bool Wanted(ParticleEmitter e, bool heard)
 	{
@@ -115,7 +130,7 @@ class GpuParticles
 
 	public this(ParticleEmitter e)
 	{
-		Capacity = (int32)Math.Clamp(Most(e), 64, ParticleEmitter.MaxParticles);
+		Capacity = Room(e);
 		mSpawnSize = Math.Min(Capacity, MaxSpawn);
 		let write = (uint16)bgfx.BufferFlags.ComputeReadWrite;
 		mState = bgfx.create_dynamic_vertex_buffer((uint32)Capacity * 3, &sStateLayout, write);
@@ -147,7 +162,7 @@ class GpuParticles
 	}
 
 	/// Sends the new particles over and moves all of them on. Empties `born`.
-	public void Step(ParticleEmitter e, List<EffectParticle> born, Forces f, Matrix4 origin, double now, float dt)
+	public void Step(ParticleEmitter e, List<EffectParticle> born, Forces f, Matrix4 origin, double now, float dt, bool inScene)
 	{
 		let count = (int32)Math.Min(born.Count, mSpawnSize);
 		if (count > 0)
@@ -169,7 +184,7 @@ class GpuParticles
 			mAlive.RemoveAt(0);
 
 		let world = e.worldSpace;
-		let collides = e.collisionOn && world && DepthView != null;
+		let collides = inScene && e.collisionOn && world && DepthView != null;
 		let texel = collides ? DepthView.DepthTexel : Vector2(0, 0);
 		Vector4[10] settings = .(
 			.(Capacity, mHead, count, dt),
