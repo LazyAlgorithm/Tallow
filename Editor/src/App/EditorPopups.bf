@@ -85,6 +85,8 @@ extension EditorApp
 		// A modelling tool that follows the pointer owns the keyboard until it ends (ModelTools.bf).
 		if (typing || ModelToolActive)
 			return;
+		if (HandleParticleShortcuts())
+			return;
 		// The image editor has its own keys (ImageEditorWindow.bf); none of them may reach the scene.
 		if (mShowImage && mImageFocused)
 		{

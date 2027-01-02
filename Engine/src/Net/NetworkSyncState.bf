@@ -31,7 +31,9 @@ extension NetworkSync
 	{
 		Particles,
 		Decal,
-		Sound
+		Sound,
+		/// ParticleSystem.PlayAt.
+		ParticlesAt
 	}
 
 	/// How long, and how far apart, an effect played here and the same effect arriving from the server are taken to be
@@ -395,6 +397,23 @@ extension NetworkSync
 			network.SendToServer(MsgEffect, payload);
 	}
 
+	/// ParticleSystem.PlayAt on the server plays on every machine. On a client, true when the server's has just arrived.
+	public static bool EffectPlayed(Scene scene, StringView effect, Vector3 position, Quaternion rotation)
+	{
+		let network = Active(scene);
+		if (network == null || sApplying || effect.Length > 200)
+			return false;
+		if (!network.IsServer)
+			return AlreadyPlayed(network, .ParticlesAt, effect, position, false);
+		let payload = scope NetWriter();
+		payload.Write((uint8)EffectKind.ParticlesAt);
+		payload.WriteString(effect);
+		payload.Write(position);
+		payload.Write(rotation);
+		network.SendNear(position, MsgEffect, payload);
+		return false;
+	}
+
 	/// Decals.Spawn on the server is pressed on every machine. On a client, true when the server's has just
 	/// arrived (the game shares its impacts itself as well): the caller does not press it again.
 	public static bool DecalSpawned(Scene scene, Matrix4 volume, StringView texture, float lifetime, Color color, float angleLimit)
@@ -466,6 +485,18 @@ extension NetworkSync
 			}
 			sApplying = true;
 			particles.Play();
+		case .ParticlesAt:
+			// Only the server plays these on everyone.
+			if (network.IsServer)
+				return;
+			let effect = scope String();
+			reader.ReadString(effect);
+			let place = reader.Read<Vector3>();
+			let turn = reader.Read<Quaternion>();
+			if (!reader.Ok || AlreadyPlayed(network, .ParticlesAt, effect, place, true))
+				return;
+			sApplying = true;
+			ParticleSystem.PlayAt(network.Scene, effect, place, turn);
 		case .Decal:
 			// Only the server presses decals on everyone.
 			if (network.IsServer)

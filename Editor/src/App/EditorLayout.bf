@@ -64,6 +64,7 @@ extension EditorApp
 		DrawAnimation2DEditor();
 		DrawSkeleton2DEditor();
 		DrawSequencer();
+		DrawParticlesWindow();
 		DrawAnimator();
 		DrawAnimation();
 		DrawAvatarMask();
@@ -129,7 +130,7 @@ extension EditorApp
 
 	/// The windows that can be closed, as they are named in the open-windows file. The layout file keeps where they
 	/// are docked, but not whether they are open, so that is kept beside it (windows5_<project>.txt).
-	static StringView[?] sOpenWindowNames = .("Model", "Rigging", "Animation", "Animator", "Dialogue", "Sequencer", "Map Builder", "UV Editor", "Graphics Quality", "Lighting", "Model Views", "Scripts", "Profiler", "World Map", "Network", "Graph", "Avatar Mask");
+	static StringView[?] sOpenWindowNames = .("Model", "Rigging", "Animation", "Animator", "Dialogue", "Sequencer", "Map Builder", "UV Editor", "Graphics Quality", "Lighting", "Model Views", "Scripts", "Profiler", "World Map", "Network", "Graph", "Avatar Mask", "Particles");
 	int32 mOpenWindowsSaved = -1;
 	bool mRetiredWindow;
 
@@ -154,6 +155,7 @@ extension EditorApp
 		case 14: return &mShowNetwork;
 		case 15: return &mShowGraph;
 		case 16: return &mShowAvatarMask;
+		case 17: return &mShowParticles;
 		default: return &mShowScripts;
 		}
 	}
@@ -354,6 +356,8 @@ extension EditorApp
 					mShowAvatarMask = true;
 					mDockAvatarMask = true;
 				}
+				if (ImGui.MenuItem("Particles"))
+					ShowParticlesWindow();
 				if (ImGui.MenuItem("Sequencer"))
 				{
 					mShowSequencer = true;
@@ -537,11 +541,12 @@ extension EditorApp
 			}
 			ImGui.EndMenu();
 		}
-		for (let kind in StringView[?]("Camera", "Decal", "Reflection Probe", "Light Probe Volume", "Particle System", "Destructible Voxel Object", "Voxel Terrain", "Curve Path", "Road Network", "Road Network", "Network Session"))
+		for (let kind in StringView[?]("Camera", "Decal", "Reflection Probe", "Light Probe Volume", "Destructible Voxel Object", "Voxel Terrain", "Curve Path", "Road Network", "Road Network", "Network Session"))
 		{
 			if (ImGui.MenuItem(scope String(kind).CStr()))
 				CreateBuiltin(kind);
 		}
+		DrawEffectsMenu();
 		if (ImGui.BeginMenu("Water"))
 		{
 			for (let kind in StringView[?]("Water", "Water (Low Poly)", "Ocean", "Ocean (Low Poly)"))

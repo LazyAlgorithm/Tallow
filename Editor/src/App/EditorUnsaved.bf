@@ -36,7 +36,7 @@ extension EditorApp
 	{
 		mLeaveAction = action;
 		mLeavePath.Set(path);
-		if (SceneUnsaved || (action == .Exit && (ScriptsUnsaved || GraphChanged() || (EditingPrefab && mDirty))))
+		if (SceneUnsaved || (action == .Exit && (ScriptsUnsaved || GraphChanged() || mParticlesDirty || (EditingPrefab && mDirty))))
 			mOpenUnsaved = true;
 		else
 			FinishLeaving();
@@ -80,6 +80,8 @@ extension EditorApp
 				ImGui.BulletText(mScene.Name);
 			if (GraphChanged())
 				ImGui.BulletText(scope $"Graph: {mGraph.name}");
+			if (mParticlesDirty)
+				ImGui.BulletText("Particle effect");
 			for (let document in mScripts)
 			{
 				if (tn_code_is_dirty(document.handle))
@@ -111,6 +113,8 @@ extension EditorApp
 			SaveAllScripts();
 			if (GraphChanged())
 				CompileGraph();
+			if (mParticlesDirty && !SaveParticles())
+				return;
 		}
 		if (mPlay != .Edit)
 			StopPlay();

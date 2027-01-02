@@ -37,6 +37,24 @@ static class CSharpComponentActions
 		return true;
 	}
 
+	/// Stops making particles; those alive live on. False without an effect.
+	[CSharpExpose]
+	public static bool ParticleStop(uint64 session, uint64 entity)
+	{
+		let particles = Get<ParticleSystem>(Object(session, entity));
+		if (!particles || particles.State.Simulation == null)
+			return false;
+		particles.State.Simulation.Stop();
+		return true;
+	}
+
+	[CSharpExpose]
+	public static int32 ParticleAlive(uint64 session, uint64 entity) => Get<ParticleSystem>(Object(session, entity)).AliveCount;
+
+	[CSharpExpose]
+	public static void ParticlePlayAt(StringView effect, Vector3 position, Quaternion rotation) =>
+		ParticleSystem.PlayAt(Scene.Active, effect, position, rotation);
+
 	/// 0 Play, 1 Pause, 2 Resume, 3 Stop, 4 Skip, 5 Seek(time). False without a Sequence Player (or when Play could
 	/// not start).
 	[CSharpExpose]

@@ -583,6 +583,7 @@ extension EditorApp
 		.(".ttileset", .(0.52f, 0.60f, 0.26f, 1), "TILES"),
 		.(".ttilemap", .(0.30f, 0.56f, 0.34f, 1), "TILEMAP"),
 		.(".tsequence", .(0.80f, 0.36f, 0.30f, 1), "SEQUENCE"),
+		.(".tparticles", .(0.90f, 0.45f, 0.20f, 1), "PARTICLES"),
 		.(".tmat", .(0.62f, 0.36f, 0.66f, 1), "MATERIAL"),
 		.(".tdata", .(0.20f, 0.60f, 0.52f, 1), "DATA"),
 		.(".tshader", .(0.40f, 0.62f, 0.30f, 1), "SHADER"),
@@ -780,6 +781,7 @@ extension EditorApp
 			BeginNewItem(14, "NewDialogue");
 		if (ImGui.MenuItem("Image"))
 			BeginNewItem(21, "NewImage");
+		DrawParticlesNewMenu();
 		if (ImGui.MenuItem("Sequence (cutscene)"))
 			BeginNewItem(15, "NewSequence");
 		if (ImGui.BeginMenu("Data Asset"))
@@ -898,6 +900,8 @@ extension EditorApp
 			OpenTilemap(entry.path);
 		else if (entry.name.EndsWith(".ttileset"))
 			OpenTilemapTileSet(entry.path);
+		else if (entry.name.EndsWith(".tparticles"))
+			OpenParticles(entry.path);
 		else if (entry.name.EndsWith(".tsequence"))
 			OpenSequence(entry.path);
 		else if (entry.name.EndsWith(".tmat"))

@@ -1,0 +1,22 @@
+tallow-particles 1
+emitter 1 Flakes
+	world 0
+	rate 60
+	lifetime 6 9
+	speed 0.2 0.4
+	size 0.08 0.14
+	max 600
+	shape Box
+	shapeSize 40 1 40
+	offset 0 15 0
+	texture builtin:particle/flake
+	softness 0.2
+	color 0 1 1 1 0 0.1 1 1 1 1 0.9 1 1 1 1 1 1 1 1 0
+	turnOn 1
+	spin -40 40
+	forcesOn 1
+	gravity 0 -0.6 0
+	drag 0.4
+	wind 0.3
+	turbulence 0.8
+	turbulenceSize 3

@@ -227,6 +227,12 @@ static class Assets
 
 	public static void ResolvePath(StringView path, String outPath)
 	{
+		// The particle pictures that come with the engine.
+		if (path.StartsWith("builtin:particle/"))
+		{
+			outPath.AppendF("{}/particles/{}.png", Gfx.EngineAssetPath, path.Substring("builtin:particle/".Length));
+			return;
+		}
 		if (IsAbsolute(path) || ProjectPath.IsEmpty)
 		{
 			outPath.Append(path);

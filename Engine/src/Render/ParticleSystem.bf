@@ -7,6 +7,8 @@ namespace Tallow;
 [Component, HandleData]
 struct ParticleSystemData
 {
+	/// The particle effect it plays (.tparticles), made in the Particles window. Empty: the simple particles set below.
+	public SharedString effect = default;
 	/// The mesh each particle is drawn with.
 	public SharedString mesh = "builtin:cube";
 	/// The most particles alive at once.
@@ -100,6 +102,48 @@ struct ParticleSystem : ComponentHandle<ParticleSystemData>
 			if (system.GameObject.ActiveInHierarchy)
 				system.State.Frame();
 		}
+		for (int i = scene.PlayedEffects.Count - 1; i >= 0; i--)
+		{
+			let played = scene.PlayedEffects[i];
+			played.simulation.Update(scene, played.origin, Time.DeltaTime);
+			if (played.simulation.Finished)
+			{
+				scene.PlayedEffects.RemoveAt(i);
+				delete played;
+			}
+		}
+	}
+
+	/// An effect started with PlayAt.
+	public class Played
+	{
+		public Matrix4 origin;
+		public ParticleSimulation simulation = new .() ~ delete _;
+	}
+
+	/// The most effects started with PlayAt that play at once: past it, the oldest goes.
+	const int MaxPlayed = 256;
+
+	/// Plays an effect once at a place, without an object for it: explosions, hits, splashes. In a network session, from
+	/// the server, it plays on every machine. An effect that loops makes particles for one round.
+	public static void PlayAt(Scene scene, StringView effect, Vector3 position, Quaternion rotation = .Identity)
+	{
+		if (scene == null || NetworkSync.EffectPlayed(scene, effect, position, rotation))
+			return;
+		let wanted = ParticleEffect.Load(effect);
+		// A dedicated server shows nothing.
+		if (wanted == null || !Gfx.Initialized)
+			return;
+		if (scene.PlayedEffects.Count >= MaxPlayed)
+		{
+			delete scene.PlayedEffects[0];
+			scene.PlayedEffects.RemoveAt(0);
+		}
+		let played = new Played();
+		played.origin = Matrix4.TRS(position, rotation, .(1, 1, 1));
+		played.simulation.PlayOnce = true;
+		played.simulation.Play(wanted, ParticleState.[Friend]sSeed++);
+		scene.PlayedEffects.Add(played);
 	}
 
 	static void OnRemove(void* world, uint64 entity) => ComponentState<ParticleState>.Release(world, entity);
@@ -133,13 +177,37 @@ class ParticleState
 	Bounds mBounds;
 
 	/// How many particles are alive now.
-	public int32 AliveCount => (int32)mParticles.Count;
+	public int32 AliveCount => mSimulation != null ? mSimulation.AliveCount : (int32)mParticles.Count;
 	/// The box round the living particles, in the world.
-	public Bounds WorldBounds => mBounds;
+	public Bounds WorldBounds => mSimulation != null ? mSimulation.WorldBounds : mBounds;
+
+	ParticleSimulation mSimulation ~ delete _;
+	static uint32 sSeed = 1;
+	/// What plays the effect; null without one (the simple particles).
+	public ParticleSimulation Simulation => mSimulation;
+
+	/// Plays the effect file, if it has one. Returns whether it does.
+	bool FrameEffect()
+	{
+		let wanted = ParticleEffect.Load(effect);
+		if (wanted == null)
+		{
+			DeleteAndNullify!(mSimulation);
+			return false;
+		}
+		if (mSimulation == null)
+			mSimulation = new ParticleSimulation();
+		if (mSimulation.Effect != wanted)
+			mSimulation.Play(wanted, sSeed++);
+		mSimulation.Update(mGameObject.Scene, Transform.LocalToWorld, mGameObject.Scene.IsPlaying ? Time.DeltaTime : Time.UnscaledDeltaTime);
+		return true;
+	}
 
 	/// Starts again, burst included (ParticleSystem.Play).
 	public void Restart()
 	{
+		if (mSimulation != null)
+			mSimulation.Play(mSimulation.Effect, sSeed++);
 		mParticles.Clear();
 		mBurstDone = false;
 		mEmitAccumulator = 0;
@@ -183,6 +251,8 @@ class ParticleState
 	/// Emits and moves the particles (ParticleSystem.FrameAll, every frame, in the editor too).
 	public void Frame()
 	{
+		if (FrameEffect())
+			return;
 		let dt = Math.Min(Time.UnscaledDeltaTime, 0.05f);
 		if (!mBurstDone)
 		{

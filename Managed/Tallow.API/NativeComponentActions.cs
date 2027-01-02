@@ -66,6 +66,22 @@ public readonly partial record struct ParticleSystem
         if (!CSharpComponentActions.ParticlePlay(GameObject.SceneId, GameObject.Id))
             throw ActionText.Missing(GameObject, "Particle System");
     }
+
+    /// <summary>Makes no more particles; those already in the air live on. Play starts it again. For systems with an
+    /// Effect.</summary>
+    public void Stop() => CSharpComponentActions.ParticleStop(GameObject.SceneId, GameObject.Id);
+
+    /// <summary>How many particles are alive now.</summary>
+    public int AliveCount => CSharpComponentActions.ParticleAlive(GameObject.SceneId, GameObject.Id);
+
+    /// <summary>Plays an effect once at a place, without an object for it: explosions, hits, splashes. In a network
+    /// session, call it on the server and it plays on every machine.</summary>
+    /// <example><code>ParticleSystem.PlayAt("Effects/explosion.tparticles", transform.Position);</code></example>
+    public static void PlayAt(string effect, Vector3 position) => PlayAt(effect, position, Quaternion.Identity);
+
+    /// <summary>Plays an effect once at a place, turned: its up axis along a wall's normal, for one.</summary>
+    public static void PlayAt(string effect, Vector3 position, Quaternion rotation) =>
+        CSharpComponentActions.ParticlePlayAt(effect, position, rotation);
 }
 
 public readonly partial record struct SequencePlayer

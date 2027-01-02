@@ -601,7 +601,10 @@ class RenderView
 		using (sWaterMarker.Sample())
 			DrawWater(scene, camera, frustum);
 		using (sTransparentMarker.Sample())
+		{
+			GatherParticles(scene, camera, frustum);
 			DrawTransparent(camera);
+		}
 		if (Capture)
 			return;
 		using (sWaterMarker.Sample())
@@ -1284,7 +1287,7 @@ class RenderView
 	/// See-through things, in a view of their own so that they are drawn in order, back to front.
 	void DrawTransparent(CameraData camera)
 	{
-		if (mTransparentItems.Count == 0)
+		if (mTransparentItems.Count == 0 && mParticleDraws.Count == 0)
 			return;
 		let view = (uint16)(ViewBase + TransparentView);
 		var viewMatrix = camera.view;
@@ -1293,7 +1296,7 @@ class RenderView
 		bgfx.set_view_transform(view, &viewMatrix, &projMatrix);
 		bgfx.set_view_mode(view, .Sequential);
 		// Drawn after the volumetric fog's apply: with it on, each surface brings its own fog (RenderViewVolumetric.bf).
-		SubmitBackToFront(view, mTransparentItems, camera.position, true);
+		SubmitBackToFront(view, mTransparentItems, camera.position, true, mParticleDraws);
 	}
 
 	/// 2D sprites, in a view of their own after mesh transparency and before the viewmodel: sorted by layer, order,
@@ -1330,20 +1333,26 @@ class RenderView
 		SubmitBackToFront(view, mViewmodelTransparent, camera.position);
 	}
 
-	void SubmitBackToFront(uint16 view, List<RenderItem> items, Vector3 eye, bool vfog = false)
+	/// `particles` (already sorted the same way) are drawn in between, each in its place.
+	void SubmitBackToFront(uint16 view, List<RenderItem> items, Vector3 eye, bool vfog = false, List<ParticleDraw> particles = null)
 	{
 		items.Sort(scope (a, b) => (b.center - eye).LengthSquared <=> (a.center - eye).LengthSquared);
 		// Neighbours in that order that could share a batch are one instanced draw: instances blend in order, so the
 		// order holds.
-		int start = 0;
+		int start = 0, next = 0;
+		float ParticlesAt() => particles != null && next < particles.Count ? (particles[next].center - eye).LengthSquared : -1;
 		while (start < items.Count)
 		{
+			while (ParticlesAt() >= (items[start].center - eye).LengthSquared)
+				SubmitParticleDraw(view, particles[next++], eye);
 			int end = start + 1;
-			while (end < items.Count && items[end].key == items[start].key)
+			while (end < items.Count && items[end].key == items[start].key && (items[end].center - eye).LengthSquared >= ParticlesAt())
 				end++;
 			SubmitBatch(view, items, start, end - start, true, false, vfog);
 			start = end;
 		}
+		while (particles != null && next < particles.Count)
+			SubmitParticleDraw(view, particles[next++], eye);
 	}
 
 	/// Whether an object is drawn in the viewmodel pass for this camera (Camera.viewmodelLayer) rather than with the world.
@@ -1731,7 +1740,7 @@ class RenderView
 		let stride = (uint16)sizeof(InstanceData);
 		for (let system in scene.Particles)
 		{
-			if (!system.GameObject.ActiveInHierarchy || system.AliveCount == 0 || !system.GameObject.InActiveWorld || HidesHere(system.GameObject))
+			if (system.Simulation != null || !system.GameObject.ActiveInHierarchy || system.AliveCount == 0 || !system.GameObject.InActiveWorld || HidesHere(system.GameObject))
 				continue;
 			let mesh = Assets.GetMesh(system.mesh);
 			if (mesh == null || !mesh.HasGpuData || !frustum.Intersects(system.WorldBounds))
@@ -1742,15 +1751,24 @@ class RenderView
 			bgfx.InstanceDataBuffer buffer = default;
 			bgfx.alloc_instance_data_buffer(&buffer, (uint32)count, stride);
 			system.WriteInstances((Matrix4*)buffer.data, count, (int32)stride);
+			SubmitMeshInstances(view, mesh, &buffer, count, system.WorldBounds.Center, system.unlit, Gfx.WhiteTexture,
+				Gfx.StateWriteRGB | Gfx.StateWriteA | Gfx.StateWriteZ | Gfx.StateDepthLess | Gfx.StateMsaa);
+		}
+	}
 
+	/// One instanced draw of a mesh whose instances carry their own place and colour.
+	void SubmitMeshInstances(uint16 view, Mesh mesh, bgfx.InstanceDataBuffer* buffer, int32 count, Vector3 center, bool unlit,
+		bgfx.TextureHandle albedo, uint64 state)
+	{
+		{
 			bgfx.set_vertex_buffer(0, mesh.VertexBuffer, 0, (uint32)mesh.VertexCount);
 			bgfx.set_index_buffer(mesh.IndexBuffer, 0, (uint32)mesh.IndexCount);
-			bgfx.set_instance_data_buffer(&buffer, 0, (uint32)count);
+			bgfx.set_instance_data_buffer(buffer, 0, (uint32)count);
 			SetFrameUniforms();
-			let lightGrid = LightGridAt(system.WorldBounds.Center);
+			let lightGrid = LightGridAt(center);
 			if (lightGrid > 0)
 				LightProbes.Bind(mProbeGrid, lightGrid);
-			Vector4 material = .(0, 0.9f, 1, system.unlit ? 1 : 0);
+			Vector4 material = .(0, 0.9f, 1, unlit ? 1 : 0);
 			Vector4 emissive = .(0, 0, 0, 0);
 			Vector4 bakedTransform = .(1, 1, 0, 0), bakedDecode = .(1, 0, 0, 0);
 			bgfx.set_uniform(RenderResources.uLightmapTransform, &bakedTransform, 1);
@@ -1774,9 +1792,9 @@ class RenderView
 			bgfx.set_uniform(RenderResources.uPalette, &palette, 1);
 			for (uint8 stage = 4; stage < 8; stage++)
 				bgfx.set_texture(stage, stage == 4 ? RenderResources.sNormalMap : (stage == 5 ? RenderResources.sMetalRoughMap : (stage == 6 ? RenderResources.sOcclusionMap : RenderResources.sEmissiveMap)), Gfx.WhiteTexture, uint32.MaxValue);
-			bgfx.set_texture(0, RenderResources.sAlbedo, Gfx.WhiteTexture, uint32.MaxValue);
+			bgfx.set_texture(0, RenderResources.sAlbedo, albedo, uint32.MaxValue);
 			bgfx.set_texture(1, RenderResources.sShadowMap, RenderResources.ShadowMap, uint32.MaxValue);
-			bgfx.set_state(Gfx.StateWriteRGB | Gfx.StateWriteA | Gfx.StateWriteZ | Gfx.StateDepthLess | FacingCull(Gfx.StateCullCcw) | Gfx.StateMsaa, 0);
+			bgfx.set_state(state | FacingCull(Gfx.StateCullCcw), 0);
 			bgfx.submit(view, RenderResources.MeshProgram, 0, 0xff);
 			DrawCalls++;
 			Instances += count;

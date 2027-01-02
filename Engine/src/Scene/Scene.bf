@@ -866,6 +866,8 @@ class Scene
 		}
 	}
 
+	/// Effects started with ParticleSystem.PlayAt, still playing.
+	public List<ParticleSystem.Played> PlayedEffects = new .() ~ DeleteContainerAndItems!(_);
 	/// Every Particle System in the scene.
 	List<ParticleState> mParticles = new .() ~ delete _;
 	/// Every switched-on Particle System's particles, with its settings copied in (from one query, each call).

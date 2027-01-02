@@ -1,0 +1,39 @@
+tallow-particles 1
+emitter 1 Stars
+	rate 30
+	lifetime 1.2 1.8
+	speed 0.5 1
+	size 0.12 0.2
+	max 300
+	shape Circle
+	shapeRadius 0.6
+	texture builtin:particle/star
+	blend Glow
+	brightness 3
+	color 0 0.6 0.8 1 0 0.15 0.7 0.9 1 1 1 0.9 0.6 1 0
+	sizeOn 1
+	sizeOverLife 0 0.3 0.5 1 1 0
+	turnOn 1
+	spin 120 240
+	trailOn 1
+	trailTime 0.3
+	trailWidth 0.5
+	forcesOn 1
+	swirl 3
+	pull 0.8
+	pullPoint 0 1 0
+	drag 0.5
+emitter 1 Glow
+	rate 6
+	lifetime 1.5 2
+	speed 0 0.1
+	size 0.6 0.9
+	max 30
+	shape Sphere
+	shapeRadius 0.3
+	texture builtin:particle/soft
+	blend Glow
+	brightness 0.5
+	color 0 0.4 0.6 1 0 0.3 0.4 0.6 1 0.3 1 0.4 0.6 1 0
+	sizeOn 1
+	sizeOverLife 0 0.6 1 1.2

@@ -520,6 +520,10 @@ class Application
 			return AnimatorTest.Run();
 		if (HasArg("--blendshape-test"))
 			return BlendShapeTest.Run();
+		if (HasArg("--particle-effect-test"))
+			return ParticleEffectTest.Run();
+		if (HasArg("--particle-sim-test"))
+			return ParticleSimulationTest.Run();
 		if (HasArg("--render2d-test"))
 			return SpriteRendererTest.Run();
 		if (HasArg("--sprite-asset-test"))

@@ -51,6 +51,9 @@ static class RenderResources
 	public static bgfx.ProgramHandle LineProgram;
 	/// The sprite pass (D4b): an unlit quad with per-vertex atlas UV and tint (SpriteRenderPass.bf).
 	public static bgfx.ProgramHandle SpriteProgram;
+	/// Particle effects: lit +1, drawn after the volumetric fog +2, trails +4 (RenderViewParticles.bf).
+	public static bgfx.ProgramHandle[8] ParticlePrograms;
+	public static bgfx.UniformHandle uParticle, uParticle2;
 	/// A lit sprite: the view's 2D lights and an optional normal map (Light2D.bf).
 	public static bgfx.ProgramHandle SpriteLitProgram;
 	public static bgfx.UniformHandle uSpriteTangent, uSpriteBitangent, uSpriteNormal, uLight2dAmbient, uLight2dPosition, uLight2dColor, uLight2dCone;
@@ -208,6 +211,11 @@ static class RenderResources
 		uGradeFilter = bgfx.create_uniform("u_gradeFilter", .Vec4, 1);
 		LineProgram = Gfx.LoadProgram("vs_debug", "fs_debug");
 		SpriteProgram = Gfx.LoadProgram("vs_sprite", "fs_sprite");
+		for (int i < 8)
+			ParticlePrograms[i] = Gfx.LoadProgram(i < 4 ? "vs_particle" : "vs_particle_trail",
+				scope $"fs_particle{(i & 1) != 0 ? "_lit" : ""}{(i & 2) != 0 ? "_vfog" : ""}");
+		uParticle = bgfx.create_uniform("u_particle", .Vec4, 1);
+		uParticle2 = bgfx.create_uniform("u_particle2", .Vec4, 1);
 		SpriteLitProgram = Gfx.LoadProgram("vs_sprite_lit", "fs_sprite_lit");
 		uSpriteTangent = bgfx.create_uniform("u_spriteTangent", .Vec4, 1);
 		uSpriteBitangent = bgfx.create_uniform("u_spriteBitangent", .Vec4, 1);
@@ -501,6 +509,10 @@ static class RenderResources
 		CloudsReady = false;
 		bgfx.destroy_program(DecalProgram);
 		bgfx.destroy_program(WaterProgram);
+		for (let program in ParticlePrograms)
+			bgfx.destroy_program(program);
+		bgfx.destroy_uniform(uParticle);
+		bgfx.destroy_uniform(uParticle2);
 		bgfx.destroy_program(MirrorProgram);
 		bgfx.destroy_program(UnderwaterProgram);
 		bgfx.destroy_program(CopyProgram);

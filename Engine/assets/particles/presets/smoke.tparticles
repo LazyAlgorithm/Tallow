@@ -1,0 +1,27 @@
+tallow-particles 1
+emitter 1 Column
+	rate 6
+	lifetime 5 7
+	speed 0.4 0.7
+	size 0.8 1.2
+	max 200
+	shape Sphere
+	shapeRadius 0.3
+	texture builtin:particle/smoke_sheet
+	sheetOn 1
+	sheetColumns 8
+	sheetRows 8
+	sheetCycles 1
+	sheetRandomStart 0
+	softness 0.5
+	color 0 0.3 0.3 0.3 0 0.15 0.45 0.45 0.45 0.6 0.7 0.5 0.5 0.5 0.5 1 0.55 0.55 0.55 0
+	sizeOn 1
+	sizeOverLife 0 0.3 1 2.5
+	turnOn 1
+	spin -8 8
+	forcesOn 1
+	gravity 0 0.5 0
+	drag 0.2
+	wind 0.3
+	turbulence 0.4
+	turbulenceSize 1.5

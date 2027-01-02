@@ -1,0 +1,21 @@
+tallow-particles 1
+emitter 1 Fountain
+	rate 60
+	lifetime 1.2 1.8
+	speed 3 5
+	size 0.03 0.05
+	max 400
+	shapeRadius 0.05
+	shapeAngle 25
+	look Stretched
+	stretch 0.1
+	texture builtin:particle/spark
+	blend Glow
+	brightness 3
+	color 0 1 0.9 0.5 1 0.6 1 0.6 0.15 1 1 1 0.3 0 0
+	forcesOn 1
+	collisionOn 1
+	bounce 0.5
+	slide 0.7
+	hitLifeLoss 0.3
+	collisionRadius 0.03

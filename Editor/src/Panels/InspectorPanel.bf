@@ -1655,6 +1655,7 @@ extension EditorApp
 		if (kind == "document") return HasExtension(path, ".tui");
 		if (kind == "font") return HasExtension(path, ".ttf") || HasExtension(path, ".otf");
 		if (kind == "dialogue") return HasExtension(path, ".tdialogue");
+		if (kind == "effect") return HasExtension(path, ".tparticles");
 		if (kind == "sequence") return HasExtension(path, ".tsequence");
 		if (kind == "scene") return HasExtension(path, ".tscene");
 		return HasExtension(path, ".tprefab");
@@ -1735,7 +1736,7 @@ extension EditorApp
 	/// A text field's editor: an asset picker for fields named like asset paths, otherwise a text box.
 	bool DrawStringField(String text, StringView name, bool multiline = false)
 	{
-		if (name == "mesh" || name == "model" || name == "texture" || name == "normalMap" || name == "document" || name == "prefab" || name == "tree" || name == "controller" || name == "material" || name == "interiorMaterial" || name == "scene" || name == "shader" || name == "bakedData" || name == "audioClip" || name == "dialogue" || name == "sequence" || name == "font" || name.EndsWith("Prefab") || name.EndsWith("Texture") || name.EndsWith("NormalMap"))
+		if (name == "mesh" || name == "model" || name == "texture" || name == "normalMap" || name == "document" || name == "prefab" || name == "tree" || name == "controller" || name == "material" || name == "interiorMaterial" || name == "scene" || name == "shader" || name == "bakedData" || name == "audioClip" || name == "dialogue" || name == "sequence" || name == "effect" || name == "font" || name.EndsWith("Prefab") || name.EndsWith("Texture") || name.EndsWith("NormalMap"))
 			return DrawAssetPicker(text, name);
 		if (multiline)
 			return ImGui.InputTextMultiline("##v", text, .(0, 72));
