@@ -1061,6 +1061,7 @@ class Application
 		{
 			ShaderAsset.ReleaseAll();
 			Compute.Shutdown();
+			GpuParticles.Shutdown();
 			GpuSkinning.Shutdown();
 			GpuDriven.Shutdown();
 			Reflections.Shutdown();

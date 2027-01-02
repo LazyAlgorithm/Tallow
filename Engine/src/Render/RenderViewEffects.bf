@@ -15,6 +15,8 @@ extension RenderView
 				bgfx.destroy_frame_buffer(fb);
 			fb.idx = uint16.MaxValue;
 		}
+		if (GpuParticles.DepthView == this)
+			GpuParticles.DepthView = null;
 		ReleaseGiTargets();
 		ReleaseVelocityTargets();
 		Release(ref mDepthFb);

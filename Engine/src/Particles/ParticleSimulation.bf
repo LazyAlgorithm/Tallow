@@ -53,6 +53,9 @@ class EmitterState
 	public List<ParticleTrail> trails = new .() ~ DeleteContainerAndItems!(_);
 	/// The box round its particles and trails, sizes included, in the world.
 	public Bounds bounds;
+	/// Set when the graphics card moves its particles: `particles` then only holds the ones about to be sent over.
+	public GpuParticles gpu ~ delete _;
+	public int32 AliveCount => gpu != null ? gpu.AliveCount : (int32)particles.Count;
 
 	// The simulation's own.
 	public uint32 random;
@@ -73,7 +76,7 @@ class EmitterState
 		return (random >> 8) * (1.0f / 16777216);
 	}
 
-	public int32 Room => Math.Max(Math.Min(emitter.maxParticles, ParticleEmitter.MaxOnCpu) - (int32)particles.Count, 0);
+	public int32 Room => Math.Max((gpu != null ? gpu.SpawnRoom : Math.Min(emitter.maxParticles, ParticleEmitter.MaxOnCpu)) - (int32)particles.Count, 0);
 }
 
 /// Plays an effect on the processor: makes, moves and ends the particles of every emitter.
@@ -138,10 +141,10 @@ class ParticleSimulation
 	{
 		get
 		{
-			int count = 0;
+			int32 count = 0;
 			for (let state in emitters)
-				count += state.particles.Count;
-			return (.)count;
+				count += state.AliveCount;
+			return count;
 		}
 	}
 	/// The box round every emitter's particles, in the world.
@@ -187,6 +190,14 @@ class ParticleSimulation
 				}
 			}
 		}
+		for (let state in emitters)
+		{
+			if (!GpuParticles.Wanted(state.emitter, state.heard))
+				continue;
+			state.gpu = new GpuParticles(state.emitter);
+			if (!state.gpu.Valid)
+				DeleteAndNullify!(state.gpu);
+		}
 	}
 
 	/// Makes no more particles; those alive live on.
@@ -225,11 +236,17 @@ class ParticleSimulation
 		mTime += step;
 		for (let state in emitters)
 		{
-			Move(state, step);
+			if (state.gpu == null)
+				Move(state, step);
 			if (!mStopped && state.emitter.StartsItself)
 				Emit(state, before - state.emitter.delay, mTime - state.emitter.delay, step);
 		}
 		Trigger();
+		for (let state in emitters)
+		{
+			if (state.gpu != null)
+				MoveOnGpu(state, step);
+		}
 		Measure();
 		mScene = null;
 	}
@@ -306,6 +323,38 @@ class ParticleSimulation
 	{
 		FreeTrail(state, state.particles[index].trail);
 		state.particles.RemoveAtFast(index);
+	}
+
+	/// Move's forces, as cs_particle.sc takes them.
+	void MoveOnGpu(EmitterState state, float dt)
+	{
+		let e = state.emitter;
+		GpuParticles.Forces f = .() { drag = 1, axis = .(0, 1, 0), point = e.pullPoint };
+		if (e.worldSpace)
+		{
+			f.center = mOrigin.Translation;
+			f.axis = mUp;
+			f.point = f.center + Turn(e.pullPoint);
+		}
+		if (e.forcesOn)
+		{
+			f.gravity = (e.worldSpace ? e.gravity : ToLocalDirection(e.gravity)) * dt;
+			f.drag = Math.Exp(-Math.Max(e.drag, 0) * dt);
+			if (!mAir.IsEmpty)
+			{
+				// The wind where the emitter is, for all of them.
+				f.windBlend = 1 - Math.Exp(-Math.Max(e.wind, 0) * dt);
+				for (let zone in mAir)
+					f.air += zone.reach <= 0 ? zone.wind : zone.wind * Mathf.Clamp01(1 - (mOrigin.Translation - zone.center).Length / zone.reach);
+				if (!e.worldSpace)
+					f.air = ToLocalDirection(f.air);
+			}
+			f.frequency = 3 / Math.Max(e.turbulenceSize, 0.001f);
+			f.turbulence = e.turbulence * 0.5f * dt;
+			f.swirl = e.swirl * dt;
+			f.pull = e.pull * dt;
+		}
+		state.gpu.Step(e, state.particles, f, mOrigin, mTime, dt);
 	}
 
 	void Move(EmitterState state, float dt)
@@ -638,6 +687,12 @@ class ParticleSimulation
 		for (let state in emitters)
 		{
 			let e = state.emitter;
+			if (state.gpu != null)
+			{
+				state.bounds = state.gpu.Reach(e, mOrigin, mTime);
+				all.EncapsulateBounds(state.bounds);
+				continue;
+			}
 			if (state.particles.IsEmpty)
 			{
 				state.bounds = .(here, here);

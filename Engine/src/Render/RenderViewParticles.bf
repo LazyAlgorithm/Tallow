@@ -55,13 +55,25 @@ extension RenderView
 		// Soft edges read the depth of what is behind.
 		EnsureDepthPass(camera);
 		SetPostCamera(camera);
+		// The first camera's picture is what particles on the graphics card hit, from the next frame on.
+		if (ViewBase == 10)
+			GpuParticles.DepthView = this;
+	}
+
+	public Vector2 DepthTexel => .(1.0f / Math.Max(mWidth, 1), 1.0f / Math.Max(mHeight, 1));
+
+	/// The depth of the frame before and the camera it was seen from, for cs_particle.sc.
+	public void BindParticleDepth()
+	{
+		SetPostUniforms();
+		bgfx.set_texture(3, RenderResources.sDepth, mDepthColor, uint32.MaxValue);
 	}
 
 	void AddParticles(ParticleSimulation simulation, Matrix4 origin, Frustum frustum)
 	{
 		for (let state in simulation.emitters)
 		{
-			if (!state.particles.IsEmpty && frustum.Intersects(state.bounds))
+			if (state.AliveCount > 0 && frustum.Intersects(state.bounds))
 				mParticleDraws.Add(.() { state = state, origin = origin, center = state.bounds.Center });
 		}
 	}
@@ -142,6 +154,21 @@ extension RenderView
 	void SubmitParticleSquares(uint16 view, ParticleDraw draw, Vector3 eye)
 	{
 		let emitter = draw.state.emitter;
+		let gpu = draw.state.gpu;
+		if (gpu != null)
+		{
+			let square = ParticleQuad();
+			bgfx.set_vertex_buffer(0, square.VertexBuffer, 0, 4);
+			bgfx.set_index_buffer(square.IndexBuffer, 0, 6);
+			bgfx.set_instance_data_from_dynamic_vertex_buffer(gpu.Instances, 0, (uint32)gpu.Capacity);
+			let shader = BindParticles(emitter, draw.center, false);
+			bgfx.set_state(ParticleState(emitter.blend), 0);
+			bgfx.submit(view, shader, 0, 0xff);
+			DrawCalls++;
+			Instances += gpu.AliveCount;
+			Triangles += gpu.AliveCount * 2;
+			return;
+		}
 		let particles = draw.state.particles;
 		let stride = (uint16)sizeof(ParticleInstance);
 		let count = (int)bgfx.get_avail_instance_data_buffer((uint32)particles.Count, stride);
