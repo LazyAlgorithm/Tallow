@@ -498,7 +498,15 @@ extension EditorApp
 			let label = scope String();
 			label.Append(' ', depth * 3);
 			NiceName(dot > 0 ? name.Substring(dot + 1) : name, label);
-			let reset = BeginProperty(label.CStr(), true);
+			let isReference = kind == "object";
+			uint32 prefabTarget = 0;
+			let fromPrefab = isReference ? mPrefabReferences.TryGetValue(scope $"{mPrefabBlock}:{name}", out prefabTarget) :
+				!PrefabChange(scope $"={name}").IsEmpty;
+			let reset = BeginProperty(label.CStr(), true, fromPrefab ? "the prefab" : "");
+			if (mResetChanged && !isReference)
+				ResetPrefabValue(scope $"{mPrefabBlock}:={name}");
+			else if (mResetChanged && component.SetReference(name, mScene.FindById(prefabTarget)))
+				changed = true;
 			if (mManagedFieldDocs.TryGetAlt(scope $"{component.scriptType}\t{name}", ?, let documentation)  &&
 				ImGui.IsItemHovered()) // The label: BeginProperty's last item.
 				ImGui.SetTooltip(documentation.CStr());

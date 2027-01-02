@@ -608,6 +608,24 @@ class EditorApp : Application
 		}
 	}
 
+	/// While another program is in use and nothing plays or loads here, a few frames a second are enough to notice changed
+	/// files and finished builds.
+	protected override int32 IdleWait
+	{
+		get
+		{
+			if (mPlay != .Edit || SDL.SDL_GetKeyboardFocus() != null || Time.FrameCount < 120)
+				return 0;
+			if (AssetLoader.Busy || mBusyFrames > 0)
+				return 0;
+			// Previews someone may be watching beside the other program.
+			if (mSeqPlaying || mClipPlaying || (mShowParticles && !mParticlePaused) || (mShowSprite && mSpritePlaying) ||
+				(mAnim2DPreview != null && mAnim2DPreview.IsRunning && mAnim2DPreviewPlaying))
+				return 0;
+			return (SDL.SDL_GetWindowFlags(Window) & SDL.WINDOW_MINIMIZED) != 0 ? 500 : 250;
+		}
+	}
+
 	protected override void OnFixedUpdate()
 	{
 		if (mPlay == .Playing)

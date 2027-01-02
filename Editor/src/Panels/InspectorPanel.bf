@@ -11,27 +11,60 @@ extension EditorApp
 {
 	/// Starts a row: its name, then the cursor where its value goes. With resettable, right-clicking the name offers
 	/// Reset; true on the frame it is chosen.
-	bool BeginProperty(char8* label, bool resettable = false)
+	/// changedFrom: what the value differs from ("the prefab"): the name is marked, with a button that sets mResetChanged.
+	bool BeginProperty(char8* label, bool resettable = false, StringView changedFrom = default)
 	{
 		ImGui.TableNextRow();
 		ImGui.TableNextColumn();
 		ImGui.AlignTextToFramePadding();
-		ImGui.Text(StringView(label));
+		mResetChanged = !changedFrom.IsEmpty && DrawChangedMark(changedFrom);
+		if (changedFrom.IsEmpty)
+			ImGui.Text(StringView(label));
+		else
+			ImGui.TextColored(EditorTheme.Info, label);
 		let reset = resettable && DrawResetMenu();
 		ImGui.TableNextColumn();
 		ImGui.SetNextItemWidth(-1);
 		return reset;
 	}
 
+	bool mResetChanged;
+
+	/// The button before the name of a value that was changed. True when it is pressed.
+	bool DrawChangedMark(StringView from)
+	{
+		let pressed = ImGui.SmallButton(Icons.Undo);
+		if (ImGui.IsItemHovered())
+			ImGui.SetTooltip(scope $"Changed from {from}. Click to put it back.");
+		ImGui.SameLine(0, 4);
+		return pressed;
+	}
+
+	/// A colour that Day / Night's Auto Colours sets while it is on; picking one by hand turns that off.
+	bool DrawDayColor(SceneEnvironment env, char8* label, char8* id, ref Color value, Color standard)
+	{
+		let automatic = env.dayNight && env.autoColors;
+		BeginSetting(label, ref value, automatic ? value : standard);
+		let edited = ImGui.ColorEdit3(id, ref value);
+		if (automatic && ImGui.IsItemHovered())
+			ImGui.SetTooltip("Set by Day / Night's Auto Colours. Picking a colour here turns Auto Colours off.");
+		if (automatic && edited)
+			env.autoColors = false;
+		return edited;
+	}
+
 	// What a new scene has, for resetting one of the Scene Settings, and whether one was this frame.
 	SceneEnvironment mDefaultEnvironment = new .() ~ delete _;
 	bool mSettingReset;
 
-	/// A row of the Scene Settings: right-click its name to put the setting back to a new scene's.
+	/// A row of the Scene Settings. Its name is marked when it is not a new scene's; the mark's button, or a right-click on
+	/// the name, puts it back.
 	void BeginSetting<T>(char8* label, ref T value, T standard) where T : struct
 	{
 		ImGui.PushID(&value);
-		if (BeginProperty(label, true))
+		var standard;
+		let changed = Internal.MemCmp(&value, &standard, sizeof(T)) != 0;
+		if (BeginProperty(label, true, changed ? "a new scene's" : "") | mResetChanged)
 		{
 			value = standard;
 			mSettingReset = true;
@@ -42,7 +75,7 @@ extension EditorApp
 	void BeginSetting(char8* label, String value)
 	{
 		ImGui.PushID(Internal.UnsafeCastToPtr(value));
-		if (BeginProperty(label, true))
+		if (BeginProperty(label, true, value.IsEmpty ? "" : "a new scene's") | mResetChanged)
 		{
 			value.Clear();
 			mSettingReset = true;
@@ -250,14 +283,8 @@ extension EditorApp
 		bool changed = false;
 		if (ImGui.CollapsingHeader("Lighting", ImGui.TreeFlags.DefaultOpen) && BeginPropertyTable("lighting"))
 		{
-			BeginSetting("Ambient Sky", ref env.ambientSky, mDefaultEnvironment.ambientSky);
-			changed |= ImGui.ColorEdit3("##as", ref env.ambientSky);
-			if (env.dayNight && env.autoColors && ImGui.IsItemHovered())
-				ImGui.SetTooltip("Set by Day / Night's Auto Colours (turn it off to pick by hand).");
-			BeginSetting("Ambient Ground", ref env.ambientGround, mDefaultEnvironment.ambientGround);
-			changed |= ImGui.ColorEdit3("##ag", ref env.ambientGround);
-			if (env.dayNight && env.autoColors && ImGui.IsItemHovered())
-				ImGui.SetTooltip("Set by Day / Night's Auto Colours (turn it off to pick by hand).");
+			changed |= DrawDayColor(env, "Ambient Sky", "##as", ref env.ambientSky, mDefaultEnvironment.ambientSky);
+			changed |= DrawDayColor(env, "Ambient Ground", "##ag", ref env.ambientGround, mDefaultEnvironment.ambientGround);
 			BeginSetting("Ambient Intensity", ref env.ambientIntensity, mDefaultEnvironment.ambientIntensity);
 			changed |= ImGui.SliderFloat("##ai", ref env.ambientIntensity, 0, 2);
 			BeginSetting("Ambient From Surroundings", ref env.ambientFromSurroundings, mDefaultEnvironment.ambientFromSurroundings);
@@ -373,10 +400,7 @@ extension EditorApp
 				if (ImGui.IsItemHovered())
 					ImGui.SetTooltip("How bright the stars are at night. 0: no stars.");
 			}
-			BeginSetting("Fog Color", ref env.fogColor, mDefaultEnvironment.fogColor);
-			changed |= ImGui.ColorEdit3("##fc", ref env.fogColor);
-			if (env.dayNight && env.autoColors && ImGui.IsItemHovered())
-				ImGui.SetTooltip("Set by Day / Night's Auto Colours (turn it off to pick by hand).");
+			changed |= DrawDayColor(env, "Fog Color", "##fc", ref env.fogColor, mDefaultEnvironment.fogColor);
 			BeginSetting("Fog Density", ref env.fogDensity, mDefaultEnvironment.fogDensity);
 			changed |= ImGui.DragFloat("##fd", ref env.fogDensity, 0.0002f, 0, 0.2f, "%.4f");
 			if (env.volumetricFog && ImGui.IsItemHovered())
@@ -409,6 +433,7 @@ extension EditorApp
 			DrawFolderInspector(gameObject);
 			return;
 		}
+		UpdatePrefabChanges(gameObject);
 		DrawObjectConfig(gameObject);
 		DrawTransformSection(gameObject.Transform);
 
@@ -447,6 +472,7 @@ extension EditorApp
 		}
 		DrawHandleSections(gameObject, fields);
 		DrawDataSections(gameObject, fields);
+		mPrefabBlock.Clear();
 		DrawMissingComponents(gameObject);
 		DrawAddComponent(gameObject);
 	}
@@ -509,6 +535,7 @@ extension EditorApp
 	bool DrawHandleSection(GameObject gameObject, HandleComponents.Info info, List<FieldRef> fields)
 	{
 		let world = gameObject.Scene.World;
+		mPrefabBlock.Set(info.fullName);
 		let title = scope String();
 		NiceName(info.name, title);
 		ImGui.Separator();
@@ -663,6 +690,7 @@ extension EditorApp
 	/// One data component: a header with its menu, and its fields. True when its menu asked to remove it.
 	bool DrawDataSection(GameObject gameObject, DataComponents.Info info, List<FieldRef> fields)
 	{
+		mPrefabBlock.Set(info.fullName);
 		let title = scope String();
 		NiceName(info.name, title);
 		ImGui.Separator();
@@ -768,6 +796,13 @@ extension EditorApp
 		var euler = transform.LocalEulerAngles;
 		var scale = transform.LocalScale;
 		bool folder = transform.GameObject.IsFolder;
+		if (mPrefabChanges.Contains(scope String("transform")))
+		{
+			BeginProperty("Placement", false, "the prefab");
+			if (mResetChanged)
+				ResetPrefabValue("transform");
+			ImGui.TextDisabled("Not as in the prefab");
+		}
 		ImGui.PushID("position");
 		let resetPosition = BeginProperty("Position", true);
 		ImGui.PopID();
@@ -818,6 +853,7 @@ extension EditorApp
 	{
 		let component = gameObject.Components[index];
 		let info = ComponentRegistry.Find(component.GetType());
+		SetPrefabBlock(gameObject, index);
 		let title = scope String();
 		if (let managed = component as CSharpBehaviour)
 		{
@@ -1448,8 +1484,10 @@ extension EditorApp
 			return DrawCollection(field, label);
 		ImGui.PushID(field.ptr);
 		defer ImGui.PopID();
-		if (BeginProperty(label.CStr(), true))
+		if (BeginProperty(label.CStr(), true, PrefabChange(field.name)))
 			mResetField.Set(field.name);
+		if (mResetChanged)
+			ResetPrefabValue(scope $"{mPrefabBlock}:{field.name}");
 		return DrawValue(field);
 	}
 
@@ -1470,6 +1508,9 @@ extension EditorApp
 		ImGui.TableNextColumn();
 		ImGui.PushID(field.ptr);
 		defer ImGui.PopID();
+		let from = PrefabChange(field.name);
+		if (!from.IsEmpty && DrawChangedMark(from))
+			ResetPrefabValue(scope $"{mPrefabBlock}:{field.name}");
 		if (ImGui.TreeNode(scope $"{label}###list" , open ? 1 << 5 : 0) != open)
 		{
 			open = !open;

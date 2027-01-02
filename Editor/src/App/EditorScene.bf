@@ -13,6 +13,7 @@ extension EditorApp
 	{
 		mDirty = true;
 		mUndoPending = true;
+		mPrefabChangesStale = true;
 	}
 
 	/// A folder moved or was reparented: streamed-cell previews baked through its old

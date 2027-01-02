@@ -283,17 +283,61 @@ extension EditorApp
 			return;
 		(redo ? mGraphUndo : mGraphRedo).Add(new String(mGraphBaseline));
 		let text = from.PopBack();
-		mGraph.Read(text);
+		ReadGraphKeepingSelection(text);
 		delete text;
-		mGraph.Validate();
 		mGraph.Write(mGraphBaseline..Clear());
 		mGraphDirty = GraphChanged();
-		mGraphDragging = mMarquee = false;
+	}
+
+	/// Replaces the open graph with this text. What was selected still is, if it is still there.
+	void ReadGraphKeepingSelection(StringView text)
+	{
+		let nodes = scope HashSet<int32>();
+		for (let node in mGraph.nodes)
+			if (node.picked) nodes.Add(node.id);
+		let comments = scope List<bool>();
+		for (let comment in mGraph.comments)
+			comments.Add(comment.picked);
+		// These point at, or count, what is about to be replaced.
+		mGraphDragging = mMarquee = mLinking = false;
+		mGraphDragNodes.Clear();
+		mGraphDragComments.Clear();
 		mCommentResize = -1;
 		mGraphHoverLink = -1;
 		mVariableEditing = -1;
-		// Selected again if it is still there.
-		mGraphSelected = mGraph.Find(mGraphPrimary) != null ? mGraphPrimary : 0;
-		mCommentSelected = -1;
+		mGraph.Read(text);
+		mGraph.Validate();
+		for (let node in mGraph.nodes)
+			node.picked = nodes.Contains(node.id);
+		// Comments have no ids: they are the same ones when there are as many.
+		let same = comments.Count == mGraph.comments.Count;
+		for (int i < mGraph.comments.Count)
+			mGraph.comments[i].picked = same && comments[i];
+		if (mGraph.Find(mGraphPrimary) == null)
+			mGraphPrimary = 0;
+		if (!same)
+			mCommentPrimary = -1;
+	}
+
+	int mGraphLibrary;
+
+	/// The nodes the open graph is made of changed (a data type's fields, a script's methods): makes it again from the
+	/// new ones, as opening it again would. Its undo steps stay.
+	void FollowNodeLibrary()
+	{
+		if (mGraph == null || mGraphLibrary == NodeLibrary.Generation)
+			return;
+		mGraphLibrary = NodeLibrary.Generation;
+		var unsaved = GraphChanged();
+		let count = mGraph.nodes.Count;
+		ReadGraphKeepingSelection(mGraph.Write(.. scope .()));
+		mGraph.Write(mGraphBaseline..Clear());
+		// Nodes of a type that is gone are dropped: that is a change, which the file does not have yet.
+		unsaved |= mGraph.nodes.Count != count;
+		if (!unsaved)
+			mGraphSaved.Set(mGraphBaseline);
+		mGraphDirty = unsaved;
+		// Nothing holds the old nodes now.
+		NodeLibrary.FreeRetired();
 	}
 }

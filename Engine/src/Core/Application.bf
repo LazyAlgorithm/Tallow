@@ -860,7 +860,16 @@ class Application
 		return 0;
 #else
 		while (Running)
+		{
 			Frame();
+			// Runs that are measured or scripted keep their pace.
+			if (Window != null && mFrameLimit < 0 && mInputScript == null)
+			{
+				let wait = IdleWait;
+				if (wait > 0)
+					SDL.SDL_WaitEventTimeout(null, wait);
+			}
+		}
 		Shutdown();
 		return 0;
 #endif
@@ -901,6 +910,10 @@ class Application
 	}
 
 	protected virtual void OnHeldRender() { }
+
+	/// How many milliseconds to rest before the next frame unless an event comes first (0: none). For a program that has
+	/// nothing to do, such as the editor while another window is in use.
+	protected virtual int32 IdleWait => 0;
 
 	/// A frame drawn (OnHeldRender) while OnUpdate has not finished: the editor at a breakpoint. The game does not move.
 	protected void HeldFrame()

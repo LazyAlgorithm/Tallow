@@ -130,19 +130,38 @@ static class PrefabLinksTest
 		Follow(scene);
 		Check(Root(1).GetComponent<CSharpBehaviour>().fieldOverrides == "power\t3\nspeed\t2\n" && Named(scene, "Foot", Root(0)) != null, "a second change is followed too");
 
+		// What the Inspector marks.
+		bool Marked(GameObject object, StringView key)
+		{
+			let keys = scope HashSet<String>();
+			let references = scope Dictionary<String, uint32>();
+			defer { ClearAndDeleteItems!(keys); for (let name in references.Keys) delete name; }
+			PrefabLinks.Changes(object, keys, references);
+			return keys.Contains(scope String(key)) || references.ContainsKey(scope String(key));
+		}
+		let script = scope String(Root(1).GetComponent<CSharpBehaviour>().scriptType);
+		Check(Marked(Root(1), scope $"{script}:=power") && !Marked(Root(1), scope $"{script}:=speed") && Marked(Named(scene, "Bulb", Root(1)), "transform") &&
+			!Marked(Root(0), scope $"{script}:=power") && !Marked(Root(1), scope $"{script}:bulb"), "only changed values are marked");
+		Root(1).GetComponent<CSharpBehaviour>().SetReference("bulb", Root(0));
+		Check(Marked(Root(1), scope $"{script}:bulb"), "a changed reference too");
+		Root(1).GetComponent<CSharpBehaviour>().SetReference("bulb", Named(scene, "Bulb", Root(1)));
+
 		// Back to the prefab, for one of them.
-		bool ResetOne(uint32 id)
+		bool ResetOne(uint32 id, StringView key = default)
 		{
 			let text = scope String();
 			SceneSerializer.Save(scene, text);
 			PrefabLinks.RecordLive(scene, text);
 			SceneSerializer.Save(scene, text..Clear());
 			uint32 next = scene.NextId;
-			let changed = PrefabLinks.Update(text, ref next, true, id);
+			let changed = PrefabLinks.Update(text, ref next, true, id, key);
 			SceneSerializer.Load(scene, text);
 			scene.NextId = next;
 			return changed;
 		}
+		Check(ResetOne(Named(scene, "Bulb", Root(1)).Id, "transform") && Named(scene, "Bulb", Root(1)).Transform.LocalPosition.y == 1 &&
+			Root(1).GetComponent<CSharpBehaviour>().fieldOverrides == "power\t3\nspeed\t2\n", "a reset of one value leaves the others");
+		Named(scene, "Bulb", Root(1)).Transform.LocalPosition = .(0, 2, 0);
 		scene.DestroyImmediate(Named(scene, "Foot", Root(1)));
 		Check(ResetOne(ids[1]) && Root(1).GetComponent<CSharpBehaviour>().fieldOverrides == "power\t1\nspeed\t2\n" &&
 			Named(scene, "Bulb", Root(1)).Transform.LocalPosition.y == 1 && Named(scene, "Foot", Root(1)) != null, "a reset takes the prefab's values and objects");
@@ -167,7 +186,10 @@ static class PrefabLinksTest
 		PrefabLinks.Place(stage, "lamp.tprefab").Transform.SetParent(root.Transform, false);
 		Prefab.Save(root, scope $"{Assets.ProjectPath}/post.tprefab");
 		let closed = scope Scene();
-		PrefabLinks.Place(closed, "post.tprefab");
+		let placedPost = PrefabLinks.Place(closed, "post.tprefab");
+		let inner = placedPost.Transform.Children[0].GameObject;
+		Check(PrefabLinks.IsNested("post.tprefab", inner.PrefabLink.id) && !PrefabLinks.IsNested("post.tprefab", inner.Transform.Children[0].GameObject.PrefabLink.id),
+			"a prefab in a prefab is known from its other parts");
 		SceneSerializer.SaveToFile(closed, scope $"{Assets.ProjectPath}/closed.tscene");
 		File.WriteAllText(file, Changed).IgnoreError();
 		PrefabLinks.UpdateProject();

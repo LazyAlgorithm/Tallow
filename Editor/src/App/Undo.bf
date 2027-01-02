@@ -262,7 +262,10 @@ extension EditorApp
 		}
 		for (let id in given)
 			keptEdits.Remove(id);
+		// The text lists only the settings that are not a new scene's.
+		mScene.Environment.Reset();
 		SceneSerializer.LoadEnvironment(mScene, to);
+		mPrefabChangesStale = true;
 		if (mSelectedId != 0 && mScene.FindById(mSelectedId) == null)
 			mSelectedId = 0;
 		ResetModelAfterUndo();

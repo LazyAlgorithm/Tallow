@@ -331,6 +331,11 @@ extension EditorApp
 		if (hovered && ImGui.IsMouseReleased(1))
 			rightClickOnTile = true;
 		let selected = mSelectedAsset == entry.path;
+		if (selected && mProjectReveal)
+		{
+			ImGui.SetScrollHereY();
+			mProjectReveal = false;
+		}
 		// Selected when the click is let go over it, so dragging a material into an object's field leaves the
 		// Inspector on the object.
 		if (ImGui.IsItemClicked(0))
@@ -854,6 +859,19 @@ extension EditorApp
 		mRenameText.Clear();
 		Path.GetFileName(path, mRenameText);
 		mOpenRename = true;
+	}
+
+	bool mProjectReveal;
+
+	/// Brings the Project window to the front at a file's folder, with the file selected.
+	void ShowInProject(StringView path)
+	{
+		Path.GetDirectoryPath(path, mBrowsePath..Clear()).IgnoreError();
+		mProjectSearch.Clear();
+		mSelectedAsset.Set(path);
+		mInspectAsset = false;
+		mProjectReveal = true;
+		ImGui.SetWindowFocus("Project");
 	}
 
 	void ShowInFileManager(StringView folder)

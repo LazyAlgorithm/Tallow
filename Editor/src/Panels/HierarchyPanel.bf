@@ -45,14 +45,19 @@ extension EditorApp
 	/// Chosen in an object's menu; opened before the list is drawn, as it replaces the scene.
 	String mPrefabToOpen = new .() ~ delete _;
 	uint32 mPrefabToReset;
+	/// Only this value of it (PrefabLinks' name for it); empty: all.
+	String mPrefabKeyToReset = new .() ~ delete _;
+	/// The objects of placed prefabs drawn so far: a second of the same is a copy made here.
+	HashSet<uint64> mHierarchyPrefabSeen = new .() ~ delete _;
 
 	void DrawHierarchy()
 	{
 		if (mPrefabToReset != 0)
 		{
 			if (let placed = mScene.FindById(mPrefabToReset))
-				ResetToPrefab(placed);
+				ResetToPrefab(placed, mPrefabKeyToReset);
 			mPrefabToReset = 0;
+			mPrefabKeyToReset.Clear();
 		}
 		if (!mPrefabToOpen.IsEmpty)
 		{
@@ -89,6 +94,7 @@ extension EditorApp
 			if (ImGui.TreeNode(sceneLabel.CStr(), ImGui.TreeFlags.DefaultOpen | ImGui.TreeFlags.SpanAvailWidth))
 			{
 				mHierarchyRows.Clear();
+				mHierarchyPrefabSeen.Clear();
 				for (int i = 0; i < mScene.Roots.Count; i++)
 					DrawHierarchyNode(mScene.Roots[i]);
 				Swap!(mHierarchyRows, mHierarchyRowsShown);
@@ -136,6 +142,19 @@ extension EditorApp
 		return false;
 	}
 
+	/// What an object is to the placed prefabs. placed: one itself; member: part of the one it is in; nested: such a part
+	/// that is a prefab in that one's file; added: in one, but put there in this scene.
+	(bool placed, bool member, bool nested, bool added) PrefabRoleOf(GameObject gameObject)
+	{
+		let link = gameObject.PrefabLink;
+		let placed = link != null && !link.path.IsEmpty;
+		let outer = PrefabLinks.RootOf(placed ? gameObject.Transform.Parent?.GameObject : gameObject);
+		if (outer == null)
+			return (placed, false, false, false);
+		let member = !placed && link != null && link.id != 0 && mHierarchyPrefabSeen.Add(((uint64)outer.Id << 32) | link.id);
+		return (placed, member, member && PrefabLinks.IsNested(outer.PrefabLink.path, link.id), !member);
+	}
+
 	void DrawHierarchyNode(GameObject gameObject)
 	{
 		if (gameObject.Transient || gameObject.IsDestroyed)
@@ -160,13 +179,17 @@ extension EditorApp
 			ImGui.PushStyleColor(ImGui.Col.Text, EditorTheme.TextDim);
 		ImGui.PushID((int32)gameObject.Id);
 		DrawVisibilityButtons(gameObject, mHierarchyGutter);
+		let role = PrefabRoleOf(gameObject);
+		let isPrefab = role.placed || role.nested;
 		let nodeLabel = scope String();
-		nodeLabel.AppendF("{}  {}###node", StringView(ObjectIcon(gameObject)), gameObject.Name.IsEmpty ? "(unnamed)" : (StringView)gameObject.Name);
-		if (gameObject.IsFolder && !inactive)
-			ImGui.PushStyleColor(ImGui.Col.Text, Icons.FolderColor);
+		nodeLabel.AppendF("{}  {}{}###node", StringView(isPrefab ? Icons.Prefab : ObjectIcon(gameObject)), gameObject.Name.IsEmpty ? "(unnamed)" : (StringView)gameObject.Name,
+			role.added ? "  +" : "");
+		let color = role.placed ? EditorTheme.Info : gameObject.IsFolder ? Icons.FolderColor :
+			role.member ? Color.Lerp(EditorTheme.Text, EditorTheme.Info, 0.5f) : EditorTheme.Text;
+		if (!inactive)
+			ImGui.PushStyleColor(ImGui.Col.Text, color);
 		let open = ImGui.TreeNode(nodeLabel.CStr(), flags);
-		if (inactive || gameObject.IsFolder)
-			ImGui.PopStyleColor();
+		ImGui.PopStyleColor();
 		// What is selected is folded away in here.
 		if (!open && visibleChildren > 0 && !IsObjectSelected(gameObject.Id) && HoldsSelected(gameObject))
 			ImGui.DrawRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), EditorTheme.Accent, 2, 1);

@@ -88,6 +88,7 @@ static class PrefabLinks
 			delete item.value;
 		}
 		sBase.Clear();
+		ForgetNested();
 	}
 
 	static bool ReadPrefab(StringView path, String text)
@@ -97,6 +98,7 @@ static class PrefabLinks
 
 	static void SetBase(StringView path, StringView text)
 	{
+		ForgetNested();
 		if (sBase.TryGetValueAlt(path, let old))
 			old.Set(text);
 		else
@@ -268,15 +270,17 @@ static class PrefabLinks
 	}
 
 	/// Lists on a placed object, and the objects in it, what differs from the prefab.
-	static void Record(Entry root, List<Entry> members, StringView prefab)
+	/// asPrefab: gets the objects as the prefab has them.
+	static void Record(Entry root, List<Entry> members, StringView prefab, List<Entry> asPrefab = null)
 	{
 		uint32 next = 1;
 		for (let member in members)
 			next = Math.Max(next, member.id + 1);
 		let ids = scope Dictionary<uint32, uint32>();
 		MatchIds(prefab, members, ref next, ids);
-		let expected = scope List<Entry>();
-		defer { ClearAndDeleteItems!(expected); }
+		let own = scope List<Entry>();
+		defer { ClearAndDeleteItems!(own); }
+		let expected = asPrefab ?? own;
 		if (!Expected(prefab, ids, expected))
 			return;
 		for (let member in members)
@@ -318,6 +322,107 @@ static class PrefabLinks
 			for (let block in member.blocks)
 				if (wanted.Find(block.key) == null) member.Keep(scope $"+{block.key}");
 		}
+	}
+
+	/// What is changed on a placed object, or one in it: the keys that "prefabkeep" has, and for a script's references
+	/// ("Class:field") the object that each changed one has in the prefab.
+	public static void Changes(GameObject object, HashSet<String> keys, Dictionary<String, uint32> references)
+	{
+		let placed = RootOf(object);
+		if (placed == null)
+			return;
+		if (!sBase.TryGetValueAlt(placed.PrefabLink.path, let prefab))
+			return;
+		let entries = scope List<Entry>(), expected = scope List<Entry>();
+		defer { ClearAndDeleteItems!(entries); ClearAndDeleteItems!(expected); }
+		Parse(SceneSerializer.SaveObjectTree(placed, .. scope .()), scope .(), entries);
+		if (entries.IsEmpty)
+			return;
+		let members = scope List<Entry>();
+		Collect(entries, 0, members, scope .());
+		Record(entries[0], members, prefab, expected);
+		for (let member in members)
+		{
+			if (member.id != object.Id)
+				continue;
+			for (let key in member.keep)
+				keys.Add(new .(key));
+			let wanted = Member(expected, member.prefabId);
+			for (let block in member.blocks)
+			{
+				let other = wanted?.Find(block.key)?.Find("referenceNames");
+				let own = block.Find("referenceNames");
+				if (other == null || own == null || other.line == own.line)
+					continue;
+				let here = scope Dictionary<String, uint32>(), there = scope Dictionary<String, uint32>();
+				defer { for (let key in here.Keys) delete key; for (let key in there.Keys) delete key; }
+				ReadReferences(own.line, here);
+				ReadReferences(other.line, there);
+				for (let pair in here)
+					if (!there.TryGetValue(pair.key, let target) || target != pair.value)
+						references[new $"{block.key}:{pair.key}"] = there.GetValueOrDefault(pair.key);
+				for (let pair in there)
+					if (!here.ContainsKey(pair.key)) references[new $"{block.key}:{pair.key}"] = pair.value;
+			}
+		}
+	}
+
+	/// A script's reference lines ("field referenceNames a;b", "field referenceTargets 2 7 -1 9 -1"): each name's object.
+	static void ReadReferences(StringView lines, Dictionary<String, uint32> targets)
+	{
+		let tokens = scope List<StringView>();
+		let storage = scope List<String>();
+		defer { ClearAndDeleteItems!(storage); }
+		for (let line in lines.Split('\n'))
+			SceneSerializer.Tokenize(line, tokens, storage);
+		// field referenceNames "a;b" field referenceTargets count id index id index
+		if (tokens.Count < 6)
+			return;
+		int at = 6;
+		for (let name in tokens[2].Split(';', .RemoveEmptyEntries))
+		{
+			targets[new .(name)] = at < tokens.Count ? Id(tokens[at]) : 0;
+			at += 2;
+		}
+	}
+
+	/// The objects in each prefab that are prefabs placed in it.
+	static Dictionary<String, HashSet<uint32>> sNested = new .() ~ DeleteDictionaryAndKeysAndValues!(_);
+
+	/// Whether an object of a placed prefab is itself a prefab, placed in that one's file.
+	public static bool IsNested(StringView path, uint32 id)
+	{
+		if (!sNested.TryGetValueAlt(path, var nested))
+		{
+			nested = new .();
+			sNested[new .(path)] = nested;
+			if (sBase.TryGetValueAlt(path, let text))
+			{
+				uint32 current = 0;
+				for (let line in text.Split('\n'))
+				{
+					if (line.StartsWith("object "))
+					{
+						var parts = line.Split(' ', .RemoveEmptyEntries);
+						parts.GetNext().IgnoreError();
+						current = Id(parts.GetNext().GetValueOrDefault());
+					}
+					else if (line.StartsWith("prefab "))
+						nested.Add(current);
+				}
+			}
+		}
+		return nested.Contains(id);
+	}
+
+	static void ForgetNested()
+	{
+		for (let item in sNested)
+		{
+			delete item.key;
+			delete item.value;
+		}
+		sNested.Clear();
 	}
 
 	static Entry Member(List<Entry> members, uint32 prefabId)
@@ -525,8 +630,8 @@ static class PrefabLinks
 
 	/// Makes the linked objects in a scene, cell or prefab file's text follow their prefabs. True when it changed.
 	/// reset: a placed object that is to keep nothing that was changed on it, but for its name, its place and the objects
-	/// added to it.
-	public static bool Update(String text, ref uint32 nextId, bool remember = false, uint32 reset = 0)
+	/// added to it. resetKey: the object, which may be one in a placed one, only stops keeping this value.
+	public static bool Update(String text, ref uint32 nextId, bool remember = false, uint32 reset = 0, StringView resetKey = default)
 	{
 		if (!text.Contains("\nprefab "))
 			return false;
@@ -544,6 +649,17 @@ static class PrefabLinks
 		{
 			if (reset == 0 || entries[i].id != reset)
 				continue;
+			if (!resetKey.IsEmpty)
+			{
+				for (let key in entries[i].keep)
+				{
+					if (key != resetKey)
+						continue;
+					delete key;
+					@key.Remove();
+				}
+				break;
+			}
 			let members = scope List<Entry>();
 			Collect(entries, i, members, scope .());
 			for (let member in members)
@@ -844,15 +960,68 @@ extension EditorApp
 		ResetUndo();
 	}
 
-	/// A placed prefab takes its file's values for all that was changed on it.
-	void ResetToPrefab(GameObject placed)
+	/// What is changed on the object in the Inspector (PrefabLinks.Changes), found again once an edit to it is finished.
+	HashSet<String> mPrefabChanges = new .() ~ DeleteContainerAndItems!(_);
+	Dictionary<String, uint32> mPrefabReferences = new .() ~ DeleteDictionaryAndKeys!(_);
+	uint32 mPrefabChangesFor;
+	bool mPrefabChangesStale;
+	/// The component whose fields are being drawn, by its name there.
+	String mPrefabBlock = new .() ~ delete _;
+
+	void UpdatePrefabChanges(GameObject gameObject)
+	{
+		let edit = mPlay == .Edit;
+		if (edit && mPrefabChangesFor == gameObject.Id && (!mPrefabChangesStale || ImGui.IsAnyItemActive()))
+			return;
+		mPrefabChangesFor = edit ? gameObject.Id : 0;
+		mPrefabChangesStale = false;
+		ClearAndDeleteItems!(mPrefabChanges);
+		for (let key in mPrefabReferences.Keys)
+			delete key;
+		mPrefabReferences.Clear();
+		if (!edit || PrefabLinks.RootOf(gameObject) == null)
+			return;
+		Foliage.SyncAll(mScene);
+		PrefabLinks.Changes(gameObject, mPrefabChanges, mPrefabReferences);
+	}
+
+	/// What BeginProperty marks a field of the component being drawn with.
+	StringView PrefabChange(StringView field) =>
+		(!mPrefabBlock.IsEmpty && !mPrefabChanges.IsEmpty && mPrefabChanges.Contains(scope $"{mPrefabBlock}:{field}")) ? "the prefab" : "";
+
+	void SetPrefabBlock(GameObject gameObject, int index)
+	{
+		StringView Name(Component component)
+		{
+			if (let script = component as CSharpBehaviour)
+				return script.scriptType;
+			return ComponentRegistry.Find(component.GetType())?.fullName ?? "";
+		}
+		mPrefabBlock.Set(Name(gameObject.Components[index]));
+		int before = 0;
+		for (int i < index)
+			if (Name(gameObject.Components[i]) == mPrefabBlock) before++;
+		if (before > 0)
+			mPrefabBlock.AppendF("#{}", before + 1);
+	}
+
+	/// One value of the object in the Inspector goes back to the prefab's, before the next frame is drawn: it makes the
+	/// object again.
+	void ResetPrefabValue(StringView key)
+	{
+		mPrefabToReset = mPrefabChangesFor;
+		mPrefabKeyToReset.Set(key);
+	}
+
+	/// A placed prefab takes its file's values for all that was changed on it; with a key, one object for that value.
+	void ResetToPrefab(GameObject placed, StringView key = default)
 	{
 		RecordLinkedPrefabs();
 		let before = scope String();
 		SceneSerializer.Save(mScene, before);
 		let after = scope String(before);
 		uint32 next = mScene.NextId;
-		if (!PrefabLinks.Update(after, ref next, true, placed.Id))
+		if (!PrefabLinks.Update(after, ref next, true, placed.Id, key))
 			return;
 		mScene.NextId = next;
 		ApplySnapshot(before, after);

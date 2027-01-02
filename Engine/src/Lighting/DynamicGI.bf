@@ -90,6 +90,7 @@ class GiWorker
 	List<LightBaker.BakeLight> mInLights = new .() ~ delete _;
 	GiGeometry mInGeometry;
 	bool mHasInput;
+	int32 mStepsSinceInput;
 
 	// What the main thread takes (under the lock).
 	public uint16[] outTexels ~ delete _;
@@ -231,6 +232,7 @@ class GiWorker
 				mInGeometry = geometry;
 			}
 			mHasInput = true;
+			mStepsSinceInput = 0;
 		}
 	}
 
@@ -280,8 +282,10 @@ class GiWorker
 			GiGeometry fresh = null;
 			using (mLock.Enter())
 			{
-				if (!mHasInput)
+				// A program that hardly draws (an idle editor) needs no new light.
+				if (!mHasInput || mStepsSinceInput >= 3)
 					return;
+				mStepsSinceInput++;
 				camera = mInCamera;
 				mSky = mInSky;
 				mGround = mInGround;

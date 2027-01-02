@@ -20,6 +20,17 @@ Notable changes to Tallow.
 - **Linked prefabs**: **Reset to Prefab** in the Hierarchy undoes what was changed on a placed prefab. **Link to Prefab**
   links objects placed in earlier versions, or any copy, without changing them: what differs is kept as changed. The distant
   stand-ins of streamed cells are made again when a prefab in them changes.
+- **What was changed is marked in the Inspector**, with a button that puts one value back: on a placed prefab, what differs
+  from it (#54), and in Scene Settings, what differs from a new scene's (#55).
+- **Prefabs in the Hierarchy** have their own icon and colour. The objects that belong to one are tinted, a prefab that came
+  with another has the icon too, and a `+` marks what was added in this scene (#53).
+- **Graphs**: nodes follow a data type's fields as soon as its script compiles (#50), double-clicking a data type's node
+  opens its script (#49), **Show in Project** finds the graph's file (#51), and undo keeps everything that was selected
+  selected (#52).
+- **Undo** in Scene Settings puts back settings that were at a new scene's value (#46).
+- **Ambient Sky, Ambient Ground and Fog Color** can be picked while Day / Night's Auto Colours is on: picking one turns Auto
+  Colours off (#47).
+- **The editor rests** while another program is in use or it is minimized, with nothing playing or loading (#48).
 - **Volumetric fog**: no light specks along the edge of a near object in front of a far, foggy one.
 
 ### Editor

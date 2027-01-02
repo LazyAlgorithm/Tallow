@@ -32,6 +32,8 @@ static class Icons
 	public const char8* Last = "\u{f051}";
 	public const char8* Previous = "\u{f104}";
 	public const char8* Next = "\u{f105}";
+	public const char8* Undo = "\u{f0e2}";
+	public const char8* Prefab = "\u{f1b3}";
 
 	public static Color FolderColor => EditorTheme.Folder;
 	public static Color ObjectColor => EditorTheme.Object;

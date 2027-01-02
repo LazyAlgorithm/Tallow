@@ -12,6 +12,7 @@ static class SDL
 	public const uint64 WINDOW_FULLSCREEN = 0x0000000000000001;
 	public const uint64 WINDOW_HIDDEN = 0x0000000000000008;
 	public const uint64 WINDOW_RESIZABLE = 0x0000000000000020;
+	public const uint64 WINDOW_MINIMIZED = 0x0000000000000040;
 	public const uint64 WINDOW_MAXIMIZED = 0x0000000000000080;
 	public const uint64 WINDOW_HIGH_PIXEL_DENSITY = 0x0000000000002000;
 	public const uint64 WINDOW_METAL = 0x0000000020000000;
@@ -75,6 +76,11 @@ static class SDL
 	[CLink] public static extern bool SDL_SetWindowFullscreen(void* window, bool fullscreen);
 	[CLink] public static extern bool SDL_ShowWindow(void* window);
 	[CLink] public static extern bool SDL_PollEvent(Event* event);
+	/// Sleeps until an event comes or the milliseconds are over. A null event leaves the one that came in the queue.
+	[CLink] public static extern bool SDL_WaitEventTimeout(Event* event, int32 milliseconds);
+	/// The window of this program that has the keyboard; null: another program's does.
+	[CLink] public static extern void* SDL_GetKeyboardFocus();
+	[CLink] public static extern uint64 SDL_GetWindowFlags(void* window);
 	[CLink] public static extern bool* SDL_GetKeyboardState(int32* numKeys);
 	[CLink] public static extern uint32 SDL_GetMouseState(float* x, float* y);
 	[CLink] public static extern uint32 SDL_GetRelativeMouseState(float* x, float* y);

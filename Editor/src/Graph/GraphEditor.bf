@@ -151,6 +151,7 @@ extension EditorApp
 		mGraphDragging = mMarquee = false;
 		mVariableEditing = -1;
 		mGraphStatus.Clear();
+		mGraphLibrary = NodeLibrary.Generation;
 		ResetGraphUndo();
 		mGraphFocus = true;
 	}
@@ -679,6 +680,7 @@ extension EditorApp
 		if (Time.FrameCount % 15 == 0)
 			mGraphDirty = GraphChanged();
 		mGraphFocused = false;
+		FollowNodeLibrary();
 		let visible = ImGui.Begin("Graph", &mShowGraph, ImGui.WindowFlags.NoScrollbar | ImGui.WindowFlags.NoScrollWithMouse | (mGraphDirty ? ImGui.WindowFlags.UnsavedDocument : 0));
 		ImGui.PopStyleVar();
 		if (visible && mGraph == null)
@@ -719,6 +721,11 @@ extension EditorApp
 		}
 		if (ImGui.SmallButton("Save"))
 			CompileGraph();
+		ImGui.SameLine();
+		if (ImGui.SmallButton("Show in Project"))
+			ShowInProject(mGraphPath);
+		if (ImGui.IsItemHovered())
+			ImGui.SetTooltip("Select this graph's file in the Project window");
 		ImGui.SameLine();
 		if (ImGui.SmallButton("Reset View"))
 		{
@@ -960,6 +967,12 @@ extension EditorApp
 		}
 		if (hovered && hover.node != null && hover.pin < 0 && !mLinking && hover.node.def.key.StartsWith("sub:"))
 			ImGui.SetTooltip("Double-click to open this subgraph");
+		if (hovered && hover.node != null && hover.pin < 0 && !mLinking && hover.node.def.key.StartsWith("ecs:"))
+		{
+			ImGui.SetTooltip("Double-click to open this data type's script");
+			if (ImGui.IsMouseDoubleClicked(0))
+				OpenDataTypeScript(hover.node.def);
+		}
 		// A link is only under the mouse where no node is.
 		if (hover.node != null)
 			mGraphHoverLink = -1;
@@ -1024,6 +1037,40 @@ extension EditorApp
 			mGraph.Validate();
 			OpenNodeSearch(graphMouse, false);
 		}
+	}
+
+	/// Opens the script that declares the data type of an ECS node (its category is "ECS|Stats").
+	void OpenDataTypeScript(NodeDef def)
+	{
+		let declares = scope $"struct {def.Leaf}";
+		let ending = mManagedGameplay ? ".cs" : ".bf";
+		bool Search(StringView folder)
+		{
+			for (let entry in Directory.EnumerateFiles(folder))
+			{
+				let path = entry.GetFilePath(.. scope .());
+				let text = scope String();
+				if (!path.EndsWith(ending, .OrdinalIgnoreCase) || File.ReadAllText(path, text) case .Err)
+					continue;
+				int32 number = 0;
+				for (let line in text.Split('\n'))
+				{
+					let at = line.IndexOf(declares);
+					let end = at + declares.Length;
+					if (at >= 0 && !line.Substring(0, at).Contains("//") && (end >= line.Length || !(line[end].IsLetterOrDigit || line[end] == '_')))
+					{
+						OpenScript(path, number);
+						return true;
+					}
+					number++;
+				}
+			}
+			for (let entry in Directory.EnumerateDirectories(folder))
+				if (Search(entry.GetFilePath(.. scope .()))) return true;
+			return false;
+		}
+		if (!Search(Assets.ProjectPath))
+			mGraphStatus.Set(scope $"No script in this project declares {def.Leaf}.");
 	}
 
 	bool PinHasLinks(int32 nodeId, int32 pin, bool isInput)
