@@ -524,7 +524,9 @@ static class PrefabLinks
 	}
 
 	/// Makes the linked objects in a scene, cell or prefab file's text follow their prefabs. True when it changed.
-	public static bool Update(String text, ref uint32 nextId, bool remember = false)
+	/// reset: a placed object that is to keep nothing that was changed on it, but for its name, its place and the objects
+	/// added to it.
+	public static bool Update(String text, ref uint32 nextId, bool remember = false, uint32 reset = 0)
 	{
 		if (!text.Contains("\nprefab "))
 			return false;
@@ -537,6 +539,15 @@ static class PrefabLinks
 		{
 			nextId = Math.Max(nextId, entry.id + 1);
 			before[entry.id] = scope:: String(entry.raw);
+		}
+		for (int i < entries.Count)
+		{
+			if (reset == 0 || entries[i].id != reset)
+				continue;
+			let members = scope List<Entry>();
+			Collect(entries, i, members, scope .());
+			for (let member in members)
+				ClearAndDeleteItems!(member.keep);
 		}
 		let merged = scope String(preamble);
 		MergeAll(entries, ref nextId, remember, merged);
@@ -634,6 +645,46 @@ static class PrefabLinks
 			SetBase(path, text);
 	}
 
+	/// Links an object that is a copy of a prefab to its file, as it is: what differs is taken as changed on it. Objects in
+	/// it go by their names, and by their order where several under one parent share a name.
+	public static bool LinkTo(GameObject root, StringView path)
+	{
+		let text = scope String();
+		if (!ReadPrefab(path, text))
+		{
+			Log.Error(scope $"Prefab not found: {path}");
+			return false;
+		}
+		let entries = scope List<Entry>();
+		defer { ClearAndDeleteItems!(entries); }
+		Parse(text, scope .(), entries);
+		if (entries.IsEmpty)
+			return false;
+		void Match(GameObject gameObject, uint32 id)
+		{
+			Link(gameObject, "", id);
+			let used = scope HashSet<GameObject>();
+			for (let entry in entries)
+			{
+				if (entry.parent != id)
+					continue;
+				for (let child in gameObject.Transform.Children)
+				{
+					let inner = child.GameObject;
+					// One with a link of its own stays what it is.
+					if (inner.Transient || inner.PrefabLink != null || inner.Name != entry.name || !used.Add(inner))
+						continue;
+					Match(inner, entry.id);
+					break;
+				}
+			}
+		}
+		Match(root, entries[0].id);
+		root.PrefabLink.path.Set(path);
+		SetBase(path, text);
+		return true;
+	}
+
 	/// The object becomes one of its own, as it is. Prefabs placed inside it stay linked.
 	public static void Unlink(GameObject root)
 	{
@@ -662,7 +713,6 @@ static class PrefabLinks
 	}
 
 	/// Makes every scene, streamed cell and prefab file of the project follow the prefabs placed in it.
-	/// shortcut: the distant stand-ins of streamed cells are not made again, they follow when the world is next saved.
 	public static void UpdateProject()
 	{
 		let files = scope List<String>();
@@ -724,7 +774,12 @@ static class PrefabLinks
 			if (!Write(scene, main))
 				return;
 		}
-		Write(cell, text);
+		if (!Write(cell, text))
+			return;
+		// What is seen of the cell from afar.
+		let world = scope String();
+		if (File.ReadAllText(scene, world, true) case .Err || !WorldStreamer.RemakeStandIn(world, cell, text))
+			Log.Error(scope $"Could not make the distant stand-in of {cell} again; save its world to do so.");
 	}
 
 	static bool Write(StringView path, StringView text)
@@ -760,6 +815,7 @@ static class PrefabLinks
 extension EditorApp
 {
 	uint32 mStashedNextId;
+	List<String> mLinkablePrefabs = new .() ~ DeleteContainerAndItems!(_);
 
 	/// Makes the open scene's placed prefabs follow their files, after noting what was changed on them.
 	void UpdateLinkedPrefabs()
@@ -786,6 +842,55 @@ extension EditorApp
 		ApplySnapshot(before, after);
 		mDirty = true;
 		ResetUndo();
+	}
+
+	/// A placed prefab takes its file's values for all that was changed on it.
+	void ResetToPrefab(GameObject placed)
+	{
+		RecordLinkedPrefabs();
+		let before = scope String();
+		SceneSerializer.Save(mScene, before);
+		let after = scope String(before);
+		uint32 next = mScene.NextId;
+		if (!PrefabLinks.Update(after, ref next, true, placed.Id))
+			return;
+		mScene.NextId = next;
+		ApplySnapshot(before, after);
+		MarkDirty();
+	}
+
+	/// The project's prefabs; choosing one links the selected objects that are not linked yet.
+	void DrawLinkToPrefabMenu()
+	{
+		if (!ImGui.BeginMenu("Link to Prefab"))
+			return;
+		if (ImGui.IsWindowAppearing())
+		{
+			ClearAndDeleteItems!(mLinkablePrefabs);
+			let files = scope List<String>();
+			defer { ClearAndDeleteItems!(files); }
+			AssetDatabase.GetReferencingFiles(files);
+			for (let file in files)
+				if (file.EndsWith(".tprefab", .OrdinalIgnoreCase)) mLinkablePrefabs.Add(Assets.MakeRelative(file, .. new .()));
+			mLinkablePrefabs.Sort(scope (a, b) => a.CompareTo(b, true));
+		}
+		if (mLinkablePrefabs.IsEmpty)
+			ImGui.TextDisabled("This project has no prefabs.");
+		for (let path in mLinkablePrefabs)
+		{
+			if (!ImGui.MenuItem(path))
+				continue;
+			let ids = scope List<uint32>(mAlsoSelected.GetEnumerator());
+			ids.Add(mSelectedId);
+			for (let id in ids)
+			{
+				let object = mScene.FindById(id);
+				if (object != null && !object.IsFolder && PrefabLinks.RootOf(object) == null && PrefabLinks.LinkTo(object, path))
+					MarkDirty();
+			}
+			RecordLinkedPrefabs();
+		}
+		ImGui.EndMenu();
 	}
 
 	void RecordLinkedPrefabs()

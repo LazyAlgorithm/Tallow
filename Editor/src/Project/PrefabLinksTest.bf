@@ -130,6 +130,36 @@ static class PrefabLinksTest
 		Follow(scene);
 		Check(Root(1).GetComponent<CSharpBehaviour>().fieldOverrides == "power\t3\nspeed\t2\n" && Named(scene, "Foot", Root(0)) != null, "a second change is followed too");
 
+		// Back to the prefab, for one of them.
+		bool ResetOne(uint32 id)
+		{
+			let text = scope String();
+			SceneSerializer.Save(scene, text);
+			PrefabLinks.RecordLive(scene, text);
+			SceneSerializer.Save(scene, text..Clear());
+			uint32 next = scene.NextId;
+			let changed = PrefabLinks.Update(text, ref next, true, id);
+			SceneSerializer.Load(scene, text);
+			scene.NextId = next;
+			return changed;
+		}
+		scene.DestroyImmediate(Named(scene, "Foot", Root(1)));
+		Check(ResetOne(ids[1]) && Root(1).GetComponent<CSharpBehaviour>().fieldOverrides == "power\t1\nspeed\t2\n" &&
+			Named(scene, "Bulb", Root(1)).Transform.LocalPosition.y == 1 && Named(scene, "Foot", Root(1)) != null, "a reset takes the prefab's values and objects");
+		Check(Root(1).Name == "Mine" && Root(1).Transform.Position.x == 7 && Named(scene, "Extra", Root(1)) != null, "but leaves its name, place and added objects");
+		Check(!ResetOne(ids[1]), "a second reset changes nothing");
+
+		// A copy from before there were links.
+		PrefabLinks.Unlink(Root(1));
+		Named(scene, "Bulb", Root(1)).GetComponent<MeshRenderer>().mesh.Set("builtin:cone");
+		Check(PrefabLinks.LinkTo(Root(1), "lamp.tprefab") && Steady(), "linking an old copy changes nothing on it");
+		File.WriteAllText(file, Changed).IgnoreError();
+		Follow(scene);
+		let linked = Named(scene, "Bulb", Root(1));
+		Check(linked.GetComponent<MeshRenderer>().mesh == "builtin:cone" && linked.Transform.LocalPosition.y == 3 &&
+			Named(scene, "Extra", Root(1)) != null, "then it follows, and keeps what differed");
+		File.WriteAllText(file, Lamp).IgnoreError();
+
 		// A prefab in a prefab, in a scene file that is not open.
 		let post = scope String();
 		let stage = scope Scene();
@@ -143,6 +173,26 @@ static class PrefabLinksTest
 		PrefabLinks.UpdateProject();
 		File.ReadAllText(scope $"{Assets.ProjectPath}/closed.tscene", post).IgnoreError();
 		Check(post.Contains("name \"Shade\"") && post.Contains("power\t5"), "a prefab in a prefab reaches scenes that are not open");
+
+		// What is seen from afar of a cell that is not open.
+		File.WriteAllText(file, Lamp).IgnoreError();
+		let world = scope Scene();
+		world.Environment.streaming = true;
+		PrefabLinks.Place(world, "lamp.tprefab");
+		let worldFile = scope $"{Assets.ProjectPath}/world.tscene";
+		SceneSerializer.SaveToFile(world, worldFile);
+		let standIn = scope $"{Assets.ProjectPath}/world.cells/0_0.standin.tmesh";
+		let old = scope String(), remade = scope String(), saved = scope String();
+		File.ReadAllText(standIn, old).IgnoreError();
+		File.WriteAllText(file, Changed).IgnoreError();
+		PrefabLinks.UpdateProject();
+		File.ReadAllText(standIn, remade).IgnoreError();
+		let reopened = scope Scene();
+		SceneSerializer.LoadFromFile(reopened, worldFile);
+		reopened.Streamer?.LoadNow(reopened, 0);
+		SceneSerializer.SaveToFile(reopened, worldFile);
+		File.ReadAllText(standIn, saved).IgnoreError();
+		Check(!old.IsEmpty && old != remade && remade == saved, "the stand-in of a streamed cell follows, as a save would make it");
 		Console.WriteLine(scope $"prefab links: {sFailed == 0 ? "PASS" : "FAIL"}");
 		return sFailed == 0 ? 0 : 1;
 	}

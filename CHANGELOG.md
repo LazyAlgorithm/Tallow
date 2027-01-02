@@ -11,6 +11,9 @@ Notable changes to Tallow.
 - **Voice tapes record the game's sounds too**: Audio Sources with Spatial on and `Audio.PlayOneShot` at a place, as loud as
   they are at the recorder. They are kept by name, so they add next to nothing to what is sent. This works without voice
   chat, and without a session. `VoiceRecorder.Start(..., sounds: false)` records voices only.
+- **Linked prefabs**: **Reset to Prefab** in the Hierarchy undoes what was changed on a placed prefab. **Link to Prefab**
+  links objects placed in earlier versions, or any copy, without changing them: what differs is kept as changed. The distant
+  stand-ins of streamed cells are made again when a prefab in them changes.
 
 ### Editor
 

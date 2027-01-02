@@ -687,6 +687,17 @@ class WorldStreamer
 		return WriteStandInMesh(file, edit);
 	}
 
+	/// Makes a cell's stand-in again after its file was changed outside the streamer. scene: its world's file, as text.
+	public static bool RemakeStandIn(StringView scene, StringView cellFile, StringView cell)
+	{
+		let world = scope Scene();
+		if (!SceneSerializer.LoadStandInObjects(world, scene))
+			return false;
+		let file = scope String(cellFile, 0, cellFile.Length - ".tcell".Length);
+		file.Append(".standin.tmesh");
+		return scope WorldStreamer().WriteProjectedStandIn(world, file, cell);
+	}
+
 	static bool DeleteDocument(StringView path)
 	{
 		if (!File.Exists(path) && !Directory.Exists(path)) return true;

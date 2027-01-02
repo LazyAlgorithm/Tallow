@@ -44,9 +44,16 @@ extension EditorApp
 
 	/// Chosen in an object's menu; opened before the list is drawn, as it replaces the scene.
 	String mPrefabToOpen = new .() ~ delete _;
+	uint32 mPrefabToReset;
 
 	void DrawHierarchy()
 	{
+		if (mPrefabToReset != 0)
+		{
+			if (let placed = mScene.FindById(mPrefabToReset))
+				ResetToPrefab(placed);
+			mPrefabToReset = 0;
+		}
 		if (!mPrefabToOpen.IsEmpty)
 		{
 			OpenPrefab(Assets.ResolvePath(mPrefabToOpen, .. scope .()));
@@ -214,6 +221,10 @@ extension EditorApp
 			{
 				if (ImGui.MenuItem("Open Prefab"))
 					mPrefabToOpen.Set(placed.PrefabLink.path);
+				if (ImGui.MenuItem("Reset to Prefab"))
+					mPrefabToReset = placed.Id;
+				if (ImGui.IsItemHovered())
+					ImGui.SetTooltip(scope $"Undoes what was changed on {placed.Name}. Its name, its place and objects added to it stay.");
 				if (ImGui.MenuItem("Unlink from Prefab"))
 				{
 					PrefabLinks.Unlink(placed);
@@ -222,6 +233,8 @@ extension EditorApp
 				else if (ImGui.IsItemHovered())
 					ImGui.SetTooltip(scope $"{placed.Name} no longer follows {placed.PrefabLink.path}.");
 			}
+			else if (!gameObject.IsFolder)
+				DrawLinkToPrefabMenu();
 			ImGui.Separator();
 			DrawCreateMenu();
 			ImGui.EndPopup();
