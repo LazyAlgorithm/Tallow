@@ -341,6 +341,11 @@ class EditorApp : Application
 		}
 		if (AssetArg("--graph", full..Clear()))
 			OpenGraphFromSwitch(full);
+		if (AssetArg("--particles", full..Clear()))
+		{
+			OpenParticles(full);
+			mParticleFocusAfter = 30;
+		}
 		if (AssetArg("--script", full..Clear()))
 			OpenScript(full);
 		ApplyBrushSwitches();

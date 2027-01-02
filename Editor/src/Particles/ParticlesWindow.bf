@@ -24,6 +24,8 @@ extension EditorApp
 	String mParticleRenameText = new .() ~ delete _;
 	ParticleSimulation mParticleSim ~ delete _;
 	bool mParticlePaused;
+	/// Frames until the tab comes to the front again, once the saved layout has settled (--particles).
+	int mParticleFocusAfter;
 	bool mParticleLoop = true;
 	int mParticleSpeed = 2;
 	String mParticleNewName = new .() ~ delete _;
@@ -269,6 +271,8 @@ extension EditorApp
 
 	void DrawParticlesWindow()
 	{
+		if (mParticleFocusAfter > 0 && --mParticleFocusAfter == 0)
+			mParticleFocus = true;
 		mParticlesFocused = false;
 		if (!mShowParticles)
 			return;

@@ -1,20 +1,19 @@
 tallow-particles 1
 emitter 1 Motes
-	rate 12
-	lifetime 6 10
-	speed 0.05 0.15
-	size 0.6 1.2
-	max 300
+	rate 45
+	lifetime 5 9
+	speed 0.02 0.08
+	size 0.01 0.03
+	max 500
 	shape Box
-	shapeSize 12 4 12
-	texture builtin:particle/soft
-	softness 0.2
-	color 0 0.9 0.85 0.7 0 0.2 0.9 0.85 0.7 0.35 0.8 0.9 0.85 0.7 0.35 1 0.9 0.85 0.7 0
-	turnOn 1
-	spin -15 15
+	shapeSize 6 3 6
+	offset 0 1.5 0
+	blend Glow
+	brightness 1.5
+	softness 0.1
+	color 0 1 0.92 0.75 0 0.25 1 0.92 0.75 0.6 0.75 1 0.92 0.75 0.6 1 1 0.92 0.75 0
 	forcesOn 1
-	gravity 0 -0.05 0
-	drag 0.3
-	wind 0.3
-	turbulence 0.4
-	turbulenceSize 3
+	gravity 0 0 0
+	wind 0.1
+	turbulence 0.12
+	turbulenceSize 1.5
