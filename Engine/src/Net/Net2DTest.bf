@@ -259,6 +259,7 @@ static class Net2DTest
 		}
 		var worstJoint = 0.0f;
 		int32 answered = 0, asked = 0;
+		bool[3] turning = default;
 		for (int32 tick < PlayTicks + SettleTicks)
 		{
 			if (tick == 200)
@@ -303,12 +304,15 @@ static class Net2DTest
 				{
 					// Turned round this tick: the body already goes the new way (unless something is in it).
 					let wanted = nets[i].[Friend]mInputs[nets[i].[Friend]mTick % NetworkManager.[Friend]InputHistory].moveX;
-					if (wanted * before < -1)
+					// Once a turn: one that is stopped by a body goes on being asked for, every tick.
+					let turn = wanted * before < -1;
+					if (turn && !turning[i])
 					{
 						asked++;
 						if (NetBody(mine).State.linearVelocity.x * wanted > -0.5f)
 							answered++;
 					}
+					turning[i] = turn;
 				}
 			}
 			for (int i = 1; i < 3; i++)

@@ -311,7 +311,9 @@ class Animator2DState
 			LeaveForFade(fade);
 			Begin(stateName);
 			StartFade(fade);
-			NetworkSync.Animator2DChanged(mGameObject, 2, 0, (float)fade, stateName);
+			// The editor's preview has no object to share.
+			if (mDetached == null)
+				NetworkSync.Animator2DChanged(mGameObject, 2, 0, (float)fade, stateName);
 			Apply();
 			return;
 		}

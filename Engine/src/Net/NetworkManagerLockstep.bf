@@ -461,7 +461,13 @@ extension NetworkManager
 			&& mExact.tick[ackTick % ExactRingSize] == ackTick && mExact.generation[ackTick % ExactRingSize] == LockstepGeneration)
 		{
 			HashChecks++;
-			if (ClientHash(ackTick) != serverHash)
+			let same = ClientHash(ackTick) == serverHash;
+			if (!same && !KnowsControls(Math.Max(mLastGoodHash, mSyncedAt), ackTick))
+			{
+				// Not a desync: just after joining, say, another player was run on guesses that were never put right.
+				RequestResync(true);
+			}
+			else if (!same)
 			{
 				HashMismatches++;
 				DesyncInvestigate(Math.Max(mLastGoodHash, mSyncedAt), ackTick);
@@ -470,6 +476,25 @@ extension NetworkManager
 			else
 				mLastGoodHash = ackTick;
 		}
+	}
+
+	/// Client: whether the server has told this machine every other player's controls for the ticks after `from`, up
+	/// to `to`.
+	bool KnowsControls(uint32 from, uint32 to)
+	{
+		for (let identity in mIdentities)
+		{
+			if (identity.ownerId == LocalClientId || !identity.IsActiveAndEnabled || PlayerObject(identity.ownerId) != identity.GameObject)
+				continue;
+			if (!mRemotePlayers.TryGetValue(identity.NetId, let remote))
+				return false;
+			for (uint32 tick = to; (int32)(tick - from) > 0 && to - tick < (uint32)InputHistory; tick--)
+			{
+				if (remote.knownAt[tick % InputHistory] != tick)
+					return false;
+			}
+		}
+		return true;
 	}
 
 	/// Client: back to the exact snapshot after `tick` and every tick since run again. False if that snapshot is
